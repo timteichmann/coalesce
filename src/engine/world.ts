@@ -56,15 +56,17 @@ export class WorldPainter {
 
   /**
    * A sprite with its top-left at world (wx, wy). `scale` grows or shrinks
-   * it about its bottom centre, where it stands.
+   * it about its bottom centre, where it stands; `flip` mirrors it.
    */
-  sprite(s: Sprite, wx: number, wy: number, variant: Variant = "normal", alpha = 1, scale = 1): void {
+  sprite(s: Sprite, wx: number, wy: number, variant: Variant = "normal", alpha = 1, scale = 1, flip = false): void {
     const sw = s.width * scale;
     const sh = s.height * scale;
     const [x, y, w, h] = this.edges(wx + (s.width - sw) / 2, wy + (s.height - sh), sw, sh);
     if (w <= 0 || h <= 0 || x >= this.camera.viewW || y >= this.camera.viewH || x + w <= 0 || y + h <= 0) return;
     this.ctx.globalAlpha = alpha;
+    if (flip) this.ctx.setTransform(-1, 0, 0, 1, 2 * x + w, 0);
     this.ctx.drawImage(s.image(variant, this.k), x, y, w, h);
+    if (flip) this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.globalAlpha = 1;
     this.draws++;
   }

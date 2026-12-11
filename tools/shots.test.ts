@@ -29,7 +29,8 @@ const SCREENS = [
 function startedGame(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
   for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
-  return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {} });
+  // A fixed clock keeps the animals in the same places on every run.
+  return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {} }, () => 0);
 }
 
 const SCENES: Record<string, () => Scene> = {

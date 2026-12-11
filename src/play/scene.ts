@@ -8,7 +8,8 @@
 // it is held, a faint grid shows the tiles and the tile it would land on
 // lights up, brighter when the drop would merge.
 // Tapping an item selects it (to sell it); tapping wild land next to yours
-// offers it for sale. Around the land lies the wild (ground.ts). The simulation runs in fixed ticks while the game is
+// offers it for sale. Around the land lies the wild (ground.ts), with
+// animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
 
 import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
@@ -24,6 +25,8 @@ import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, dropKind, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
+import { Ambient } from "./ambient.ts";
+import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
 import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { Effects } from "./fx.ts";
@@ -61,6 +64,9 @@ export class GameScene implements Scene {
   private readonly cam = new Camera();
   private readonly ground: ChunkLayer;
   private readonly terrain: Terrain;
+  private readonly ambient: Ambient;
+  /** Seconds on a clock that keeps running while the loop sleeps. */
+  private readonly clock: () => number;
   private painter: WorldPainter | null = null;
   private acc = 0;
   private hold: Hold | null = null;
@@ -81,10 +87,12 @@ export class GameScene implements Scene {
   private readonly menu: Menu;
   private readonly journal = new Journal(() => audio.play("button"));
 
-  constructor(world: World, changed: () => void, actions: Omit<MenuActions, "click">) {
+  constructor(world: World, changed: () => void, actions: Omit<MenuActions, "click">, clock: () => number = () => performance.now() / 1000) {
     this.world = world;
     this.changed = changed;
+    this.clock = clock;
     this.terrain = new Terrain(world, eraStyle(world.cat.eras[world.era]!.id).fog);
+    this.ambient = new Ambient(this.terrain, world.tick ^ 0x5eed, clock());
     this.menu = new Menu({ ...actions, click: () => audio.play("button") });
     this.ground = new ChunkLayer({
       size: CHUNK * TILE,
@@ -126,6 +134,8 @@ export class GameScene implements Scene {
     }
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
     this.fx.update(dt);
+    this.ambient.view = this.cam.visible();
+    this.ambient.update(this.clock());
     for (const c of this.coins) c.t += dt;
     const landed = this.coins.filter((c) => c.t >= COIN_TIME).length;
     if (landed > 0) this.counterFlash = 0.35;
@@ -138,9 +148,16 @@ export class GameScene implements Scene {
   animating(): boolean {
     if (this.menu.open || this.journal.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
+    if (this.ambient.busy(this.clock())) return true;
     if (this.hold || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
     const cat = this.world.cat;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
+  }
+
+  /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
+  wakeIn(): number {
+    if (this.menu.open || this.journal.open) return Infinity;
+    return this.ambient.nextIn(this.clock());
   }
 
   // ---- input ----
@@ -178,6 +195,8 @@ export class GameScene implements Scene {
     }
     const at = this.tileAt(p);
     const w = this.world;
+    this.ambient.touch(this.clock());
+    this.ambient.startle(this.cam.toWorldX(p.dx), this.cam.toWorldY(p.dy), this.clock());
     if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false };
     else if (w.spawnerAt(at.x, at.y) >= 0) this.hold = { kind: "spawner", from: at, start: p, at: p, moved: false };
     else this.hold = { kind: "pan", start: p, at: p, moved: false };
@@ -227,10 +246,12 @@ export class GameScene implements Scene {
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
+    this.ambient.touch(this.clock());
     if (!this.menu.open && !this.journal.open) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
+    this.ambient.touch(this.clock());
     if (this.journal.open) this.journal.wheel(steps);
     else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
   }
@@ -307,6 +328,7 @@ export class GameScene implements Scene {
     const c0y = Math.max(0, Math.floor((py * PLOT - r) / CHUNK));
     const c1y = Math.min(last, Math.floor(((py + 1) * PLOT + r) / CHUNK));
     for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) this.ground.invalidate(cx, cy);
+    this.ambient.populate(this.clock());
   }
 
   private say(text: string): void {
@@ -330,6 +352,13 @@ export class GameScene implements Scene {
     // Far out, the ground comes from cached chunks; close in, tile by tile.
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
     else this.drawGroundLive(p, x0, y0, x1, y1);
+    const now = this.clock();
+    for (const r of this.ambient.rabbits) {
+      const q = this.ambient.rabbitPos(r, now);
+      p.shadow(SHADOW, q.x, q.y + 6, 9, 3, 0.25);
+      const s = q.lift > 0 ? RABBIT_HOP : RABBIT_SIT;
+      p.sprite(s, q.x, q.y - q.lift * 5 + (s === RABBIT_HOP ? 2 : 0), "normal", 1, 1, !r.right);
+    }
     const held = this.lifted();
     const lifted = held ? held.from : null;
     const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
@@ -372,6 +401,17 @@ export class GameScene implements Scene {
       const k = Math.min(1, f.t / f.duration);
       p.shadow(SHADOW, f.to.x * TILE + 2, f.to.y * TILE + 12, 12, 5, 0.28 * k);
       p.sprite(itemSprite(cat, f.item), q.x, q.y, "normal", 1, q.scale);
+    }
+    for (const b of this.ambient.butterflies) {
+      const q = this.ambient.butterflyPos(b, now);
+      const s = BUTTERFLY[q.open ? 0 : 1]!;
+      if (!q.resting) p.shadow(SHADOW, q.x - 2, q.y + 8, 4, 2, 0.15);
+      p.sprite(s, q.x - 2.5, q.y - 1.5);
+    }
+    for (const b of this.ambient.birds) {
+      const q = this.ambient.birdPos(b, now);
+      p.shadow(BIRD[0]!, q.x + 10, q.y + 26, 9, 5, 0.18);
+      p.sprite(BIRD[q.frame]!, q.x, q.y, "normal", 1, 1, b.vx < 0);
     }
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
