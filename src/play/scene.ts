@@ -14,7 +14,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -336,6 +336,7 @@ export class GameScene implements Scene {
             // A placeholder until the era change gets its own animation.
             for (const at of e.spawners) this.fx.pop(at, 0.3);
             this.terrain.fogKey = eraStyle(this.world.cat.eras[this.world.era]!.id).fog;
+            audio.setTheme(eraTheme(this.world.cat.eras[this.world.era]!.id));
             this.terrain.update();
             this.ground.invalidateAll();
           }
@@ -452,7 +453,11 @@ export class GameScene implements Scene {
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if (w.cell(x, y) !== 0 && !isLifted(x, y) && !this.fx.hides(x, y)) p.shadow(SHADOW, x * TILE + 2, y * TILE + 12, 12, 5, 0.28);
+        if (w.cell(x, y) === 0 || isLifted(x, y) || this.fx.hides(x, y)) continue;
+        // A machine casts its shadow from the bottom row of its footprint only.
+        const m = w.machineAt(x, y);
+        if (m >= 0 && y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1) continue;
+        p.shadow(SHADOW, x * TILE + 2, y * TILE + 12, 12, 5, 0.28);
       }
     }
     for (let y = y0; y <= y1; y++) {
@@ -583,9 +588,9 @@ export class GameScene implements Scene {
   }
 
   /**
-   * A machine with its top-left at tile (tx, ty): for now a platform with
-   * its output on it, and a bar for the run in progress. Its own art comes
-   * with its era.
+   * A machine with its top-left at tile (tx, ty): its own sprite (or, for
+   * one without art, a platform with its output on it), and a bar for the
+   * run in progress.
    */
   private drawMachine(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
     const w = this.world;
@@ -594,9 +599,16 @@ export class GameScene implements Scene {
     const span = kind.size * TILE;
     const x = tx * TILE;
     const y = ty * TILE;
-    p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
-    p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
-    if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
+    const own = machineSprite(w.cat, m.kind);
+    if (own) {
+      p.sprite(own, x, y, "normal", 1, scale);
+      // A workbench shows what it is set to make.
+      if (kind.workbench && m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + 4, y - 6, "normal", 1, scale * 0.6);
+    } else {
+      p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
+      p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
+      if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
+    }
     const fill = m.progress < 0 ? 0 : m.progress / kind.workTicks;
     p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");

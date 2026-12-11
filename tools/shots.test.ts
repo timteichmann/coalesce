@@ -54,7 +54,30 @@ function startedGame(page?: MenuPage): () => Scene {
   };
 }
 
+/** Fire & Clay under way: its spawners, some items and machines around the start. */
+function fireClay(): Scene {
+  const cat = gameCatalog();
+  const world = World.fromSave(cat, newState(7));
+  world.era = 1;
+  const mid = 64;
+  const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+  // The start spawners sit at (-1, -1) and (0, -1).
+  spawner("hearth", 1, -1);
+  spawner("riverbank", 2, -1);
+  spawner("wildgrass", -2, -1);
+  const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
+  machine("kiln", -4, 1);
+  machine("oven", 2, 1);
+  machine("workbench", -1, 2);
+  machine("quern", 0, 2);
+  machine("clamp", 1, 2);
+  const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "reed:1", "ore:0", "figures:0", "brick:1"];
+  items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
+  return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+}
+
 const SCENES: Record<string, () => Scene> = {
+  "fire-clay": fireClay,
   title: () => new TitleScene(),
   game: startedGame(),
   "menu-stats": startedGame("stats"),

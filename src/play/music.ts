@@ -16,7 +16,18 @@ const STONE: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE };
+const FIRE: Theme = {
+  // D dorian, a little quicker and busier: the first workshops.
+  root: 62,
+  scale: [0, 2, 3, 5, 7, 9, 10],
+  bpm: 84,
+  beats: 4,
+  chords: [0, 3, 4, 0, 5, 3, 4, 0],
+  density: 0.65,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;
