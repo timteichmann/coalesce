@@ -16,6 +16,10 @@ export interface LoopHost {
   draw(): void;
   /** True while something moves on its own. */
   animating(): boolean;
+  /** Called at the start of each frame the loop runs, with its time in ms. */
+  frameStart?(t: number): void;
+  /** Called when the loop goes to sleep. */
+  slept?(): void;
 }
 
 export interface LoopOptions {
@@ -25,6 +29,8 @@ export interface LoopOptions {
   idleMs?: number;
   /** performance.now() of the last input. */
   lastInput?: () => number;
+  /** Never sleep (the ?nosleep experiment). */
+  neverSleep?: boolean;
 }
 
 export class Loop {
@@ -33,6 +39,7 @@ export class Loop {
   private readonly now: () => number;
   private readonly idleMs: number;
   private readonly lastInput: () => number;
+  private readonly neverSleep: boolean;
   private running = false;
   private scheduled = false;
   private last = -1;
@@ -49,6 +56,7 @@ export class Loop {
     this.now = opts.now ?? (() => performance.now());
     this.idleMs = opts.idleMs ?? 2000;
     this.lastInput = opts.lastInput ?? (() => this.now());
+    this.neverSleep = opts.neverSleep ?? false;
   }
 
   get sleeping(): boolean {
@@ -92,6 +100,7 @@ export class Loop {
       this.schedule();
       return;
     }
+    this.host.frameStart?.(t);
     if (this.last < 0) this.last = t - STEP * 1000;
     this.acc += Math.min((t - this.last) / 1000, STEP * MAX_STEPS);
     this.last = t;
@@ -107,9 +116,10 @@ export class Loop {
     this.stats.frames++;
     this.lastPresent = t;
     const idle = this.now() - this.lastInput() > this.idleMs;
-    if (idle && !this.host.animating()) {
+    if (idle && !this.neverSleep && !this.host.animating()) {
       this.stats.sleeps++;
       this.acc = 0;
+      this.host.slept?.();
       return;
     }
     this.schedule();
