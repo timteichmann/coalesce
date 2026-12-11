@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "version:next": "node tools/version.ts",
-    "shots": "SHOTS=1 vitest run tools/shots.test.ts"
+    "shots": "SHOTS=1 vitest run tools/shots.test.ts",
+    "browse": "node tools/browse.ts"
   },
   "engines": {
     "node": ">=22"

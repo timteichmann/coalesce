@@ -25,6 +25,7 @@ Needs Node 22 or newer.
 | `npm run typecheck` | Typecheck only |
 | `npm run version:next` | Print the version the next deploy will get |
 | `npm run shots` | Render every scene on several screens into `shots/*.png`, without a browser |
+| `npm run browse` | Open the game in headless Chromium, screenshot it to `shots/browse.png` and print console errors |
 
 ## Licence
 
