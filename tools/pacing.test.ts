@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { statsCsv, type StatRow } from "../src/core/stats.ts";
 import { compile } from "../src/game/catalog.ts";
+import { gameCatalog } from "../src/game/eras/index.ts";
 import { TEST_ERAS } from "../src/game/fixture.test-content.ts";
 import { DEFAULT_PACE, hms, parseStatsCsv, simulate, usefulItems } from "./pacing.ts";
 
@@ -38,6 +39,24 @@ describe("simulate", () => {
     const fast = simulate(cat, { pace: DEFAULT_PACE, seed: 1, maxSeconds: 3600 });
     const slow = simulate(cat, { pace: { ...DEFAULT_PACE, tap: 3, merge: 6 }, seed: 1, maxSeconds: 3600 });
     expect(slow.goalAt!).toBeGreaterThan(fast.goalAt!);
+  });
+
+  it("buys a useful machine when it may and counts what it makes; not when told not to", () => {
+    const opts = { pace: DEFAULT_PACE, seed: 2, maxSeconds: 3600 };
+    const r = simulate(cat, opts);
+    expect(r.machines.map((m) => m.key)).toContain("digger");
+    expect(r.counts.made).toBeGreaterThan(0);
+    const off = simulate(cat, { ...opts, machines: "off" });
+    expect(off.machines).toEqual([]);
+    expect(off.counts.made).toBe(0);
+  });
+
+  it("plays on into the next era up to the one asked for", () => {
+    const game = gameCatalog();
+    const r = simulate(game, { pace: DEFAULT_PACE, seed: 1, maxSeconds: 4 * 3600, untilEra: 1, machines: "off" });
+    expect(r.eraGoals[0]).not.toBeNull();
+    expect(r.goalAt).toBe(r.eraGoals[1]);
+    expect(r.goalAt!).toBeGreaterThan(r.eraGoals[0]!);
   });
 
   it("stops at the time limit", () => {

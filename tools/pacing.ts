@@ -11,17 +11,29 @@
 // The bot plays like a tidy, goal-minded player, not an optimal one:
 //   1. make a recipe whose result leads to the goal (spawner recipes first),
 //   2. merge the lowest useful pair,
-//   3. tap a useful spawner, taking turns,
-//   4. sell useless items, and buy land, when the board gets crowded,
-//   5. otherwise wait for a refill.
+//   3. carry an item into a machine that takes it (see below),
+//   4. buy a useful machine it can afford, one of each kind,
+//   5. sell useless items when the board gets crowded or to save up for
+//      a machine, and buy land when crowded,
+//   6. tap a useful spawner, taking turns,
+//   7. otherwise wait for a refill or a machine.
 // "Useful" means on the way to the goal, or to a spawner that makes
-// something useful (see usefulItems).
+// something useful (see usefulItems). A machine is useful when it makes
+// something useful from useful inputs; the bot doesn't set workbenches.
+// When the goal of one era is reached the bot plays on in the next, up to
+// `untilEra`.
+//
+// Machines are fed by hand, one drag per item, so a machine that merges
+// two items costs more drags than merging them by hand. How the bot treats
+// them is an option: "off" never buys any, "spare" (the default) feeds
+// only items it can't pair up right now, "first" feeds before it merges,
+// like a player keen on their machines.
 
 import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At } from "../src/game/rules.ts";
+import { build, buyPlot, canBuild, canBuyPlot, drag, machinePrice, machineUnlocked, plotPrice, sell, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -34,10 +46,19 @@ export interface Pace {
   sell: number;
   /** Buying a plot: tap the land, press Buy. */
   plot: number;
+  /** Buying a machine: drag it out of the build bar onto free land. */
+  build: number;
 }
 
-/** Until measured numbers come in: rough guesses for a relaxed phone player. */
-export const DEFAULT_PACE: Pace = { tap: 0.8, merge: 2.0, sell: 1.5, plot: 3 };
+/**
+ * The owner's measured play (Stone Age, 15:45 of play): about 1.2 s an
+ * action all in, so medians of 0.8 s a merge and 0.1 s a tap plus the
+ * looking around between them. Selling and buying are guesses.
+ */
+export const DEFAULT_PACE: Pace = { tap: 0.9, merge: 1.4, sell: 1.5, plot: 3, build: 3 };
+
+/** How the bot uses machines (see the top of this file). */
+export type MachineUse = "off" | "spare" | "first";
 
 export interface SimOptions {
   pace: Pace;
@@ -46,11 +67,18 @@ export interface SimOptions {
   maxSeconds: number;
   /** Most spawners of one kind the bot makes. */
   spawnersPerKind?: number;
+  /** The era whose goal ends the game; earlier goals open the next era. Default 0. */
+  untilEra?: number;
+  machines?: MachineUse;
+  /** What-if for balancing: currency handed over when each later era opens. */
+  grant?: number;
 }
 
 export interface SimReport {
-  /** Game seconds when the goal was first made, or null. */
+  /** Game seconds when the goal of `untilEra` was first made, or null. */
   goalAt: number | null;
+  /** Per era: game seconds when its goal was first made, or null. */
+  eraGoals: (number | null)[];
   seconds: number;
   /** Per item id: game seconds when first made or spawned, or -1. */
   firstAt: number[];
@@ -58,7 +86,9 @@ export interface SimReport {
   spawners: { key: string; at: number }[];
   /** Game seconds of each plot bought. */
   plots: number[];
-  counts: { taps: number; merges: number; recipes: number; sells: number };
+  /** Machines bought: key and game seconds. */
+  machines: { key: string; at: number }[];
+  counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number };
   /** Seconds spent waiting for refills with nothing else to do. */
   idle: number;
 }
@@ -94,40 +124,65 @@ export function usefulItems(cat: Catalog, goal: number): Uint8Array {
 /** Plays one game with the bot. */
 export function simulate(cat: Catalog, opts: SimOptions): SimReport {
   const w = World.fromSave(cat, newState(opts.seed));
-  const goal = cat.goal[w.era]!;
-  const useful = usefulItems(cat, goal);
-  const usefulSpawner = cat.spawners.map((s) => s.items.some((i) => useful[i] === 1));
+  const until = Math.min(opts.untilEra ?? 0, cat.eras.length - 1);
+  const use = opts.machines ?? "spare";
   const perKind = opts.spawnersPerKind ?? 2;
   const report: SimReport = {
     goalAt: null,
+    eraGoals: cat.eras.map(() => null),
     seconds: 0,
     firstAt: cat.key.map((_, i) => (w.discovered[i] ? 0 : -1)),
     spawners: [],
     plots: [],
-    counts: { taps: 0, merges: 0, recipes: 0, sells: 0 },
+    machines: [],
+    counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0 },
     idle: 0,
   };
   let ticks = 0;
   /** Per spawner index: tick of the last tap. */
   const lastTap: number[] = [];
   const now = () => ticks / 20;
+  const seen = (item: number) => {
+    if (report.firstAt[item]! < 0) report.firstAt[item] = now();
+    const era = cat.goal.indexOf(item);
+    if (era >= 0 && report.eraGoals[era] === null) report.eraGoals[era] = now();
+  };
   /** Lets the world run while the player spends `seconds` on an action. */
   const spend = (seconds: number) => {
     const end = Math.round((now() + seconds) * 20);
     while (ticks < end) {
-      step(w);
+      for (const e of step(w)) {
+        if (e.kind !== "made") continue;
+        seen(e.item);
+        report.counts.made++;
+      }
       ticks++;
     }
   };
-  const seen = (item: number) => {
-    if (report.firstAt[item]! < 0) report.firstAt[item] = now();
-    if (item === goal && report.goalAt === null) report.goalAt = now();
+
+  // What counts as useful depends on the era's goal; worked out again when a new era opens.
+  let planned = -1;
+  let useful = new Uint8Array(0);
+  let usefulSpawner: boolean[] = [];
+  let usefulMachine: boolean[] = [];
+  const plan = () => {
+    if (planned >= 0) w.currencies[w.era]! += opts.grant ?? 0;
+    planned = w.era;
+    useful = usefulItems(cat, cat.goal[w.era]!);
+    usefulSpawner = cat.spawners.map((s) => s.items.some((i) => useful[i] === 1));
+    usefulMachine = cat.machines.map((k) => !k.workbench && useful[k.output] === 1 && k.inputs.every((i) => useful[i] === 1));
   };
 
   const maxTicks = opts.maxSeconds * 20;
-  while (report.goalAt === null && ticks < maxTicks) {
+  while (report.eraGoals[until] === null && ticks < maxTicks) {
+    if (w.era !== planned) plan();
     const board = scan(w, useful);
-    const action = recipe(w, board, useful, usefulSpawner, perKind) ?? pair(w, board, useful);
+    const feeding = use === "off" ? null : feed(w, board, usefulMachine);
+    const action =
+      recipe(w, board, useful, usefulSpawner, perKind) ??
+      (use === "first" ? feeding : null) ??
+      pair(w, board, useful) ??
+      (use === "spare" ? feeding : null);
     if (action) {
       spend(opts.pace.merge);
       const e = drag(w, action.from, action.to);
@@ -138,10 +193,27 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       } else if (e.kind === "spawner-made") {
         report.counts.recipes++;
         report.spawners.push({ key: cat.spawners[e.spawner]!.key, at: now() });
-      }
+      } else if (e.kind === "fed") report.counts.feeds++;
       continue;
     }
+    if (use !== "off") {
+      const b = nextMachine(w, usefulMachine);
+      if (b) {
+        spend(opts.pace.build);
+        if (build(w, b.kind, b.at).kind === "built") report.machines.push({ key: cat.machines[b.kind]!.key, at: now() });
+        continue;
+      }
+    }
     const crowded = board.free < Math.max(3, board.owned / 4);
+    // Saving up for a machine: sell what the bot has no use for, in that machine's currency.
+    const saving = use !== "off" && wanted(w, usefulMachine);
+    const junk = saving ? board.junk.filter((at) => cat.era[w.itemAt(at.x, at.y)] === saving.era) : board.junk;
+    if ((crowded || saving) && junk.length > 0) {
+      spend(opts.pace.sell);
+      sell(w, junk[0]!);
+      report.counts.sells++;
+      continue;
+    }
     if (crowded && board.junk.length > 0) {
       spend(opts.pace.sell);
       sell(w, board.junk[0]!);
@@ -168,7 +240,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       }
       continue;
     }
-    if (board.free === 0) {
+    if (board.free === 0 && board.items.length > 0) {
       // Stuck with a full board of useful items: sell the cheapest to make room.
       const cheapest = board.items.reduce((a, b) => (cat.price[w.itemAt(b.x, b.y)]! < cat.price[w.itemAt(a.x, a.y)]! ? b : a));
       spend(opts.pace.sell);
@@ -180,6 +252,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     spend(1);
     report.idle += 1;
   }
+  report.goalAt = report.eraGoals[until]!;
   report.seconds = now();
   return report;
 }
@@ -270,6 +343,60 @@ function nextSpawner(w: World, usefulSpawner: boolean[], lastTap: number[]): num
     if (best < 0 || (lastTap[i] ?? -1) < (lastTap[best] ?? -1)) best = i;
   }
   return best;
+}
+
+/** An item on the board that a useful machine has room for, and the machine to carry it to. */
+function feed(w: World, board: Board, usefulMachine: boolean[]): { from: At; to: At } | null {
+  for (const m of w.machines) {
+    if (!usefulMachine[m.kind]) continue;
+    for (let i = 0; i < m.inputs.length; i++) {
+      if (m.buffer[i]! >= m.counts[i]! * m.runs) continue;
+      const tiles = board.byItem.get(m.inputs[i]!);
+      if (tiles) return { from: tiles[0]!, to: { x: m.x, y: m.y } };
+    }
+  }
+  return null;
+}
+
+/** A useful machine the bot has none of yet, can afford and has room for, with the spot nearest the centre. */
+function nextMachine(w: World, usefulMachine: boolean[]): { kind: number; at: At } | null {
+  for (let kind = 0; kind < w.cat.machines.length; kind++) {
+    if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
+    const k = w.cat.machines[kind]!;
+    if (w.currencies[k.era]! < machinePrice(w, kind)) continue;
+    const at = spot(w, kind);
+    if (at) return { kind, at };
+  }
+  return null;
+}
+
+/** A useful, unlocked machine kind the bot has none of yet but can't afford. */
+function wanted(w: World, usefulMachine: boolean[]): { kind: number; era: number } | null {
+  for (let kind = 0; kind < w.cat.machines.length; kind++) {
+    if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
+    const k = w.cat.machines[kind]!;
+    if (w.currencies[k.era]! < machinePrice(w, kind)) return { kind, era: k.era };
+  }
+  return null;
+}
+
+/** Where a machine fits nearest the middle of the map, leaving it free tiles to drop its output on. */
+function spot(w: World, kind: number): At | null {
+  const size = w.cat.machines[kind]!.size;
+  let best: { at: At; d: number } | null = null;
+  const c = MAP / 2 - size / 2;
+  for (let y = 0; y < MAP; y++) {
+    for (let x = 0; x < MAP; x++) {
+      if (!w.owned(x, y) || !canBuild(w, kind, { x, y })) continue;
+      // Keep the row below free for the output.
+      let open = 0;
+      for (let i = 0; i < size; i++) if (w.free(x + i, y + size)) open++;
+      if (open === 0) continue;
+      const d = (x - c) ** 2 + (y - c) ** 2;
+      if (!best || d < best.d) best = { at: { x, y }, d };
+    }
+  }
+  return best ? best.at : null;
 }
 
 /** A plot next to owned land, nearest the centre (land grows outward evenly). */
