@@ -1,0 +1,17 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// All eras in order, and the catalog compiled from them.
+
+import { compile, type Catalog } from "../catalog.ts";
+import type { EraDef } from "../content.ts";
+import { STONE_AGE } from "./stone-age.ts";
+
+export const ERAS: readonly EraDef[] = [STONE_AGE];
+
+let catalog: Catalog | null = null;
+
+/** The game's catalog, compiled on first use. */
+export function gameCatalog(): Catalog {
+  return (catalog ??= compile(ERAS));
+}
