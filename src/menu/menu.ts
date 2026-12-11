@@ -136,7 +136,7 @@ export class Menu {
     if (this.page === "import") return [t("This replaces your game.")];
     if (this.page === "reset") return [t("This deletes your game"), t("and starts over from zero.")];
     if (this.page === "about") {
-      return [`Coalesce ${__APP_VERSION__}`, __APP_BUILD__, t("Free software: AGPL-3.0"), t("Name and logo reserved")];
+      return [`Coalesce ${__APP_VERSION__}`, "© 2026 Tim Teichmann", __APP_BUILD__, t("Free software: AGPL-3.0"), t("Name and logo reserved")];
     }
     return [];
   }

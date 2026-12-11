@@ -112,6 +112,7 @@ const SCENES: Record<string, () => Scene> = {
   "journal-hint": journalHint,
   "menu-stats": startedGame("stats"),
   "menu-reset": startedGame("reset"),
+  "menu-about": startedGame("about"),
 };
 
 describe.runIf(process.env["SHOTS"])("shots", () => {
