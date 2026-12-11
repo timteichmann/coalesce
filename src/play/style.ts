@@ -12,13 +12,15 @@ export interface EraStyle {
   readonly shadow: string;
   /** Accent for highlights and buttons. */
   readonly accent: string;
+  /** Item whose sprite stands for the era's currency. */
+  readonly coin: string;
 }
 
 const STYLES: Readonly<Record<string, EraStyle>> = {
-  stone: { panel: "c", text: "g", shadow: "a", accent: "l" },
+  stone: { panel: "c", text: "g", shadow: "a", accent: "l", coin: "shell:0" },
 };
 
-const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4" };
+const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", coin: "shell:0" };
 
 export function eraStyle(eraId: string): EraStyle {
   return STYLES[eraId] ?? FALLBACK;

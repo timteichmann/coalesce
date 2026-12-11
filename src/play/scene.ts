@@ -22,9 +22,12 @@ import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, TILE, paintGroundChunk } from "./ground.ts";
+import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { eraStyle } from "./style.ts";
 
+/** Seconds a sold item's currency icon takes to reach the counter. */
+const COIN_TIME = 0.45;
 /** Device pixels a press may move and still count as a tap. */
 const TAP_SLOP = 12;
 const TICK = 1 / TICKS_PER_SECOND;
@@ -61,8 +64,13 @@ export class GameScene implements Scene {
   private plot: { px: number; py: number } | null = null;
   private buttons: Button[] = [];
   private toast: { text: string; time: number } | null = null;
-  private pops: { x: number; y: number; time: number }[] = [];
+  private readonly fx = new Effects();
+  /** Currency icons flying from a sold item to the counter, in logical pixels. */
+  private coins: { x: number; y: number; t: number }[] = [];
+  /** Seconds the currency counter stays highlighted after a gain. */
+  private counterFlash = 0;
   private sinceSave = 0;
+  private lastScale = 1;
 
   constructor(world: World, changed: () => void) {
     this.world = world;
@@ -106,12 +114,16 @@ export class GameScene implements Scene {
       }
     }
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
-    for (const p of this.pops) p.time -= dt;
-    this.pops = this.pops.filter((p) => p.time > 0);
+    this.fx.update(dt);
+    for (const c of this.coins) c.t += dt;
+    const landed = this.coins.filter((c) => c.t >= COIN_TIME).length;
+    if (landed > 0) this.counterFlash = 0.35;
+    this.coins = this.coins.filter((c) => c.t < COIN_TIME);
+    this.counterFlash = Math.max(0, this.counterFlash - dt);
   }
 
   animating(): boolean {
-    if (this.hold || this.toast || this.pops.length > 0 || this.ground.busy()) return true;
+    if (this.hold || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || this.ground.busy()) return true;
     const cat = this.world.cat;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
   }
@@ -196,7 +208,8 @@ export class GameScene implements Scene {
         return;
       case "merge":
       case "spawner-made":
-        this.pops.push({ x: e.to.x, y: e.to.y, time: 0.18 });
+        this.fx.pop(e.to, e.kind === "merge" ? 0.18 : 0.3);
+        this.fx.sparkle(e.to, e.kind === "merge" ? "AB*6" : "AB*6zO", e.kind === "merge" ? 8 : 16);
         if (e.kind === "merge") {
           // Higher levels ring higher, up the pentatonic.
           audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
@@ -207,11 +220,15 @@ export class GameScene implements Scene {
       case "move":
       case "swap":
         audio.play(e.kind === "move" ? "drop" : "swap");
+        if (e.kind === "swap") {
+          this.fx.slide(this.world.itemAt(e.from.x, e.from.y), e.to, e.from);
+        } else this.fx.pop(e.to, 0.12);
         if (this.selected && this.same(this.selected, e.from)) this.selected = e.to;
         break;
       case "spawn":
         audio.play("spawn");
-        this.pops.push({ x: e.to.x, y: e.to.y, time: 0.15 });
+        this.fx.tapSpawner(e.from);
+        this.fx.fly(e.item, e.from, e.to);
         break;
       case "empty":
         audio.play("error");
@@ -221,10 +238,13 @@ export class GameScene implements Scene {
         audio.play("error");
         this.say(t("No free space nearby"));
         return;
-      case "sold":
+      case "sold": {
         audio.play("sell");
         this.selected = null;
+        const scale = this.lastScale;
+        this.coins.push({ x: this.cam.toScreenX(e.at.x * TILE + 8) / scale, y: this.cam.toScreenY(e.at.y * TILE + 8) / scale, t: 0 });
         break;
+      }
       case "plot":
         audio.play("buy");
         this.plot = null;
@@ -270,19 +290,33 @@ export class GameScene implements Scene {
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if (w.cell(x, y) !== 0 && !isLifted(x, y)) p.shadow(SHADOW, x * TILE + 2, y * TILE + 12, 12, 5, 0.28);
+        if (w.cell(x, y) !== 0 && !isLifted(x, y) && !this.fx.hides(x, y)) p.shadow(SHADOW, x * TILE + 2, y * TILE + 12, 12, 5, 0.28);
       }
     }
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
-        if (c === 0 || isLifted(x, y)) continue;
-        const pop = this.pops.find((q) => q.x === x && q.y === y);
-        const scale = pop ? 1 + pop.time * 1.4 : 1;
+        if (c === 0 || isLifted(x, y) || this.fx.hides(x, y)) continue;
+        const scale = this.fx.scaleAt(x, y);
         if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE, "normal", 1, scale);
         else this.drawSpawner(p, -c - 1, x, y, scale);
       }
     }
+
+    // Items on the move: sliding after a swap, flying out of spawners.
+    for (const sl of this.fx.slides) {
+      if (sl.item < 0) continue;
+      const q = this.fx.slidePos(sl);
+      p.shadow(SHADOW, q.x + 2, q.y + 12, 12, 5, 0.28);
+      p.sprite(itemSprite(cat, sl.item), q.x, q.y);
+    }
+    for (const f of this.fx.flights) {
+      const q = this.fx.flightPos(f);
+      const k = Math.min(1, f.t / f.duration);
+      p.shadow(SHADOW, f.to.x * TILE + 2, f.to.y * TILE + 12, 12, 5, 0.28 * k);
+      p.sprite(itemSprite(cat, f.item), q.x, q.y, "normal", 1, q.scale);
+    }
+    for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
     // The held item follows the finger, lifted.
     if (lifted && this.hold) {
@@ -321,12 +355,14 @@ export class GameScene implements Scene {
     const era = cat.eras[w.era]!;
     const style = eraStyle(era.id);
     gfx.begin(fit.scale, fit.width, fit.height);
+    this.lastScale = fit.scale;
     this.buttons = [];
     const text = { key: style.text, shadow: style.shadow };
 
     // Top bar: currency of the current era.
     gfx.panel(-1, -1, gfx.width + 2, 15, style.panel);
-    gfx.text(`${w.currencies[w.era]} ${tr(era.currency)}`, 5, 3, text);
+    gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), -1, -2);
+    gfx.text(`${w.currencies[w.era]} ${tr(era.currency)}`, 15, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
     gfx.text(tr(era.name), gfx.width - 5, 3, { ...text, align: "right" });
 
     // Bottom panel for a selection.
@@ -357,6 +393,12 @@ export class GameScene implements Scene {
         }
         else this.apply(e);
       });
+    }
+
+    for (const c of this.coins) {
+      const k = Math.min(1, c.t / COIN_TIME);
+      const e = k * k;
+      gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), c.x + (7 - c.x) * e - 8, c.y + (6 - c.y) * e - 8 - Math.sin(k * Math.PI) * 12);
     }
 
     if (this.toast) {
