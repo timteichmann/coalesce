@@ -5,8 +5,14 @@
 // Hearth; clay, water, grain and fire lead to pottery, bricks, bread and
 // at last the First Copper. Currency: tokens. Chains that start from
 // recipes are worth half as much again. Machines drop what they make next
-// to them; the player still carries their inputs by hand. A workbench
+// to them and take their inputs from next to them: an item lying there or
+// a spawner there (the player may also carry inputs by hand). A workbench
 // automates any merge already made, 4 × slower than a themed machine.
+// Speeds aim at a person's hand pace (about 2.5 s a merge with fetching
+// the pair): a workbench is a little slower at 4 s but needs no hands, a
+// themed machine is 4 × faster. Producers drop level 2 or 3 (worth 4 or 8
+// base items) at about the pace a player makes those from a spawner, so
+// they save merges instead of adding them.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -110,17 +116,17 @@ export const FIRE_CLAY: EraDef = {
     { id: "greenhill", name: msg("Green hill"), spawns: [{ item: "ore:0", weight: 1 }], stock: 8, refill: 4 },
   ],
   machines: [
-    { id: "workbench", name: msg("Workbench"), inputs: [], workbench: true, time: 16, price: 20 },
-    { id: "dryingrack", name: msg("Drying rack"), inputs: [], output: "clay:0", time: 4, price: 15 },
-    { id: "clayworker", name: msg("Clay pit worker"), inputs: [], output: "clay:1", time: 8, price: 30 },
-    { id: "clamp", name: msg("Charcoal clamp"), inputs: [{ item: "wood:3", count: 1 }], output: "ash:2", time: 6, price: 60 },
-    { id: "quern", name: msg("Quern"), inputs: [{ item: "grain:1", count: 2 }], output: "bread:0", time: 4, price: 25 },
+    { id: "workbench", name: msg("Workbench"), inputs: [], workbench: true, time: 4, price: 20 },
+    { id: "dryingrack", name: msg("Drying rack"), inputs: [], output: "clay:2", time: 8, price: 15 },
+    { id: "clayworker", name: msg("Clay pit worker"), inputs: [], output: "clay:3", time: 16, price: 30 },
+    { id: "clamp", name: msg("Charcoal clamp"), inputs: [{ item: "wood:3", count: 1 }], output: "ash:2", time: 1.5, price: 60 },
+    { id: "quern", name: msg("Quern"), inputs: [{ item: "grain:1", count: 2 }], output: "bread:0", time: 1, price: 25 },
     {
       id: "brickmould",
       name: msg("Brick mould"),
       inputs: [{ item: "clay:2", count: 1 }, { item: "reed:1", count: 1 }],
       output: "brick:0",
-      time: 6,
+      time: 1.5,
       price: 25,
       size: 2,
     },
@@ -129,7 +135,7 @@ export const FIRE_CLAY: EraDef = {
       name: msg("Potter's wheel"),
       inputs: [{ item: "clay:1", count: 1 }, { item: "water:0", count: 1 }],
       output: "pottery:0",
-      time: 5,
+      time: 1.25,
       price: 25,
       size: 2,
     },
@@ -138,17 +144,17 @@ export const FIRE_CLAY: EraDef = {
       name: msg("Oven"),
       inputs: [{ item: "bread:1", count: 1 }, { item: "ash:1", count: 1 }],
       output: "bread:2",
-      time: 8,
+      time: 2,
       price: 90,
       size: 2,
     },
-    { id: "crusher", name: msg("Ore crusher"), inputs: [{ item: "ore:1", count: 2 }], output: "ore:2", time: 8, price: 90, size: 2 },
-    { id: "kiln", name: msg("Kiln"), inputs: [{ item: "pottery:2", count: 2 }], output: "pottery:3", time: 10, price: 180, size: 2 },
+    { id: "crusher", name: msg("Ore crusher"), inputs: [{ item: "ore:1", count: 2 }], output: "ore:2", time: 2, price: 90, size: 2 },
+    { id: "kiln", name: msg("Kiln"), inputs: [{ item: "pottery:2", count: 2 }], output: "pottery:3", time: 2.5, price: 180, size: 2 },
     // Relief for the Stone Age, so the old chains feed the new ones.
-    { id: "pebblepile", name: msg("Pebble pile"), inputs: [], output: "stone:0", time: 3, price: 15 },
-    { id: "twigpile", name: msg("Twig pile"), inputs: [], output: "wood:0", time: 3, price: 15 },
-    { id: "knapper", name: msg("Knapper"), inputs: [{ item: "flint:1", count: 2 }], output: "flint:2", time: 5, price: 60 },
-    { id: "ropewalk", name: msg("Rope walk"), inputs: [{ item: "fibre:3", count: 2 }], output: "fibre:4", time: 6, price: 240 },
+    { id: "pebblepile", name: msg("Pebble pile"), inputs: [], output: "stone:2", time: 8, price: 15 },
+    { id: "twigpile", name: msg("Twig pile"), inputs: [], output: "wood:2", time: 8, price: 15 },
+    { id: "knapper", name: msg("Knapper"), inputs: [{ item: "flint:1", count: 2 }], output: "flint:2", time: 1.25, price: 60 },
+    { id: "ropewalk", name: msg("Rope walk"), inputs: [{ item: "fibre:3", count: 2 }], output: "fibre:4", time: 1.5, price: 240 },
   ],
   start: ["riverbank", "wildgrass"],
   fromGoal: "hearth",
