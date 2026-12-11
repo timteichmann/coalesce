@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The in-game menu: sound and music on or off, save export and import,
-// and About. It is an overlay drawn over the map in the current era's
-// style; while open it takes all input.
+// The in-game menu: sound and music on or off, saves (export, import,
+// reset progress), play stats and About. It is an overlay drawn over the
+// map in the current era's style; while open it takes all input.
 
 import { t } from "../engine/i18n.ts";
 import type { Gfx } from "../engine/gfx.ts";
+import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { musicSetting, soundSetting } from "../engine/setting.ts";
 import type { EraStyle } from "../play/style.ts";
@@ -18,11 +19,16 @@ export interface MenuActions {
   /** Picks a save file and loads it; resolves with an error message, or null. */
   importSave(): Promise<string | null>;
   openSource(): void;
+  /** Wipes the game and starts over (the page reloads). */
+  resetProgress(): Promise<void>;
+  /** Key numbers of the current run, or null without stats. */
+  stats(): Summary | null;
+  exportStats(): void;
   /** Plays the button sound. */
   click(): void;
 }
 
-type Page = "main" | "confirm" | "about";
+export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "about";
 
 interface Button {
   x: number;
@@ -38,7 +44,7 @@ const GAP = 4;
 
 export class Menu {
   open = false;
-  private page: Page = "main";
+  private page: MenuPage = "main";
   private buttons: Button[] = [];
   private message: string | null = null;
   private readonly actions: MenuActions;
@@ -47,9 +53,9 @@ export class Menu {
     this.actions = actions;
   }
 
-  show(): void {
+  show(page: MenuPage = "main"): void {
     this.open = true;
-    this.page = "main";
+    this.page = page;
     this.message = null;
   }
 
@@ -76,8 +82,11 @@ export class Menu {
     g.rect(0, 0, g.width, g.height, "0", 0.55);
     const items = this.items();
     const lines = this.lines();
-    const h = 22 + lines.length * 10 + (lines.length > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
-    const w = BUTTON_W + 20;
+    const rows = this.page === "stats" ? this.statRows() : [];
+    const texts = lines.length + rows.length;
+    const h = 22 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
+    const rowW = Math.max(0, ...rows.map(([l, v]) => g.measureText(l) + g.measureText(v) + 12));
+    const w = Math.min(g.width - 4, Math.max(BUTTON_W, rowW) + 20);
     const x = Math.floor((g.width - w) / 2);
     let y = Math.floor((g.height - h) / 2);
     g.panel(x, y, w, h, style.panel);
@@ -88,9 +97,14 @@ export class Menu {
       g.text(line, x + w / 2, y, { ...text, key: style.accent });
       y += 10;
     }
-    if (lines.length > 0) y += 4;
+    for (const [label, value] of rows) {
+      g.text(label, x + 10, y, { ...text, align: "left" });
+      g.text(value, x + w - 10, y, { ...text, key: style.accent, align: "right" });
+      y += 10;
+    }
+    if (texts > 0) y += 4;
     for (const it of items) {
-      const bx = x + 10;
+      const bx = x + Math.floor((w - BUTTON_W) / 2);
       g.panel(bx, y, BUTTON_W, BUTTON_H, style.accent);
       g.text(it.label, bx + BUTTON_W / 2, y + 6, text);
       this.buttons.push({ x: bx, y, w: BUTTON_W, h: BUTTON_H, run: it.run });
@@ -100,55 +114,120 @@ export class Menu {
   }
 
   private title(): string {
-    return this.page === "about" ? t("About") : this.page === "confirm" ? t("Import save") : t("Menu");
+    switch (this.page) {
+      case "about":
+        return t("About");
+      case "saves":
+        return t("Saves");
+      case "import":
+        return t("Import save");
+      case "reset":
+        return t("Reset progress");
+      case "stats":
+        return t("Play stats");
+      case "main":
+        return t("Menu");
+    }
   }
 
   private lines(): string[] {
-    if (this.page === "confirm") return [t("This replaces your game.")];
+    if (this.page === "import") return [t("This replaces your game.")];
+    if (this.page === "reset") return [t("This deletes your game"), t("and starts over from zero.")];
     if (this.page === "about") {
       return [`Coalesce ${__APP_VERSION__}`, __APP_BUILD__, t("Free software: AGPL-3.0"), t("Name and logo reserved")];
     }
     return [];
   }
 
-  private items(): { label: string; run: () => void }[] {
-    if (this.page === "confirm") {
-      return [
-        {
-          label: t("Choose file"),
-          run: () => {
-            void this.actions.importSave().then((err) => {
-              this.message = err;
-            });
-          },
-        },
-        { label: t("Back"), run: () => this.go("main") },
-      ];
-    }
-    if (this.page === "about") {
-      return [
-        { label: t("Source code"), run: () => this.actions.openSource() },
-        { label: t("Back"), run: () => this.go("main") },
-      ];
-    }
-    return [
-      { label: soundSetting.get() ? t("Sound: on") : t("Sound: off"), run: () => void soundSetting.toggle() },
-      { label: musicSetting.get() ? t("Music: on") : t("Music: off"), run: () => void musicSetting.toggle() },
-      {
-        label: t("Export save"),
-        run: () => {
-          this.actions.exportSave();
-          this.message = t("Saved to your downloads");
-        },
-      },
-      { label: t("Import save"), run: () => this.go("confirm") },
-      { label: t("About"), run: () => this.go("about") },
-      { label: t("Close"), run: () => this.close() },
+  /** Label and value per line of the stats page: the numbers a pacing model needs. */
+  private statRows(): [string, string][] {
+    const s = this.actions.stats();
+    if (!s) return [[t("No stats yet"), ""]];
+    const minutes = s.activeMs / 60_000;
+    const rate = (n: number) => (minutes > 0 ? t("{n} at {r}/min", { n, r: (n / minutes).toFixed(1) }) : String(n));
+    const secs = (ms: number) => t("{n} s", { n: (ms / 1000).toFixed(1) });
+    const rows: [string, string][] = [
+      [t("Play time"), clock(s.activeMs)],
+      [t("Sessions"), String(s.sessions)],
+      [t("Merges"), rate(s.merges)],
+      [t("Spawner taps"), rate(s.taps)],
+      [t("Time per merge"), secs(s.mergeGap)],
+      [t("Time per tap"), secs(s.tapGap)],
+      [t("Drag time"), secs(s.mergeHold)],
+      [t("Drag distance"), t("{n} tiles", { n: s.mergeDist.toFixed(1) })],
+      [t("Land bought"), String(s.count.plot ?? 0)],
     ];
+    const era = s.eras.length;
+    if (era > 0) rows.push([t("Era {n} reached", { n: era + 1 }), clock(s.eras[era - 1]!)]);
+    return rows;
   }
 
-  private go(page: Page): void {
+  private items(): { label: string; run: () => void }[] {
+    const back = (page: MenuPage) => ({ label: t("Back"), run: () => this.go(page) });
+    switch (this.page) {
+      case "import":
+        return [
+          {
+            label: t("Choose file"),
+            run: () => {
+              void this.actions.importSave().then((err) => {
+                this.message = err;
+              });
+            },
+          },
+          back("saves"),
+        ];
+      case "reset":
+        return [{ label: t("Delete and start over"), run: () => void this.actions.resetProgress() }, back("saves")];
+      case "saves":
+        return [
+          {
+            label: t("Export save"),
+            run: () => {
+              this.actions.exportSave();
+              this.message = t("Saved to your downloads");
+            },
+          },
+          { label: t("Import save"), run: () => this.go("import") },
+          { label: t("Reset progress"), run: () => this.go("reset") },
+          back("main"),
+        ];
+      case "stats":
+        return [
+          {
+            label: t("Export stats as CSV"),
+            run: () => {
+              this.actions.exportStats();
+              this.message = t("Saved to your downloads");
+            },
+          },
+          back("main"),
+        ];
+      case "about":
+        return [{ label: t("Source code"), run: () => this.actions.openSource() }, back("main")];
+      case "main":
+        return [
+          { label: soundSetting.get() ? t("Sound: on") : t("Sound: off"), run: () => void soundSetting.toggle() },
+          { label: musicSetting.get() ? t("Music: on") : t("Music: off"), run: () => void musicSetting.toggle() },
+          { label: t("Saves"), run: () => this.go("saves") },
+          { label: t("Play stats"), run: () => this.go("stats") },
+          { label: t("About"), run: () => this.go("about") },
+          { label: t("Close"), run: () => this.close() },
+        ];
+    }
+  }
+
+  private go(page: MenuPage): void {
     this.page = page;
     this.message = null;
   }
+}
+
+/** Ms as m:ss, or h:mm:ss from an hour on. */
+export function clock(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }

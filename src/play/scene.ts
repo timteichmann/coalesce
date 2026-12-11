@@ -11,8 +11,11 @@
 // offers it for sale. Around the land lies the wild (ground.ts), with
 // animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
+// Each action is also reported to the play stats (core/stats.ts) with how
+// long the finger was down and how far the drag went.
 
 import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
 import { ChunkLayer, scaleFor } from "../engine/chunks.ts";
@@ -45,10 +48,14 @@ const HELD_SCALE = 1.15;
 const GRID_FADE = 0.15;
 const TICK = 1 / TICKS_PER_SECOND;
 
+/** What the game asks of its host: the menu's actions, and where to report play stats. */
+export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInput): void };
+
+/** `since` is the clock time the finger went down. */
 type Hold =
-  | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean }
-  | { kind: "spawner"; from: At; start: PointerAt; at: PointerAt; moved: boolean }
-  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean };
+  | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
+  | { kind: "spawner"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
+  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
 
 interface Button {
   x: number;
@@ -85,10 +92,12 @@ export class GameScene implements Scene {
   private gridFade = 0;
 
   private readonly menu: Menu;
+  private readonly record: (input: StatInput) => void;
   private readonly journal = new Journal(() => audio.play("button"));
 
-  constructor(world: World, changed: () => void, actions: Omit<MenuActions, "click">, clock: () => number = () => performance.now() / 1000) {
+  constructor(world: World, changed: () => void, actions: GameActions, clock: () => number = () => performance.now() / 1000) {
     this.world = world;
+    this.record = actions.record ?? (() => {});
     this.changed = changed;
     this.clock = clock;
     this.terrain = new Terrain(world, eraStyle(world.cat.eras[world.era]!.id).fog);
@@ -197,9 +206,10 @@ export class GameScene implements Scene {
     const w = this.world;
     this.ambient.touch(this.clock());
     this.ambient.startle(this.cam.toWorldX(p.dx), this.cam.toWorldY(p.dy), this.clock());
-    if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false };
-    else if (w.spawnerAt(at.x, at.y) >= 0) this.hold = { kind: "spawner", from: at, start: p, at: p, moved: false };
-    else this.hold = { kind: "pan", start: p, at: p, moved: false };
+    const since = this.clock();
+    if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false, since };
+    else if (w.spawnerAt(at.x, at.y) >= 0) this.hold = { kind: "spawner", from: at, start: p, at: p, moved: false, since };
+    else this.hold = { kind: "pan", start: p, at: p, moved: false, since };
     return true;
   }
 
@@ -221,10 +231,11 @@ export class GameScene implements Scene {
     this.hold = null;
     if (!h) return;
     const w = this.world;
+    const held = Math.round((this.clock() - h.since) * 1000);
     if (!h.moved) {
       // A tap.
       const at = this.tileAt(p);
-      if (h.kind === "spawner") return this.apply(tap(w, h.from));
+      if (h.kind === "spawner") return this.apply(tap(w, h.from), held);
       this.plot = null;
       if (h.kind === "item") {
         this.selected = this.same(this.selected, at) ? null : at;
@@ -237,7 +248,7 @@ export class GameScene implements Scene {
       return;
     }
     if (h.kind === "pan") return;
-    this.apply(drag(w, h.from, this.dropAt(p)));
+    this.apply(drag(w, h.from, this.dropAt(p)), held);
   }
 
   pointerCancel(): void {
@@ -260,7 +271,46 @@ export class GameScene implements Scene {
     return !!a && a.x === b.x && a.y === b.y;
   }
 
-  private apply(e: GameEvent): void {
+  /** Reports an action to the play stats. */
+  private note(e: GameEvent, hold: number): void {
+    const w = this.world;
+    const cat = w.cat;
+    const dist = "from" in e && "to" in e ? Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y) * 10) / 10 : 0;
+    const base = { dist, hold, tick: w.tick };
+    const item = (id: number) => ({ item: cat.key[id]!, level: cat.level[id]! });
+    const spawnerAt = (at: At) => {
+      const i = w.spawnerAt(at.x, at.y);
+      return { item: i >= 0 ? cat.spawners[w.spawners[i]!.kind]!.key : "", level: -1 };
+    };
+    switch (e.kind) {
+      case "none":
+        return;
+      case "merge":
+        this.record({ kind: e.recipe ? "recipe" : "merge", ...item(e.item), ...base });
+        if (e.newEra) this.record({ kind: "era", item: cat.eras[w.era]!.id, level: -1, ...base });
+        return;
+      case "spawner-made":
+        return this.record({ kind: "spawner", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
+      case "spawn":
+        return this.record({ kind: "spawn", ...item(e.item), ...base });
+      case "empty":
+      case "full":
+        return this.record({ kind: e.kind, ...spawnerAt(e.at), ...base });
+      case "move":
+      case "swap": {
+        // After the action the dragged thing sits on `to`.
+        const id = w.itemAt(e.to.x, e.to.y);
+        return this.record({ kind: e.kind, ...(id >= 0 ? item(id) : spawnerAt(e.to)), ...base });
+      }
+      case "sold":
+        return this.record({ kind: "sell", ...item(e.item), ...base });
+      case "plot":
+        return this.record({ kind: "plot", item: `${e.px},${e.py}`, level: -1, ...base });
+    }
+  }
+
+  private apply(e: GameEvent, hold = 0): void {
+    this.note(e, hold);
     if ("found" in e && e.found) this.journal.unseen = true;
     switch (e.kind) {
       case "none":

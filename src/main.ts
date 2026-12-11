@@ -7,6 +7,7 @@
 
 import { SaveManager, exportSave, importSave } from "./core/saves.ts";
 import type { GameState } from "./core/state.ts";
+import { Stats, statsCsv, summarize } from "./core/stats.ts";
 import { audio } from "./engine/audio.ts";
 import { setBitmaps } from "./engine/bake.ts";
 import { Display } from "./engine/display.ts";
@@ -111,12 +112,15 @@ screenAwake.request();
 registerServiceWorker();
 
 // Load the save after the first frame is up, so start-up never waits on storage.
-const saves = new SaveManager(await openStorage("coalesce"));
+const storage = await openStorage("coalesce");
+const saves = new SaveManager(storage);
 saves.attach(document, window);
 const state: GameState = await saves.load();
 if (stressParam === null) {
+  const stats = await Stats.open(storage);
+  stats.attach(document, window);
   const world = World.fromSave(gameCatalog(), state);
-  // Once an import starts, the old game must not save over it before the reload.
+  // Once an import or reset starts, the old game must not save over it before the reload.
   let importing = false;
   const game = new GameScene(
     world,
@@ -142,10 +146,23 @@ if (stressParam === null) {
         }
       },
       openSource: () => void window.open(SOURCE_URL, "_blank", "noopener"),
+      resetProgress: async () => {
+        importing = true;
+        stats.newRun();
+        await stats.flush();
+        await saves.reset();
+        location.reload();
+      },
+      record: (input) => stats.note(input),
+      stats: () => summarize(stats.rows, stats.run),
+      exportStats: () => {
+        const now = new Date();
+        downloadText(`coalesce-stats-${now.toISOString().slice(0, 10)}.csv`, statsCsv(stats.rows), "text/csv");
+      },
     },
   );
   scenes.go(game);
   loop.wake();
-  if (dev) Object.assign(dev, { saves, world, game });
+  if (dev) Object.assign(dev, { saves, stats, world, game });
 }
 console.info(`Coalesce ${__APP_VERSION__} (${__APP_BUILD__})`);

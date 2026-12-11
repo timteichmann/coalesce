@@ -47,14 +47,14 @@ describe("drag", () => {
 
   it("merges same items one level up and frees the source", () => {
     const w = withItems([[0, 0, "rock:2"], [1, 0, "rock:2"]]);
-    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("rock:3") });
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("rock:3"), recipe: false });
     expect(w.itemAt(mid + 1, mid)).toBe(id("rock:3"));
     expect(w.itemAt(mid, mid)).toBe(-1);
   });
 
   it("merges different items by recipe", () => {
     const w = withItems([[0, 0, "wood:1"], [1, 0, "rock:1"]]);
-    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("tool:0") });
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("tool:0"), recipe: true });
   });
 
   it("swaps items that don't merge, including two level-6 items", () => {

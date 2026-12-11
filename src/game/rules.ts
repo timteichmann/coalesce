@@ -20,7 +20,7 @@ export type GameEvent =
   | { readonly kind: "none" }
   | { readonly kind: "move"; readonly from: At; readonly to: At }
   | { readonly kind: "swap"; readonly from: At; readonly to: At }
-  | { readonly kind: "merge"; readonly from: At; readonly to: At; readonly item: number; readonly newEra: boolean; readonly found: boolean }
+  | { readonly kind: "merge"; readonly from: At; readonly to: At; readonly item: number; readonly recipe: boolean; readonly newEra: boolean; readonly found: boolean }
   | { readonly kind: "spawner-made"; readonly from: At; readonly to: At; readonly spawner: number; readonly found: boolean }
   | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number; readonly found: boolean }
   | { readonly kind: "empty"; readonly at: At }
@@ -95,7 +95,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
     w.era++;
     newEra = true;
   }
-  return { kind: "merge", from, to, item: result.item, newEra, found };
+  return { kind: "merge", from, to, item: result.item, recipe: a !== b, newEra, found };
 }
 
 /** The player taps a spawner: one item from its stock lands on the nearest free tile. */

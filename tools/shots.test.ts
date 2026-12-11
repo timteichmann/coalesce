@@ -14,6 +14,8 @@ import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { tap } from "../src/game/rules.ts";
 import { World } from "../src/game/world.ts";
+import type { Summary } from "../src/core/stats.ts";
+import type { Menu, MenuPage } from "../src/menu/menu.ts";
 import { TitleScene } from "../src/menu/title.ts";
 import { GameScene } from "../src/play/scene.ts";
 import { FakeCanvas, installFakeCanvas } from "./fakeCanvas.ts";
@@ -25,17 +27,38 @@ const SCREENS = [
   { name: "tablet", w: 768, h: 1024, dpr: 2 },
 ] as const;
 
-/** A fresh game with a few items tapped out of the start spawners. */
-function startedGame(): Scene {
-  const world = World.fromSave(gameCatalog(), newState(7));
-  for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
-  // A fixed clock keeps the animals in the same places on every run.
-  return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {} }, () => 0);
+/** Stats as after about half an hour of play, for the stats page. */
+const SAMPLE_STATS: Summary = {
+  activeMs: 1_874_000,
+  sessions: 3,
+  count: { plot: 4 },
+  merges: 312,
+  taps: 655,
+  mergeGap: 2350,
+  tapGap: 820,
+  mergeHold: 610,
+  mergeDist: 2.2,
+  eras: [1_712_000],
+};
+
+/** A fresh game with a few items tapped out of the start spawners, optionally with a menu page open. */
+function startedGame(page?: MenuPage): () => Scene {
+  return () => {
+    const world = World.fromSave(gameCatalog(), newState(7));
+    for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
+    const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} };
+    // A fixed clock keeps the animals in the same places on every run.
+    const scene = new GameScene(world, () => {}, actions, () => 0);
+    if (page) (scene as unknown as { menu: Menu }).menu.show(page);
+    return scene;
+  };
 }
 
 const SCENES: Record<string, () => Scene> = {
   title: () => new TitleScene(),
-  game: startedGame,
+  game: startedGame(),
+  "menu-stats": startedGame("stats"),
+  "menu-reset": startedGame("reset"),
 };
 
 describe.runIf(process.env["SHOTS"])("shots", () => {
