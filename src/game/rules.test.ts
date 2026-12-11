@@ -308,11 +308,15 @@ describe("machines", () => {
 
   it("stop when no tile around them is free, and go on once one is", () => {
     const w = rich("rock:1");
-    // A corner of the land: only three tiles around it are owned.
+    // A corner of the land: two straight neighbours are owned; the diagonal one never counts.
     const corner = { x: mid - 4, y: mid - 4 };
     build(w, digger, corner);
-    expect(run(w, ticks(3)).length).toBe(3);
+    expect(run(w, ticks(2)).map((e) => "to" in e && e.to)).toEqual([
+      { x: mid - 4, y: mid - 3 },
+      { x: mid - 3, y: mid - 4 },
+    ]);
     expect(run(w, ticks(2))).toEqual([]);
+    expect(w.itemAt(mid - 3, mid - 3)).toBe(-1);
     expect(w.machines[0]!.progress).toBe(cat.machines[digger]!.workTicks);
     w.setItem(mid - 4, mid - 3, -1);
     expect(run(w, 1)).toMatchObject([{ kind: "made", to: { x: mid - 4, y: mid - 3 } }]);

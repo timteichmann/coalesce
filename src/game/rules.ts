@@ -278,9 +278,9 @@ function work(w: World, index: number): GameEvent | null {
 }
 
 /**
- * The first free tile around a machine's footprint: the row below first
- * (in front of it), then the right and left sides, the row above, and the
- * corners last.
+ * The first free tile straight next to a machine's footprint (never
+ * diagonal): the row below first (in front of it), then the right and left
+ * sides, then the row above.
  */
 function outputTile(w: World, m: Machine, size: number): At | null {
   const { x, y } = m;
@@ -288,9 +288,6 @@ function outputTile(w: World, m: Machine, size: number): At | null {
   for (let i = 0; i < size; i++) if (w.free(x + size, y + i)) return { x: x + size, y: y + i };
   for (let i = 0; i < size; i++) if (w.free(x - 1, y + i)) return { x: x - 1, y: y + i };
   for (let i = 0; i < size; i++) if (w.free(x + i, y - 1)) return { x: x + i, y: y - 1 };
-  for (const [cx, cy] of [[x - 1, y + size], [x + size, y + size], [x - 1, y - 1], [x + size, y - 1]] as const) {
-    if (w.free(cx, cy)) return { x: cx, y: cy };
-  }
   return null;
 }
 
