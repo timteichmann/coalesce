@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Boot: display, input, scenes, the frame recorder and the loop, plus the
-// URL experiments, the ?perf overlay, the service worker and the save.
-// Audio joins here once it is built.
+// URL experiments, the ?perf overlay, the service worker, the save and
+// then the game. Audio joins here once it is built.
 
 import { SaveManager } from "./core/saves.ts";
 import type { GameState } from "./core/state.ts";
@@ -18,7 +18,10 @@ import { PerfOverlay } from "./engine/perf.ts";
 import { Recorder } from "./engine/recorder.ts";
 import { SceneManager } from "./engine/scene.ts";
 import { openStorage } from "./engine/storage.ts";
+import { gameCatalog } from "./game/eras/index.ts";
+import { World } from "./game/world.ts";
 import { TitleScene } from "./menu/title.ts";
+import { GameScene } from "./play/scene.ts";
 import { registerServiceWorker } from "./sw.ts";
 
 const canvas = document.getElementById("game");
@@ -101,5 +104,11 @@ registerServiceWorker();
 const saves = new SaveManager(await openStorage("coalesce"));
 saves.attach(document, window);
 const state: GameState = await saves.load();
-if (dev) Object.assign(dev, { saves, state });
+if (stressParam === null) {
+  const world = World.fromSave(gameCatalog(), state);
+  const game = new GameScene(world, () => saves.changed(() => world.toSave()));
+  scenes.go(game);
+  loop.wake();
+  if (dev) Object.assign(dev, { saves, world, game });
+}
 console.info(`Coalesce ${__APP_VERSION__} (${__APP_BUILD__})`);

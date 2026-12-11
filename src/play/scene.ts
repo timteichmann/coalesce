@@ -1,0 +1,358 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The game: the map with its items and spawners, and the bars around it.
+// One finger taps spawners, drags items to merge or move them, drags
+// spawners to move them and drags the ground to pan; two fingers zoom.
+// Tapping an item selects it (to sell it); tapping wild land next to yours
+// offers it for sale. The simulation runs in fixed ticks while the game is
+// open; the scene only turns input into rule calls and draws the world.
+
+import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { Camera } from "../engine/camera.ts";
+import { ChunkLayer } from "../engine/chunks.ts";
+import type { Fit } from "../engine/display.ts";
+import { t, tr } from "../engine/i18n.ts";
+import type { PointerAt } from "../engine/input.ts";
+import type { Frame, Scene } from "../engine/scene.ts";
+import { Sprite } from "../engine/sprites.ts";
+import { WorldPainter } from "../engine/world.ts";
+import { TICKS_PER_SECOND } from "../game/catalog.ts";
+import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
+import { MAP, PLOT, type World } from "../game/world.ts";
+import { CHUNK, TILE, paintGroundChunk } from "./ground.ts";
+import { eraStyle } from "./style.ts";
+
+/** Device pixels a press may move and still count as a tap. */
+const TAP_SLOP = 12;
+const TICK = 1 / TICKS_PER_SECOND;
+
+const SHADOW = new Sprite(
+  "shadow",
+  Array.from({ length: 5 }, (_, y) =>
+    Array.from({ length: 12 }, (_, x) => (((x - 5.5) / 6) ** 2 + ((y - 2) / 2.6) ** 2 < 1 ? "0" : ".")).join(""),
+  ),
+);
+
+type Hold =
+  | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean }
+  | { kind: "spawner"; from: At; start: PointerAt; at: PointerAt; moved: boolean }
+  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean };
+
+interface Button {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  run: () => void;
+}
+
+export class GameScene implements Scene {
+  private readonly world: World;
+  private readonly changed: () => void;
+  private readonly cam = new Camera();
+  private readonly ground: ChunkLayer;
+  private painter: WorldPainter | null = null;
+  private acc = 0;
+  private hold: Hold | null = null;
+  private selected: At | null = null;
+  private plot: { px: number; py: number } | null = null;
+  private buttons: Button[] = [];
+  private toast: { text: string; time: number } | null = null;
+  private pops: { x: number; y: number; time: number }[] = [];
+  private sinceSave = 0;
+
+  constructor(world: World, changed: () => void) {
+    this.world = world;
+    this.changed = changed;
+    this.ground = new ChunkLayer({
+      size: CHUNK * TILE,
+      cols: MAP / CHUNK,
+      rows: MAP / CHUNK,
+      paint: (ctx, cx, cy, k) => paintGroundChunk(world, ctx, cx, cy, k),
+    });
+    this.cam.setBounds({ x: 0, y: 0, w: MAP * TILE, h: MAP * TILE });
+    this.cam.x = (MAP / 2) * TILE;
+    this.cam.y = (MAP / 2) * TILE;
+    this.cam.minZoom = 0.5;
+  }
+
+  enter(fit: Fit): void {
+    this.cam.setView(fit.deviceW, fit.deviceH);
+    // Fit the start area with a margin.
+    this.cam.zoom = Math.min(fit.deviceW, fit.deviceH) / (9.5 * TILE);
+  }
+
+  resize(fit: Fit): void {
+    this.cam.setView(fit.deviceW, fit.deviceH);
+  }
+
+  update(dt: number): void {
+    this.acc += dt;
+    let ticked = false;
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      step(this.world);
+      ticked = true;
+    }
+    if (ticked) {
+      this.sinceSave += dt;
+      if (this.sinceSave > 2) {
+        this.sinceSave = 0;
+        this.changed();
+      }
+    }
+    if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
+    for (const p of this.pops) p.time -= dt;
+    this.pops = this.pops.filter((p) => p.time > 0);
+  }
+
+  animating(): boolean {
+    if (this.hold || this.toast || this.pops.length > 0 || this.ground.busy()) return true;
+    const cat = this.world.cat;
+    return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
+  }
+
+  // ---- input ----
+
+  private tileAt(p: PointerAt): At {
+    return { x: Math.floor(this.cam.toWorldX(p.dx) / TILE), y: Math.floor(this.cam.toWorldY(p.dy) / TILE) };
+  }
+
+  pointerDown(p: PointerAt): boolean {
+    for (const b of this.buttons) {
+      if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
+        b.run();
+        return true;
+      }
+    }
+    const at = this.tileAt(p);
+    const w = this.world;
+    if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false };
+    else if (w.spawnerAt(at.x, at.y) >= 0) this.hold = { kind: "spawner", from: at, start: p, at: p, moved: false };
+    else this.hold = { kind: "pan", start: p, at: p, moved: false };
+    return true;
+  }
+
+  pointerMove(p: PointerAt): void {
+    const h = this.hold;
+    if (!h) return;
+    if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
+    if (h.kind === "pan" && h.moved) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
+    h.at = p;
+  }
+
+  pointerUp(p: PointerAt): void {
+    const h = this.hold;
+    this.hold = null;
+    if (!h) return;
+    const w = this.world;
+    if (!h.moved) {
+      // A tap.
+      const at = this.tileAt(p);
+      if (h.kind === "spawner") return this.apply(tap(w, h.from));
+      this.plot = null;
+      if (h.kind === "item") {
+        this.selected = this.same(this.selected, at) ? null : at;
+        return;
+      }
+      this.selected = null;
+      const px = Math.floor(at.x / PLOT);
+      const py = Math.floor(at.y / PLOT);
+      if (!w.owned(at.x, at.y) && canBuyPlot(w, px, py)) this.plot = { px, py };
+      return;
+    }
+    if (h.kind === "pan") return;
+    const to = this.tileAt(p);
+    this.apply(drag(w, h.from, to));
+  }
+
+  pointerCancel(): void {
+    this.hold = null;
+  }
+
+  pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
+    this.cam.pinch(cx, cy, ratio, panX, panY);
+  }
+
+  wheel(cx: number, cy: number, steps: number): void {
+    this.cam.wheel(cx, cy, steps);
+  }
+
+  private same(a: At | null, b: At): boolean {
+    return !!a && a.x === b.x && a.y === b.y;
+  }
+
+  private apply(e: GameEvent): void {
+    switch (e.kind) {
+      case "none":
+        return;
+      case "merge":
+      case "spawner-made":
+        this.pops.push({ x: e.to.x, y: e.to.y, time: 0.18 });
+        if (e.kind === "merge" && e.newEra) this.say(t("A new era begins!"));
+        this.selected = null;
+        break;
+      case "move":
+      case "swap":
+        if (this.selected && this.same(this.selected, e.from)) this.selected = e.to;
+        break;
+      case "spawn":
+        this.pops.push({ x: e.to.x, y: e.to.y, time: 0.15 });
+        break;
+      case "empty":
+        this.say(t("Empty: it refills over time"));
+        return;
+      case "full":
+        this.say(t("No free space nearby"));
+        return;
+      case "sold":
+        this.selected = null;
+        break;
+      case "plot":
+        this.plot = null;
+        for (let y = e.py * PLOT; y < (e.py + 1) * PLOT; y++) {
+          for (let x = e.px * PLOT; x < (e.px + 1) * PLOT; x++) this.ground.invalidate(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+        }
+        break;
+    }
+    this.changed();
+  }
+
+  private say(text: string): void {
+    this.toast = { text, time: 1.6 };
+  }
+
+  // ---- drawing ----
+
+  draw(frame: Frame): void {
+    const { ctx, gfx, fit } = frame;
+    const p = (this.painter ??= new WorldPainter(ctx));
+    const w = this.world;
+    const cat = w.cat;
+    p.begin(this.cam);
+    p.clear("0");
+    this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
+
+    const v = this.cam.visible();
+    const x0 = Math.max(0, Math.floor(v.x / TILE) - 1);
+    const y0 = Math.max(0, Math.floor(v.y / TILE) - 1);
+    const x1 = Math.min(MAP - 1, Math.ceil((v.x + v.w) / TILE));
+    const y1 = Math.min(MAP - 1, Math.ceil((v.y + v.h) / TILE));
+    const lifted = this.hold && this.hold.kind !== "pan" && this.hold.moved ? this.hold.from : null;
+    const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
+
+    // Land for sale: outline the offered plot.
+    if (this.plot) {
+      const px = this.plot.px * PLOT * TILE;
+      const py = this.plot.py * PLOT * TILE;
+      p.rect(px, py, PLOT * TILE, PLOT * TILE, "B", 0.18);
+    }
+    if (this.selected) p.rect(this.selected.x * TILE, this.selected.y * TILE, TILE, TILE, "B", 0.25);
+
+    // Shadows first, so no shadow falls over a neighbour.
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (w.cell(x, y) !== 0 && !isLifted(x, y)) p.shadow(SHADOW, x * TILE + 2, y * TILE + 12, 12, 5, 0.28);
+      }
+    }
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const c = w.cell(x, y);
+        if (c === 0 || isLifted(x, y)) continue;
+        const pop = this.pops.find((q) => q.x === x && q.y === y);
+        const scale = pop ? 1 + pop.time * 1.4 : 1;
+        if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE, "normal", 1, scale);
+        else this.drawSpawner(p, -c - 1, x, y, scale);
+      }
+    }
+
+    // The held item follows the finger, lifted.
+    if (lifted && this.hold) {
+      const wx = this.cam.toWorldX(this.hold.at.dx) - TILE / 2;
+      const wy = this.cam.toWorldY(this.hold.at.dy) - TILE * 0.9;
+      p.shadow(SHADOW, wx + 1, wy + 16, 14, 6, 0.22);
+      const c = w.cell(lifted.x, lifted.y);
+      if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy - 3, "normal", 1, 1.15);
+      else if (c < 0) this.drawSpawner(p, -c - 1, wx / TILE, (wy - 3) / TILE, 1.1);
+    }
+
+    this.drawBars(gfx, fit);
+  }
+
+  private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
+    const w = this.world;
+    const s = w.spawners[index]!;
+    const kind = w.cat.spawners[s.kind]!;
+    const own = spawnerSprite(w.cat, s.kind);
+    const x = tx * TILE;
+    const y = ty * TILE;
+    if (own) p.sprite(own, x, y, "normal", 1, scale);
+    else {
+      p.sprite(platformSprite(), x, y, "normal", 1, scale);
+      p.sprite(itemSprite(w.cat, kind.items[0]!), x, y - 4, "normal", 1, scale * 0.8);
+    }
+    // Stock: a small bar under the spawner.
+    const fill = s.stock / kind.stock;
+    p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
+    if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "A" : "z");
+  }
+
+  private drawBars(gfx: Frame["gfx"], fit: Fit): void {
+    const w = this.world;
+    const cat = w.cat;
+    const era = cat.eras[w.era]!;
+    const style = eraStyle(era.id);
+    gfx.begin(fit.scale, fit.width, fit.height);
+    this.buttons = [];
+    const text = { key: style.text, shadow: style.shadow };
+
+    // Top bar: currency of the current era.
+    gfx.panel(-1, -1, gfx.width + 2, 15, style.panel);
+    gfx.text(`${w.currencies[w.era]} ${tr(era.currency)}`, 5, 3, text);
+    gfx.text(tr(era.name), gfx.width - 5, 3, { ...text, align: "right" });
+
+    // Bottom panel for a selection.
+    const panelH = 30;
+    const py = gfx.height - panelH;
+    if (this.selected) {
+      const item = w.itemAt(this.selected.x, this.selected.y);
+      if (item < 0) this.selected = null;
+      else {
+        gfx.panel(-1, py, gfx.width + 2, panelH + 1, style.panel);
+        gfx.text(tr(cat.name[item]!), 6, py + 5, text);
+        gfx.text(t("Level {n}", { n: cat.level[item]! }), 6, py + 17, { ...text, key: style.accent });
+        const price = cat.price[item]!;
+        const at = this.selected;
+        this.button(gfx, t("Sell {n}", { n: price }), gfx.width - 6, py + 7, style, () => this.apply(sell(w, at)));
+      }
+    } else if (this.plot) {
+      const cost = plotPrice(w);
+      gfx.panel(-1, py, gfx.width + 2, panelH + 1, style.panel);
+      gfx.text(t("Wild land"), 6, py + 5, text);
+      gfx.text(t("{n} {currency}", { n: cost, currency: tr(era.currency) }), 6, py + 17, { ...text, key: style.accent });
+      const plot = this.plot;
+      this.button(gfx, t("Buy"), gfx.width - 6, py + 7, style, () => {
+        const e = buyPlot(w, plot.px, plot.py);
+        if (e.kind === "none") this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+        else this.apply(e);
+      });
+    }
+
+    if (this.toast) {
+      const tw = gfx.measureText(this.toast.text) + 12;
+      const ty = (this.selected || this.plot ? py : gfx.height) - 22;
+      gfx.panel(Math.floor((gfx.width - tw) / 2), ty, tw, 15, style.panel);
+      gfx.text(this.toast.text, Math.floor(gfx.width / 2), ty + 4, { ...text, align: "center" });
+    }
+  }
+
+  /** A button right-aligned at `right`. */
+  private button(gfx: Frame["gfx"], label: string, right: number, y: number, style: ReturnType<typeof eraStyle>, run: () => void): void {
+    const bw = gfx.measureText(label) + 14;
+    const x = right - bw;
+    gfx.panel(x, y, bw, 16, style.accent);
+    gfx.text(label, x + Math.floor(bw / 2), y + 5, { key: style.text, shadow: style.shadow, align: "center" });
+    this.buttons.push({ x, y, w: bw, h: 16, run });
+  }
+}

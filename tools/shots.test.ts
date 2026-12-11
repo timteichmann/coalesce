@@ -10,7 +10,12 @@ import { describe, it } from "vitest";
 import { fit } from "../src/engine/display.ts";
 import { Gfx, type Draw2D } from "../src/engine/gfx.ts";
 import { SceneManager, type Scene } from "../src/engine/scene.ts";
+import { newState } from "../src/core/state.ts";
+import { gameCatalog } from "../src/game/eras/index.ts";
+import { tap } from "../src/game/rules.ts";
+import { World } from "../src/game/world.ts";
 import { TitleScene } from "../src/menu/title.ts";
+import { GameScene } from "../src/play/scene.ts";
 import { FakeCanvas, installFakeCanvas } from "./fakeCanvas.ts";
 import { encodePng } from "./png.ts";
 
@@ -20,8 +25,16 @@ const SCREENS = [
   { name: "tablet", w: 768, h: 1024, dpr: 2 },
 ] as const;
 
+/** A fresh game with a few items tapped out of the start spawners. */
+function startedGame(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
+  return new GameScene(world, () => {});
+}
+
 const SCENES: Record<string, () => Scene> = {
   title: () => new TitleScene(),
+  game: startedGame,
 };
 
 describe.runIf(process.env["SHOTS"])("shots", () => {
@@ -35,7 +48,8 @@ describe.runIf(process.env["SHOTS"])("shots", () => {
         const ctx = canvas.getContext("2d") as unknown as Draw2D;
         const scenes = new SceneManager(f);
         scenes.go(make());
-        scenes.update(1 / 60);
+        // Enough frames for the chunk layer to bake what it shows.
+        for (let i = 0; i < 3; i++) scenes.update(1 / 60);
         scenes.draw({ ctx, gfx: new Gfx(ctx), fit: f });
         const file = `shots/${name}-${screen.name}.png`;
         writeFileSync(file, encodePng(canvas.width, canvas.height, canvas.data));

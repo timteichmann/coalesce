@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The look of bars and menus per era: every era dresses its interface in
+// its own materials (stone and hide first, later wood, brass, glass...).
+
+export interface EraStyle {
+  /** Panel colour (a palette key; shading uses its ramp). */
+  readonly panel: string;
+  /** Text colour and its drop shadow. */
+  readonly text: string;
+  readonly shadow: string;
+  /** Accent for highlights and buttons. */
+  readonly accent: string;
+}
+
+const STYLES: Readonly<Record<string, EraStyle>> = {
+  stone: { panel: "c", text: "g", shadow: "a", accent: "l" },
+};
+
+const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4" };
+
+export function eraStyle(eraId: string): EraStyle {
+  return STYLES[eraId] ?? FALLBACK;
+}
