@@ -39,6 +39,8 @@ export type GameEvent =
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
+  /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1). */
+  | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   | { readonly kind: "bench"; readonly machine: number; readonly output: number }
@@ -181,6 +183,15 @@ export function tap(w: World, at: At): GameEvent {
   if (s.stock <= 0) return { kind: "empty", at };
   const to = nearestFree(w, at);
   if (!to) return { kind: "full", at };
+  const item = takeFromSpawner(w, index);
+  const found = w.discover(item);
+  w.setItem(to.x, to.y, item);
+  return { kind: "spawn", from: at, to, item, found };
+}
+
+/** Takes one item out of a spawner's stock (which must not be empty), picked by weight. */
+function takeFromSpawner(w: World, index: number): number {
+  const s = w.spawners[index]!;
   const kind = w.cat.spawners[s.kind]!;
   const r = random(w.random);
   let pick = kind.items.length - 1;
@@ -190,12 +201,9 @@ export function tap(w: World, at: At): GameEvent {
       break;
     }
   }
-  const item = kind.items[pick]!;
-  const found = w.discover(item);
-  w.setItem(to.x, to.y, item);
   if (s.stock === kind.stock) s.timer = 0;
   s.stock--;
-  return { kind: "spawn", from: at, to, item, found };
+  return kind.items[pick]!;
 }
 
 /** The player sells the item on a tile for its era's currency. */
@@ -353,9 +361,13 @@ export function machineStatus(w: World, index: number): MachineStatus {
 
 const NO_EVENTS: readonly GameEvent[] = [];
 
+/** A machine reaches for one item next to it every this many ticks. */
+export const PULL_TICKS = 5;
+
 /**
- * Advances the world by one tick: spawners refill and machines work.
- * Returns what machines made, for the scene to show.
+ * Advances the world by one tick: spawners refill, machines take inputs
+ * from next to them and work. Returns what machines took and made, for
+ * the scene to show.
  */
 export function step(w: World): readonly GameEvent[] {
   w.tick++;
@@ -369,6 +381,9 @@ export function step(w: World): readonly GameEvent[] {
   }
   let events: GameEvent[] | null = null;
   for (let i = 0; i < w.machines.length; i++) {
+    // Machines take turns reaching, so their pulls spread over the ticks.
+    const p = (w.tick + i) % PULL_TICKS === 0 ? pull(w, i) : null;
+    if (p) (events ??= []).push(p);
     const e = work(w, i);
     if (e) (events ??= []).push(e);
   }
@@ -401,16 +416,76 @@ function work(w: World, index: number): GameEvent | null {
 }
 
 /**
- * The first free tile straight next to a machine's footprint (never
- * diagonal): the row below first (in front of it), then the right and left
+ * Tile i (0 to 4 × size − 1) straight next to a machine's footprint, never
+ * diagonal: the row below first (in front of it), then the right and left
  * sides, then the row above.
  */
+function edgeTile(m: Machine, size: number, i: number): At {
+  const k = i % size;
+  switch ((i / size) | 0) {
+    case 0:
+      return { x: m.x + k, y: m.y + size };
+    case 1:
+      return { x: m.x + size, y: m.y + k };
+    case 2:
+      return { x: m.x - 1, y: m.y + k };
+    default:
+      return { x: m.x + k, y: m.y - 1 };
+  }
+}
+
+/** The first free tile straight next to a machine's footprint (see edgeTile). */
 function outputTile(w: World, m: Machine, size: number): At | null {
-  const { x, y } = m;
-  for (let i = 0; i < size; i++) if (w.free(x + i, y + size)) return { x: x + i, y: y + size };
-  for (let i = 0; i < size; i++) if (w.free(x + size, y + i)) return { x: x + size, y: y + i };
-  for (let i = 0; i < size; i++) if (w.free(x - 1, y + i)) return { x: x - 1, y: y + i };
-  for (let i = 0; i < size; i++) if (w.free(x + i, y - 1)) return { x: x + i, y: y - 1 };
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    if (w.free(t.x, t.y)) return t;
+  }
+  return null;
+}
+
+/**
+ * A machine with room for an input reaches for one, straight next to its
+ * footprint (see edgeTile): an item lying there first, else a spawner
+ * there that can drop one. Taking from a spawner uses its stock like a tap;
+ * an item the machine can't use spills onto a free tile around the
+ * spawner, and with no such tile the machine leaves the spawner alone
+ * (back-pressure). So a machine beside a spawner, or beside another
+ * machine's output, runs with no help from the player.
+ */
+function pull(w: World, index: number): GameEvent | null {
+  const m = w.machines[index]!;
+  if (m.output < 0 || !m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs)) return null;
+  const size = w.cat.machines[m.kind]!.size;
+  const into = { x: m.x, y: m.y };
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    const item = w.itemAt(t.x, t.y);
+    if (item < 0) continue;
+    const slot = room(w, index, item);
+    if (slot < 0) continue;
+    m.buffer[slot]!++;
+    w.setItem(t.x, t.y, -1);
+    return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
+  }
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    const s = w.spawnerAt(t.x, t.y);
+    if (s < 0 || w.spawners[s]!.stock <= 0) continue;
+    const drops = w.cat.spawners[w.spawners[s]!.kind]!.items;
+    if (!drops.some((d) => room(w, index, d) >= 0)) continue;
+    const takesAll = drops.every((d) => room(w, index, d) >= 0);
+    const spill = takesAll ? null : nearestFree(w, t, 8);
+    if (!takesAll && !spill) continue;
+    const item = takeFromSpawner(w, s);
+    const found = w.discover(item);
+    const slot = room(w, index, item);
+    if (slot >= 0) {
+      m.buffer[slot]!++;
+      return { kind: "pulled", from: t, to: into, item, machine: index, found };
+    }
+    w.setItem(spill!.x, spill!.y, item);
+    return { kind: "pulled", from: t, to: spill!, item, machine: -1, found };
+  }
   return null;
 }
 
@@ -431,10 +506,11 @@ function ring(): Int16Array {
   return offsets;
 }
 
-/** The nearest free owned tile to `at` (within 24 tiles), or null. */
-export function nearestFree(w: World, at: At): At | null {
+/** The nearest free owned tile to `at` (within 24 tiles, or among its `count` nearest neighbours: 8 for the ones around it), or null. */
+export function nearestFree(w: World, at: At, count = Infinity): At | null {
   const o = ring();
-  for (let i = 0; i < o.length; i += 2) {
+  const end = Math.min(o.length, count * 2);
+  for (let i = 0; i < end; i += 2) {
     const x = at.x + o[i]!;
     const y = at.y + o[i + 1]!;
     if (x >= 0 && y >= 0 && x < MAP && y < MAP && w.free(x, y)) return { x, y };

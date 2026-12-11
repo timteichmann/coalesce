@@ -453,6 +453,7 @@ export class GameScene implements Scene {
         return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: -1, ...base });
       case "hint":
         return this.record({ kind: "hint", item: e.recipe, level: -1, ...base });
+      case "pulled":
       case "made":
         return; // the machine's doing, not the player's
     }
@@ -516,6 +517,19 @@ export class GameScene implements Scene {
         this.fx.pop(e.to, 0.12);
         if (this.selected && this.same(this.selected, e.from)) this.selected = null;
         break;
+      case "pulled": {
+        // Quiet, like "made". From a spawner it squashes as if tapped.
+        if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
+        if (e.machine < 0) {
+          this.fx.fly(e.item, e.from, e.to);
+          break;
+        }
+        const m = this.world.machines[e.machine]!;
+        const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
+        this.fx.feed(e.item, e.from, { x: m.x + half, y: m.y + half });
+        if (this.selected && this.same(this.selected, e.from)) this.selected = null;
+        break;
+      }
       case "made":
         // Quiet: many machines would drown out the player's own merges.
         this.fx.fly(e.item, e.from, e.to);
@@ -631,7 +645,7 @@ export class GameScene implements Scene {
 
     measure("tiles", since);
     since = mark();
-    // Items on the move: sliding after a swap, flying out of spawners.
+    // Items on the move: sliding after a swap, flying out of spawners and into machines.
     for (const sl of this.fx.slides) {
       if (sl.item < 0) continue;
       const q = this.fx.slidePos(sl);
@@ -641,7 +655,7 @@ export class GameScene implements Scene {
     for (const f of this.fx.flights) {
       const q = this.fx.flightPos(f);
       const k = Math.min(1, f.t / f.duration);
-      p.shadow(SHADOW, f.to.x * TILE + 2, f.to.y * TILE + 12, 12, 5, 0.28 * k);
+      if (!f.into) p.shadow(SHADOW, f.to.x * TILE + 2, f.to.y * TILE + 12, 12, 5, 0.28 * k);
       p.sprite(itemSprite(cat, f.item), q.x, q.y, "normal", 1, q.scale);
     }
     for (const b of this.ambient.butterflies) {

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Visual effects on the map: items flying out of spawners, sliding when
+// Visual effects on the map: items flying out of spawners and into
+// machines, sliding when
 // swapped, popping when merged, sparkles, and the squash of a tapped
 // spawner. Purely visual: nothing here touches the world or the save, so
 // it may use Math.random. The rules have already moved things; effects
@@ -17,6 +18,8 @@ export interface Flight {
   to: At;
   t: number;
   duration: number;
+  /** Flying into a machine: it shrinks away there and hides nothing. */
+  into?: boolean;
 }
 
 export interface Spark {
@@ -43,6 +46,11 @@ export class Effects {
 
   fly(item: number, fromTile: At, to: At): void {
     this.flights.push({ item, fx: fromTile.x * 16, fy: fromTile.y * 16 - 4, to, t: 0, duration: 0.28 });
+  }
+
+  /** An item flying into a machine, `to` its middle in (fractional) tiles. */
+  feed(item: number, fromTile: At, to: At): void {
+    this.flights.push({ item, fx: fromTile.x * 16, fy: fromTile.y * 16, to, t: 0, duration: 0.24, into: true });
   }
 
   slide(item: number, from: At, to: At): void {
@@ -92,7 +100,7 @@ export class Effects {
 
   /** Whether a tile's content is drawn by an effect instead (in flight or sliding there). */
   hides(x: number, y: number): boolean {
-    return this.flights.some((f) => f.to.x === x && f.to.y === y) || this.slides.some((s) => s.to.x === x && s.to.y === y);
+    return this.flights.some((f) => !f.into && f.to.x === x && f.to.y === y) || this.slides.some((s) => s.to.x === x && s.to.y === y);
   }
 
   /** Scale for a tile's content: a pop overshoots and settles. */
@@ -115,7 +123,7 @@ export class Effects {
     const tx = f.to.x * 16;
     const ty = f.to.y * 16;
     const lift = Math.sin(k * Math.PI) * 10;
-    return { x: f.fx + (tx - f.fx) * k, y: f.fy + (ty - f.fy) * k - lift, scale: 0.6 + 0.4 * k };
+    return { x: f.fx + (tx - f.fx) * k, y: f.fy + (ty - f.fy) * k - lift, scale: f.into ? 1 - 0.6 * k : 0.6 + 0.4 * k };
   }
 
   slidePos(s: { from: At; to: At; t: number }): { x: number; y: number } {
