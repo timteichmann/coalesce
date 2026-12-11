@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Checks on the real content: it compiles, and every item and spawner can
-// be reached in play from the start spawners.
+// Checks on the real content: it compiles, and every item, spawner and
+// machine can be reached in play from the start spawners, era by era.
 
 import { describe, expect, it } from "vitest";
 import { LEVELS } from "../content.ts";
@@ -26,6 +26,16 @@ describe("eras", () => {
           changed = true;
         }
       };
+      // Merging an era's goal opens the next one, with its start spawners.
+      cat.goal.forEach((goal, era) => {
+        if (goal < 0 || !items.has(goal) || era + 1 >= cat.eras.length) return;
+        for (const s of [...cat.starts[era + 1]!, cat.fromGoal[era + 1]!]) {
+          if (s >= 0 && !spawners.has(s)) {
+            spawners.add(s);
+            changed = true;
+          }
+        }
+      });
       for (const s of spawners) for (const it of cat.spawners[s]!.items) add(it);
       const have = [...items];
       for (const a of have) {
@@ -43,6 +53,9 @@ describe("eras", () => {
       }
     }
     const missing = cat.key.filter((_, i) => !items.has(i));
+    // Machines need what they use, and what opens them.
+    const closed = cat.machines.filter((m) => m.inputs.some((i) => !items.has(i)) || (m.unlock >= 0 && !items.has(m.unlock))).map((m) => m.key);
+    expect(closed).toEqual([]);
     expect(missing).toEqual([]);
     expect(cat.spawners.filter((_, i) => !spawners.has(i)).map((s) => s.key)).toEqual([]);
   });

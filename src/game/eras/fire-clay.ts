@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Era 2, Fire & Clay: the first machines. The First Flame becomes the
+// Hearth; clay, water, grain and fire lead to pottery, bricks, bread and
+// at last the First Copper. Currency: tokens. Chains that start from
+// recipes are worth half as much again. Machines drop what they make next
+// to them; the player still carries their inputs by hand. A workbench
+// automates any merge already made, 4 × slower than a themed machine.
+
+import { msg } from "../../engine/i18n.ts";
+import type { EraDef } from "../content.ts";
+
+export const FIRE_CLAY: EraDef = {
+  id: "fire",
+  name: msg("Fire & Clay"),
+  currency: msg("tokens"),
+  baseValue: 1,
+  chains: [
+    { id: "clay", names: [msg("mud"), msg("clay lump"), msg("clay ball"), msg("clay coil"), msg("clay slab"), msg("clay heap"), msg("clay bed")] },
+    { id: "water", names: [msg("drop"), msg("splash"), msg("puddle"), msg("pool"), msg("pond"), msg("spring"), msg("sacred spring")] },
+    {
+      id: "ash",
+      names: [msg("ash"), msg("cinder"), msg("charcoal"), msg("charcoal heap"), msg("charcoal mound"), msg("charcoal stack"), msg("ever-ember")],
+    },
+    { id: "reed", names: [msg("reed"), msg("reed bundle"), msg("mat"), msg("basket"), msg("reed boat"), msg("reed hut"), msg("reed island")] },
+    { id: "grain", names: [msg("seed"), msg("ear"), msg("sheaf"), msg("stook"), msg("field"), msg("terraces"), msg("golden valley")] },
+    { id: "wool", names: [msg("wool tuft"), msg("fleece"), msg("yarn"), msg("thread spool"), msg("cloth"), msg("rug"), msg("tapestry")] },
+    {
+      id: "herbs",
+      names: [msg("herb leaf"), msg("sprig"), msg("herb bunch"), msg("herb garland"), msg("herb pouch"), msg("remedy"), msg("healer's chest")],
+    },
+    {
+      id: "salt",
+      names: [msg("salt grain"), msg("salt crust"), msg("salt cake"), msg("salt block"), msg("salt pan"), msg("salt store"), msg("salt road")],
+    },
+    {
+      id: "pottery",
+      value: 1.5,
+      names: [msg("pinch pot"), msg("bowl"), msg("jug"), msg("jar"), msg("amphora"), msg("jar row"), msg("great urn")],
+    },
+    {
+      id: "brick",
+      value: 1.5,
+      names: [msg("mud brick"), msg("brick"), msg("brick row"), msg("wall"), msg("house"), msg("courtyard"), msg("walled town")],
+    },
+    {
+      id: "bread",
+      value: 1.5,
+      names: [msg("flour"), msg("dough"), msg("flatbread"), msg("loaf"), msg("bread basket"), msg("oven batch"), msg("feast bread")],
+    },
+    {
+      id: "figures",
+      value: 1.5,
+      names: [msg("clay figure"), msg("painted figure"), msg("idol"), msg("shrine"), msg("altar"), msg("temple"), msg("ziggurat")],
+    },
+    {
+      id: "ore",
+      value: 1.5,
+      names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
+    },
+  ],
+  recipes: [
+    { a: "clay:1", b: "water:0", out: "pottery:0" },
+    { a: "clay:2", b: "reed:1", out: "brick:0" },
+    { a: "grain:1", b: "stone:1", out: "bread:0" },
+    { a: "bread:0", b: "water:1", out: "bread:1" },
+    { a: "bread:1", b: "ash:1", out: "bread:2" },
+    { a: "clay:1", b: "ochre:1", out: "figures:0" },
+    { a: "figures:0", b: "ochre:2", out: "figures:1" },
+    { a: "wool:1", b: "wood:1", out: "wool:2" },
+    { a: "herbs:2", b: "pottery:1", out: "herbs:4" },
+    { a: "ore:2", b: "ash:2", out: "ore:4" },
+    { a: "ore:4", b: "pottery:3", out: "ore:5" },
+    { a: "water:2", b: "salt:1", out: "salt:2" },
+    { a: "clay:5", b: "tools:0", out: "spawner:claypit" },
+    { a: "water:3", b: "pottery:1", out: "spawner:well" },
+    { a: "grain:2", b: "tools:1", out: "spawner:field" },
+    { a: "grain:2", b: "hide:3", out: "spawner:pasture" },
+    { a: "water:4", b: "clay:4", out: "spawner:saltflat" },
+    { a: "stone:4", b: "ash:2", out: "spawner:greenhill" },
+  ],
+  spawners: [
+    {
+      id: "hearth",
+      name: msg("Hearth"),
+      spawns: [{ item: "fire:0", weight: 45 }, { item: "ash:0", weight: 45 }, { item: "clay:0", weight: 10 }],
+      stock: 8,
+      refill: 3,
+    },
+    {
+      id: "riverbank",
+      name: msg("Riverbank"),
+      spawns: [{ item: "clay:0", weight: 50 }, { item: "reed:0", weight: 30 }, { item: "water:0", weight: 20 }],
+      stock: 8,
+      refill: 3,
+    },
+    { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3 },
+    { id: "claypit", name: msg("Clay pit"), spawns: [{ item: "clay:0", weight: 60 }, { item: "clay:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "well", name: msg("Well"), spawns: [{ item: "water:0", weight: 60 }, { item: "water:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "field", name: msg("Field"), spawns: [{ item: "grain:0", weight: 60 }, { item: "grain:1", weight: 40 }], stock: 10, refill: 2 },
+    {
+      id: "pasture",
+      name: msg("Pasture"),
+      spawns: [{ item: "wool:0", weight: 60 }, { item: "herbs:0", weight: 40 }],
+      stock: 8,
+      refill: 3,
+    },
+    { id: "saltflat", name: msg("Salt flat"), spawns: [{ item: "salt:0", weight: 1 }], stock: 8, refill: 4 },
+    { id: "greenhill", name: msg("Green hill"), spawns: [{ item: "ore:0", weight: 1 }], stock: 8, refill: 4 },
+  ],
+  machines: [
+    { id: "workbench", name: msg("Workbench"), inputs: [], workbench: true, time: 16, price: 20 },
+    { id: "dryingrack", name: msg("Drying rack"), inputs: [], output: "clay:0", time: 4, price: 15 },
+    { id: "clayworker", name: msg("Clay pit worker"), inputs: [], output: "clay:1", time: 8, price: 30 },
+    { id: "clamp", name: msg("Charcoal clamp"), inputs: [{ item: "wood:3", count: 1 }], output: "ash:2", time: 6, price: 60 },
+    { id: "quern", name: msg("Quern"), inputs: [{ item: "grain:1", count: 2 }], output: "bread:0", time: 4, price: 25 },
+    {
+      id: "brickmould",
+      name: msg("Brick mould"),
+      inputs: [{ item: "clay:2", count: 1 }, { item: "reed:1", count: 1 }],
+      output: "brick:0",
+      time: 6,
+      price: 25,
+      size: 2,
+    },
+    {
+      id: "wheel",
+      name: msg("Potter's wheel"),
+      inputs: [{ item: "clay:1", count: 1 }, { item: "water:0", count: 1 }],
+      output: "pottery:0",
+      time: 5,
+      price: 25,
+      size: 2,
+    },
+    {
+      id: "oven",
+      name: msg("Oven"),
+      inputs: [{ item: "bread:1", count: 1 }, { item: "ash:1", count: 1 }],
+      output: "bread:2",
+      time: 8,
+      price: 90,
+      size: 2,
+    },
+    { id: "crusher", name: msg("Ore crusher"), inputs: [{ item: "ore:1", count: 2 }], output: "ore:2", time: 8, price: 90, size: 2 },
+    { id: "kiln", name: msg("Kiln"), inputs: [{ item: "pottery:2", count: 2 }], output: "pottery:3", time: 10, price: 180, size: 2 },
+    // Relief for the Stone Age, so the old chains feed the new ones.
+    { id: "pebblepile", name: msg("Pebble pile"), inputs: [], output: "stone:0", time: 3, price: 15 },
+    { id: "twigpile", name: msg("Twig pile"), inputs: [], output: "wood:0", time: 3, price: 15 },
+    { id: "knapper", name: msg("Knapper"), inputs: [{ item: "flint:1", count: 2 }], output: "flint:2", time: 5, price: 60 },
+    { id: "ropewalk", name: msg("Rope walk"), inputs: [{ item: "fibre:3", count: 2 }], output: "fibre:4", time: 6, price: 240 },
+  ],
+  start: ["riverbank", "wildgrass"],
+  fromGoal: "hearth",
+  goal: "ore:6",
+};

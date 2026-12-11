@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Sprites for items and spawners, shaded from their masks on first use.
+// Sprites for items, spawners and machines, shaded from their masks on first use.
 
 import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
+import { FIRE_CLAY_ART } from "./fire-clay.ts";
+import { MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
 import { STONE_AGE_ART, type ItemArt } from "./stone-age.ts";
 
-const ALL_ITEMS: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART };
+/** Item art of every era. */
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART };
 
 function make(name: string, art: ItemArt): Sprite {
   return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);
@@ -17,6 +20,7 @@ function make(name: string, art: ItemArt): Sprite {
 
 const items = new Map<number, Sprite>();
 const spawners = new Map<number, Sprite | null>();
+const machines = new Map<number, Sprite | null>();
 let platform: Sprite | null = null;
 
 /** The sprite of an item. */
@@ -24,7 +28,7 @@ export function itemSprite(cat: Catalog, id: number): Sprite {
   let s = items.get(id);
   if (!s) {
     const key = cat.key[id]!;
-    const art = ALL_ITEMS[key];
+    const art = ITEM_ART[key];
     if (!art) throw new Error(`no art for item "${key}"`);
     s = make(key, art);
     items.set(id, s);
@@ -40,6 +44,16 @@ export function spawnerSprite(cat: Catalog, kind: number): Sprite | null {
     spawners.set(kind, art ? make(`spawner:${key}`, art) : null);
   }
   return spawners.get(kind)!;
+}
+
+/** A machine's own sprite (its footprint's size), or null when it has none yet. */
+export function machineSprite(cat: Catalog, kind: number): Sprite | null {
+  if (!machines.has(kind)) {
+    const key = cat.machines[kind]!.key;
+    const art = MACHINE_ART[key];
+    machines.set(kind, art ? make(`machine:${key}`, art) : null);
+  }
+  return machines.get(kind)!;
 }
 
 export function platformSprite(): Sprite {

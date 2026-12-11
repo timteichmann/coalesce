@@ -21,3 +21,18 @@ export const FIRE: Material = { tones: "rszAB", glint: "*" };
 export const OBSIDIAN: Material = { tones: "XY1Z8", rim: "9", glint: "*" };
 export const STRAW: Material = { tones: "wxyzA" };
 export const WATER: Material = { tones: "RSTUV", glint: "W" };
+
+// Fire & Clay.
+export const CLAY: Material = { tones: "acdkl" };
+export const POTTERY: Material = { tones: "hjkst" };
+export const BRICK: Material = { tones: "hiqrs" };
+export const ASH: Material = { tones: "23456" };
+export const CHARCOAL: Material = { tones: "01234", glint: "5" };
+export const REED: Material = { tones: "wxyGH" };
+export const GRAIN: Material = { tones: "xyzAB", glint: "*" };
+export const WOOL: Material = { tones: "2345g" };
+export const HERBS: Material = { tones: "LMGHI" };
+export const SALT: Material = { tones: "345W6", glint: "*" };
+export const DOUGH: Material = { tones: "kylmn" };
+export const MALACHITE: Material = { tones: "KLMNO", rim: "H", glint: "P" };
+export const COPPER: Material = { tones: "ijkst", rim: "z", glint: "*" };
