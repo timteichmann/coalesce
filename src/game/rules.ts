@@ -233,14 +233,14 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
   return { kind: "plot", px, py, cost };
 }
 
-/** Price of an era's first recipe hint, in its currency; each further hint in that era costs twice the last. */
-export const HINT_PRICE = 32;
-
-/** Price of the next hint for an era's recipes. */
+/**
+ * Price of the next hint for an era's recipes: what its two ingredients sell
+ * for, in that era's currency, so easy recipes are cheap and deep ones dear;
+ * it doesn't grow with hints bought. 0 if there is no hint to buy.
+ */
 export function hintPrice(w: World, era: number): number {
-  let bought = 0;
-  for (const r of w.cat.recipes) if (r.era === era && w.hints.has(r.key)) bought++;
-  return Math.round(HINT_PRICE * w.cat.eras[era]!.baseValue * 2 ** bought);
+  const r = nextHint(w, era);
+  return r ? w.cat.price[r.a]! + w.cat.price[r.b]! : 0;
 }
 
 /**

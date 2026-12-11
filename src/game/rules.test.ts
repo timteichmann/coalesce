@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { HINT_PRICE, MACHINE_PRICE_GROWTH, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { MACHINE_PRICE_GROWTH, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -486,17 +486,19 @@ describe("recipe hints", () => {
   it("offer a recipe whose ingredients the owned spawners reach", () => {
     const w = world();
     expect(nextHint(w, 0)?.key).toBe("rock:1+wood:1");
-    expect(hintPrice(w, 0)).toBe(HINT_PRICE);
+    expect(hintPrice(w, 0)).toBe(w.cat.price[w.cat.itemId("rock:1")!]! + w.cat.price[w.cat.itemId("wood:1")!]!);
   });
 
-  it("need the currency, then reveal the recipe and double the price", () => {
+  it("need the currency, then reveal the recipe and price the next by its ingredients", () => {
     const w = world();
+    const price = hintPrice(w, 0);
     expect(buyHint(w, 0).kind).toBe("none");
     w.currencies[0] = 100;
-    expect(buyHint(w, 0)).toEqual({ kind: "hint", recipe: "rock:1+wood:1", era: 0, cost: HINT_PRICE });
-    expect(w.currencies[0]).toBe(100 - HINT_PRICE);
+    expect(buyHint(w, 0)).toEqual({ kind: "hint", recipe: "rock:1+wood:1", era: 0, cost: price });
+    expect(w.currencies[0]).toBe(100 - price);
     expect(w.hints.has("rock:1+wood:1")).toBe(true);
-    expect(hintPrice(w, 0)).toBe(HINT_PRICE * 2);
+    const next = nextHint(w, 0);
+    expect(hintPrice(w, 0)).toBe(next ? w.cat.price[next.a]! + w.cat.price[next.b]! : 0);
   });
 
   it("count an item only once it has been made, not when its recipe was hinted", () => {
