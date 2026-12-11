@@ -4,6 +4,8 @@
 // The game: the map with its items and spawners, and the bars around it.
 // One finger taps spawners, drags items to merge or move them, drags
 // spawners to move them and drags the ground to pan; two fingers zoom.
+// The lock button in the top bar freezes the view (no pan or zoom) so
+// presses can't slip into moving the map.
 // A lifted item floats above the finger and lands where it is drawn; while
 // it is held, a faint grid shows the tiles and the tile it would land on
 // lights up, brighter when the drop would merge.
@@ -24,6 +26,7 @@ import { SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
+import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import {
@@ -314,7 +317,7 @@ export class GameScene implements Scene {
       h.moved = true;
       if (h.kind !== "pan") audio.play("pick");
     }
-    if (h.kind === "pan" && h.moved) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
+    if (h.kind === "pan" && h.moved && !viewLockSetting.get()) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
     h.at = p;
   }
 
@@ -388,14 +391,14 @@ export class GameScene implements Scene {
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.ambient.touch(this.clock());
-    if (!this.menu.open && !this.journal.open && !this.picker.open) this.cam.pinch(cx, cy, ratio, panX, panY);
+    if (!this.menu.open && !this.journal.open && !this.picker.open && !viewLockSetting.get()) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
     this.ambient.touch(this.clock());
     if (this.picker.open) this.picker.wheel(steps);
     else if (this.journal.open) this.journal.wheel(steps);
-    else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
+    else if (!this.menu.open && !viewLockSetting.get()) this.cam.wheel(cx, cy, steps);
   }
 
   private same(a: At | null, b: At): boolean {
@@ -830,7 +833,26 @@ export class GameScene implements Scene {
     gfx.rect(jx + 8, 5, 3, 1, style.text);
     if (this.journal.unseen) gfx.rect(jx + 12, 1, 3, 3, "A");
     this.buttons.push({ x: jx, y: 0, w: 17, h: 14, run: () => this.journal.show() });
-    gfx.text(tr(era.name), jx - 3, 3, { ...text, align: "right" });
+    // View lock button: a padlock, closed and in the accent colour while the view is locked.
+    const lx = jx - 15;
+    const locked = viewLockSetting.get();
+    const lock = locked ? style.accent : style.text;
+    gfx.rect(lx + 4, 8, 8, 6, style.shadow);
+    gfx.rect(lx + 4, 7, 8, 6, lock);
+    gfx.rect(lx + 7, 9, 2, 2, style.shadow);
+    // The shackle: down in the body when closed; raised with its left leg free when open.
+    const sy = locked ? 3 : 1;
+    gfx.rect(lx + 6, sy, 4, 1, lock);
+    gfx.rect(lx + 5, sy + 1, 1, locked ? 3 : 2, lock);
+    gfx.rect(lx + 10, sy + 1, 1, 6 - sy, lock);
+    this.buttons.push({
+      x: lx,
+      y: 0,
+      w: 15,
+      h: 14,
+      run: () => this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
+    });
+    gfx.text(tr(era.name), lx - 2, 3, { ...text, align: "right" });
 
     // Bottom panel for a selection: taller for a machine, which shows its inputs.
     const panelH = this.selected && w.machineAt(this.selected.x, this.selected.y) >= 0 ? 34 : 30;

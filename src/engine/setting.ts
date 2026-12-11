@@ -51,3 +51,5 @@ export function toggleSetting(name: string, fallback: boolean): Toggle {
 export const soundSetting = toggleSetting("sound", true);
 /** Music on or off. */
 export const musicSetting = toggleSetting("music", true);
+/** Map view locked: no panning or zooming, so taps and drags only touch items. */
+export const viewLockSetting = toggleSetting("viewLock", false);
