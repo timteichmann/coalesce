@@ -79,6 +79,21 @@ export class WorldPainter {
     this.ctx.globalAlpha = 1;
   }
 
+  /**
+   * A thin axis-aligned line along a world edge, from (wx, wy) right by `ww`
+   * or down by `wh` (the other is 0). It is `px` device pixels thick at any
+   * zoom, centred on the edge, so grids stay fine when zoomed in.
+   */
+  line(wx: number, wy: number, ww: number, wh: number, key: string, alpha: number, px: number): void {
+    const [x, y, w, h] = this.edges(wx, wy, ww, wh);
+    const half = Math.floor(px / 2);
+    this.ctx.globalAlpha = alpha;
+    this.ctx.fillStyle = colour(key);
+    if (ww === 0) this.ctx.fillRect(x - half, y, px, h);
+    else this.ctx.fillRect(x, y - half, w, px);
+    this.ctx.globalAlpha = 1;
+  }
+
   /** A soft cast shadow: an ink ellipse sprite stretched over a world rectangle. */
   shadow(shape: Sprite, wx: number, wy: number, ww: number, wh: number, alpha = 0.25): void {
     const [x, y, w, h] = this.edges(wx, wy, ww, wh);

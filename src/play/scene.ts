@@ -4,6 +4,9 @@
 // The game: the map with its items and spawners, and the bars around it.
 // One finger taps spawners, drags items to merge or move them, drags
 // spawners to move them and drags the ground to pan; two fingers zoom.
+// A lifted item floats above the finger and lands where it is drawn; while
+// it is held, a faint grid shows the tiles and the tile it would land on
+// lights up, brighter when the drop would merge.
 // Tapping an item selects it (to sell it); tapping wild land next to yours
 // offers it for sale. The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
@@ -19,7 +22,7 @@ import type { Frame, Scene } from "../engine/scene.ts";
 import { Sprite } from "../engine/sprites.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
-import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
+import { buyPlot, canBuyPlot, drag, dropKind, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, TILE, groundTile, paintGroundChunk } from "./ground.ts";
 import { Journal } from "../menu/journal.ts";
@@ -32,6 +35,12 @@ import { eraStyle } from "./style.ts";
 const COIN_TIME = 0.45;
 /** Device pixels a press may move and still count as a tap. */
 const TAP_SLOP = 12;
+/** World pixels the centre of a lifted item floats above the finger. */
+const LIFT = 10;
+/** Size of a lifted item. */
+const HELD_SCALE = 1.15;
+/** Seconds the drag grid takes to fade in or out. */
+const GRID_FADE = 0.15;
 const TICK = 1 / TICKS_PER_SECOND;
 
 const SHADOW = new Sprite(
@@ -73,6 +82,8 @@ export class GameScene implements Scene {
   private counterFlash = 0;
   private sinceSave = 0;
   private lastScale = 1;
+  /** Drag grid opacity, 0 to 1. */
+  private gridFade = 0;
 
   private readonly menu: Menu;
   private readonly journal = new Journal(() => audio.play("button"));
@@ -126,12 +137,14 @@ export class GameScene implements Scene {
     if (landed > 0) this.counterFlash = 0.35;
     this.coins = this.coins.filter((c) => c.t < COIN_TIME);
     this.counterFlash = Math.max(0, this.counterFlash - dt);
+    const fade = dt / GRID_FADE;
+    this.gridFade = this.lifted() ? Math.min(1, this.gridFade + fade) : Math.max(0, this.gridFade - fade);
   }
 
   animating(): boolean {
     if (this.menu.open || this.journal.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
-    if (this.hold || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
+    if (this.hold || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
     const cat = this.world.cat;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
   }
@@ -140,6 +153,23 @@ export class GameScene implements Scene {
 
   private tileAt(p: PointerAt): At {
     return { x: Math.floor(this.cam.toWorldX(p.dx) / TILE), y: Math.floor(this.cam.toWorldY(p.dy) / TILE) };
+  }
+
+  /** World point at the centre of a lifted item: above the finger, so it stays visible. */
+  private heldCentre(p: PointerAt): { x: number; y: number } {
+    return { x: this.cam.toWorldX(p.dx), y: this.cam.toWorldY(p.dy) - LIFT };
+  }
+
+  /** The tile a lifted item would land on: the one under its centre. */
+  private dropAt(p: PointerAt): At {
+    const c = this.heldCentre(p);
+    return { x: Math.floor(c.x / TILE), y: Math.floor(c.y / TILE) };
+  }
+
+  /** The item or spawner being dragged, if any. */
+  private lifted(): (Hold & { kind: "item" | "spawner" }) | null {
+    const h = this.hold;
+    return h && h.kind !== "pan" && h.moved ? h : null;
   }
 
   pointerDown(p: PointerAt): boolean {
@@ -194,8 +224,7 @@ export class GameScene implements Scene {
       return;
     }
     if (h.kind === "pan") return;
-    const to = this.tileAt(p);
-    this.apply(drag(w, h.from, to));
+    this.apply(drag(w, h.from, this.dropAt(p)));
   }
 
   pointerCancel(): void {
@@ -292,7 +321,8 @@ export class GameScene implements Scene {
     // Far out, the ground comes from cached chunks; close in, tile by tile.
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
     else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p.sprite(groundTile(w, x, y), x * TILE, y * TILE);
-    const lifted = this.hold && this.hold.kind !== "pan" && this.hold.moved ? this.hold.from : null;
+    const held = this.lifted();
+    const lifted = held ? held.from : null;
     const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
 
     // Land for sale: outline the offered plot.
@@ -302,6 +332,8 @@ export class GameScene implements Scene {
       p.rect(px, py, PLOT * TILE, PLOT * TILE, "B", 0.18);
     }
     if (this.selected) p.rect(this.selected.x * TILE, this.selected.y * TILE, TILE, TILE, "B", 0.25);
+    if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
+    if (held) this.drawTarget(p, held.from, this.dropAt(held.at));
 
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
@@ -335,16 +367,60 @@ export class GameScene implements Scene {
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
     // The held item follows the finger, lifted.
-    if (lifted && this.hold) {
-      const wx = this.cam.toWorldX(this.hold.at.dx) - TILE / 2;
-      const wy = this.cam.toWorldY(this.hold.at.dy) - TILE * 0.9;
-      p.shadow(SHADOW, wx + 1, wy + 16, 14, 6, 0.22);
-      const c = w.cell(lifted.x, lifted.y);
-      if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy - 3, "normal", 1, 1.15);
-      else if (c < 0) this.drawSpawner(p, -c - 1, wx / TILE, (wy - 3) / TILE, 1.1);
+    if (held) {
+      const centre = this.heldCentre(held.at);
+      const wx = centre.x - TILE / 2;
+      // Sprites grow about their bottom centre; put the grown middle on the centre.
+      const wy = centre.y + (TILE * HELD_SCALE) / 2 - TILE;
+      p.shadow(SHADOW, wx + 1, wy + 19, 14, 6, 0.22);
+      const c = w.cell(held.from.x, held.from.y);
+      if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
+      else if (c < 0) this.drawSpawner(p, -c - 1, wx / TILE, wy / TILE, 1.1);
     }
 
     this.drawBars(gfx, fit);
+  }
+
+  /**
+   * Faint tile lines over owned land, drawn plot by plot so each line is
+   * drawn once. Fades out when tiles get too small to aim at anyway.
+   */
+  private drawGrid(p: WorldPainter, x0: number, y0: number, x1: number, y1: number): void {
+    const w = this.world;
+    const tilePx = TILE * this.cam.zoom;
+    const alpha = 0.16 * this.gridFade * Math.max(0, Math.min(1, (tilePx - 10) / 14));
+    if (alpha <= 0) return;
+    const px = Math.max(1, Math.round(this.cam.zoom / 4));
+    const span = PLOT * TILE;
+    for (let py = Math.floor(y0 / PLOT); py <= Math.floor(y1 / PLOT); py++) {
+      for (let qx = Math.floor(x0 / PLOT); qx <= Math.floor(x1 / PLOT); qx++) {
+        const tx = qx * PLOT;
+        const ty = py * PLOT;
+        if (!w.owned(tx, ty)) continue;
+        // The far edges belong to the neighbour when it is owned too.
+        const right = w.owned(tx + PLOT, ty) ? PLOT - 1 : PLOT;
+        const bottom = w.owned(tx, ty + PLOT) ? PLOT - 1 : PLOT;
+        for (let i = 0; i <= right; i++) p.line((tx + i) * TILE, ty * TILE, 0, span, "0", alpha, px);
+        for (let i = 0; i <= bottom; i++) p.line(tx * TILE, (ty + i) * TILE, span, 0, "0", alpha, px);
+      }
+    }
+  }
+
+  /** Lights up the tile a lifted item would land on: gold for a merge, pale for a move or swap. */
+  private drawTarget(p: WorldPainter, from: At, to: At): void {
+    const kind = dropKind(this.world, from, to);
+    if (kind === "none") return;
+    const merge = kind === "merge";
+    const x = to.x * TILE;
+    const y = to.y * TILE;
+    p.rect(x, y, TILE, TILE, merge ? "z" : "6", merge ? 0.45 : 0.18);
+    const px = Math.max(1, Math.round(this.cam.zoom / 2));
+    const key = merge ? "A" : "6";
+    const a = merge ? 1 : 0.5;
+    p.line(x, y, TILE, 0, key, a, px);
+    p.line(x, y + TILE, TILE, 0, key, a, px);
+    p.line(x, y, 0, TILE, key, a, px);
+    p.line(x + TILE, y, 0, TILE, key, a, px);
   }
 
   private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
