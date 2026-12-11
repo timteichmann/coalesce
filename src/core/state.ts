@@ -52,10 +52,12 @@ export interface GameState {
   discovered: string[];
   /** Recipes the player has made, as "a+b" with the item keys sorted. */
   recipes: string[];
+  /** Recipes the player bought a hint for, keyed like `recipes`. */
+  hints: string[];
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], machines: [], discovered: [], recipes: [] };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], machines: [], discovered: [], recipes: [], hints: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -108,6 +110,7 @@ export function parseState(raw: unknown): GameState | null {
     machines,
     discovered: strings(raw["discovered"]),
     recipes: strings(raw["recipes"]),
+    hints: strings(raw["hints"]),
   };
 }
 

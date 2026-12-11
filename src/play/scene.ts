@@ -28,6 +28,7 @@ import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import {
   build,
+  buyHint,
   buyPlot,
   canBuild,
   canBuyPlot,
@@ -115,7 +116,15 @@ export class GameScene implements Scene {
 
   private readonly menu: Menu;
   private readonly record: (input: StatInput) => void;
-  private readonly journal = new Journal(() => audio.play("button"));
+  private readonly journal = new Journal(
+    () => audio.play("button"),
+    (era) => {
+      const e = buyHint(this.world, era);
+      if (e.kind === "none") audio.play("error");
+      else this.apply(e);
+      return e.kind !== "none";
+    },
+  );
   private readonly bar = new BuildBar();
   /** A new era opening, while its animation runs. */
   private eraChange: EraChange | null = null;
@@ -434,6 +443,8 @@ export class GameScene implements Scene {
         return this.record({ kind: "feed", ...item(e.item), ...base });
       case "built":
         return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: -1, ...base });
+      case "hint":
+        return this.record({ kind: "hint", item: e.recipe, level: -1, ...base });
       case "made":
         return; // the machine's doing, not the player's
     }
@@ -484,6 +495,9 @@ export class GameScene implements Scene {
         this.coins.push({ x: this.cam.toScreenX(e.at.x * TILE + 8) / scale, y: this.cam.toScreenY(e.at.y * TILE + 8) / scale, t: 0 });
         break;
       }
+      case "hint":
+        audio.play("buy");
+        break;
       case "plot":
         audio.play("buy");
         this.plot = null;

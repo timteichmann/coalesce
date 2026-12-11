@@ -4,6 +4,8 @@
 // The Journal: everything the player has discovered, grouped by era. Each
 // chain shows all seven levels, those not found yet as dark silhouettes;
 // recipes (merges of two different items) appear once they have been made.
+// A player who is stuck can buy a hint per era: it shows the two
+// ingredients of a recipe they could make now, the result stays hidden.
 // Drag to scroll, tap an entry to read its name.
 
 import { itemSprite, spawnerSprite } from "../art/index.ts";
@@ -13,6 +15,7 @@ import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
 import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
+import { hintPrice, nextHint } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import type { EraStyle } from "../play/style.ts";
 
@@ -40,12 +43,17 @@ export class Journal {
   private viewH = 0;
   private entries: Entry[] = [];
   private closeBox = { x: 0, y: 0, w: 0, h: 0 };
+  /** Hint buttons drawn this frame, by era. */
+  private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
   private press: { y: number; scroll: number; moved: boolean; start: PointerAt } | null = null;
   private label: string | null = null;
   private readonly click: () => void;
+  private readonly buyHint: (era: number) => boolean;
 
-  constructor(click: () => void) {
+  /** `buyHint` buys a hint for an era and says whether it could. */
+  constructor(click: () => void, buyHint: (era: number) => boolean = () => false) {
     this.click = click;
+    this.buyHint = buyHint;
   }
 
   show(): void {
@@ -77,6 +85,12 @@ export class Journal {
     const pr = this.press;
     this.press = null;
     if (!pr || pr.moved) return;
+    const hb = this.hintBoxes.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
+    if (hb) {
+      this.click();
+      this.label = this.buyHint(hb.era) ? t("A new recipe is in the journal") : t("Not enough to buy a hint");
+      return;
+    }
     const hit = this.entries.find((e) => p.x >= e.x && p.x < e.x + e.w && p.y >= e.y && p.y < e.y + e.h);
     this.label = hit ? hit.label : null;
     if (hit) this.click();
@@ -96,6 +110,7 @@ export class Journal {
 
   draw(g: Gfx, style: EraStyle, world: World): void {
     this.entries = [];
+    this.hintBoxes = [];
     if (!this.open) return;
     const cat = world.cat;
     const text = { key: style.text, shadow: style.shadow };
@@ -124,6 +139,7 @@ export class Journal {
         let found = 0;
         for (const c of chains) for (let l = 0; l < LEVELS; l++) found += world.discovered[c.first + l]!;
         const made = recipes.filter((r) => world.recipes.has(r.key));
+        const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
 
         // Era header with progress.
         const sy = top + y - this.scroll;
@@ -154,16 +170,32 @@ export class Journal {
         // Recipes found, in as many columns as fit.
         y += 4;
         g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent });
+        if (nextHint(world, era)) {
+          // A hint button at the right of the heading, with its price.
+          const label = t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) });
+          const bw = g.measureText(label) + 8;
+          const bx = left + innerW - bw - 1;
+          const by = top + y - this.scroll - 3;
+          const afford = world.currencies[era]! >= hintPrice(world, era);
+          if (by > top - 14 && by < top + viewH) {
+            g.panel(bx, by, bw, 13, style.accent);
+            g.text(label, bx + bw / 2, by + 3, { ...text, align: "center", alpha: afford ? 1 : 0.6 });
+            if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
+          }
+        }
         y += 12;
         const cols = Math.max(1, Math.floor(innerW / RECIPE_W));
         const colX = left + Math.floor((innerW - cols * RECIPE_W) / 2);
-        made.forEach((r, i) => {
+        // Made recipes first, then hinted ones with their result hidden.
+        const shown = [...made, ...hinted];
+        shown.forEach((r, i) => {
+          const known = i < made.length;
           const rx = colX + (i % cols) * RECIPE_W;
           const ry = top + y + Math.floor(i / cols) * CELL - this.scroll;
-          if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry);
-          this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r) });
+          if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry, known);
+          this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known) });
         });
-        y += Math.ceil(made.length / cols) * CELL + 8;
+        y += Math.ceil(shown.length / cols) * CELL + 8;
       }
     });
     this.contentH = y;
@@ -196,18 +228,22 @@ export class Journal {
     return "item" in out ? itemSprite(world.cat, out.item) : (spawnerSprite(world.cat, out.spawner) ?? itemSprite(world.cat, 0));
   }
 
-  private recipe(g: Gfx, style: EraStyle, world: World, r: RecipeInfo, x: number, y: number): void {
+  private recipe(g: Gfx, style: EraStyle, world: World, r: RecipeInfo, x: number, y: number, known: boolean): void {
     const text = { key: style.text, shadow: style.shadow, align: "center" as const };
     g.sprite(itemSprite(world.cat, r.a), x, y + 1);
     g.text("+", x + 20, y + 5, text);
     g.sprite(itemSprite(world.cat, r.b), x + 24, y + 1);
     g.text("→", x + 47, y + 5, text);
-    g.sprite(this.outSprite(world, r.out), x + 55, y + 1);
+    if (known) g.sprite(this.outSprite(world, r.out), x + 55, y + 1);
+    else {
+      g.rect(x + 55, y + 1, 16, 16, style.shadow, 0.25);
+      g.text("?", x + 63, y + 5, { key: style.accent, align: "center" });
+    }
   }
 
-  private recipeLabel(world: World, r: RecipeInfo): string {
+  private recipeLabel(world: World, r: RecipeInfo, known: boolean): string {
     const cat = world.cat;
-    const out = "item" in r.out ? tr(cat.name[r.out.item]!) : tr(cat.spawners[r.out.spawner]!.name);
+    const out = !known ? "?" : "item" in r.out ? tr(cat.name[r.out.item]!) : tr(cat.spawners[r.out.spawner]!.name);
     return `${tr(cat.name[r.a]!)} + ${tr(cat.name[r.b]!)} → ${out}`;
   }
 }

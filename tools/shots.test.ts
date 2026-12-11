@@ -54,6 +54,18 @@ function startedGame(page?: MenuPage): () => Scene {
   };
 }
 
+/** The journal early on: one recipe made, one hint bought, enough shells for the next. */
+function journalHint(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  for (const k of ["stone:0", "stone:1", "stone:2", "wood:0", "wood:1", "flint:0", "fibre:0", "tools:0"]) world.discover(world.cat.itemId(k)!);
+  world.recipes.add("flint:0+wood:1");
+  world.hints.add("stone:4+tools:0");
+  world.currencies[0] = 70;
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  (scene as unknown as { journal: { show(): void } }).journal.show();
+  return scene;
+}
+
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
 function fireClay(open?: "panel" | "picker"): () => Scene {
   return () => {
@@ -95,6 +107,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-picker": fireClay("picker"),
   title: () => new TitleScene(),
   game: startedGame(),
+  "journal-hint": journalHint,
   "menu-stats": startedGame("stats"),
   "menu-reset": startedGame("reset"),
 };

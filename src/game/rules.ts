@@ -8,7 +8,7 @@
 // same world always give the same result.
 
 import { random } from "../engine/rng.ts";
-import { recipeKey } from "./catalog.ts";
+import { recipeKey, type RecipeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
 import { MAP, PLOTS, type Machine, type World } from "./world.ts";
 
@@ -41,7 +41,8 @@ export type GameEvent =
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
-  | { readonly kind: "bench"; readonly machine: number; readonly output: number };
+  | { readonly kind: "bench"; readonly machine: number; readonly output: number }
+  | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number };
 
 const NONE: GameEvent = { kind: "none" };
 
@@ -230,6 +231,51 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
   w.currencies[w.era]! -= cost;
   w.plots[py * PLOTS + px] = 1;
   return { kind: "plot", px, py, cost };
+}
+
+/** Price of an era's first recipe hint, in its currency; each further hint in that era costs twice the last. */
+export const HINT_PRICE = 32;
+
+/** Price of the next hint for an era's recipes. */
+export function hintPrice(w: World, era: number): number {
+  let bought = 0;
+  for (const r of w.cat.recipes) if (r.era === era && w.hints.has(r.key)) bought++;
+  return Math.round(HINT_PRICE * w.cat.eras[era]!.baseValue * 2 ** bought);
+}
+
+/**
+ * Whether the player can get an item from what they have: an owned spawner
+ * drops its chain at that level or below, or they have made an item of its
+ * chain at that level or below (merging climbs from there). Hints bought
+ * don't count; the item has to have been made.
+ */
+export function itemReachable(w: World, item: number): boolean {
+  const cat = w.cat;
+  const first = item - cat.level[item]!;
+  for (let id = first; id <= item; id++) if (w.discovered[id] === 1) return true;
+  for (const s of w.spawners) for (const id of cat.spawners[s.kind]!.items) if (id >= first && id <= item) return true;
+  return false;
+}
+
+/** The recipe a hint for this era would reveal: the first in content order not made or hinted yet whose ingredients are both reachable; null if none. */
+export function nextHint(w: World, era: number): RecipeInfo | null {
+  if (era > w.era) return null;
+  for (const r of w.cat.recipes) {
+    if (r.era !== era || w.recipes.has(r.key) || w.hints.has(r.key)) continue;
+    if (itemReachable(w, r.a) && itemReachable(w, r.b)) return r;
+  }
+  return null;
+}
+
+/** Buys a hint for an era: reveals the two ingredients of nextHint() in the journal. */
+export function buyHint(w: World, era: number): GameEvent {
+  const r = nextHint(w, era);
+  if (!r) return NONE;
+  const cost = hintPrice(w, era);
+  if (w.currencies[era]! < cost) return NONE;
+  w.currencies[era]! -= cost;
+  w.hints.add(r.key);
+  return { kind: "hint", recipe: r.key, era, cost };
 }
 
 /** Growth of a machine's price with each one of its kind already built. [proposal] */

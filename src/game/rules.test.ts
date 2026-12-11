@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { newState } from "../core/state.ts";
+import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { MACHINE_PRICE_GROWTH, benchMerges, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { HINT_PRICE, MACHINE_PRICE_GROWTH, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -479,5 +479,45 @@ describe("workbenches", () => {
     expect(w.toSave().machines[0]).toMatchObject({ kind: "bench", merge: "rock:0+rock:0", buffer: [1] });
     const again = World.fromSave(cat, w.toSave());
     expect(again.machines).toEqual(w.machines);
+  });
+});
+
+describe("recipe hints", () => {
+  it("offer a recipe whose ingredients the owned spawners reach", () => {
+    const w = world();
+    expect(nextHint(w, 0)?.key).toBe("rock:1+wood:1");
+    expect(hintPrice(w, 0)).toBe(HINT_PRICE);
+  });
+
+  it("need the currency, then reveal the recipe and double the price", () => {
+    const w = world();
+    expect(buyHint(w, 0).kind).toBe("none");
+    w.currencies[0] = 100;
+    expect(buyHint(w, 0)).toEqual({ kind: "hint", recipe: "rock:1+wood:1", era: 0, cost: HINT_PRICE });
+    expect(w.currencies[0]).toBe(100 - HINT_PRICE);
+    expect(w.hints.has("rock:1+wood:1")).toBe(true);
+    expect(hintPrice(w, 0)).toBe(HINT_PRICE * 2);
+  });
+
+  it("count an item only once it has been made, not when its recipe was hinted", () => {
+    const w = world();
+    w.hints.add("rock:1+wood:1");
+    // The quarry needs a tool, which no spawner drops.
+    expect(nextHint(w, 0)).toBeNull();
+    w.discover(id("tool:0"));
+    expect(nextHint(w, 0)?.key).toBe("rock:3+tool:0");
+  });
+
+  it("skip recipes already made and eras not reached", () => {
+    const w = world();
+    w.recipes.add("rock:1+wood:1");
+    expect(nextHint(w, 0)).toBeNull();
+    expect(nextHint(w, 1)).toBeNull();
+  });
+
+  it("are kept in the save", () => {
+    const w = world();
+    w.hints.add("rock:1+wood:1");
+    expect(World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!).hints.has("rock:1+wood:1")).toBe(true);
   });
 });

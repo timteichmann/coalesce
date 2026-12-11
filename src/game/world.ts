@@ -71,6 +71,8 @@ export class World {
   readonly discovered: Uint8Array;
   /** Recipe keys ("a+b") the player has made. */
   readonly recipes: Set<string>;
+  /** Recipe keys the player bought a hint for. */
+  readonly hints: Set<string>;
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -89,6 +91,7 @@ export class World {
     }
     const known = new Set(cat.recipes.map((r) => r.key));
     this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
+    this.hints = new Set(s.hints.filter((r) => known.has(r)));
   }
 
   static fromSave(cat: Catalog, s: GameState): World {
@@ -161,6 +164,7 @@ export class World {
       })),
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
+      hints: [...this.hints].sort(),
     };
   }
 
