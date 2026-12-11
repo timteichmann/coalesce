@@ -113,6 +113,10 @@ export class StressScene implements Scene {
     return this.cam.zoom;
   }
 
+  perfGauges(): Record<string, number> {
+    return { zoom: this.cam.zoom, draws: this.draws };
+  }
+
   enter(fit: Fit): void {
     this.cam.setView(fit.deviceW, fit.deviceH);
   }

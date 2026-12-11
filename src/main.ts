@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Boot: display, input, scenes, the frame recorder and the loop, plus the
-// URL experiments, the ?perf overlay, the service worker, the save and
+// URL experiments, the ?perf overlay (debug builds), the service worker, the save and
 // then the game. Audio joins here once it is built.
 
 import { SaveManager, exportSave, importSave } from "./core/saves.ts";
 import type { GameState } from "./core/state.ts";
 import { Stats, statsCsv, summarize } from "./core/stats.ts";
 import { audio } from "./engine/audio.ts";
-import { setBitmaps } from "./engine/bake.ts";
+import { bakedCount, setBitmaps } from "./engine/bake.ts";
+import { DEBUG, mark, measure, setProbeSink } from "./engine/debug.ts";
 import { Display } from "./engine/display.ts";
 import { experiments } from "./engine/experiments.ts";
 import { downloadText, pickText } from "./engine/files.ts";
@@ -41,27 +42,38 @@ recorder.skipUnchanged = !experiments.noskip;
 const gfx = new Gfx(recorder);
 const scenes = new SceneManager(display.current);
 let perf: PerfOverlay | null = null;
+/** performance.now() when the current frame started, while ?perf runs. */
+let frameAt = 0;
 const screenAwake = new ScreenAwake(browserWakeLockHost());
 
 const loop: Loop = new Loop(
   {
-    update: (dt) => scenes.update(dt),
+    update: (dt) => {
+      const since = mark();
+      scenes.update(dt);
+      measure("update", since);
+    },
     draw: () => {
-      const start = performance.now();
       recorder.begin();
       scenes.draw({ ctx: recorder, gfx, fit: display.current });
+      const replay = mark();
       recorder.end();
-      perf?.window.frameWork(performance.now() - start);
+      measure("replay", replay);
+      // Our work this frame, updates and draw: from the frame's start.
+      perf?.frameWork(performance.now() - frameAt);
     },
     animating: () => scenes.animating(),
     wakeIn: () => scenes.wakeIn(),
-    frameStart: (t) => perf?.window.frameStart(t),
-    slept: () => perf?.window.resetGap(),
+    frameStart: (t) => {
+      if (perf) frameAt = performance.now();
+      perf?.frameStart(t);
+    },
+    slept: () => perf?.resetGap(),
   },
   { lastInput: () => input.lastInput, neverSleep: experiments.nosleep },
 );
 const input = new Input(canvas, () => scenes, () => display.current.scale, () => {
-  perf?.window.input(performance.now());
+  perf?.input(performance.now());
   audio.unlock();
   screenAwake.request();
   loop.wake();
@@ -80,18 +92,30 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-if (experiments.perf) {
-  perf = new PerfOverlay(
-    () => ({
+if (DEBUG && experiments.perf) {
+  perf = new PerfOverlay({
+    counters: () => ({
       frames: loop.stats.frames,
       presented: recorder.stats.presented,
       sleeps: loop.stats.sleeps,
     }),
-    () => {
-      const s = scenes.scene as { draws?: number; zoom?: number } | null;
-      return s?.draws !== undefined ? `draws ${s.draws}  zoom ${s.zoom?.toFixed(2)}` : "";
+    gauges: () => {
+      const g: Record<string, number> = { ...scenes.scene?.perfGauges?.() };
+      g["ops"] = recorder.size;
+      g["baked"] = bakedCount();
+      // Chromium only.
+      const mem = (performance as { memory?: { usedJSHeapSize: number } }).memory;
+      if (mem) g["heap_mb"] = mem.usedJSHeapSize / 1048576;
+      return g;
     },
-  );
+    about: () => [
+      `Coalesce ${__APP_VERSION__} (${__APP_BUILD__})`,
+      `started ${new Date(performance.timeOrigin).toISOString()}  url ${location.search}`,
+      navigator.userAgent,
+      `screen ${screen.width}x${screen.height} dpr ${devicePixelRatio} canvas ${canvas.width}x${canvas.height}`,
+    ],
+  });
+  setProbeSink(perf);
 }
 
 // Dev-only handle for tools (browser driver, benchmarks); stripped from production builds.

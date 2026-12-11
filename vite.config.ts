@@ -30,6 +30,11 @@ function buildStamp(): string {
 const [major, minor] = pkg.version.split(".");
 const version = process.env.APP_VERSION || `${major}.${minor}.0-dev`;
 
+// Debug tools (the ?perf overlay, profiler and log; see src/engine/debug.ts)
+// are built in unless COALESCE_DEBUG=0. To ship without them, set it in
+// the deploy workflow or change the default here.
+const debug = (process.env.COALESCE_DEBUG ?? "1") !== "0";
+
 const banner =
   "/*! Coalesce | SPDX-FileCopyrightText: 2026 Tim Teichmann | SPDX-License-Identifier: AGPL-3.0-only */";
 
@@ -49,6 +54,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __APP_BUILD__: JSON.stringify(buildStamp()),
+    __DEBUG__: JSON.stringify(debug),
   },
   build: {
     target: "es2022",

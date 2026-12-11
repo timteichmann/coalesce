@@ -5,3 +5,5 @@
 
 declare const __APP_VERSION__: string;
 declare const __APP_BUILD__: string;
+/** Whether debug tools (?perf) are built in. */
+declare const __DEBUG__: boolean;

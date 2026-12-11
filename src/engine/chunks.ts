@@ -183,6 +183,11 @@ export class ChunkLayer {
     }
   }
 
+  /** Chunk images currently held, for the perf overlay. */
+  get count(): number {
+    return this.cache.size;
+  }
+
   /** Bytes currently held, for tests and the perf overlay. */
   get heldBytes(): number {
     return this.bytes;

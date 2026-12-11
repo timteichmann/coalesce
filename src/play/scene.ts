@@ -26,6 +26,7 @@ import { SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
+import { mark, measure } from "../engine/debug.ts";
 import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
@@ -172,11 +173,13 @@ export class GameScene implements Scene {
   update(dt: number): void {
     this.acc += dt;
     let ticked = false;
+    const sim = mark();
     while (this.acc >= TICK) {
       this.acc -= TICK;
       for (const e of step(this.world)) this.apply(e);
       ticked = true;
     }
+    if (ticked) measure("sim", sim);
     if (ticked) {
       this.sinceSave += dt;
       if (this.sinceSave > 2) {
@@ -187,8 +190,10 @@ export class GameScene implements Scene {
     if (this.eraChange) this.updateEraChange(dt);
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
     this.fx.update(dt);
+    const animals = mark();
     this.ambient.view = this.cam.visible();
     this.ambient.update(this.clock());
+    measure("animals", animals);
     for (const c of this.coins) c.t += dt;
     const landed = this.coins.filter((c) => c.t >= COIN_TIME).length;
     if (landed > 0) this.counterFlash = 0.35;
@@ -559,8 +564,11 @@ export class GameScene implements Scene {
     const x1 = Math.min(MAP - 1, Math.ceil((v.x + v.w) / TILE));
     const y1 = Math.min(MAP - 1, Math.ceil((v.y + v.h) / TILE));
     // Far out, the ground comes from cached chunks; close in, tile by tile.
+    let since = mark();
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
     else this.drawGroundLive(p, x0, y0, x1, y1);
+    measure("ground", since);
+    since = mark();
     const now = this.clock();
     for (const r of this.ambient.rabbits) {
       const q = this.ambient.rabbitPos(r, now);
@@ -593,6 +601,9 @@ export class GameScene implements Scene {
     if (held) this.drawTarget(p, held.from, this.dropAt(held.at));
     if (this.eraChange) this.drawEraGlow(p, this.eraChange);
 
+    // "under": rabbits and the marks beneath the items (plot, selection, grid, drop target).
+    measure("under", since);
+    since = mark();
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -618,6 +629,8 @@ export class GameScene implements Scene {
       }
     }
 
+    measure("tiles", since);
+    since = mark();
     // Items on the move: sliding after a swap, flying out of spawners.
     for (const sl of this.fx.slides) {
       if (sl.item < 0) continue;
@@ -668,7 +681,28 @@ export class GameScene implements Scene {
       else if (w.machineAt(held.from.x, held.from.y) >= 0) this.drawMachine(p, w.machineAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
     }
 
+    measure("moving", since);
+    since = mark();
     this.drawBars(gfx, fit);
+    measure("ui", since);
+  }
+
+  perfGauges(): Record<string, number> {
+    const w = this.world;
+    let items = 0;
+    for (const c of w.cells) if (c > 0) items++;
+    const fx = this.fx;
+    return {
+      zoom: this.cam.zoom,
+      items,
+      spawners: w.spawners.length,
+      machines: w.machines.length,
+      draws: this.painter?.draws ?? 0,
+      chunks: this.ground.count,
+      chunk_mb: this.ground.heldBytes / 1048576,
+      effects: fx.flights.length + fx.slides.length + fx.sparks.length + fx.pops.length + fx.squash.length,
+      animals: this.ambient.rabbits.length + this.ambient.butterflies.length + this.ambient.birds.length,
+    };
   }
 
   /** Light gathering on the goal: stepped rings growing and brightening, pixel-art style. */

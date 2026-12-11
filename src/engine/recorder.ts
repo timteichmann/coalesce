@@ -50,6 +50,11 @@ export class Recorder implements Draw2D {
     this.target = target;
   }
 
+  /** Values recorded for the current (or just ended) frame, for the perf overlay. */
+  get size(): number {
+    return this.len;
+  }
+
   /** Forgets the last frame, so the next one is replayed (after a resize clears the canvas). */
   invalidate(): void {
     this.prevLen = -1;

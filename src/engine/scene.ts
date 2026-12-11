@@ -30,6 +30,8 @@ export interface Scene extends InputHandler {
   animating?(): boolean;
   /** Seconds until something will move on its own again (Infinity: never). */
   wakeIn?(): number;
+  /** Figures for the ?perf overlay and log (items, draws…); read twice a second. */
+  perfGauges?(): Record<string, number>;
 }
 
 /** Seconds for each half of a scene fade. */

@@ -9,6 +9,8 @@
 // Where OffscreenCanvas or bitmaps are missing (tests, old browsers), or
 // with ?nobitmap, it falls back to a plain canvas from a replaceable factory.
 
+import { mark, measure } from "./debug.ts";
+
 export type Paint2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type Baked = ImageBitmap | HTMLCanvasElement | OffscreenCanvas;
 
@@ -22,6 +24,8 @@ export interface Surface {
 let factory: ((w: number, h: number) => Surface) | null = null;
 let bitmaps = true;
 let count = 0;
+/** Bakes in progress (a chunk bake may bake its mist), so only the outer one is timed. */
+let depth = 0;
 
 /** Replaces how fallback canvases are made (for tests without a DOM). */
 export function setCanvasFactory(make: ((w: number, h: number) => Surface) | null): void {
@@ -55,14 +59,19 @@ export function surface(w: number, h: number): Surface {
 
 /** Paints `w × h` pixels once and returns an image that never changes. */
 export function bake(w: number, h: number, paint: (ctx: Paint2D) => void): Baked {
+  const since = depth === 0 ? mark() : 0;
   const s = surface(w, h);
   const ctx = s.getContext("2d") as Paint2D | null;
   if (!ctx) throw new Error("2d context unavailable");
   ctx.imageSmoothingEnabled = false;
-  paint(ctx);
-  count++;
-  if (!factory && bitmaps && typeof OffscreenCanvas !== "undefined" && s instanceof OffscreenCanvas) {
-    return s.transferToImageBitmap();
+  depth++;
+  try {
+    paint(ctx);
+  } finally {
+    depth--;
   }
-  return s as unknown as Baked;
+  count++;
+  const img = !factory && bitmaps && typeof OffscreenCanvas !== "undefined" && s instanceof OffscreenCanvas ? s.transferToImageBitmap() : (s as unknown as Baked);
+  if (depth === 0) measure("bake", since);
+  return img;
 }
