@@ -7,6 +7,7 @@
 // is kept under another key, never silently destroyed. Saves export and
 // import as a tagged JSON file so players can back up or move devices.
 
+import { t } from "../engine/i18n.ts";
 import type { Storage } from "../engine/storage.ts";
 import { migrate } from "./legacy.ts";
 import { STATE_VERSION, newState, parseState, type GameState } from "./state.ts";
@@ -108,12 +109,12 @@ export function importSave(text: string): GameState {
   try {
     file = JSON.parse(text);
   } catch {
-    throw new Error("not a save file");
+    throw new Error(t("This is not a Coalesce save."));
   }
   if (typeof file !== "object" || file === null || (file as { tag?: unknown }).tag !== TAG) {
-    throw new Error("not a save file");
+    throw new Error(t("This is not a Coalesce save."));
   }
   const state = parseState(migrate((file as { state?: unknown }).state));
-  if (!state) throw new Error("the save file is damaged");
+  if (!state) throw new Error(t("The save file is damaged."));
   return state;
 }

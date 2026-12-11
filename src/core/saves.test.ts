@@ -78,8 +78,8 @@ describe("export and import", () => {
   });
 
   it("rejects files that aren't saves", () => {
-    expect(() => importSave("hello")).toThrow("not a save file");
-    expect(() => importSave(JSON.stringify({ tag: "other" }))).toThrow("not a save file");
+    expect(() => importSave("hello")).toThrow("not a Coalesce save");
+    expect(() => importSave(JSON.stringify({ tag: "other" }))).toThrow("not a Coalesce save");
     expect(() => importSave(JSON.stringify({ tag: "coalesce-save", state: 5 }))).toThrow("damaged");
   });
 });
