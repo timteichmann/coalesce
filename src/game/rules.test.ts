@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { MACHINE_PRICE_GROWTH, build, buyPlot, canBuild, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { MACHINE_PRICE_GROWTH, benchMerges, build, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -372,5 +372,87 @@ describe("machines", () => {
     expect(again.machines).toEqual(w.machines);
     expect(again.machineAt(mid + 1, mid + 1)).toBe(0);
     expect(again.toSave()).toEqual(w.toSave());
+  });
+});
+
+describe("workbenches", () => {
+  const bench = cat.machineId("bench")!;
+  const ticks = (s: number) => s * TICKS_PER_SECOND;
+  const run = (w: World, n: number) => {
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+  function withBench(...found: string[]): World {
+    const w = world();
+    w.currencies[0] = 100;
+    for (const k of found) w.discover(id(k));
+    build(w, bench, at(0, 0));
+    return w;
+  }
+
+  it("do nothing until set", () => {
+    const w = withBench("rock:1");
+    expect(cat.machines[bench]).toMatchObject({ workbench: true, output: -1, unlock: id("rock:1") });
+    expect(run(w, ticks(10))).toEqual([]);
+    w.setItem(mid - 2, mid, id("rock:0"));
+    expect(dropKind(w, at(-2, 0), at(0, 0))).toBe("none");
+  });
+
+  it("take only merges made by hand, one level behind the frontier", () => {
+    const w = withBench("rock:0", "rock:1");
+    // rock:0 + rock:0 makes rock:1, but rock:2 hasn't been made: still the frontier.
+    expect(canMergeOnBench(w, id("rock:0"), id("rock:0"))).toBe(false);
+    w.discover(id("rock:2"));
+    expect(canMergeOnBench(w, id("rock:0"), id("rock:0"))).toBe(true);
+    // A recipe counts only once made by hand, and never one that makes a spawner.
+    w.discover(id("wood:1"));
+    w.discover(id("tool:0"));
+    w.discover(id("tool:1"));
+    expect(canMergeOnBench(w, id("rock:1"), id("wood:1"))).toBe(false);
+    w.recipes.add("rock:1+wood:1");
+    expect(canMergeOnBench(w, id("wood:1"), id("rock:1"))).toBe(true);
+    w.discover(id("rock:3"));
+    w.recipes.add("rock:3+tool:0");
+    expect(canMergeOnBench(w, id("rock:3"), id("tool:0"))).toBe(false);
+    // rock:3 is made now too, so rock:1 + rock:1 (making rock:2) is behind the frontier as well.
+    expect(benchMerges(w)).toEqual([
+      [id("rock:0"), id("rock:0")],
+      [id("rock:1"), id("rock:1")],
+      [id("rock:1"), id("wood:1")],
+    ]);
+  });
+
+  it("merge what they are set to, holding inputs for one run only", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2");
+    expect(setBench(w, 0, id("rock:0"), id("rock:0"))).toMatchObject({ kind: "bench", output: id("rock:1") });
+    for (let i = 0; i < 3; i++) {
+      w.setItem(mid - 2, mid, id("rock:0"));
+      drag(w, at(-2, 0), at(0, 0));
+    }
+    expect(w.machines[0]!.buffer).toEqual([2]);
+    expect(w.itemAt(mid - 2, mid)).toBe(id("rock:0")); // the third didn't fit
+    run(w, ticks(4) - 1);
+    expect(run(w, 1)).toMatchObject([{ kind: "made", item: id("rock:1"), to: at(0, 1) }]);
+  });
+
+  it("change their merge only while empty", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.setItem(mid - 2, mid, id("rock:0"));
+    drag(w, at(-2, 0), at(0, 0));
+    expect(setBench(w, 0, id("rock:1"), id("rock:1")).kind).toBe("none");
+    w.machines[0]!.buffer[0] = 0;
+    expect(setBench(w, 0, id("rock:1"), id("rock:1")).kind).toBe("bench");
+    expect(setBench(w, 0, -1, -1)).toMatchObject({ kind: "bench", output: -1 });
+  });
+
+  it("keep their merge through a save", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2");
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.machines[0]!.buffer[0] = 1;
+    expect(w.toSave().machines[0]).toMatchObject({ kind: "bench", merge: "rock:0+rock:0", buffer: [1] });
+    const again = World.fromSave(cat, w.toSave());
+    expect(again.machines).toEqual(w.machines);
   });
 });

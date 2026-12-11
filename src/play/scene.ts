@@ -594,7 +594,7 @@ export class GameScene implements Scene {
     const y = ty * TILE;
     p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
     p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
-    p.sprite(itemSprite(w.cat, kind.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
+    if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
     const fill = m.progress < 0 ? 0 : m.progress / kind.workTicks;
     p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");

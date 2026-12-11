@@ -9,7 +9,8 @@
 
 import { random } from "../engine/rng.ts";
 import { recipeKey } from "./catalog.ts";
-import { BUFFER_RUNS, MAP, PLOTS, type Machine, type World } from "./world.ts";
+import { LEVELS } from "./content.ts";
+import { MAP, PLOTS, type Machine, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -29,7 +30,8 @@ export type GameEvent =
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
-  | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number };
+  | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
+  | { readonly kind: "bench"; readonly machine: number; readonly output: number };
 
 const NONE: GameEvent = { kind: "none" };
 
@@ -71,9 +73,8 @@ function machineDropOrigin(w: World, index: number, from: At, to: At): At {
 /** The input slot of a machine that takes an item and has room for it, or -1. */
 function room(w: World, index: number, item: number): number {
   const m = w.machines[index]!;
-  const kind = w.cat.machines[m.kind]!;
-  const slot = kind.inputs.indexOf(item);
-  return slot >= 0 && m.buffer[slot]! < kind.counts[slot]! * BUFFER_RUNS ? slot : -1;
+  const slot = m.inputs.indexOf(item);
+  return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
 }
 
 /** The player drags whatever is on `from` onto `to` (see dropKind). */
@@ -224,9 +225,39 @@ export function build(w: World, kind: number, at: At): GameEvent {
   const era = w.cat.machines[kind]!.era;
   if (w.currencies[era]! < cost) return NONE;
   w.currencies[era]! -= cost;
-  const k = w.cat.machines[kind]!;
-  const machine = w.addMachine(kind, at.x, at.y, k.inputs.map(() => 0), -1);
+  const machine = w.addMachine(kind, at.x, at.y);
   return { kind: "built", at, machine, cost };
+}
+
+/**
+ * Whether a workbench may be set to merge a and b: the player has made
+ * that merge by hand (a recipe they made, or two of an item they have),
+ * it makes an item (not a spawner), and the frontier rule holds: the
+ * level above its result has been made too.
+ */
+export function canMergeOnBench(w: World, a: number, b: number): boolean {
+  const out = w.cat.merge(a, b);
+  if (!out || !("item" in out)) return false;
+  const made = a === b ? w.discovered[out.item] === 1 : w.recipes.has(recipeKey(w.cat.key[a]!, w.cat.key[b]!));
+  return made && w.cat.level[out.item]! < LEVELS - 1 && w.discovered[out.item + 1] === 1;
+}
+
+/** Every merge a workbench may be set to now, as [a, b] item pairs. */
+export function benchMerges(w: World): [number, number][] {
+  const out: [number, number][] = [];
+  for (let id = 0; id < w.cat.key.length; id++) if (canMergeOnBench(w, id, id)) out.push([id, id]);
+  for (const r of w.cat.recipes) if (canMergeOnBench(w, r.a, r.b)) out.push([r.a, r.b]);
+  return out;
+}
+
+/** The player sets a workbench to a merge (or unsets it with -1); only while it is empty and idle. */
+export function setBench(w: World, index: number, a: number, b: number): GameEvent {
+  const m = w.machines[index];
+  if (!m || !w.cat.machines[m.kind]!.workbench) return NONE;
+  if (m.progress >= 0 || m.buffer.some((n) => n > 0)) return NONE;
+  if (a >= 0 && !canMergeOnBench(w, a, b)) return NONE;
+  w.setMerge(index, a, b);
+  return { kind: "bench", machine: index, output: m.output };
 }
 
 const NO_EVENTS: readonly GameEvent[] = [];
@@ -261,10 +292,11 @@ export function step(w: World): readonly GameEvent[] {
  */
 function work(w: World, index: number): GameEvent | null {
   const m = w.machines[index]!;
+  if (m.output < 0) return null; // a workbench not set yet
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
-    for (let i = 0; i < kind.inputs.length; i++) if (m.buffer[i]! < kind.counts[i]!) return null;
-    for (let i = 0; i < kind.inputs.length; i++) m.buffer[i]! -= kind.counts[i]!;
+    for (let i = 0; i < m.inputs.length; i++) if (m.buffer[i]! < m.counts[i]!) return null;
+    for (let i = 0; i < m.inputs.length; i++) m.buffer[i]! -= m.counts[i]!;
     m.progress = 0;
   }
   if (m.progress < kind.workTicks) m.progress++;
@@ -272,9 +304,9 @@ function work(w: World, index: number): GameEvent | null {
   const to = outputTile(w, m, kind.size);
   if (!to) return null;
   m.progress = -1;
-  const found = w.discover(kind.output);
-  w.setItem(to.x, to.y, kind.output);
-  return { kind: "made", from: { x: m.x, y: m.y }, to, item: kind.output, machine: index, found };
+  const found = w.discover(m.output);
+  w.setItem(to.x, to.y, m.output);
+  return { kind: "made", from: { x: m.x, y: m.y }, to, item: m.output, machine: index, found };
 }
 
 /**

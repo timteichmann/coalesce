@@ -66,5 +66,7 @@ describe("compile", () => {
     expect(broken({ machines: [{ ...machine, size: 4 }] })).toThrow(/size must be 1 to 3/);
     expect(broken({ machines: [{ ...machine, inputs: [{ item: "rock:1", count: 0 }] }] })).toThrow(/count of "rock:1"/);
     expect(broken({ machines: [machine, machine] })).toThrow(/defined twice/);
+    expect(broken({ machines: [{ ...machine, workbench: true }] })).toThrow(/a workbench has no inputs or output/);
+    expect(broken({ machines: [{ id: "m", name: msg("M"), inputs: [], time: 1, price: 1 }] })).toThrow(/needs an output/);
   });
 });

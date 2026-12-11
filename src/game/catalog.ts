@@ -31,7 +31,9 @@ export interface MachineKind {
   /** Item ids used per run, with counts; empty for a producer. */
   readonly inputs: readonly number[];
   readonly counts: readonly number[];
+  /** Item id made per run; -1 for a workbench (its merge is set per machine). */
   readonly output: number;
+  readonly workbench: boolean;
   readonly workTicks: number;
   readonly price: number;
   /** Item id that must be discovered before it can be bought, or -1. */
@@ -183,11 +185,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
         if (!Number.isInteger(i.count) || i.count < 1) throw new Error(`${where}: count of "${i.item}" must be ≥ 1`);
         return i.count;
       });
-      const output = item(m.output, where);
+      const workbench = m.workbench === true;
+      if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
+      if (!workbench && m.output === undefined) throw new Error(`${where} needs an output`);
+      const output = m.output === undefined ? -1 : item(m.output, where);
       // The frontier rule: by default a machine opens once the level above its output has been made.
       let unlock = -1;
       if (m.unlock !== undefined) unlock = item(m.unlock, where);
-      else if (level[output]! < LEVELS - 1) unlock = output + 1;
+      else if (output >= 0 && level[output]! < LEVELS - 1) unlock = output + 1;
       machineIds.set(m.id, machines.length);
       machines.push({
         key: m.id,
@@ -196,6 +201,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         inputs,
         counts,
         output,
+        workbench,
         workTicks: Math.max(1, Math.round(m.time * TICKS_PER_SECOND)),
         price: m.price,
         unlock,

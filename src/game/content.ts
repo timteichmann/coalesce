@@ -51,20 +51,24 @@ export interface IngredientDef {
 /**
  * A machine: a producer when it has no inputs (it makes its output on its
  * own), a merger otherwise (it turns its inputs into the output). Either
- * way it drops what it makes onto a free tile next to it.
+ * way it drops what it makes onto a free tile next to it. A workbench has
+ * neither inputs nor output of its own: the player sets it to a merge they
+ * have already made by hand.
  */
 export interface MachineDef {
   readonly id: string;
   readonly name: Msg;
   /** Items used per run; empty for a producer. */
   readonly inputs: readonly IngredientDef[];
-  /** Item key made per run. */
-  readonly output: string;
+  /** Item key made per run; none for a workbench. */
+  readonly output?: string;
+  /** Settable to any merge already made by hand; holds inputs for one run only. */
+  readonly workbench?: boolean;
   /** Seconds per run. */
   readonly time: number;
   /** Price of the first one, in its era's currency. */
   readonly price: number;
-  /** Item the player must have made to buy it; by default the level above its output (the frontier rule). */
+  /** Item the player must have made to buy it; by default the level above its output (the frontier rule), none for a workbench. */
   readonly unlock?: string;
   /** Side of its square footprint in tiles; 1 by default. */
   readonly size?: number;

@@ -9,14 +9,14 @@
 // stale or damaged save still loads into a valid world.
 
 import { STATE_VERSION, type GameState } from "../core/state.ts";
-import type { Catalog } from "./catalog.ts";
+import { recipeKey, type Catalog } from "./catalog.ts";
 
 /** The map is MAP × MAP tiles, bought in PLOT × PLOT plots. */
 export const MAP = 128;
 export const PLOT = 4;
 export const PLOTS = MAP / PLOT;
 
-/** A machine holds inputs for this many runs. */
+/** A machine holds inputs for this many runs; a workbench for one. */
 export const BUFFER_RUNS = 2;
 
 export interface Spawner {
@@ -33,7 +33,15 @@ export interface Machine {
   /** Top-left tile of its footprint. */
   x: number;
   y: number;
-  /** Items held per input, in the kind's input order. */
+  /** A workbench's merge: its two items (the same one twice for same + same), or -1 while unset. */
+  a: number;
+  b: number;
+  /** One run: item ids used and how many of each, what it makes (-1: nothing yet), and how many runs it holds inputs for. Follows from kind and merge; not saved. */
+  inputs: number[];
+  counts: number[];
+  output: number;
+  runs: number;
+  /** Items held per input, in input order. */
   buffer: number[];
   /** Ticks into the current run; -1 while waiting for inputs. A run at workTicks is done and waits for a free tile. */
   progress: number;
@@ -101,8 +109,14 @@ export class World {
       if (kind === undefined) continue;
       const k = cat.machines[kind]!;
       if (!w.fits(m.x, m.y, k.size)) continue;
-      const buffer = k.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, k.counts[i]! * BUFFER_RUNS));
-      w.addMachine(kind, m.x, m.y, buffer, Math.min(m.progress, k.workTicks));
+      const machine = w.machines[w.addMachine(kind, m.x, m.y)]!;
+      if (k.workbench && m.merge) {
+        const [a, b] = m.merge.split("+").map((key) => cat.itemId(key) ?? -1) as [number, number];
+        const out = a >= 0 && b >= 0 ? cat.merge(a, b) : null;
+        if (out && "item" in out) w.setMerge(w.machines.length - 1, a, b);
+      }
+      machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * machine.runs));
+      machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, k.workTicks);
     }
     for (const [i, key] of s.items) {
       const id = cat.itemId(key);
@@ -137,7 +151,14 @@ export class World {
       plots,
       items,
       spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer })),
-      machines: this.machines.map((m) => ({ kind: this.cat.machines[m.kind]!.key, x: m.x, y: m.y, buffer: [...m.buffer], progress: m.progress })),
+      machines: this.machines.map((m) => ({
+        kind: this.cat.machines[m.kind]!.key,
+        x: m.x,
+        y: m.y,
+        merge: m.a < 0 ? "" : recipeKey(this.cat.key[m.a]!, this.cat.key[m.b]!),
+        buffer: [...m.buffer],
+        progress: m.progress,
+      })),
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
     };
@@ -203,11 +224,38 @@ export class World {
     return true;
   }
 
-  addMachine(kind: number, x: number, y: number, buffer: number[], progress: number): number {
+  /** Places a machine, empty and idle (a workbench unset). */
+  addMachine(kind: number, x: number, y: number): number {
+    const k = this.cat.machines[kind]!;
     const index = this.machines.length;
-    this.machines.push({ kind, x, y, buffer, progress });
+    this.machines.push({
+      kind,
+      x,
+      y,
+      a: -1,
+      b: -1,
+      inputs: [...k.inputs],
+      counts: [...k.counts],
+      output: k.output,
+      runs: k.workbench ? 1 : BUFFER_RUNS,
+      buffer: k.inputs.map(() => 0),
+      progress: -1,
+    });
     this.cover(index, -MACHINE_BASE - index - 1);
     return index;
+  }
+
+  /** Sets a workbench to merge items a and b (or unsets it with -1), emptying it. The rules check what is allowed. */
+  setMerge(index: number, a: number, b: number): void {
+    const m = this.machines[index]!;
+    const out = a >= 0 ? this.cat.merge(a, b) : null;
+    m.a = out ? a : -1;
+    m.b = out ? b : -1;
+    m.inputs = !out ? [] : a === b ? [a] : [a, b];
+    m.counts = !out ? [] : a === b ? [2] : [1, 1];
+    m.output = out && "item" in out ? out.item : -1;
+    m.buffer = m.inputs.map(() => 0);
+    m.progress = -1;
   }
 
   moveMachine(index: number, x: number, y: number): void {

@@ -24,6 +24,8 @@ export interface SavedMachine {
   kind: string;
   x: number;
   y: number;
+  /** A workbench's merge as "a+b" item keys (sorted), or "". */
+  merge: string;
   /** Items held per input, in the machine's input order. */
   buffer: number[];
   /** Ticks into the current run; -1 when waiting for inputs. */
@@ -91,7 +93,8 @@ export function parseState(raw: unknown): GameState | null {
   for (const m of list(raw["machines"])) {
     if (!isRecord(m) || typeof m["kind"] !== "string") continue;
     const progress = typeof m["progress"] === "number" && Number.isInteger(m["progress"]) && m["progress"] >= -1 ? m["progress"] : -1;
-    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), buffer: list(m["buffer"]).map((b) => count(b)), progress });
+    const merge = typeof m["merge"] === "string" ? m["merge"] : "";
+    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress });
   }
   return {
     version: STATE_VERSION,
