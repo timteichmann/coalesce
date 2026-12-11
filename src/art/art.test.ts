@@ -32,6 +32,40 @@ describe("item art", () => {
     }
   });
 
+  // An upgrade must never look smaller than what it came from: each level has
+  // more pixels than the one before and is no shorter in its longest extent
+  // (one pixel of slack). Size (the geometric mean of pixel count and
+  // bounding box) has a floor per level, so a level looks about as big in
+  // every chain, also for thin items like spears and bows.
+  it("grows with every level of a chain", () => {
+    const FLOOR = [0, 45, 60, 75, 90, 110, 130];
+    const measure = (key: string) => {
+      let n = 0, x0 = 16, x1 = -1, y0 = 16, y1 = -1;
+      ITEM_ART[key]!.rows.forEach((r, y) =>
+        [...r].forEach((c, x) => {
+          if (c === ".") return;
+          n++;
+          x0 = Math.min(x0, x), x1 = Math.max(x1, x), y0 = Math.min(y0, y), y1 = Math.max(y1, y);
+        }),
+      );
+      const w = x1 - x0 + 1, h = y1 - y0 + 1;
+      return { n, extent: Math.max(w, h), size: Math.sqrt(n * w * h) };
+    };
+    const problems: string[] = [];
+    for (const ch of cat.chains) {
+      let prev: ReturnType<typeof measure> | null = null;
+      for (let l = 0; l < FLOOR.length; l++) {
+        const key = cat.key[ch.first + l]!;
+        const m = measure(key);
+        if (m.size < FLOOR[l]!) problems.push(`${key} size ${Math.round(m.size)} < ${FLOOR[l]}`);
+        if (prev && m.n < prev.n * 1.05) problems.push(`${key} has ${m.n} pixels, level before ${prev.n}`);
+        if (prev && m.extent < prev.extent - 1) problems.push(`${key} spans ${m.extent}, level before ${prev.extent}`);
+        prev = m;
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
   it("shades into valid 16 × 16 sprites", () => {
     for (const [key, art] of [...Object.entries(ITEM_ART), ...Object.entries(SPAWNER_ART)]) {
       const rows = art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows;
