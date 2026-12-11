@@ -5,12 +5,13 @@
 // URL experiments, the ?perf overlay, the service worker, the save and
 // then the game. Audio joins here once it is built.
 
-import { SaveManager } from "./core/saves.ts";
+import { SaveManager, exportSave, importSave } from "./core/saves.ts";
 import type { GameState } from "./core/state.ts";
 import { audio } from "./engine/audio.ts";
 import { setBitmaps } from "./engine/bake.ts";
 import { Display } from "./engine/display.ts";
 import { experiments } from "./engine/experiments.ts";
+import { downloadText, pickText } from "./engine/files.ts";
 import { Gfx, type Draw2D } from "./engine/gfx.ts";
 import { initLanguage } from "./engine/i18n.ts";
 import { Input } from "./engine/input.ts";
@@ -21,6 +22,7 @@ import { SceneManager } from "./engine/scene.ts";
 import { openStorage } from "./engine/storage.ts";
 import { gameCatalog } from "./game/eras/index.ts";
 import { World } from "./game/world.ts";
+import { SOURCE_URL } from "./menu/menu.ts";
 import { TitleScene } from "./menu/title.ts";
 import { GameScene } from "./play/scene.ts";
 import { registerServiceWorker } from "./sw.ts";
@@ -109,7 +111,34 @@ saves.attach(document, window);
 const state: GameState = await saves.load();
 if (stressParam === null) {
   const world = World.fromSave(gameCatalog(), state);
-  const game = new GameScene(world, () => saves.changed(() => world.toSave()));
+  // Once an import starts, the old game must not save over it before the reload.
+  let importing = false;
+  const game = new GameScene(
+    world,
+    () => {
+      if (!importing) saves.changed(() => world.toSave());
+    },
+    {
+      exportSave: () => {
+        const now = new Date();
+        downloadText(`coalesce-${now.toISOString().slice(0, 10)}.json`, exportSave(world.toSave(), now, __APP_VERSION__));
+      },
+      importSave: async () => {
+        const text = await pickText();
+        if (text === null) return null;
+        try {
+          const imported = importSave(text);
+          importing = true;
+          await saves.replace(imported);
+          location.reload();
+          return null;
+        } catch (e) {
+          return e instanceof Error ? e.message : String(e);
+        }
+      },
+      openSource: () => void window.open(SOURCE_URL, "_blank", "noopener"),
+    },
+  );
   scenes.go(game);
   loop.wake();
   if (dev) Object.assign(dev, { saves, world, game });

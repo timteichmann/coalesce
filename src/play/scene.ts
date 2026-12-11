@@ -22,6 +22,7 @@ import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, TILE, paintGroundChunk } from "./ground.ts";
+import { Menu, type MenuActions } from "../menu/menu.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { eraStyle } from "./style.ts";
@@ -72,9 +73,12 @@ export class GameScene implements Scene {
   private sinceSave = 0;
   private lastScale = 1;
 
-  constructor(world: World, changed: () => void) {
+  private readonly menu: Menu;
+
+  constructor(world: World, changed: () => void, actions: Omit<MenuActions, "click">) {
     this.world = world;
     this.changed = changed;
+    this.menu = new Menu({ ...actions, click: () => audio.play("button") });
     this.ground = new ChunkLayer({
       size: CHUNK * TILE,
       cols: MAP / CHUNK,
@@ -123,6 +127,7 @@ export class GameScene implements Scene {
   }
 
   animating(): boolean {
+    if (this.menu.open) return false;
     if (this.hold || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || this.ground.busy()) return true;
     const cat = this.world.cat;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
@@ -135,6 +140,7 @@ export class GameScene implements Scene {
   }
 
   pointerDown(p: PointerAt): boolean {
+    if (this.menu.pointerDown(p)) return true;
     for (const b of this.buttons) {
       if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
         audio.play("button");
@@ -191,11 +197,11 @@ export class GameScene implements Scene {
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
-    this.cam.pinch(cx, cy, ratio, panX, panY);
+    if (!this.menu.open) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
-    this.cam.wheel(cx, cy, steps);
+    if (!this.menu.open) this.cam.wheel(cx, cy, steps);
   }
 
   private same(a: At | null, b: At): boolean {
@@ -361,9 +367,13 @@ export class GameScene implements Scene {
 
     // Top bar: currency of the current era.
     gfx.panel(-1, -1, gfx.width + 2, 15, style.panel);
-    gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), -1, -2);
-    gfx.text(`${w.currencies[w.era]} ${tr(era.currency)}`, 15, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
-    gfx.text(tr(era.name), gfx.width - 5, 3, { ...text, align: "right" });
+    gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), 1, -3);
+    gfx.text(`${w.currencies[w.era]} ${tr(era.currency)}`, 17, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
+    // Menu button: three bars, at the right of the top bar.
+    const mx = gfx.width - 17;
+    for (let i = 0; i < 3; i++) gfx.rect(mx + 3, 3 + i * 3, 10, 2, style.text);
+    gfx.text(tr(era.name), mx - 4, 3, { ...text, align: "right" });
+    this.buttons.push({ x: mx - 2, y: 0, w: 19, h: 14, run: () => this.menu.show() });
 
     // Bottom panel for a selection.
     const panelH = 30;
@@ -400,6 +410,9 @@ export class GameScene implements Scene {
       const e = k * k;
       gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), c.x + (7 - c.x) * e - 8, c.y + (6 - c.y) * e - 8 - Math.sin(k * Math.PI) * 12);
     }
+
+    this.menu.draw(gfx, style);
+    if (this.menu.open) return;
 
     if (this.toast) {
       const tw = gfx.measureText(this.toast.text) + 12;

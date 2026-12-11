@@ -29,7 +29,7 @@ const SCREENS = [
 function startedGame(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
   for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
-  return new GameScene(world, () => {});
+  return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {} });
 }
 
 const SCENES: Record<string, () => Scene> = {
