@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The interface drawing layer. Coordinates are logical pixels, snapped to
+// whole numbers, scaled to the screen by the display's whole-number scale.
+// It draws through Draw2D, the small part of Canvas 2D we use, so a frame
+// recorder or a software canvas in tests can stand in for the real one.
+
+import { bake, type Baked } from "./bake.ts";
+import { REGULAR, type Font } from "./font.ts";
+import { INK, colour, darker, lighter } from "./palette.ts";
+import type { Sprite, Variant } from "./sprites.ts";
+
+/** The subset of CanvasRenderingContext2D the game draws with. */
+export interface Draw2D {
+  fillStyle: string | CanvasGradient | CanvasPattern;
+  globalAlpha: number;
+  imageSmoothingEnabled: boolean;
+  fillRect(x: number, y: number, w: number, h: number): void;
+  drawImage(image: Baked, dx: number, dy: number, dw: number, dh: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  save(): void;
+  restore(): void;
+  beginPath(): void;
+  rect(x: number, y: number, w: number, h: number): void;
+  clip(): void;
+}
+
+export type Align = "left" | "center" | "right";
+
+export interface SpriteOpts {
+  variant?: Variant;
+  /** Treat (x, y) as the sprite's centre instead of its top-left. */
+  center?: boolean;
+  /** Whole-number size multiplier. */
+  scale?: number;
+  flipX?: boolean;
+  alpha?: number;
+}
+
+export interface TextOpts {
+  key?: string;
+  /** Palette key of a one-pixel drop shadow; none if omitted. */
+  shadow?: string;
+  align?: Align;
+  font?: Font;
+  alpha?: number;
+}
+
+export type PanelStyle = "plain" | "raised" | "inset";
+
+const PANEL_CAP = 128;
+
+export class Gfx {
+  readonly ctx: Draw2D;
+  /** Device pixels per logical pixel. */
+  scale = 1;
+  /** Logical size of the screen. */
+  width = 0;
+  height = 0;
+  private readonly panels = new Map<string, Baked>();
+
+  constructor(ctx: Draw2D) {
+    this.ctx = ctx;
+  }
+
+  /** Starts interface drawing for a screen of `width × height` logical pixels. */
+  begin(scale: number, width: number, height: number): void {
+    this.scale = scale;
+    this.width = width;
+    this.height = height;
+    this.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.globalAlpha = 1;
+  }
+
+  rect(x: number, y: number, w: number, h: number, key: string, alpha = 1): void {
+    if (w <= 0 || h <= 0 || alpha <= 0) return;
+    this.ctx.globalAlpha = alpha;
+    this.ctx.fillStyle = colour(key);
+    this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** A soft code-cast shadow: an ink ellipse of `w × h` centred on (cx, cy). */
+  shadow(cx: number, cy: number, w: number, h: number, alpha = 0.25): void {
+    const img = this.ellipse(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+    this.ctx.globalAlpha = alpha;
+    this.ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy - img.height / 2), img.width, img.height);
+    this.ctx.globalAlpha = 1;
+  }
+
+  image(img: Baked, x: number, y: number, alpha = 1): void {
+    this.ctx.globalAlpha = alpha;
+    this.ctx.drawImage(img, Math.round(x), Math.round(y), img.width, img.height);
+    this.ctx.globalAlpha = 1;
+  }
+
+  sprite(s: Sprite, x: number, y: number, opts: SpriteOpts = {}): void {
+    const k = Math.max(1, Math.round(opts.scale ?? 1));
+    const img = s.image(opts.variant ?? "normal", 1);
+    const w = s.width * k;
+    const h = s.height * k;
+    const dx = Math.round(opts.center ? x - w / 2 : x);
+    const dy = Math.round(opts.center ? y - h / 2 : y);
+    this.ctx.globalAlpha = opts.alpha ?? 1;
+    if (opts.flipX) {
+      this.ctx.save();
+      this.ctx.setTransform(-this.scale, 0, 0, this.scale, (dx + w) * this.scale, 0);
+      this.ctx.drawImage(img, 0, dy, w, h);
+      this.ctx.restore();
+    } else {
+      this.ctx.drawImage(img, dx, dy, w, h);
+    }
+    this.ctx.globalAlpha = 1;
+  }
+
+  /** One line of text; `y` is the top of the line. Returns its width. */
+  text(str: string, x: number, y: number, opts: TextOpts = {}): number {
+    const font = opts.font ?? REGULAR;
+    const w = font.measure(str);
+    if (w === 0) return 0;
+    const left = opts.align === "center" ? x - Math.floor(w / 2) : opts.align === "right" ? x - w : x;
+    this.image(font.image(str, opts.key ?? "6", opts.shadow), left, y, opts.alpha ?? 1);
+    return w;
+  }
+
+  /**
+   * A panel with an ink outline, cut corners and three-tone shading in the
+   * ramp of `key`. Baked per size, colour and style.
+   */
+  panel(x: number, y: number, w: number, h: number, key = "2", style: PanelStyle = "raised"): void {
+    const pw = Math.max(3, Math.round(w));
+    const ph = Math.max(3, Math.round(h));
+    const id = `${pw}x${ph}:${key}:${style}`;
+    let img = this.panels.get(id);
+    if (!img) {
+      if (this.panels.size >= PANEL_CAP) this.panels.clear();
+      img = bakePanel(pw, ph, key, style);
+      this.panels.set(id, img);
+    }
+    this.image(img, x, y);
+  }
+
+  /** Clips drawing to a logical rectangle until `fn` returns. */
+  clip(x: number, y: number, w: number, h: number, fn: () => void): void {
+    this.ctx.save();
+    this.ctx.beginPath();
+    this.ctx.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    this.ctx.clip();
+    try {
+      fn();
+    } finally {
+      this.ctx.restore();
+    }
+  }
+
+  private readonly ellipses = new Map<string, Baked>();
+
+  private ellipse(w: number, h: number): Baked {
+    const id = `${w}x${h}`;
+    let img = this.ellipses.get(id);
+    if (!img) {
+      if (this.ellipses.size >= PANEL_CAP) this.ellipses.clear();
+      img = bake(w, h, (ctx) => {
+        ctx.fillStyle = colour(INK);
+        const rx = w / 2;
+        const ry = h / 2;
+        for (let py = 0; py < h; py++) {
+          const dy = (py + 0.5 - ry) / ry;
+          const half = rx * Math.sqrt(Math.max(0, 1 - dy * dy));
+          const x0 = Math.round(rx - half);
+          const x1 = Math.round(rx + half);
+          if (x1 > x0) ctx.fillRect(x0, py, x1 - x0, 1);
+        }
+      });
+      this.ellipses.set(id, img);
+    }
+    return img;
+  }
+}
+
+function bakePanel(w: number, h: number, key: string, style: PanelStyle): Baked {
+  return bake(w, h, (ctx) => {
+    const fill = colour(key);
+    const light = colour(lighter(key));
+    const dark = colour(darker(key));
+    // Outline with cut corners.
+    ctx.fillStyle = colour(INK);
+    ctx.fillRect(1, 0, w - 2, 1);
+    ctx.fillRect(1, h - 1, w - 2, 1);
+    ctx.fillRect(0, 1, 1, h - 2);
+    ctx.fillRect(w - 1, 1, 1, h - 2);
+    ctx.fillStyle = fill;
+    ctx.fillRect(1, 1, w - 2, h - 2);
+    if (style === "plain" || w < 5 || h < 5) return;
+    const top = style === "raised" ? light : dark;
+    const bottom = style === "raised" ? dark : light;
+    ctx.fillStyle = top;
+    ctx.fillRect(1, 1, w - 2, 1);
+    ctx.fillRect(1, 2, 1, h - 4);
+    ctx.fillStyle = bottom;
+    ctx.fillRect(1, h - 2, w - 2, 1);
+    ctx.fillRect(w - 2, 2, 1, h - 4);
+  });
+}
+

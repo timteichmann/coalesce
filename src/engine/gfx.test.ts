@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FakeCanvas, installFakeCanvas } from "../../tools/fakeCanvas.ts";
+import { setCanvasFactory } from "./bake.ts";
+import { Gfx, type Draw2D } from "./gfx.ts";
+import { PALETTE } from "./palette.ts";
+import { Sprite } from "./sprites.ts";
+
+function rgb(key: string): [number, number, number, number] {
+  const h = PALETTE[key]!;
+  return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), 255];
+}
+
+function setup(w: number, h: number, scale: number) {
+  const canvas = new FakeCanvas(w * scale, h * scale);
+  const g = new Gfx(canvas.getContext("2d") as unknown as Draw2D);
+  g.begin(scale, w, h);
+  return { canvas, g };
+}
+
+describe("Gfx", () => {
+  beforeAll(installFakeCanvas);
+  afterAll(() => setCanvasFactory(null));
+
+  it("scales and snaps rects to whole logical pixels", () => {
+    const { canvas, g } = setup(4, 4, 3);
+    g.rect(0.6, 0.4, 1, 1, "r");
+    expect(canvas.pixel(3, 0)).toEqual(rgb("r"));
+    expect(canvas.pixel(5, 2)).toEqual(rgb("r"));
+    expect(canvas.pixel(2, 0)[3]).toBe(0);
+    expect(canvas.pixel(6, 0)[3]).toBe(0);
+  });
+
+  it("draws panels with an ink outline, cut corners and shading", () => {
+    const { canvas, g } = setup(10, 10, 1);
+    g.panel(0, 0, 10, 10, "c", "raised");
+    expect(canvas.pixel(0, 0)[3]).toBe(0);
+    expect(canvas.pixel(1, 0)).toEqual(rgb("0"));
+    expect(canvas.pixel(2, 1)).toEqual(rgb("d"));
+    expect(canvas.pixel(8, 8)).toEqual(rgb("b"));
+    expect(canvas.pixel(4, 4)).toEqual(rgb("c"));
+  });
+
+  it("draws text aligned and with a drop shadow", () => {
+    const { canvas, g } = setup(20, 12, 1);
+    const w = g.text("I", 10, 0, { key: "6", shadow: "0", align: "center" });
+    expect(w).toBe(3);
+    // "I" is ### on its top row, starting at x = 10 - 1.
+    expect(canvas.pixel(9, 0)).toEqual(rgb("6"));
+    expect(canvas.pixel(11, 0)).toEqual(rgb("6"));
+    expect(canvas.pixel(8, 0)[3]).toBe(0);
+    // Shadow shows below the bottom row.
+    expect(canvas.pixel(10, 7)).toEqual(rgb("0"));
+  });
+
+  it("mirrors sprites in place", () => {
+    const { canvas, g } = setup(6, 1, 1);
+    const s = new Sprite("pair", ["rC"]);
+    g.sprite(s, 2, 0);
+    expect(canvas.pixel(2, 0)).toEqual(rgb("r"));
+    expect(canvas.pixel(3, 0)).toEqual(rgb("C"));
+    g.sprite(s, 2, 0, { flipX: true });
+    expect(canvas.pixel(2, 0)).toEqual(rgb("C"));
+    expect(canvas.pixel(3, 0)).toEqual(rgb("r"));
+  });
+
+  it("casts soft shadows in ink at partial opacity", () => {
+    const { canvas, g } = setup(8, 4, 1);
+    g.rect(0, 0, 8, 4, "6");
+    g.shadow(4, 2, 6, 2, 0.5);
+    const [r] = canvas.pixel(4, 2);
+    expect(r).toBeLessThan(rgb("6")[0]);
+    expect(r).toBeGreaterThan(rgb("0")[0]);
+    expect(canvas.pixel(0, 0)).toEqual(rgb("6"));
+  });
+});
