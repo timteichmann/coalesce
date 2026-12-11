@@ -129,8 +129,22 @@ export function pwa(opts: PwaOptions, version: string): Plugin {
         this.emitFile({ type: "asset", fileName: icon.file, source: renderIcon(rows, icon.size) });
       }
       this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: manifest(opts) });
+      // Precache what the game needs to start: the entry and its static
+      // imports, plus assets. Chunks only loaded on demand (the ?stress
+      // benchmark) are cached when first used, so players never fetch them.
+      const needed = new Set<string>();
+      const visit = (name: string) => {
+        const c = bundle[name];
+        if (!c || needed.has(name)) return;
+        needed.add(name);
+        if (c.type === "chunk") c.imports.forEach(visit);
+      };
+      for (const [name, out] of Object.entries(bundle)) {
+        if (out.type === "chunk" && out.isEntry) visit(name);
+        if (out.type === "asset") needed.add(name);
+      }
       const files = [
-        ...Object.keys(bundle).filter((f) => !f.endsWith(".map") && f !== "index.html"),
+        ...[...needed].filter((f) => !f.endsWith(".map") && f !== "index.html"),
         ...ICONS.map((i) => i.file),
         "manifest.webmanifest",
       ].sort();
