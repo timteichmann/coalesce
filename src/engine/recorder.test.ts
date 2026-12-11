@@ -6,6 +6,7 @@ import { FakeCanvas, installFakeCanvas } from "../../tools/fakeCanvas.ts";
 import { bake, setCanvasFactory } from "./bake.ts";
 import { Gfx, type Draw2D } from "./gfx.ts";
 import { Recorder } from "./recorder.ts";
+import { Sprite } from "./sprites.ts";
 
 function frame(rec: Recorder, draw: (g: Gfx) => void): boolean {
   rec.begin();
@@ -45,7 +46,7 @@ describe("Recorder", () => {
     expect(frame(rec, (g) => g.rect(0, 0, 2, 2, "r"))).toBe(true);
     expect(frame(rec, (g) => g.rect(0, 0, 2, 2, "r"))).toBe(false);
     expect(frame(rec, (g) => g.rect(0, 0, 3, 2, "r"))).toBe(true);
-    expect(rec.stats).toEqual({ presented: 2, unchanged: 1 });
+    expect(rec.stats).toEqual({ presented: 2, unchanged: 1, painted: 2 });
   });
 
   it("compares images by identity", () => {
@@ -66,5 +67,90 @@ describe("Recorder", () => {
     expect(frame(rec, (g) => g.rect(0, 0, 2, 2, "r"))).toBe(true);
     rec.skipUnchanged = false;
     expect(frame(rec, (g) => g.rect(0, 0, 2, 2, "r"))).toBe(true);
+  });
+
+  describe("repainting only what changed", () => {
+    const SIZE = 40;
+    /** A scene on a 40×40 canvas (scale 2): ground, a patch, and a few things that may move. */
+    const scene = (o: { x?: number; flip?: boolean; inClip?: number; extra?: boolean; big?: number }) => (g: Gfx) => {
+      g.rect(0, 0, 20, 20, "G");
+      g.rect(12, 12, 6, 6, "r", 0.5);
+      g.sprite(dot, o.x ?? 2, 3, { flipX: o.flip ?? false });
+      g.clip(0, 14, 10, 6, () => g.rect(o.inClip ?? 1, 15, 3, 3, "B"));
+      if (o.extra) g.rect(15, 1, 2, 2, "6");
+      if (o.big) g.rect(0, 0, o.big, o.big, "z", 0.5);
+    };
+    let dot: Sprite;
+    beforeAll(() => {
+      dot = new Sprite("dot", ["rC.", ".r."]);
+    });
+
+    /** Records frames into a damage-repainting recorder and checks each against direct drawing. */
+    function check(frames: ((g: Gfx) => void)[]): { canvas: FakeCanvas; rec: Recorder } {
+      const canvas = new FakeCanvas(SIZE, SIZE);
+      const rec = new Recorder(canvas.getContext("2d") as unknown as Draw2D);
+      rec.setSize(SIZE, SIZE);
+      for (const draw of frames) {
+        frame(rec, draw);
+        const direct = new FakeCanvas(SIZE, SIZE);
+        const g = new Gfx(direct.getContext("2d") as unknown as Draw2D);
+        g.begin(2, 20, 20);
+        draw(g);
+        expect(canvas.data).toEqual(direct.data);
+      }
+      return { canvas, rec };
+    }
+
+    /** Marks a far corner pixel behind the recorder's back; it survives only if the next frame doesn't repaint it. */
+    function mark(canvas: FakeCanvas): () => boolean {
+      const i = ((SIZE - 1) * SIZE + SIZE - 1) * 4;
+      canvas.data[i] = 1;
+      return () => canvas.data[i] === 1;
+    }
+
+    it("gives the same pixels as a full repaint as things move, flip and change inside clips", () => {
+      check([scene({}), scene({ x: 3 }), scene({ x: 3, flip: true }), scene({ x: 5, inClip: 4 }), scene({ x: 5 }), scene({ x: 2 })]);
+    });
+
+    it("leaves pixels away from the changed draws alone", () => {
+      const { canvas, rec } = check([scene({})]);
+      const kept = mark(canvas);
+      frame(rec, scene({ x: 3 }));
+      expect(kept()).toBe(true);
+      expect(rec.stats.painted).toBeLessThan(1.5);
+    });
+
+    it("repaints whole when draws are added, or most of the canvas changes", () => {
+      const { canvas, rec } = check([scene({})]);
+      let kept = mark(canvas);
+      frame(rec, scene({ extra: true }));
+      expect(kept()).toBe(false);
+      kept = mark(canvas);
+      frame(rec, scene({ extra: true, big: 2 }));
+      expect(kept()).toBe(false);
+      kept = mark(canvas);
+      frame(rec, scene({ extra: true, big: 18 }));
+      expect(kept()).toBe(false);
+      expect(rec.stats.painted).toBe(4);
+    });
+
+    it("repaints whole with ?nodamage and after invalidate()", () => {
+      const { canvas, rec } = check([scene({})]);
+      rec.repaintChanged = false;
+      let kept = mark(canvas);
+      frame(rec, scene({ x: 3 }));
+      expect(kept()).toBe(false);
+      rec.repaintChanged = true;
+      rec.invalidate();
+      kept = mark(canvas);
+      frame(rec, scene({ x: 2 }));
+      expect(kept()).toBe(false);
+    });
+
+    it("counts a frame whose changes fall off the canvas as unchanged", () => {
+      const { rec } = check([scene({ x: 30 })]);
+      expect(frame(rec, scene({ x: 31 }))).toBe(false);
+      expect(rec.stats).toEqual({ presented: 1, unchanged: 1, painted: 1 });
+    });
   });
 });

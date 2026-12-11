@@ -9,6 +9,7 @@ describe("parseExperiments", () => {
     expect(parseExperiments("?perf&noskip=1")).toEqual({
       nobitmap: false,
       noskip: true,
+      nodamage: false,
       nosleep: false,
       noaudio: false,
       perf: true,

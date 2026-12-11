@@ -39,6 +39,8 @@ initLanguage();
 const display = new Display(canvas);
 const recorder = new Recorder(display.ctx as unknown as Draw2D);
 recorder.skipUnchanged = !experiments.noskip;
+recorder.repaintChanged = !experiments.nodamage;
+recorder.setSize(display.current.deviceW, display.current.deviceH);
 const gfx = new Gfx(recorder);
 const scenes = new SceneManager(display.current);
 let perf: PerfOverlay | null = null;
@@ -81,6 +83,7 @@ const input = new Input(canvas, () => scenes, () => display.current.scale, () =>
 if (experiments.noaudio) audio.disabled = true;
 
 display.onResize((fit) => {
+  recorder.setSize(fit.deviceW, fit.deviceH);
   recorder.invalidate();
   scenes.resize(fit);
   loop.wake();
@@ -93,6 +96,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 if (DEBUG && experiments.perf) {
+  /** Recorder figures at the last gauge reading, to report the share repainted since. */
+  let paintedAt = { painted: 0, presented: 0 };
   perf = new PerfOverlay({
     counters: () => ({
       frames: loop.stats.frames,
@@ -102,6 +107,10 @@ if (DEBUG && experiments.perf) {
     gauges: () => {
       const g: Record<string, number> = { ...scenes.scene?.perfGauges?.() };
       g["ops"] = recorder.size;
+      // Average share of the canvas repainted per presented frame (1 = all of it).
+      const { painted, presented } = recorder.stats;
+      g["painted"] = presented > paintedAt.presented ? (painted - paintedAt.painted) / (presented - paintedAt.presented) : 0;
+      paintedAt = { painted, presented };
       g["baked"] = bakedCount();
       // Chromium only.
       const mem = (performance as { memory?: { usedJSHeapSize: number } }).memory;
