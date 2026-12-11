@@ -25,6 +25,8 @@ export type StatKind =
   | "swap"
   | "sell"
   | "plot" // land bought
+  | "feed" // an item dragged into a machine
+  | "build" // a machine bought and placed
   | "era"; // a new era reached
 
 export interface StatRow {

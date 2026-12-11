@@ -54,7 +54,7 @@ export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInpu
 /** `since` is the clock time the finger went down. */
 type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  | { kind: "spawner"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
+  | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
 
 interface Button {
@@ -131,7 +131,7 @@ export class GameScene implements Scene {
     let ticked = false;
     while (this.acc >= TICK) {
       this.acc -= TICK;
-      step(this.world);
+      for (const e of step(this.world)) this.apply(e);
       ticked = true;
     }
     if (ticked) {
@@ -160,6 +160,7 @@ export class GameScene implements Scene {
     if (this.ambient.busy(this.clock())) return true;
     if (this.hold || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
     const cat = this.world.cat;
+    if (this.world.machines.some((m) => m.progress >= 0 && m.progress < cat.machines[m.kind]!.workTicks)) return true;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
   }
 
@@ -187,7 +188,7 @@ export class GameScene implements Scene {
   }
 
   /** The item or spawner being dragged, if any. */
-  private lifted(): (Hold & { kind: "item" | "spawner" }) | null {
+  private lifted(): (Hold & { kind: "item" | "structure" }) | null {
     const h = this.hold;
     return h && h.kind !== "pan" && h.moved ? h : null;
   }
@@ -208,7 +209,7 @@ export class GameScene implements Scene {
     this.ambient.startle(this.cam.toWorldX(p.dx), this.cam.toWorldY(p.dy), this.clock());
     const since = this.clock();
     if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false, since };
-    else if (w.spawnerAt(at.x, at.y) >= 0) this.hold = { kind: "spawner", from: at, start: p, at: p, moved: false, since };
+    else if (w.cell(at.x, at.y) < 0) this.hold = { kind: "structure", from: at, start: p, at: p, moved: false, since };
     else this.hold = { kind: "pan", start: p, at: p, moved: false, since };
     return true;
   }
@@ -235,7 +236,7 @@ export class GameScene implements Scene {
     if (!h.moved) {
       // A tap.
       const at = this.tileAt(p);
-      if (h.kind === "spawner") return this.apply(tap(w, h.from), held);
+      if (h.kind === "structure") return this.apply(tap(w, h.from), held);
       this.plot = null;
       if (h.kind === "item") {
         this.selected = this.same(this.selected, at) ? null : at;
@@ -278,9 +279,11 @@ export class GameScene implements Scene {
     const dist = "from" in e && "to" in e ? Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y) * 10) / 10 : 0;
     const base = { dist, hold, tick: w.tick };
     const item = (id: number) => ({ item: cat.key[id]!, level: cat.level[id]! });
-    const spawnerAt = (at: At) => {
-      const i = w.spawnerAt(at.x, at.y);
-      return { item: i >= 0 ? cat.spawners[w.spawners[i]!.kind]!.key : "", level: -1 };
+    const structureAt = (at: At) => {
+      const s = w.spawnerAt(at.x, at.y);
+      const m = w.machineAt(at.x, at.y);
+      const key = s >= 0 ? cat.spawners[w.spawners[s]!.kind]!.key : m >= 0 ? cat.machines[w.machines[m]!.kind]!.key : "";
+      return { item: key, level: -1 };
     };
     switch (e.kind) {
       case "none":
@@ -295,17 +298,23 @@ export class GameScene implements Scene {
         return this.record({ kind: "spawn", ...item(e.item), ...base });
       case "empty":
       case "full":
-        return this.record({ kind: e.kind, ...spawnerAt(e.at), ...base });
+        return this.record({ kind: e.kind, ...structureAt(e.at), ...base });
       case "move":
       case "swap": {
         // After the action the dragged thing sits on `to`.
         const id = w.itemAt(e.to.x, e.to.y);
-        return this.record({ kind: e.kind, ...(id >= 0 ? item(id) : spawnerAt(e.to)), ...base });
+        return this.record({ kind: e.kind, ...(id >= 0 ? item(id) : structureAt(e.to)), ...base });
       }
       case "sold":
         return this.record({ kind: "sell", ...item(e.item), ...base });
       case "plot":
         return this.record({ kind: "plot", item: `${e.px},${e.py}`, level: -1, ...base });
+      case "fed":
+        return this.record({ kind: "feed", ...item(e.item), ...base });
+      case "built":
+        return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: -1, ...base });
+      case "made":
+        return; // the machine's doing, not the player's
     }
   }
 
@@ -364,6 +373,19 @@ export class GameScene implements Scene {
         this.plot = null;
         this.landChanged(e.px, e.py);
         break;
+      case "fed":
+        audio.play("drop");
+        this.fx.pop(e.to, 0.12);
+        if (this.selected && this.same(this.selected, e.from)) this.selected = null;
+        break;
+      case "made":
+        // Quiet: many machines would drown out the player's own merges.
+        this.fx.fly(e.item, e.from, e.to);
+        break;
+      case "built":
+        audio.play("buy");
+        this.fx.pop(e.at, 0.3);
+        break;
     }
     this.changed();
   }
@@ -411,7 +433,9 @@ export class GameScene implements Scene {
     }
     const held = this.lifted();
     const lifted = held ? held.from : null;
-    const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
+    // A lifted machine leaves its whole footprint.
+    const liftedMachine = lifted ? w.machineAt(lifted.x, lifted.y) : -1;
+    const isLifted = (x: number, y: number) => !!lifted && ((lifted.x === x && lifted.y === y) || (liftedMachine >= 0 && w.machineAt(x, y) === liftedMachine));
 
     // Land for sale: outline the offered plot.
     if (this.plot) {
@@ -435,7 +459,12 @@ export class GameScene implements Scene {
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y)) continue;
         const scale = this.fx.scaleAt(x, y);
         if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE, "normal", 1, scale);
-        else this.drawSpawner(p, -c - 1, x, y, scale);
+        else if (w.spawnerAt(x, y) >= 0) this.drawSpawner(p, w.spawnerAt(x, y), x, y, scale);
+        else {
+          // Drawn once, from its top-left tile.
+          const m = w.machines[w.machineAt(x, y)]!;
+          if (m.x === x && m.y === y) this.drawMachine(p, w.machineAt(x, y), x, y, scale);
+        }
       }
     }
 
@@ -474,7 +503,8 @@ export class GameScene implements Scene {
       p.shadow(SHADOW, wx + 1, wy + 19, 14, 6, 0.22);
       const c = w.cell(held.from.x, held.from.y);
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
-      else if (c < 0) this.drawSpawner(p, -c - 1, wx / TILE, wy / TILE, 1.1);
+      else if (w.spawnerAt(held.from.x, held.from.y) >= 0) this.drawSpawner(p, w.spawnerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
+      else if (w.machineAt(held.from.x, held.from.y) >= 0) this.drawMachine(p, w.machineAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
     }
 
     this.drawBars(gfx, fit);
@@ -548,6 +578,26 @@ export class GameScene implements Scene {
     p.line(x, y + TILE, TILE, 0, key, a, px);
     p.line(x, y, 0, TILE, key, a, px);
     p.line(x + TILE, y, 0, TILE, key, a, px);
+  }
+
+  /**
+   * A machine with its top-left at tile (tx, ty): for now a platform with
+   * its output on it, and a bar for the run in progress. Its own art comes
+   * with its era.
+   */
+  private drawMachine(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
+    const w = this.world;
+    const m = w.machines[index]!;
+    const kind = w.cat.machines[m.kind]!;
+    const span = kind.size * TILE;
+    const x = tx * TILE;
+    const y = ty * TILE;
+    p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
+    p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
+    p.sprite(itemSprite(w.cat, kind.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
+    const fill = m.progress < 0 ? 0 : m.progress / kind.workTicks;
+    p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
+    if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");
   }
 
   private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
