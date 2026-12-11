@@ -11,6 +11,7 @@ import { setBitmaps } from "./engine/bake.ts";
 import { Display } from "./engine/display.ts";
 import { experiments } from "./engine/experiments.ts";
 import { Gfx, type Draw2D } from "./engine/gfx.ts";
+import { initLanguage } from "./engine/i18n.ts";
 import { Input } from "./engine/input.ts";
 import { Loop } from "./engine/loop.ts";
 import { PerfOverlay } from "./engine/perf.ts";
@@ -24,6 +25,7 @@ const canvas = document.getElementById("game");
 if (!(canvas instanceof HTMLCanvasElement)) throw new Error("missing #game canvas");
 
 if (experiments.nobitmap) setBitmaps(false);
+initLanguage();
 
 const display = new Display(canvas);
 const recorder = new Recorder(display.ctx as unknown as Draw2D);
