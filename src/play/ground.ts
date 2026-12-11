@@ -42,13 +42,24 @@ function grassTile(name: string, seed: number, keys: string): Sprite {
 const OWNED = Array.from({ length: 8 }, (_, i) => grassTile(`grass${i}`, i + 1, "FEG"));
 const WILD = Array.from({ length: 8 }, (_, i) => grassTile(`wild${i}`, i + 21, "EDF"));
 
+/** The ground tile at a map position. */
+export function groundTile(world: World, gx: number, gy: number): Sprite {
+  const set = world.owned(gx, gy) ? OWNED : WILD;
+  return set[Math.floor(hash2(gx, gy) * set.length)]!;
+}
+
+/**
+ * Highest scale at which the ground is cached in chunks. A chunk is
+ * CHUNK × TILE × k device pixels square: up to 768 px (2.3 MB) here. Closer
+ * in, chunks would be many megabytes each, while few enough tiles are
+ * visible to draw them one by one.
+ */
+export const MAX_CHUNK_SCALE = 3;
+
 export function paintGroundChunk(world: World, ctx: Paint2D, cx: number, cy: number, k: number): void {
   for (let ty = 0; ty < CHUNK; ty++) {
     for (let tx = 0; tx < CHUNK; tx++) {
-      const gx = cx * CHUNK + tx;
-      const gy = cy * CHUNK + ty;
-      const set = world.owned(gx, gy) ? OWNED : WILD;
-      const tile = set[Math.floor(hash2(gx, gy) * set.length)]!;
+      const tile = groundTile(world, cx * CHUNK + tx, cy * CHUNK + ty);
       ctx.drawImage(tile.image("normal", k), tx * TILE * k, ty * TILE * k);
     }
   }

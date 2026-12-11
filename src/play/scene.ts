@@ -11,7 +11,7 @@
 import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
-import { ChunkLayer } from "../engine/chunks.ts";
+import { ChunkLayer, scaleFor } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
@@ -21,7 +21,7 @@ import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
-import { CHUNK, TILE, paintGroundChunk } from "./ground.ts";
+import { CHUNK, MAX_CHUNK_SCALE, TILE, groundTile, paintGroundChunk } from "./ground.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
@@ -128,7 +128,8 @@ export class GameScene implements Scene {
 
   animating(): boolean {
     if (this.menu.open) return false;
-    if (this.hold || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || this.ground.busy()) return true;
+    const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
+    if (this.hold || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
     const cat = this.world.cat;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
   }
@@ -275,13 +276,14 @@ export class GameScene implements Scene {
     const cat = w.cat;
     p.begin(this.cam);
     p.clear("0");
-    this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
-
     const v = this.cam.visible();
     const x0 = Math.max(0, Math.floor(v.x / TILE) - 1);
     const y0 = Math.max(0, Math.floor(v.y / TILE) - 1);
     const x1 = Math.min(MAP - 1, Math.ceil((v.x + v.w) / TILE));
     const y1 = Math.min(MAP - 1, Math.ceil((v.y + v.h) / TILE));
+    // Far out, the ground comes from cached chunks; close in, tile by tile.
+    if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
+    else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p.sprite(groundTile(w, x, y), x * TILE, y * TILE);
     const lifted = this.hold && this.hold.kind !== "pan" && this.hold.moved ? this.hold.from : null;
     const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
 
