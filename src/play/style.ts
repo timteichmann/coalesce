@@ -14,13 +14,15 @@ export interface EraStyle {
   readonly accent: string;
   /** Item whose sprite stands for the era's currency. */
   readonly coin: string;
+  /** Colour of the mist over the wild beyond the land (a palette key). */
+  readonly fog: string;
 }
 
 const STYLES: Readonly<Record<string, EraStyle>> = {
-  stone: { panel: "c", text: "g", shadow: "a", accent: "l", coin: "shell:0" },
+  stone: { panel: "c", text: "g", shadow: "a", accent: "l", coin: "shell:0", fog: "5" },
 };
 
-const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", coin: "shell:0" };
+const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", coin: "shell:0", fog: "5" };
 
 export function eraStyle(eraId: string): EraStyle {
   return STYLES[eraId] ?? FALLBACK;

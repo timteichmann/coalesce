@@ -1,15 +1,31 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The ground under the map, painted into chunks (engine/chunks.ts): grass
-// on owned land, darker wild ground beyond it. Tiles come from a few baked
-// variants picked by a fixed hash, so the ground never flickers and a chunk
-// costs one drawImage per tile to paint.
+// The ground under the map, painted into chunks (engine/chunks.ts): calm
+// grass on owned land, and around it the wild: darker grass in patches of
+// forest, meadow and scree, with trees, bushes, rocks and flowers. Wild
+// grass grows over the edge of owned land, and a mist thickens with the
+// distance from it, so the land reads as a clearing in the wilderness.
+// Everything comes from fixed hashes of the position, so the ground never
+// flickers and stays the same between visits; only buying land changes it.
 
-import type { Paint2D } from "../engine/bake.ts";
+import { bake, type Baked, type Paint2D } from "../engine/bake.ts";
+import { colour } from "../engine/palette.ts";
 import { hash2 } from "../engine/rng.ts";
 import { Sprite } from "../engine/sprites.ts";
-import type { World } from "../game/world.ts";
+import { MAP, type World } from "../game/world.ts";
+import {
+  BOULDER,
+  BUSH_BERRY,
+  BUSH_PLAIN,
+  DIRT,
+  FLOWERS,
+  MUSHROOMS,
+  OAK,
+  PEBBLES,
+  PINE,
+  TALL_GRASS,
+} from "../art/nature.ts";
 
 export const TILE = 16;
 /** Chunk size in tiles. */
@@ -42,10 +58,326 @@ function grassTile(name: string, seed: number, keys: string): Sprite {
 const OWNED = Array.from({ length: 8 }, (_, i) => grassTile(`grass${i}`, i + 1, "FEG"));
 const WILD = Array.from({ length: 8 }, (_, i) => grassTile(`wild${i}`, i + 21, "EDF"));
 
-/** The ground tile at a map position. */
-export function groundTile(world: World, gx: number, gy: number): Sprite {
-  const set = world.owned(gx, gy) ? OWNED : WILD;
-  return set[Math.floor(hash2(gx, gy) * set.length)]!;
+/**
+ * Wild grass over an edge of owned land, per side (0 top, 1 bottom,
+ * 2 left, 3 right), in a few variants: blades of uneven length reaching
+ * in from the edge, a darker tip on the longer ones.
+ */
+const FRINGE = [0, 1, 2, 3].map((side) =>
+  Array.from({ length: 4 }, (_, v) => {
+    // Rows for the top side: row 0 at the edge.
+    const top: string[][] = Array.from({ length: 3 }, () => Array<string>(TILE).fill("."));
+    for (let i = 0; i < TILE; i++) {
+      const h = hash2(i * 31 + v * 977, side * 17 + i * 3);
+      const len = h < 0.35 ? 1 : h < 0.75 ? 2 : h < 0.92 ? 3 : 0;
+      for (let j = 0; j < len; j++) top[j]![i] = j === len - 1 && len > 1 ? "D" : "E";
+    }
+    let rows = top.map((r) => r.join(""));
+    if (side === 1) rows = rows.reverse();
+    if (side >= 2) {
+      rows = Array.from({ length: TILE }, (_, y) => Array.from({ length: 3 }, (_, x) => top[x]![y]!).join(""));
+      if (side === 3) rows = rows.map((r) => [...r].reverse().join(""));
+    }
+    return new Sprite(`fringe${side}-${v}`, rows);
+  }),
+);
+
+/** Smooth value noise in [0, 1) with features about `scale` tiles across. */
+function noise(x: number, y: number, scale: number, seed: number): number {
+  const fx = x / scale;
+  const fy = y / scale;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const sx = smooth(fx - ix);
+  const sy = smooth(fy - iy);
+  const v = (a: number, b: number) => hash2(a * 7919 + seed, b * 104729 + seed * 31);
+  const top = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * sx;
+  const bottom = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * sx;
+  return top + (bottom - top) * sy;
+}
+
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** What grows on a wild tile, decided once per position. */
+type Decor = { sprite: Sprite; dx: number; dy: number; tall: boolean } | null;
+
+/** Tiles from owned land where the mist begins and where it is thickest. */
+const FOG_NEAR = 3;
+const FOG_FAR = 14;
+const FOG_MAX = 0.82;
+/** Mist cells per tile side: the mist is drawn in pixel-art steps, not smoothly. */
+const FOG_CELLS = 8;
+const FOG_LEVELS = 14;
+
+/** Where things are drawn: a baked chunk or the live screen. */
+export interface GroundPen {
+  sprite(s: Sprite, wx: number, wy: number): void;
+  rect(wx: number, wy: number, ww: number, wh: number, key: string, alpha: number): void;
+  /** A soft ink ellipse over a world rectangle. */
+  shadow(wx: number, wy: number, ww: number, wh: number, alpha: number): void;
+}
+
+/** Ellipse for cast shadows. */
+export const SHADOW = new Sprite(
+  "shadow",
+  Array.from({ length: 5 }, (_, y) =>
+    Array.from({ length: 12 }, (_, x) => (((x - 5.5) / 6) ** 2 + ((y - 2) / 2.6) ** 2 < 1 ? "0" : ".")).join(""),
+  ),
+);
+
+export class Terrain {
+  private readonly world: World;
+  /** Distance in tiles from each tile's centre to owned land (0 on it). */
+  private readonly dist = new Float32Array(MAP * MAP);
+  private readonly decor = new Map<number, Decor>();
+  private readonly fog = new Map<number, Baked | null>();
+
+  /** Mist colour (a palette key); set it, then call update(). */
+  fogKey: string;
+
+  constructor(world: World, fogKey: string) {
+    this.world = world;
+    this.fogKey = fogKey;
+    this.update();
+  }
+
+  /** Re-reads owned land (after a purchase) and the mist colour. */
+  update(): void {
+    const d = this.dist;
+    const w = this.world;
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) d[y * MAP + x] = w.owned(x, y) ? 0 : 1e6;
+    // Two-pass chamfer distance, close enough to round for soft mist.
+    const D = Math.SQRT2;
+    const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < MAP && y < MAP ? d[y * MAP + x]! : 1e6);
+    for (let y = 0; y < MAP; y++) {
+      for (let x = 0; x < MAP; x++) {
+        const i = y * MAP + x;
+        d[i] = Math.min(d[i]!, at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + D, at(x + 1, y - 1) + D);
+      }
+    }
+    for (let y = MAP - 1; y >= 0; y--) {
+      for (let x = MAP - 1; x >= 0; x--) {
+        const i = y * MAP + x;
+        d[i] = Math.min(d[i]!, at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + D, at(x - 1, y + 1) + D);
+      }
+    }
+    this.decor.clear();
+    this.fog.clear();
+  }
+
+  /** Tiles from owned land (0 on it; very large on a map without land). */
+  distance(x: number, y: number): number {
+    if (x < 0 || y < 0 || x >= MAP || y >= MAP) return 1e6;
+    return this.dist[y * MAP + x]!;
+  }
+
+  /** Mist opacity at a tile, 0 to FOG_MAX. */
+  fogAt(x: number, y: number): number {
+    return fogAlpha(this.distance(x, y));
+  }
+
+  /** How far around a purchase the ground changes (mist, edges), in tiles. */
+  static readonly REACH = FOG_FAR + 2;
+
+  /** A tile animals may walk on: wild, near the land, and clear of tall growth. */
+  walkable(x: number, y: number): boolean {
+    const d = this.distance(x, y);
+    if (d < 1 || d > FOG_NEAR + 3) return false;
+    const here = this.decorAt(x, y);
+    const below = this.decorAt(x, y + 1);
+    return !(here?.tall || below?.tall);
+  }
+
+  /** Whether flowers grow on a tile (butterflies visit them). */
+  flowers(x: number, y: number): boolean {
+    const dec = this.decorAt(x, y);
+    return !!dec && FLOWERS.includes(dec.sprite);
+  }
+
+  baseTile(x: number, y: number): Sprite {
+    if (this.world.owned(x, y)) return OWNED[Math.floor(hash2(x, y) * OWNED.length)]!;
+    return WILD[Math.floor(hash2(x, y) * WILD.length)]!;
+  }
+
+  private forest(x: number, y: number): number {
+    return noise(x, y, 9, 1) * 0.7 + noise(x, y, 3.5, 2) * 0.3;
+  }
+
+  decorAt(x: number, y: number): Decor {
+    if (x < 0 || y < 0 || x >= MAP || y >= MAP) return null;
+    const i = y * MAP + x;
+    let dec = this.decor.get(i);
+    if (dec === undefined) {
+      dec = this.pickDecor(x, y);
+      this.decor.set(i, dec);
+    }
+    return dec;
+  }
+
+  private pickDecor(x: number, y: number): Decor {
+    const d = this.distance(x, y);
+    if (d < 1) return null;
+    const r = hash2(x * 3 + 1, y * 5 + 2);
+    const jx = Math.floor(hash2(x, y * 7 + 3) * 5) - 2;
+    const jy = Math.floor(hash2(x * 11 + 5, y) * 3) - 1;
+    const forest = this.forest(x, y);
+    const meadow = noise(x, y, 7, 3);
+    const flat = (sprite: Sprite, ox = 0, oy = 0): Decor => ({
+      sprite,
+      dx: Math.max(0, Math.min(TILE - sprite.width, Math.floor((TILE - sprite.width) / 2) + jx + ox)),
+      dy: Math.max(0, Math.min(TILE - sprite.height, Math.floor((TILE - sprite.height) / 2) + jy * 2 + oy)),
+      tall: false,
+    });
+    const flower = () => flat(FLOWERS[Math.floor(hash2(Math.floor(x / 5), Math.floor(y / 5) + 9) * FLOWERS.length)]!);
+    // Trees stay off the land's edge, so they never lean over owned tiles.
+    const tallOk = d >= 2.5;
+    if (forest > 0.58) {
+      if (tallOk && r < 0.5) return { sprite: hash2(x, y + 77) < 0.45 ? PINE : OAK, dx: jx + Math.sign(jx), dy: -8 + jy * 2, tall: true };
+      if (r < 0.62) return { sprite: hash2(x, y + 5) < 0.3 ? BUSH_BERRY : BUSH_PLAIN, dx: jx, dy: 0, tall: false };
+      if (r < 0.7) return flat(MUSHROOMS);
+      if (r < 0.78) return flat(TALL_GRASS);
+      return null;
+    }
+    if (meadow > 0.6) {
+      if (r < 0.3) return flower();
+      if (r < 0.45) return flat(TALL_GRASS);
+      if (r < 0.48) return { sprite: BUSH_PLAIN, dx: jx, dy: 0, tall: false };
+      return null;
+    }
+    if (meadow < 0.3) {
+      if (r < 0.1) return flat(PEBBLES);
+      if (r < 0.15) return flat(DIRT);
+      if (r < 0.19) return { sprite: BOULDER, dx: jx, dy: 0, tall: false };
+      if (r < 0.24) return flat(TALL_GRASS);
+      return null;
+    }
+    if (tallOk && r < 0.04) return { sprite: OAK, dx: jx, dy: -8 + jy * 2, tall: true };
+    if (r < 0.08) return { sprite: BUSH_PLAIN, dx: jx, dy: 0, tall: false };
+    if (r < 0.13) return flat(TALL_GRASS);
+    if (r < 0.17) return flower();
+    if (r < 0.2) return flat(PEBBLES);
+    return null;
+  }
+
+  /**
+   * Paints tiles x0..x1, y0..y1 (inclusive) in layers: ground, the wild
+   * grass over the land's edge, then growth (one row further down too,
+   * since trees reach up into the tile above). The mist goes on top, from
+   * fogImage().
+   */
+  paint(pen: GroundPen, x0: number, y0: number, x1: number, y1: number): void {
+    const w = this.world;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen.sprite(this.baseTile(x, y), x * TILE, y * TILE);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (w.owned(x, y)) this.paintEdge(pen, x, y);
+    for (let y = y0; y <= y1 + 1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dec = this.decorAt(x, y);
+        if (!dec) continue;
+        if (dec.tall) pen.shadow(x * TILE + dec.dx + 1, y * TILE + dec.dy + 19, 15, 6, 0.3);
+        else if (dec.sprite.height === TILE) pen.shadow(x * TILE + dec.dx + 2, y * TILE + dec.dy + 12, 12, 4, 0.22);
+        pen.sprite(dec.sprite, x * TILE + dec.dx, y * TILE + dec.dy);
+      }
+    }
+  }
+
+  /** Wild grass hanging over the sides of an owned tile that border the wild. */
+  private paintEdge(pen: GroundPen, x: number, y: number): void {
+    const w = this.world;
+    const wx = x * TILE;
+    const wy = y * TILE;
+    const v = (side: number) => FRINGE[side]![Math.floor(hash2(x * 7 + side, y * 13) * 4)]!;
+    // A soft shade along the edge, then the blades.
+    if (!w.owned(x, y - 1)) {
+      pen.rect(wx, wy, TILE, 2, "E", 0.35);
+      pen.sprite(v(0), wx, wy);
+    }
+    if (!w.owned(x, y + 1)) {
+      pen.rect(wx, wy + TILE - 2, TILE, 2, "E", 0.35);
+      pen.sprite(v(1), wx, wy + TILE - 3);
+    }
+    if (!w.owned(x - 1, y)) {
+      pen.rect(wx, wy, 2, TILE, "E", 0.35);
+      pen.sprite(v(2), wx, wy);
+    }
+    if (!w.owned(x + 1, y)) {
+      pen.rect(wx + TILE - 2, wy, 2, TILE, "E", 0.35);
+      pen.sprite(v(3), wx + TILE - 3, wy);
+    }
+  }
+
+  /**
+   * The mist over a chunk as a small image, FOG_CELLS pixels per tile, to
+   * be drawn stretched over the chunk without smoothing (so it keeps its
+   * pixel-art steps). Null where the chunk has no mist. Cached until the
+   * land changes.
+   */
+  fogImage(cx: number, cy: number): Baked | null {
+    const id = cy * (MAP / CHUNK) + cx;
+    let img = this.fog.get(id);
+    if (img === undefined) {
+      img = this.bakeFog(cx, cy);
+      this.fog.set(id, img);
+    }
+    return img;
+  }
+
+  private bakeFog(cx: number, cy: number): Baked | null {
+    const n = CHUNK * FOG_CELLS;
+    const alpha = new Float32Array(n * n);
+    let any = false;
+    for (let ty = 0; ty < CHUNK; ty++) {
+      for (let tx = 0; tx < CHUNK; tx++) {
+        const x = cx * CHUNK + tx;
+        const y = cy * CHUNK + ty;
+        const c00 = this.corner(x, y);
+        const c10 = this.corner(x + 1, y);
+        const c01 = this.corner(x, y + 1);
+        const c11 = this.corner(x + 1, y + 1);
+        for (let j = 0; j < FOG_CELLS; j++) {
+          const v = (j + 0.5) / FOG_CELLS;
+          for (let i = 0; i < FOG_CELLS; i++) {
+            const u = (i + 0.5) / FOG_CELLS;
+            const top = c00 + (c10 - c00) * u;
+            const bottom = c01 + (c11 - c01) * u;
+            const a = level(fogAlpha(top + (bottom - top) * v));
+            if (a > 0) any = true;
+            alpha[(ty * FOG_CELLS + j) * n + tx * FOG_CELLS + i] = a;
+          }
+        }
+      }
+    }
+    if (!any) return null;
+    const hex = colour(this.fogKey);
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return bake(n, n, (ctx) => {
+      const data = ctx.getImageData(0, 0, n, n);
+      for (let i = 0; i < n * n; i++) {
+        data.data[i * 4] = r;
+        data.data[i * 4 + 1] = g;
+        data.data[i * 4 + 2] = b;
+        data.data[i * 4 + 3] = Math.round(alpha[i]! * 255);
+      }
+      ctx.putImageData(data, 0, 0);
+    });
+  }
+
+  /** Distance at a tile corner: the mean of the four tiles meeting there. */
+  private corner(x: number, y: number): number {
+    const d = (a: number, b: number) => Math.min(this.distance(a, b), FOG_FAR + 4);
+    return (d(x - 1, y - 1) + d(x, y - 1) + d(x - 1, y) + d(x, y)) / 4;
+  }
+}
+
+function fogAlpha(d: number): number {
+  const t = Math.max(0, Math.min(1, (d - FOG_NEAR) / (FOG_FAR - FOG_NEAR)));
+  return smooth(t) * FOG_MAX;
+}
+
+/** Opacity rounded to one of FOG_LEVELS steps. */
+function level(a: number): number {
+  return Math.round((a / FOG_MAX) * FOG_LEVELS) * (FOG_MAX / FOG_LEVELS);
 }
 
 /**
@@ -56,11 +388,33 @@ export function groundTile(world: World, gx: number, gy: number): Sprite {
  */
 export const MAX_CHUNK_SCALE = 3;
 
-export function paintGroundChunk(world: World, ctx: Paint2D, cx: number, cy: number, k: number): void {
-  for (let ty = 0; ty < CHUNK; ty++) {
-    for (let tx = 0; tx < CHUNK; tx++) {
-      const tile = groundTile(world, cx * CHUNK + tx, cy * CHUNK + ty);
-      ctx.drawImage(tile.image("normal", k), tx * TILE * k, ty * TILE * k);
-    }
+export function paintGroundChunk(terrain: Terrain, ctx: Paint2D, cx: number, cy: number, k: number): void {
+  const ox = cx * CHUNK * TILE;
+  const oy = cy * CHUNK * TILE;
+  terrain.paint(
+    {
+      sprite: (s, wx, wy) => ctx.drawImage(s.image("normal", k), (wx - ox) * k, (wy - oy) * k),
+      rect: (wx, wy, ww, wh, key, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colour(key);
+        ctx.fillRect((wx - ox) * k, (wy - oy) * k, ww * k, wh * k);
+        ctx.globalAlpha = 1;
+      },
+      shadow: (wx, wy, ww, wh, alpha) => {
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(SHADOW.image("ink", k), (wx - ox) * k, (wy - oy) * k, ww * k, wh * k);
+        ctx.globalAlpha = 1;
+      },
+    },
+    cx * CHUNK,
+    cy * CHUNK,
+    cx * CHUNK + CHUNK - 1,
+    cy * CHUNK + CHUNK - 1,
+  );
+  const fog = terrain.fogImage(cx, cy);
+  if (fog) {
+    const px = CHUNK * TILE * k;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(fog, 0, 0, px, px);
   }
 }

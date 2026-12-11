@@ -8,7 +8,7 @@
 // it is held, a faint grid shows the tiles and the tile it would land on
 // lights up, brighter when the drop would merge.
 // Tapping an item selects it (to sell it); tapping wild land next to yours
-// offers it for sale. The simulation runs in fixed ticks while the game is
+// offers it for sale. Around the land lies the wild (ground.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
 
 import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
@@ -19,12 +19,11 @@ import type { Fit } from "../engine/display.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
-import { Sprite } from "../engine/sprites.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, dropKind, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
-import { CHUNK, MAX_CHUNK_SCALE, TILE, groundTile, paintGroundChunk } from "./ground.ts";
+import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { Effects } from "./fx.ts";
@@ -42,13 +41,6 @@ const HELD_SCALE = 1.15;
 /** Seconds the drag grid takes to fade in or out. */
 const GRID_FADE = 0.15;
 const TICK = 1 / TICKS_PER_SECOND;
-
-const SHADOW = new Sprite(
-  "shadow",
-  Array.from({ length: 5 }, (_, y) =>
-    Array.from({ length: 12 }, (_, x) => (((x - 5.5) / 6) ** 2 + ((y - 2) / 2.6) ** 2 < 1 ? "0" : ".")).join(""),
-  ),
-);
 
 type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean }
@@ -68,6 +60,7 @@ export class GameScene implements Scene {
   private readonly changed: () => void;
   private readonly cam = new Camera();
   private readonly ground: ChunkLayer;
+  private readonly terrain: Terrain;
   private painter: WorldPainter | null = null;
   private acc = 0;
   private hold: Hold | null = null;
@@ -91,12 +84,13 @@ export class GameScene implements Scene {
   constructor(world: World, changed: () => void, actions: Omit<MenuActions, "click">) {
     this.world = world;
     this.changed = changed;
+    this.terrain = new Terrain(world, eraStyle(world.cat.eras[world.era]!.id).fog);
     this.menu = new Menu({ ...actions, click: () => audio.play("button") });
     this.ground = new ChunkLayer({
       size: CHUNK * TILE,
       cols: MAP / CHUNK,
       rows: MAP / CHUNK,
-      paint: (ctx, cx, cy, k) => paintGroundChunk(world, ctx, cx, cy, k),
+      paint: (ctx, cx, cy, k) => paintGroundChunk(this.terrain, ctx, cx, cy, k),
     });
     this.cam.setBounds({ x: 0, y: 0, w: MAP * TILE, h: MAP * TILE });
     this.cam.x = (MAP / 2) * TILE;
@@ -257,7 +251,12 @@ export class GameScene implements Scene {
         if (e.kind === "merge") {
           // Higher levels ring higher, up the pentatonic.
           audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
-          if (e.newEra) this.say(t("A new era begins!"));
+          if (e.newEra) {
+            this.say(t("A new era begins!"));
+            this.terrain.fogKey = eraStyle(this.world.cat.eras[this.world.era]!.id).fog;
+            this.terrain.update();
+            this.ground.invalidateAll();
+          }
         } else audio.play("spawner");
         this.selected = null;
         break;
@@ -292,12 +291,22 @@ export class GameScene implements Scene {
       case "plot":
         audio.play("buy");
         this.plot = null;
-        for (let y = e.py * PLOT; y < (e.py + 1) * PLOT; y++) {
-          for (let x = e.px * PLOT; x < (e.px + 1) * PLOT; x++) this.ground.invalidate(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
-        }
+        this.landChanged(e.px, e.py);
         break;
     }
     this.changed();
+  }
+
+  /** Repaints the ground around a bought plot: mist and edges change beyond it too. */
+  private landChanged(px: number, py: number): void {
+    this.terrain.update();
+    const r = Terrain.REACH;
+    const last = MAP / CHUNK - 1;
+    const c0x = Math.max(0, Math.floor((px * PLOT - r) / CHUNK));
+    const c1x = Math.min(last, Math.floor(((px + 1) * PLOT + r) / CHUNK));
+    const c0y = Math.max(0, Math.floor((py * PLOT - r) / CHUNK));
+    const c1y = Math.min(last, Math.floor(((py + 1) * PLOT + r) / CHUNK));
+    for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) this.ground.invalidate(cx, cy);
   }
 
   private say(text: string): void {
@@ -320,7 +329,7 @@ export class GameScene implements Scene {
     const y1 = Math.min(MAP - 1, Math.ceil((v.y + v.h) / TILE));
     // Far out, the ground comes from cached chunks; close in, tile by tile.
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
-    else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p.sprite(groundTile(w, x, y), x * TILE, y * TILE);
+    else this.drawGroundLive(p, x0, y0, x1, y1);
     const held = this.lifted();
     const lifted = held ? held.from : null;
     const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
@@ -379,6 +388,34 @@ export class GameScene implements Scene {
     }
 
     this.drawBars(gfx, fit);
+  }
+
+  /** The ground tile by tile, for zooms too close to cache it in chunks. */
+  private drawGroundLive(p: WorldPainter, x0: number, y0: number, x1: number, y1: number): void {
+    this.terrain.paint(
+      {
+        sprite: (s, x, y) => p.sprite(s, x, y),
+        rect: (x, y, w, h, key, a) => p.rect(x, y, w, h, key, a),
+        shadow: (x, y, w, h, a) => p.shadow(SHADOW, x, y, w, h, a),
+      },
+      x0,
+      y0,
+      x1,
+      y1,
+    );
+    // The mist keeps its pixel steps: no smoothing when stretching it.
+    const ctx = p.ctx;
+    const smoothing = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) {
+      for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) {
+        const fog = this.terrain.fogImage(cx, cy);
+        if (!fog) continue;
+        const [fx, fy, fw, fh] = p.edges(cx * CHUNK * TILE, cy * CHUNK * TILE, CHUNK * TILE, CHUNK * TILE);
+        ctx.drawImage(fog, fx, fy, fw, fh);
+      }
+    }
+    ctx.imageSmoothingEnabled = smoothing;
   }
 
   /**
