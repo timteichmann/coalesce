@@ -10,8 +10,9 @@
 // shadowsprite (the shadow at full opacity, then the item).
 // Drag pans; pinch or wheel zooms. Use with ?perf.
 
-import { bake, type Baked } from "../engine/bake.ts";
+import type { Paint2D } from "../engine/bake.ts";
 import { Camera } from "../engine/camera.ts";
+import { ChunkLayer } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { colour } from "../engine/palette.ts";
@@ -78,7 +79,7 @@ export class StressScene implements Scene {
   private readonly cam = new Camera();
   private readonly loops: Loop[] = [];
   private readonly items: { loop: number; pos: number; kind: number }[] = [];
-  private readonly chunks = new Map<string, Baked>();
+  private readonly ground: ChunkLayer;
   private painter: WorldPainter | null = null;
   private drag: PointerAt | null = null;
   private readonly mode: string;
@@ -100,6 +101,12 @@ export class StressScene implements Scene {
     this.cam.y = 40 * TILE;
     this.cam.zoom = 3;
     this.cam.minZoom = 0.2;
+    this.ground = new ChunkLayer({
+      size: CHUNK * TILE,
+      cols: MAP / CHUNK,
+      rows: MAP / CHUNK,
+      paint: (ctx, cx, cy, k) => this.paintChunk(ctx, cx, cy, k),
+    });
   }
 
   get zoom(): number {
@@ -137,13 +144,9 @@ export class StressScene implements Scene {
     return true;
   }
 
-  /** Ground and belts for one chunk, baked once per whole-number scale. */
-  private chunk(cx: number, cy: number, k: number): Baked {
-    const id = `${cx},${cy},${k}`;
-    let img = this.chunks.get(id);
-    if (img) return img;
-    const size = CHUNK * TILE * k;
-    img = bake(size, size, (ctx) => {
+  /** Ground and belts for one chunk at scale k. */
+  private paintChunk(ctx: Paint2D, cx: number, cy: number, k: number): void {
+    {
       for (let ty = 0; ty < CHUNK; ty++) for (let tx = 0; tx < CHUNK; tx++) {
         const v = Math.floor(hash2(cx * CHUNK + tx, cy * CHUNK + ty) * GRASS.length);
         ctx.drawImage(GRASS[v]!.image("normal", k), tx * TILE * k, ty * TILE * k);
@@ -153,12 +156,10 @@ export class StressScene implements Scene {
         for (let i = 0; i <= l.w; i++) for (const ty of [l.y, l.y + l.h]) this.belt(ctx, cx, cy, l.x + i, ty, k);
         for (let i = 0; i <= l.h; i++) for (const tx of [l.x, l.x + l.w]) this.belt(ctx, cx, cy, tx, l.y + i, k);
       }
-    });
-    this.chunks.set(id, img);
-    return img;
+    }
   }
 
-  private belt(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, cx: number, cy: number, gx: number, gy: number, k: number): void {
+  private belt(ctx: Paint2D, cx: number, cy: number, gx: number, gy: number, k: number): void {
     const tx = gx - cx * CHUNK, ty = gy - cy * CHUNK;
     if (tx < 0 || ty < 0 || tx >= CHUNK || ty >= CHUNK) return;
     const x = tx * TILE * k, y = ty * TILE * k;
@@ -174,15 +175,8 @@ export class StressScene implements Scene {
     const p = (this.painter ??= new WorldPainter(ctx));
     p.begin(this.cam);
     p.clear("0");
-    const k = Math.max(1, Math.min(8, Math.ceil(this.cam.zoom - 1e-6)));
+    this.ground.draw(ctx, this.cam, (x, y, w, h) => p.edges(x, y, w, h));
     const v = this.cam.visible();
-    const span = CHUNK * TILE;
-    const c0x = Math.max(0, Math.floor(v.x / span)), c1x = Math.min(MAP / CHUNK - 1, Math.floor((v.x + v.w) / span));
-    const c0y = Math.max(0, Math.floor(v.y / span)), c1y = Math.min(MAP / CHUNK - 1, Math.floor((v.y + v.h) / span));
-    for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
-      const [x, y, w, h] = p.edges(cx * span, cy * span, span, span);
-      ctx.drawImage(this.chunk(cx, cy, k), x, y, w, h);
-    }
     const x0 = v.x - 16, y0 = v.y - 16, x1 = v.x + v.w + 16, y1 = v.y + v.h + 16;
     const vis: number[] = [];
     for (let i = 0; i < this.items.length; i++) {
