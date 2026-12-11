@@ -12,6 +12,17 @@ on its own, era by era, all the way to the singularity: the ultimate merge.
 It is a static web app: no account, no server, no tracking, no ads. Saves
 stay on your device.
 
+## How to play
+
+- **Tap a spawner** to make items. Its stock refills while you play.
+- **Drag an item onto another** to merge them: two of the same make the next
+  level, and some different pairs make something new, even new spawners.
+  Items that don't merge swap places.
+- **Tap an item** to select it and sell it for the era's currency.
+- **Tap wild land** next to yours to buy it.
+- **Drag the ground** to look around, **pinch** (or use the mouse wheel) to
+  zoom. The menu (top right) has sound, music, and save export and import.
+
 ## Development
 
 Needs Node 22 or newer.
