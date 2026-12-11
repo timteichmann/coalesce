@@ -9,6 +9,7 @@
 // open; the scene only turns input into rule calls and draws the world.
 
 import { itemSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
 import { ChunkLayer } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
@@ -21,6 +22,7 @@ import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, TILE, paintGroundChunk } from "./ground.ts";
+import { eraTheme } from "./music.ts";
 import { eraStyle } from "./style.ts";
 
 /** Device pixels a press may move and still count as a tap. */
@@ -78,6 +80,7 @@ export class GameScene implements Scene {
   }
 
   enter(fit: Fit): void {
+    audio.setTheme(eraTheme(this.world.cat.eras[this.world.era]!.id));
     this.cam.setView(fit.deviceW, fit.deviceH);
     // Fit the start area with a margin.
     this.cam.zoom = Math.min(fit.deviceW, fit.deviceH) / (9.5 * TILE);
@@ -122,6 +125,7 @@ export class GameScene implements Scene {
   pointerDown(p: PointerAt): boolean {
     for (const b of this.buttons) {
       if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
+        audio.play("button");
         b.run();
         return true;
       }
@@ -137,7 +141,10 @@ export class GameScene implements Scene {
   pointerMove(p: PointerAt): void {
     const h = this.hold;
     if (!h) return;
-    if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
+    if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) {
+      h.moved = true;
+      if (h.kind !== "pan") audio.play("pick");
+    }
     if (h.kind === "pan" && h.moved) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
     h.at = p;
   }
@@ -190,26 +197,36 @@ export class GameScene implements Scene {
       case "merge":
       case "spawner-made":
         this.pops.push({ x: e.to.x, y: e.to.y, time: 0.18 });
-        if (e.kind === "merge" && e.newEra) this.say(t("A new era begins!"));
+        if (e.kind === "merge") {
+          // Higher levels ring higher, up the pentatonic.
+          audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
+          if (e.newEra) this.say(t("A new era begins!"));
+        } else audio.play("spawner");
         this.selected = null;
         break;
       case "move":
       case "swap":
+        audio.play(e.kind === "move" ? "drop" : "swap");
         if (this.selected && this.same(this.selected, e.from)) this.selected = e.to;
         break;
       case "spawn":
+        audio.play("spawn");
         this.pops.push({ x: e.to.x, y: e.to.y, time: 0.15 });
         break;
       case "empty":
+        audio.play("error");
         this.say(t("Empty: it refills over time"));
         return;
       case "full":
+        audio.play("error");
         this.say(t("No free space nearby"));
         return;
       case "sold":
+        audio.play("sell");
         this.selected = null;
         break;
       case "plot":
+        audio.play("buy");
         this.plot = null;
         for (let y = e.py * PLOT; y < (e.py + 1) * PLOT; y++) {
           for (let x = e.px * PLOT; x < (e.px + 1) * PLOT; x++) this.ground.invalidate(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
@@ -334,7 +351,10 @@ export class GameScene implements Scene {
       const plot = this.plot;
       this.button(gfx, t("Buy"), gfx.width - 6, py + 7, style, () => {
         const e = buyPlot(w, plot.px, plot.py);
-        if (e.kind === "none") this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+        if (e.kind === "none") {
+          audio.play("error");
+          this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+        }
         else this.apply(e);
       });
     }

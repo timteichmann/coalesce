@@ -7,6 +7,7 @@
 
 import { SaveManager } from "./core/saves.ts";
 import type { GameState } from "./core/state.ts";
+import { audio } from "./engine/audio.ts";
 import { setBitmaps } from "./engine/bake.ts";
 import { Display } from "./engine/display.ts";
 import { experiments } from "./engine/experiments.ts";
@@ -55,8 +56,10 @@ const loop: Loop = new Loop(
 );
 const input = new Input(canvas, () => scenes, () => display.current.scale, () => {
   perf?.window.input(performance.now());
+  audio.unlock();
   loop.wake();
 });
+if (experiments.noaudio) audio.disabled = true;
 
 display.onResize((fit) => {
   recorder.invalidate();
@@ -85,7 +88,7 @@ if (experiments.perf) {
 }
 
 // Dev-only handle for tools (browser driver, benchmarks); stripped from production builds.
-const dev: Record<string, unknown> | null = import.meta.env.DEV ? { display, scenes, loop, input, recorder } : null;
+const dev: Record<string, unknown> | null = import.meta.env.DEV ? { display, scenes, loop, input, recorder, audio } : null;
 if (dev) (window as unknown as { __game: unknown }).__game = dev;
 
 // ?stress=N opens the world-renderer benchmark instead (see bench/stress.ts).
