@@ -54,9 +54,14 @@ export class WorldPainter {
     return [x0, y0, x1 - x0, y1 - y0];
   }
 
-  /** A sprite with its top-left at world (wx, wy). */
-  sprite(s: Sprite, wx: number, wy: number, variant: Variant = "normal", alpha = 1): void {
-    const [x, y, w, h] = this.edges(wx, wy, s.width, s.height);
+  /**
+   * A sprite with its top-left at world (wx, wy). `scale` grows or shrinks
+   * it about its bottom centre, where it stands.
+   */
+  sprite(s: Sprite, wx: number, wy: number, variant: Variant = "normal", alpha = 1, scale = 1): void {
+    const sw = s.width * scale;
+    const sh = s.height * scale;
+    const [x, y, w, h] = this.edges(wx + (s.width - sw) / 2, wy + (s.height - sh), sw, sh);
     if (w <= 0 || h <= 0 || x >= this.camera.viewW || y >= this.camera.viewH || x + w <= 0 || y + h <= 0) return;
     this.ctx.globalAlpha = alpha;
     this.ctx.drawImage(s.image(variant, this.k), x, y, w, h);

@@ -115,6 +115,11 @@ export class Gfx {
     this.ctx.globalAlpha = 1;
   }
 
+  /** Width of one line of text in logical pixels. */
+  measureText(str: string, font: Font = REGULAR): number {
+    return font.measure(str);
+  }
+
   /** One line of text; `y` is the top of the line. Returns its width. */
   text(str: string, x: number, y: number, opts: TextOpts = {}): number {
     const font = opts.font ?? REGULAR;
