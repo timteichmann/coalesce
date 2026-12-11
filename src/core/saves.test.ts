@@ -29,7 +29,7 @@ describe("SaveManager", () => {
     expect(set).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
     expect(set).toHaveBeenCalledTimes(1);
-    expect(JSON.parse((await storage.get(SAVE_KEY))!)).toEqual({ version: 1, rng: 4 });
+    expect(JSON.parse((await storage.get(SAVE_KEY))!)).toEqual({ ...newState(1), rng: 4 });
   });
 
   it("flushes at once on demand", async () => {
@@ -51,7 +51,22 @@ describe("SaveManager", () => {
 
 describe("parseState", () => {
   it("repairs damage and drops unknown fields", () => {
-    expect(parseState({ rng: "x", junk: 1 })).toEqual({ version: 1, rng: 1 });
+    expect(parseState({ rng: "x", junk: 1 })).toEqual(newState(1));
+    expect(
+      parseState({
+        rng: 5,
+        plots: [3, 3, -1, "x"],
+        items: [[7, "rock:1"], [-2, "rock:1"], ["a", "b"], [8, 9]],
+        spawners: [{ kind: "pile", x: 2, y: "bad", stock: 3 }, { x: 1 }],
+        currencies: { one: 12.7, two: -4 },
+      }),
+    ).toEqual({
+      ...newState(5),
+      plots: [3],
+      items: [[7, "rock:1"]],
+      spawners: [{ kind: "pile", x: 2, y: 0, stock: 3, timer: 0 }],
+      currencies: { one: 12, two: 0 },
+    });
     expect(parseState([])).toBeNull();
   });
 });

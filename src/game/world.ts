@@ -1,0 +1,163 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The live game world: the map's tiles, owned land, spawners, currencies
+// and the random generator, in a form the rules can work on quickly. It is
+// built from a saved GameState with a catalog and turned back into one for
+// saving. Building drops what the content doesn't know (removed items,
+// spawners) and anything on land that isn't owned or already taken, so a
+// stale or damaged save still loads into a valid world.
+
+import { STATE_VERSION, type GameState } from "../core/state.ts";
+import type { Catalog } from "./catalog.ts";
+
+/** The map is MAP × MAP tiles, bought in PLOT × PLOT plots. */
+export const MAP = 128;
+export const PLOT = 4;
+export const PLOTS = MAP / PLOT;
+
+export interface Spawner {
+  kind: number;
+  x: number;
+  y: number;
+  stock: number;
+  /** Ticks towards the next refill. */
+  timer: number;
+}
+
+/** Tile contents: 0 empty, > 0 item id + 1, < 0 −(spawner index + 1). */
+export type Cell = number;
+
+export class World {
+  readonly cat: Catalog;
+  readonly random: { rng: number };
+  tick: number;
+  era: number;
+  /** Currency held, per era index. */
+  readonly currencies: number[];
+  readonly plots: Uint8Array;
+  readonly cells: Int32Array;
+  readonly spawners: Spawner[];
+
+  private constructor(cat: Catalog, s: GameState) {
+    this.cat = cat;
+    this.random = { rng: s.rng };
+    this.tick = s.tick;
+    this.era = Math.min(s.era, cat.eras.length - 1);
+    this.currencies = cat.eras.map((e) => s.currencies[e.id] ?? 0);
+    this.plots = new Uint8Array(PLOTS * PLOTS);
+    this.cells = new Int32Array(MAP * MAP);
+    this.spawners = [];
+  }
+
+  static fromSave(cat: Catalog, s: GameState): World {
+    const w = new World(cat, s);
+    for (const p of s.plots) if (p < w.plots.length) w.plots[p] = 1;
+    if (s.plots.length === 0) {
+      w.startGame();
+      return w;
+    }
+    for (const sp of s.spawners) {
+      const kind = cat.spawnerId(sp.kind);
+      if (kind === undefined || !w.free(sp.x, sp.y)) continue;
+      const k = cat.spawners[kind]!;
+      w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, k.stock), Math.min(sp.timer, k.refillTicks - 1));
+    }
+    for (const [i, key] of s.items) {
+      const id = cat.itemId(key);
+      if (id === undefined || i >= w.cells.length) continue;
+      if (w.free(i % MAP, Math.floor(i / MAP))) w.cells[i] = id + 1;
+    }
+    return w;
+  }
+
+  toSave(): GameState {
+    const currencies: Record<string, number> = {};
+    this.cat.eras.forEach((e, i) => {
+      if (this.currencies[i]! > 0) currencies[e.id] = this.currencies[i]!;
+    });
+    const plots: number[] = [];
+    this.plots.forEach((v, i) => {
+      if (v) plots.push(i);
+    });
+    const items: [number, string][] = [];
+    this.cells.forEach((c, i) => {
+      if (c > 0) items.push([i, this.cat.key[c - 1]!]);
+    });
+    return {
+      version: STATE_VERSION,
+      rng: this.random.rng,
+      tick: this.tick,
+      era: this.era,
+      currencies,
+      plots,
+      items,
+      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer })),
+    };
+  }
+
+  /** A new game: the 2 × 2 plots in the middle, the start spawners in a row near the centre. */
+  private startGame(): void {
+    const c = PLOTS / 2;
+    for (const [px, py] of [[c - 1, c - 1], [c, c - 1], [c - 1, c], [c, c]] as const) this.plots[py * PLOTS + px] = 1;
+    const mid = MAP / 2;
+    this.cat.start.forEach((kind, i) => {
+      const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
+      this.addSpawner(kind, x, mid - 1, this.cat.spawners[kind]!.stock, 0);
+    });
+  }
+
+  inMap(x: number, y: number): boolean {
+    return x >= 0 && y >= 0 && x < MAP && y < MAP;
+  }
+
+  owned(x: number, y: number): boolean {
+    return this.inMap(x, y) && this.plots[(y >> 2) * PLOTS + (x >> 2)] === 1;
+  }
+
+  cell(x: number, y: number): Cell {
+    return this.inMap(x, y) ? this.cells[y * MAP + x]! : 0;
+  }
+
+  /** Owned and empty. */
+  free(x: number, y: number): boolean {
+    return this.owned(x, y) && this.cells[y * MAP + x] === 0;
+  }
+
+  /** The item id on a tile, or -1. */
+  itemAt(x: number, y: number): number {
+    const c = this.cell(x, y);
+    return c > 0 ? c - 1 : -1;
+  }
+
+  /** The spawner index on a tile, or -1. */
+  spawnerAt(x: number, y: number): number {
+    const c = this.cell(x, y);
+    return c < 0 ? -c - 1 : -1;
+  }
+
+  setItem(x: number, y: number, item: number): void {
+    this.cells[y * MAP + x] = item < 0 ? 0 : item + 1;
+  }
+
+  addSpawner(kind: number, x: number, y: number, stock: number, timer: number): number {
+    const index = this.spawners.length;
+    this.spawners.push({ kind, x, y, stock, timer });
+    this.cells[y * MAP + x] = -index - 1;
+    return index;
+  }
+
+  moveSpawner(index: number, x: number, y: number): void {
+    const s = this.spawners[index]!;
+    this.cells[s.y * MAP + s.x] = 0;
+    s.x = x;
+    s.y = y;
+    this.cells[y * MAP + x] = -index - 1;
+  }
+
+  ownedPlots(): number {
+    let n = 0;
+    for (const v of this.plots) n += v;
+    return n;
+  }
+}

@@ -1,32 +1,85 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The one serialisable game state. Everything a save needs lives here as
-// plain data, including the random generator's state, so a loaded game
-// resumes exactly. parseState() takes anything and returns a valid state:
-// it drops what it doesn't know and repairs damage, so a bad save never
-// crashes the game. Old formats are not handled here but upgraded first,
-// in legacy.ts.
+// The one serialisable game state, as saved. Everything lives here as plain
+// data, including the random generator's state, so a loaded game resumes
+// exactly. Items are stored by key ("stone:3"), not by number, so saves
+// survive content changes. parseState() takes anything and returns a
+// valid state: it drops what it doesn't know and repairs damage, so a bad
+// save never crashes the game. Content checks (unknown items, overlaps)
+// happen when the world is built from it (game/world.ts). Old formats are
+// not handled here but upgraded first, in legacy.ts.
 
 export const STATE_VERSION = 1;
+
+export interface SavedSpawner {
+  kind: string;
+  x: number;
+  y: number;
+  stock: number;
+  timer: number;
+}
 
 export interface GameState {
   version: typeof STATE_VERSION;
   /** mulberry32 state of the game's random generator. */
   rng: number;
+  /** Simulation ticks run so far. */
+  tick: number;
+  /** Index of the newest era reached. */
+  era: number;
+  /** Currency held, by era id. */
+  currencies: Record<string, number>;
+  /** Indices of owned land plots; empty means a new game. */
+  plots: number[];
+  /** Loose items: [tile index, item key]. */
+  items: [number, string][];
+  spawners: SavedSpawner[];
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0 };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+function count(v: unknown, fallback = 0): number {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
+}
+
+function list(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+
 /** A valid state from untrusted data, or null when nothing is usable. */
 export function parseState(raw: unknown): GameState | null {
   if (!isRecord(raw)) return null;
-  const rng = typeof raw["rng"] === "number" && Number.isFinite(raw["rng"]) ? raw["rng"] >>> 0 : 1;
-  return { version: STATE_VERSION, rng };
+  const currencies: Record<string, number> = {};
+  if (isRecord(raw["currencies"])) {
+    for (const [k, v] of Object.entries(raw["currencies"])) currencies[k] = count(v);
+  }
+  const plots = list(raw["plots"]).filter((p): p is number => typeof p === "number" && Number.isInteger(p) && p >= 0);
+  const items: [number, string][] = [];
+  for (const it of list(raw["items"])) {
+    if (Array.isArray(it) && typeof it[0] === "number" && Number.isInteger(it[0]) && it[0] >= 0 && typeof it[1] === "string") {
+      items.push([it[0], it[1]]);
+    }
+  }
+  const spawners: SavedSpawner[] = [];
+  for (const s of list(raw["spawners"])) {
+    if (!isRecord(s) || typeof s["kind"] !== "string") continue;
+    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]) });
+  }
+  return {
+    version: STATE_VERSION,
+    rng: typeof raw["rng"] === "number" && Number.isFinite(raw["rng"]) ? raw["rng"] >>> 0 : 1,
+    tick: count(raw["tick"]),
+    era: count(raw["era"]),
+    currencies,
+    plots: [...new Set(plots)],
+    items,
+    spawners,
+  };
 }
