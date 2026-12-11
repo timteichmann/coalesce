@@ -20,6 +20,7 @@ import { PerfOverlay } from "./engine/perf.ts";
 import { Recorder } from "./engine/recorder.ts";
 import { SceneManager } from "./engine/scene.ts";
 import { openStorage } from "./engine/storage.ts";
+import { ScreenAwake, browserWakeLockHost } from "./engine/wakelock.ts";
 import { gameCatalog } from "./game/eras/index.ts";
 import { World } from "./game/world.ts";
 import { SOURCE_URL } from "./menu/menu.ts";
@@ -39,6 +40,7 @@ recorder.skipUnchanged = !experiments.noskip;
 const gfx = new Gfx(recorder);
 const scenes = new SceneManager(display.current);
 let perf: PerfOverlay | null = null;
+const screenAwake = new ScreenAwake(browserWakeLockHost());
 
 const loop: Loop = new Loop(
   {
@@ -59,6 +61,7 @@ const loop: Loop = new Loop(
 const input = new Input(canvas, () => scenes, () => display.current.scale, () => {
   perf?.window.input(performance.now());
   audio.unlock();
+  screenAwake.request();
   loop.wake();
 });
 if (experiments.noaudio) audio.disabled = true;
@@ -103,6 +106,7 @@ if (stressParam !== null) {
   if (dev) dev["stress"] = stress;
 } else scenes.go(new TitleScene());
 loop.start();
+screenAwake.request();
 registerServiceWorker();
 
 // Load the save after the first frame is up, so start-up never waits on storage.
