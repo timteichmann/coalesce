@@ -134,7 +134,7 @@ export class Gfx {
    * A panel with an ink outline, cut corners and three-tone shading in the
    * ramp of `key`. Baked per size, colour and style.
    */
-  panel(x: number, y: number, w: number, h: number, key = "2", style: PanelStyle = "raised"): void {
+  panel(x: number, y: number, w: number, h: number, key = "2", style: PanelStyle = "raised", alpha = 1): void {
     const pw = Math.max(3, Math.round(w));
     const ph = Math.max(3, Math.round(h));
     const id = `${pw}x${ph}:${key}:${style}`;
@@ -144,7 +144,7 @@ export class Gfx {
       img = bakePanel(pw, ph, key, style);
       this.panels.set(id, img);
     }
-    this.image(img, x, y);
+    this.image(img, x, y, alpha);
   }
 
   /** Clips drawing to a logical rectangle until `fn` returns. */

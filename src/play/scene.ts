@@ -50,6 +50,7 @@ import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
 import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
+import { EraChange } from "./era.ts";
 import { BuildBar } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
@@ -116,6 +117,8 @@ export class GameScene implements Scene {
   private readonly record: (input: StatInput) => void;
   private readonly journal = new Journal(() => audio.play("button"));
   private readonly bar = new BuildBar();
+  /** A new era opening, while its animation runs. */
+  private eraChange: EraChange | null = null;
   /** Whether the build bar was drawn last frame (a selection panel hides it in portrait). */
   private barShown = false;
   private readonly picker = new BenchPicker(
@@ -169,6 +172,7 @@ export class GameScene implements Scene {
         this.changed();
       }
     }
+    if (this.eraChange) this.updateEraChange(dt);
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
     this.fx.update(dt);
     this.ambient.view = this.cam.visible();
@@ -185,11 +189,44 @@ export class GameScene implements Scene {
   animating(): boolean {
     if (this.menu.open || this.journal.open || this.picker.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
-    if (this.ambient.busy(this.clock())) return true;
+    if (this.ambient.busy(this.clock()) || this.eraChange) return true;
     if (this.hold || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
     const cat = this.world.cat;
     if (this.world.machines.some((m) => m.progress >= 0 && m.progress < cat.machines[m.kind]!.workTicks)) return true;
     return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
+  }
+
+  /** Runs the era change: sparks while the light builds, the switch at the flash, then the new spawners one by one. */
+  private updateEraChange(dt: number): void {
+    const ec = this.eraChange!;
+    const before = ec.t;
+    ec.update(dt);
+    // Sparks every tenth of a second while the light gathers.
+    if (ec.styleEra === ec.from && Math.floor(ec.t * 10) !== Math.floor(before * 10)) this.fx.sparkle(ec.at, "zAB*", 3);
+    if (!ec.switched && ec.styleEra === ec.to) {
+      ec.switched = true;
+      const id = this.world.cat.eras[ec.to]!.id;
+      this.terrain.fogKey = eraStyle(id).fog;
+      this.terrain.update();
+      this.ground.invalidateAll();
+      audio.setTheme(eraTheme(id));
+      audio.play("spawner");
+    }
+    while (ec.shown < ec.spawners.length && !ec.hidden(ec.shown)) {
+      const at = ec.spawners[ec.shown++]!;
+      this.fx.pop(at, 0.3);
+      this.fx.sparkle(at, "AB*6zO", 12);
+      audio.play("spawn");
+    }
+    if (ec.done) this.eraChange = null;
+  }
+
+  /** Whether a tile holds a spawner the era change hasn't shown yet. */
+  private eraHides(x: number, y: number): boolean {
+    const ec = this.eraChange;
+    if (!ec) return false;
+    for (let i = ec.shown; i < ec.spawners.length; i++) if (ec.spawners[i]!.x === x && ec.spawners[i]!.y === y) return true;
+    return false;
   }
 
   /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
@@ -415,15 +452,7 @@ export class GameScene implements Scene {
         if (e.kind === "merge") {
           // Higher levels ring higher, up the pentatonic.
           audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
-          if (e.newEra) {
-            this.say(t("A new era begins!"));
-            // A placeholder until the era change gets its own animation.
-            for (const at of e.spawners) this.fx.pop(at, 0.3);
-            this.terrain.fogKey = eraStyle(this.world.cat.eras[this.world.era]!.id).fog;
-            audio.setTheme(eraTheme(this.world.cat.eras[this.world.era]!.id));
-            this.terrain.update();
-            this.ground.invalidateAll();
-          }
+          if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         } else audio.play("spawner");
         this.selected = null;
         break;
@@ -545,11 +574,12 @@ export class GameScene implements Scene {
     }
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
     if (held) this.drawTarget(p, held.from, this.dropAt(held.at));
+    if (this.eraChange) this.drawEraGlow(p, this.eraChange);
 
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if (w.cell(x, y) === 0 || isLifted(x, y) || this.fx.hides(x, y)) continue;
+        if (w.cell(x, y) === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
         // A machine casts its shadow from the bottom row of its footprint only.
         const m = w.machineAt(x, y);
         if (m >= 0 && y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1) continue;
@@ -559,7 +589,7 @@ export class GameScene implements Scene {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
-        if (c === 0 || isLifted(x, y) || this.fx.hides(x, y)) continue;
+        if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
         const scale = this.fx.scaleAt(x, y);
         if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE, "normal", 1, scale);
         else if (w.spawnerAt(x, y) >= 0) this.drawSpawner(p, w.spawnerAt(x, y), x, y, scale);
@@ -595,6 +625,13 @@ export class GameScene implements Scene {
       p.shadow(BIRD[0]!, q.x + 10, q.y + 26, 9, 5, 0.18);
       p.sprite(BIRD[q.frame]!, q.x, q.y, "normal", 1, 1, b.vx < 0);
     }
+    // Until the flash, the goal item still sits where the era's first spawner will appear.
+    const ec = this.eraChange;
+    if (ec && !ec.switched && ec.spawners.length > 0) {
+      const goal = cat.goal[ec.from]!;
+      const lift = Math.sin(ec.t * 18) * ec.glow;
+      p.sprite(itemSprite(cat, goal), ec.at.x * TILE, ec.at.y * TILE - lift, "normal", 1, 1 + 0.15 * ec.glow);
+    }
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
     // A machine dragged out of the build bar: its footprint, green where it fits, and the machine over it.
@@ -615,6 +652,25 @@ export class GameScene implements Scene {
     }
 
     this.drawBars(gfx, fit);
+  }
+
+  /** Light gathering on the goal: stepped rings growing and brightening, pixel-art style. */
+  private drawEraGlow(p: WorldPainter, ec: EraChange): void {
+    const g = ec.glow;
+    if (g <= 0) return;
+    const cx = ec.at.x * TILE + TILE / 2;
+    const cy = ec.at.y * TILE + TILE / 2;
+    const rings: [number, string, number][] = [
+      [40, "z", 0.12],
+      [28, "A", 0.18],
+      [18, "B", 0.25],
+      [10, "*", 0.35],
+    ];
+    for (const [r0, key, a] of rings) {
+      const r = Math.round(r0 * (0.4 + 0.6 * g));
+      p.rect(cx - r, cy - r / 2, r * 2, r, key, a * g);
+      p.rect(cx - r / 2, cy - r, r, r * 2, key, a * g);
+    }
   }
 
   /** The ground tile by tile, for zooms too close to cache it in chunks. */
@@ -735,7 +791,9 @@ export class GameScene implements Scene {
   private drawBars(gfx: Frame["gfx"], fit: Fit): void {
     const w = this.world;
     const cat = w.cat;
-    const era = cat.eras[w.era]!;
+    // During an era change the bars keep the old look until the flash.
+    const shownEra = this.eraChange ? this.eraChange.styleEra : w.era;
+    const era = cat.eras[shownEra]!;
     const style = eraStyle(era.id);
     gfx.begin(fit.scale, fit.width, fit.height);
     this.lastScale = fit.scale;
@@ -745,7 +803,7 @@ export class GameScene implements Scene {
     // Top bar: currency of the current era.
     gfx.panel(-1, -1, gfx.width + 2, 15, style.panel);
     gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), 1, -3);
-    gfx.text(`${w.currencies[w.era]} ${tr(era.currency)}`, 17, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
+    gfx.text(`${w.currencies[shownEra]} ${tr(era.currency)}`, 17, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
     // Menu button: three bars, at the right of the top bar.
     const mx = gfx.width - 17;
     for (let i = 0; i < 3; i++) gfx.rect(mx + 3, 3 + i * 3, 10, 2, style.text);
@@ -798,15 +856,17 @@ export class GameScene implements Scene {
       gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), c.x + (7 - c.x) * e - 8, c.y + (6 - c.y) * e - 8 - Math.sin(k * Math.PI) * 12);
     }
 
-    // The build bar, unless a selection panel is up.
+    // The build bar, unless a selection panel is up (or a new era hasn't been revealed yet).
     this.barShown = false;
-    if (!this.selected && !this.plot) {
+    if (!this.selected && !this.plot && !(this.eraChange && !this.eraChange.switched)) {
       this.bar.layout(w, gfx.width, gfx.height, 14);
       if (this.bar.visible) {
         this.bar.draw(gfx, style, w);
         this.barShown = true;
       }
     }
+
+    if (this.eraChange) this.drawEraChange(gfx, style, this.eraChange);
 
     this.journal.draw(gfx, style, w);
     this.picker.draw(gfx, style, w);
@@ -819,6 +879,30 @@ export class GameScene implements Scene {
       const ty = bottom - 22;
       gfx.panel(Math.floor((gfx.width - tw) / 2), ty, tw, 15, style.panel);
       gfx.text(this.toast.text, Math.floor(gfx.width / 2), ty + 4, { ...text, align: "center" });
+    }
+  }
+
+  /** The interface side of an era change: the gleam over the new bars, the flash and the title card. */
+  private drawEraChange(gfx: Frame["gfx"], style: ReturnType<typeof eraStyle>, ec: EraChange): void {
+    const k = ec.sweep;
+    if (k >= 0) {
+      // A slanted band of light crossing the top bar and the build bar.
+      const x = Math.round(-30 + k * (gfx.width + 60));
+      for (let i = 0; i < 6; i++) {
+        gfx.rect(x + i * 2, 0, 3, 14, "*", 0.35 - i * 0.05);
+        if (this.barShown) gfx.rect(x + i * 2 - (this.bar.vertical ? 0 : 6), this.bar.y, 3, this.bar.h, "*", 0.3 - i * 0.045);
+      }
+    }
+    if (ec.flash > 0) gfx.rect(0, 0, gfx.width, gfx.height, "B", ec.flash * 0.85);
+    const a = ec.title;
+    if (a > 0) {
+      const name = tr(this.world.cat.eras[ec.to]!.name);
+      const tw = Math.max(gfx.measureText(name), gfx.measureText(t("A new era begins"))) + 24;
+      const x = Math.floor((gfx.width - tw) / 2);
+      const y = Math.floor(gfx.height * 0.3);
+      gfx.panel(x, y, tw, 32, style.panel, "raised", a);
+      gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.accent, shadow: style.shadow, align: "center", alpha: a });
+      gfx.text(name, gfx.width / 2, y + 18, { key: style.text, shadow: style.shadow, align: "center", alpha: a });
     }
   }
 
