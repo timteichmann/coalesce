@@ -34,6 +34,15 @@ export function t(text: string, params?: Readonly<Record<string, string | number
   return out.replace(/\{(\w+)\}/g, (m, name: string) => (name in params ? String(params[name]) : m));
 }
 
+/**
+ * Translates a text marked with msg() (content names, era names...). The
+ * Msg type proves it was marked, so it is found for translation even
+ * though it reaches here as a value rather than a literal.
+ */
+export function tr(m: Msg, params?: Readonly<Record<string, string | number>>): string {
+  return t(m, params);
+}
+
 export function language(): Language {
   return current;
 }
