@@ -10,7 +10,7 @@ import type { Gfx } from "../engine/gfx.ts";
 import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { musicSetting, soundSetting } from "../engine/setting.ts";
-import type { EraStyle } from "../play/style.ts";
+import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 
 export const SOURCE_URL = "https://github.com/timteichmann/coalesce";
 
@@ -84,15 +84,17 @@ export class Menu {
     const lines = this.lines();
     const rows = this.page === "stats" ? this.statRows() : [];
     const texts = lines.length + rows.length;
-    const h = 22 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
+    const h = 24 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
     const rowW = Math.max(0, ...rows.map(([l, v]) => g.measureText(l) + g.measureText(v) + 12));
-    const w = Math.min(g.width - 4, Math.max(BUTTON_W, rowW) + 20);
+    const lineW = Math.max(0, ...lines.map((l) => g.measureText(l) + 4));
+    const w = Math.min(g.width - 4, Math.max(BUTTON_W, rowW, lineW) + 20);
     const x = Math.floor((g.width - w) / 2);
     let y = Math.floor((g.height - h) / 2);
-    g.panel(x, y, w, h, style.panel);
+    framePanel(g, style, x, y, w, h);
     const text = { key: style.text, shadow: style.shadow, align: "center" as const };
     g.text(this.title(), x + w / 2, y + 7, text);
-    y += 22;
+    style.skin.divider(g, x + w / 2, y + 16, Math.min(w - 24, 90));
+    y += 24;
     for (const line of lines) {
       g.text(line, x + w / 2, y, { ...text, key: style.accent });
       y += 10;
@@ -105,7 +107,7 @@ export class Menu {
     if (texts > 0) y += 4;
     for (const it of items) {
       const bx = x + Math.floor((w - BUTTON_W) / 2);
-      g.panel(bx, y, BUTTON_W, BUTTON_H, style.accent);
+      buttonPanel(g, style, bx, y, BUTTON_W, BUTTON_H);
       g.text(it.label, bx + BUTTON_W / 2, y + 6, text);
       this.buttons.push({ x: bx, y, w: BUTTON_W, h: BUTTON_H, run: it.run });
       y += BUTTON_H + GAP;

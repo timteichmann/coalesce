@@ -14,7 +14,7 @@ import { SMALL } from "../engine/font.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { machinePrice, machineUnlocked } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
-import type { EraStyle } from "./style.ts";
+import { framePanel, type EraStyle } from "./style.ts";
 
 /** Thickness of the bar in logical pixels: a 32 px sprite, padding and the price below. */
 export const BAR = 48;
@@ -95,7 +95,7 @@ export class BuildBar {
 
   draw(g: Gfx, style: EraStyle, w: World): void {
     if (!this.visible) return;
-    g.panel(this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1, style.panel);
+    framePanel(g, style, this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1);
     g.clip(this.x + 1, this.y + 1, this.w - 2, this.h - 2, () => {
       for (const s of this.slots) {
         const kind = w.cat.machines[s.kind]!;

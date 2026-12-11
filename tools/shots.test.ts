@@ -67,7 +67,7 @@ function journalHint(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker"): () => Scene {
+function fireClay(open?: "panel" | "picker" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -97,6 +97,7 @@ function fireClay(open?: "panel" | "picker"): () => Scene {
   const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void } };
   if (open === "panel") inner.selected = { x: mid, y: mid + 2 };
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
+  else if (open && open !== "panel") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -105,6 +106,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay": fireClay(),
   "fire-clay-panel": fireClay("panel"),
   "fire-clay-picker": fireClay("picker"),
+  "fire-clay-menu": fireClay("main"),
   title: () => new TitleScene(),
   game: startedGame(),
   "journal-hint": journalHint,

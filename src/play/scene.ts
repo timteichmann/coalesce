@@ -59,7 +59,7 @@ import { EraChange } from "./era.ts";
 import { BuildBar } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
-import { eraStyle } from "./style.ts";
+import { buttonPanel, eraStyle, framePanel } from "./style.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -852,7 +852,7 @@ export class GameScene implements Scene {
     const text = { key: style.text, shadow: style.shadow };
 
     // Top bar: currency of the current era.
-    gfx.panel(-1, -1, gfx.width + 2, 15, style.panel);
+    framePanel(gfx, style, -1, -1, gfx.width + 2, 15);
     gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), 1, -3);
     gfx.text(`${w.currencies[shownEra]} ${tr(era.currency)}`, 17, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
     // Menu button: three bars, at the right of the top bar.
@@ -897,7 +897,7 @@ export class GameScene implements Scene {
       const item = w.itemAt(this.selected.x, this.selected.y);
       if (item < 0) this.selected = null;
       else {
-        gfx.panel(-1, py, gfx.width + 2, panelH + 1, style.panel);
+        framePanel(gfx, style, -1, py, gfx.width + 2, panelH + 1);
         gfx.text(tr(cat.name[item]!), 6, py + 5, text);
         gfx.text(t("Level {n}", { n: cat.level[item]! }), 6, py + 17, { ...text, key: style.accent });
         const price = cat.price[item]!;
@@ -906,7 +906,7 @@ export class GameScene implements Scene {
       }
     } else if (this.plot) {
       const cost = plotPrice(w);
-      gfx.panel(-1, py, gfx.width + 2, panelH + 1, style.panel);
+      framePanel(gfx, style, -1, py, gfx.width + 2, panelH + 1);
       gfx.text(t("Wild land"), 6, py + 5, text);
       gfx.text(t("{n} {currency}", { n: cost, currency: tr(era.currency) }), 6, py + 17, { ...text, key: style.accent });
       const plot = this.plot;
@@ -947,7 +947,7 @@ export class GameScene implements Scene {
       const tw = gfx.measureText(this.toast.text) + 12;
       const bottom = this.selected || this.plot ? py : this.barShown && !this.bar.vertical ? this.bar.y : gfx.height;
       const ty = bottom - 22;
-      gfx.panel(Math.floor((gfx.width - tw) / 2), ty, tw, 15, style.panel);
+      framePanel(gfx, style, Math.floor((gfx.width - tw) / 2), ty, tw, 15);
       gfx.text(this.toast.text, Math.floor(gfx.width / 2), ty + 4, { ...text, align: "center" });
     }
   }
@@ -970,7 +970,7 @@ export class GameScene implements Scene {
       const tw = Math.max(gfx.measureText(name), gfx.measureText(t("A new era begins"))) + 24;
       const x = Math.floor((gfx.width - tw) / 2);
       const y = Math.floor(gfx.height * 0.3);
-      gfx.panel(x, y, tw, 32, style.panel, "raised", a);
+      framePanel(gfx, style, x, y, tw, 32, a);
       gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.accent, shadow: style.shadow, align: "center", alpha: a });
       gfx.text(name, gfx.width / 2, y + 18, { key: style.text, shadow: style.shadow, align: "center", alpha: a });
     }
@@ -983,7 +983,7 @@ export class GameScene implements Scene {
     const m = w.machines[index]!;
     const kind = cat.machines[m.kind]!;
     const text = { key: style.text, shadow: style.shadow };
-    gfx.panel(-1, py, gfx.width + 2, panelH + 1, style.panel);
+    framePanel(gfx, style, -1, py, gfx.width + 2, panelH + 1);
     gfx.text(tr(kind.name), 6, py + 4, text);
     let x = 5;
     const iy = py + 14;
@@ -1028,7 +1028,7 @@ export class GameScene implements Scene {
   private button(gfx: Frame["gfx"], label: string, right: number, y: number, style: ReturnType<typeof eraStyle>, run: () => void): void {
     const bw = gfx.measureText(label) + 14;
     const x = right - bw;
-    gfx.panel(x, y, bw, 16, style.accent);
+    buttonPanel(gfx, style, x, y, bw, 16);
     gfx.text(label, x + Math.floor(bw / 2), y + 5, { key: style.text, shadow: style.shadow, align: "center" });
     this.buttons.push({ x, y, w: bw, h: 16, run });
   }

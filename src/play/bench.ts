@@ -11,10 +11,10 @@ import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
-import type { EraStyle } from "./style.ts";
+import { buttonPanel, framePanel, type EraStyle } from "./style.ts";
 
 const ROW = 20;
-const HEADER = 18;
+const HEADER = 21;
 const SLOP = 3;
 
 interface Row {
@@ -103,28 +103,28 @@ export class BenchPicker {
     const px = Math.floor((g.width - pw) / 2);
     const py = 16;
     const ph = g.height - py - 4;
-    g.panel(px, py, pw, ph, style.panel);
-    g.text(t("Workbench makes"), px + 7, py + 5, text);
-    const cb = { x: px + pw - 17, y: py + 2, w: 15, h: 13 };
+    framePanel(g, style, px, py, pw, ph);
+    g.text(t("Workbench makes"), px + 8, py + 7, text);
+    const cb = { x: px + pw - 21, y: py + 4, w: 15, h: 13 };
     this.closeBox = cb;
-    g.panel(cb.x, cb.y, cb.w, cb.h, style.accent);
+    buttonPanel(g, style, cb.x, cb.y, cb.w, cb.h);
     g.text("×", cb.x + cb.w / 2, cb.y + 3, { ...text, align: "center" });
 
     const merges: [number, number][] = [[-1, -1], ...benchMerges(w)];
     const top = py + HEADER;
-    this.viewH = ph - HEADER - 4;
+    this.viewH = ph - HEADER - 6;
     this.contentH = merges.length * ROW;
     this.setScroll(this.scroll);
-    this.box = { x: px + 3, y: top, w: pw - 6, h: this.viewH };
+    this.box = { x: px + 5, y: top, w: pw - 10, h: this.viewH };
     const current = w.machines[this.machine]!;
-    g.clip(px + 3, top, pw - 6, this.viewH, () => {
+    g.clip(px + 5, top, pw - 10, this.viewH, () => {
       merges.forEach(([a, b], i) => {
         const y = top + i * ROW - this.scroll;
         if (y + ROW < top || y > top + this.viewH) return;
         this.rows.push({ a, b, y });
         const chosen = current.a === a && current.b === b;
-        if (chosen) g.rect(px + 3, y, pw - 6, ROW, style.accent, 0.35);
-        const left = px + 8;
+        if (chosen) g.rect(px + 5, y, pw - 10, ROW, style.accent, 0.35);
+        const left = px + 9;
         if (a < 0) {
           g.text(t("Nothing"), left, y + 6, text);
           return;

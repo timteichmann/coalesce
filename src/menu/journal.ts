@@ -17,12 +17,12 @@ import { LEVELS } from "../game/content.ts";
 import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
 import { hintPrice, nextHint } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
-import type { EraStyle } from "../play/style.ts";
+import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 
 const CELL = 18;
 const RECIPE_W = 78;
-const HEADER = 16;
-const FOOTER = 14;
+const HEADER = 19;
+const FOOTER = 16;
 /** Logical pixels a press may move and still be a tap. */
 const SLOP = 3;
 
@@ -118,19 +118,20 @@ export class Journal {
     const py = 16;
     const pw = g.width - 6;
     const ph = g.height - py - 3;
-    g.panel(px, py, pw, ph, style.panel);
-    g.text(t("Journal"), px + 7, py + 5, text);
+    framePanel(g, style, px, py, pw, ph);
+    g.text(t("Journal"), px + 8, py + 7, text);
+    style.skin.divider(g, px + pw / 2, py + 8, Math.min(pw - 90, 70));
     // Close button.
-    const cb = { x: px + pw - 17, y: py + 2, w: 15, h: 13 };
+    const cb = { x: px + pw - 21, y: py + 4, w: 15, h: 13 };
     this.closeBox = cb;
-    g.panel(cb.x, cb.y, cb.w, cb.h, style.accent);
+    buttonPanel(g, style, cb.x, cb.y, cb.w, cb.h);
     g.text("×", cb.x + cb.w / 2, cb.y + 3, { ...text, align: "center" });
 
     const top = py + HEADER;
     const viewH = ph - HEADER - FOOTER - 2;
     this.viewH = viewH;
-    const left = px + 4;
-    const innerW = pw - 8;
+    const left = px + 6;
+    const innerW = pw - 14;
     let y = 0;
     g.clip(left, top, innerW, viewH, () => {
       for (let era = 0; era <= world.era; era++) {
@@ -173,12 +174,12 @@ export class Journal {
         if (nextHint(world, era)) {
           // A hint button at the right of the heading, with its price.
           const label = t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) });
-          const bw = g.measureText(label) + 8;
+          const bw = g.measureText(label) + 12;
           const bx = left + innerW - bw - 1;
           const by = top + y - this.scroll - 3;
           const afford = world.currencies[era]! >= hintPrice(world, era);
           if (by > top - 14 && by < top + viewH) {
-            g.panel(bx, by, bw, 13, style.accent);
+            buttonPanel(g, style, bx, by, bw, 13);
             g.text(label, bx + bw / 2, by + 3, { ...text, align: "center", alpha: afford ? 1 : 0.6 });
             if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
           }
@@ -207,11 +208,11 @@ export class Journal {
     if (this.contentH > viewH) {
       const barH = Math.max(10, (viewH * viewH) / this.contentH);
       const barY = top + ((viewH - barH) * this.scroll) / (this.contentH - viewH);
-      g.rect(px + pw - 4, barY, 2, barH, style.accent);
+      g.rect(px + pw - 7, barY, 2, barH, style.accent);
     }
     // Footer: the tapped entry.
     const fy = py + ph - FOOTER;
-    g.rect(px + 2, fy - 1, pw - 4, 1, style.shadow, 0.5);
+    g.rect(px + 5, fy - 1, pw - 10, 1, style.shadow, 0.5);
     g.text(this.label ?? t("Tap an entry to read it"), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
   }
 
