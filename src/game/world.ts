@@ -38,6 +38,10 @@ export class World {
   readonly plots: Uint8Array;
   readonly cells: Int32Array;
   readonly spawners: Spawner[];
+  /** Per item id: 1 once the player has seen it. */
+  readonly discovered: Uint8Array;
+  /** Recipe keys ("a+b") the player has made. */
+  readonly recipes: Set<string>;
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -48,6 +52,13 @@ export class World {
     this.plots = new Uint8Array(PLOTS * PLOTS);
     this.cells = new Int32Array(MAP * MAP);
     this.spawners = [];
+    this.discovered = new Uint8Array(cat.key.length);
+    for (const k of s.discovered) {
+      const id = cat.itemId(k);
+      if (id !== undefined) this.discovered[id] = 1;
+    }
+    const known = new Set(cat.recipes.map((r) => r.key));
+    this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
   }
 
   static fromSave(cat: Catalog, s: GameState): World {
@@ -66,7 +77,10 @@ export class World {
     for (const [i, key] of s.items) {
       const id = cat.itemId(key);
       if (id === undefined || i >= w.cells.length) continue;
-      if (w.free(i % MAP, Math.floor(i / MAP))) w.cells[i] = id + 1;
+      if (w.free(i % MAP, Math.floor(i / MAP))) {
+        w.cells[i] = id + 1;
+        w.discovered[id] = 1;
+      }
     }
     return w;
   }
@@ -93,6 +107,8 @@ export class World {
       plots,
       items,
       spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer })),
+      discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
+      recipes: [...this.recipes].sort(),
     };
   }
 
@@ -136,8 +152,10 @@ export class World {
     return c < 0 ? -c - 1 : -1;
   }
 
+  /** Puts an item on a tile (or clears it with -1). Whatever is on the map counts as seen. */
   setItem(x: number, y: number, item: number): void {
     this.cells[y * MAP + x] = item < 0 ? 0 : item + 1;
+    if (item >= 0) this.discovered[item] = 1;
   }
 
   addSpawner(kind: number, x: number, y: number, stock: number, timer: number): number {
@@ -153,6 +171,13 @@ export class World {
     s.x = x;
     s.y = y;
     this.cells[y * MAP + x] = -index - 1;
+  }
+
+  /** Marks an item seen; returns whether it is new. */
+  discover(item: number): boolean {
+    if (this.discovered[item]) return false;
+    this.discovered[item] = 1;
+    return true;
   }
 
   ownedPlots(): number {

@@ -24,6 +24,26 @@ export interface SpawnerKind {
   readonly refillTicks: number;
 }
 
+export interface RecipeInfo {
+  /** "a+b" with the item keys sorted: how saves name it. */
+  readonly key: string;
+  readonly a: number;
+  readonly b: number;
+  readonly out: MergeResult;
+  readonly era: number;
+}
+
+export interface ChainInfo {
+  readonly era: number;
+  /** Item id of level 0; the chain's levels follow in order. */
+  readonly first: number;
+}
+
+/** How saves name the recipe of two items. */
+export function recipeKey(a: string, b: string): string {
+  return a < b ? `${a}+${b}` : `${b}+${a}`;
+}
+
 export interface Catalog {
   readonly eras: readonly EraDef[];
   /** Per item id: */
@@ -33,6 +53,8 @@ export interface Catalog {
   readonly level: readonly number[];
   readonly price: readonly number[];
   readonly spawners: readonly SpawnerKind[];
+  readonly recipes: readonly RecipeInfo[];
+  readonly chains: readonly ChainInfo[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
   /** The result of merging two items, or null when they don't merge. */
@@ -54,11 +76,13 @@ export function compile(eras: readonly EraDef[]): Catalog {
   const price: number[] = [];
   const ids = new Map<string, number>();
   const chainIds = new Set<string>();
+  const chains: ChainInfo[] = [];
 
   eras.forEach((e, ei) => {
     for (const c of e.chains) {
       if (chainIds.has(c.id)) throw new Error(`chain "${c.id}" defined twice`);
       chainIds.add(c.id);
+      chains.push({ era: ei, first: key.length });
       if (c.names.length !== LEVELS) throw new Error(`chain "${c.id}" has ${c.names.length} levels, expected ${LEVELS}`);
       for (let l = 0; l < LEVELS; l++) {
         const k = `${c.id}:${l}`;
@@ -107,8 +131,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
   });
 
   const recipes = new Map<number, MergeResult>();
+  const recipeList: RecipeInfo[] = [];
   const pair = (a: number, b: number) => (a < b ? a * 65536 + b : b * 65536 + a);
-  for (const e of eras) {
+  eras.forEach((e, ei) => {
     for (const r of e.recipes) {
       const where = `recipe ${r.a} + ${r.b}`;
       const a = item(r.a, where);
@@ -122,8 +147,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
         out = { spawner: s };
       } else out = { item: item(r.out, where) };
       recipes.set(pair(a, b), out);
+      recipeList.push({ key: recipeKey(r.a, r.b), a, b, out, era: ei });
     }
-  }
+  });
 
   const start = (eras[0]?.start ?? []).map((s) => {
     const id = spawnerIds.get(s);
@@ -140,6 +166,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
     level,
     price,
     spawners,
+    recipes: recipeList,
+    chains,
     start,
     goal,
     itemId: (k) => ids.get(k),

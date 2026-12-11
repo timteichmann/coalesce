@@ -8,6 +8,7 @@
 // same world always give the same result.
 
 import { random } from "../engine/rng.ts";
+import { recipeKey } from "./catalog.ts";
 import { MAP, PLOTS, type World } from "./world.ts";
 
 export interface At {
@@ -19,9 +20,9 @@ export type GameEvent =
   | { readonly kind: "none" }
   | { readonly kind: "move"; readonly from: At; readonly to: At }
   | { readonly kind: "swap"; readonly from: At; readonly to: At }
-  | { readonly kind: "merge"; readonly from: At; readonly to: At; readonly item: number; readonly newEra: boolean }
-  | { readonly kind: "spawner-made"; readonly from: At; readonly to: At; readonly spawner: number }
-  | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number }
+  | { readonly kind: "merge"; readonly from: At; readonly to: At; readonly item: number; readonly newEra: boolean; readonly found: boolean }
+  | { readonly kind: "spawner-made"; readonly from: At; readonly to: At; readonly spawner: number; readonly found: boolean }
+  | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number; readonly found: boolean }
   | { readonly kind: "empty"; readonly at: At }
   | { readonly kind: "full"; readonly at: At }
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number }
@@ -58,19 +59,29 @@ export function drag(w: World, from: At, to: At): GameEvent {
     return { kind: "swap", from, to };
   }
   w.setItem(from.x, from.y, -1);
+  // A merge of two different items is a recipe, recorded for the journal.
+  let found = false;
+  if (a !== b) {
+    const rk = recipeKey(w.cat.key[a]!, w.cat.key[b]!);
+    if (!w.recipes.has(rk)) {
+      w.recipes.add(rk);
+      found = true;
+    }
+  }
   if ("spawner" in result) {
     w.setItem(to.x, to.y, -1);
     const kind = w.cat.spawners[result.spawner]!;
     w.addSpawner(result.spawner, to.x, to.y, kind.stock, 0);
-    return { kind: "spawner-made", from, to, spawner: result.spawner };
+    return { kind: "spawner-made", from, to, spawner: result.spawner, found };
   }
+  if (w.discover(result.item)) found = true;
   w.setItem(to.x, to.y, result.item);
   let newEra = false;
   if (result.item === w.cat.goal[w.era] && w.era < w.cat.eras.length - 1) {
     w.era++;
     newEra = true;
   }
-  return { kind: "merge", from, to, item: result.item, newEra };
+  return { kind: "merge", from, to, item: result.item, newEra, found };
 }
 
 /** The player taps a spawner: one item from its stock lands on the nearest free tile. */
@@ -91,10 +102,11 @@ export function tap(w: World, at: At): GameEvent {
     }
   }
   const item = kind.items[pick]!;
+  const found = w.discover(item);
   w.setItem(to.x, to.y, item);
   if (s.stock === kind.stock) s.timer = 0;
   s.stock--;
-  return { kind: "spawn", from: at, to, item };
+  return { kind: "spawn", from: at, to, item, found };
 }
 
 /** The player sells the item on a tile for its era's currency. */

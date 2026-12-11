@@ -35,10 +35,14 @@ export interface GameState {
   /** Loose items: [tile index, item key]. */
   items: [number, string][];
   spawners: SavedSpawner[];
+  /** Item keys the player has seen, for the journal. */
+  discovered: string[];
+  /** Recipes the player has made, as "a+b" with the item keys sorted. */
+  recipes: string[];
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [] };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], discovered: [], recipes: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -81,5 +85,11 @@ export function parseState(raw: unknown): GameState | null {
     plots: [...new Set(plots)],
     items,
     spawners,
+    discovered: strings(raw["discovered"]),
+    recipes: strings(raw["recipes"]),
   };
+}
+
+function strings(v: unknown): string[] {
+  return [...new Set(list(v).filter((x): x is string => typeof x === "string"))];
 }
