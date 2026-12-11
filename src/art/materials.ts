@@ -9,7 +9,7 @@
 import type { Material } from "../engine/shade.ts";
 
 export const STONE: Material = { tones: "12345", rim: "O", glint: "6" };
-export const WOOD: Material = { tones: "hijkl" };
+export const WOOD: Material = { tones: "ijklm" };
 export const FLINT: Material = { tones: "11223", rim: "N", glint: "V" };
 export const FIBRE: Material = { tones: "DEFGH", rim: "I" };
 export const BERRY: Material = { tones: "pqrst", rim: "8", glint: "*" };
@@ -18,3 +18,5 @@ export const HIDE: Material = { tones: "abcde" };
 export const SHELL: Material = { tones: "rstu6", glint: "*" };
 export const OCHRE: Material = { tones: "ijrkl" };
 export const FIRE: Material = { tones: "rszAB", glint: "*" };
+export const OBSIDIAN: Material = { tones: "XY1Z8", rim: "9", glint: "*" };
+export const STRAW: Material = { tones: "wxyzA" };
