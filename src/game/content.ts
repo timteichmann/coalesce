@@ -82,8 +82,10 @@ export interface EraDef {
   readonly recipes: readonly RecipeDef[];
   readonly spawners: readonly SpawnerDef[];
   readonly machines?: readonly MachineDef[];
-  /** Spawner ids the player starts the game with (first era only). */
+  /** Spawner ids placed when the era opens: for the first era, when the game starts; later, near where its goal was merged. */
   readonly start?: readonly string[];
+  /** Spawner the previous era's goal item turns into when this era opens (it stays on its tile). */
+  readonly fromGoal?: string;
   /** Merging this item opens the next era. */
   readonly goal?: string;
   /** Shells (or this era's currency) for one level-0 item. */

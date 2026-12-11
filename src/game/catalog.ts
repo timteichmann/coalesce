@@ -80,6 +80,10 @@ export interface Catalog {
   merge(a: number, b: number): MergeResult | null;
   /** Spawner ids the game starts with. */
   readonly start: readonly number[];
+  /** Per era: spawner ids placed when it opens. */
+  readonly starts: readonly (readonly number[])[];
+  /** Per era: the spawner the previous goal turns into when it opens, or -1. */
+  readonly fromGoal: readonly number[];
   /** Per era: the item id that opens the next era, or -1. */
   readonly goal: readonly number[];
 }
@@ -210,10 +214,17 @@ export function compile(eras: readonly EraDef[]): Catalog {
     }
   });
 
-  const start = (eras[0]?.start ?? []).map((s) => {
+  const spawnerRef = (s: string, where: string) => {
     const id = spawnerIds.get(s);
-    if (id === undefined) throw new Error(`start: unknown spawner "${s}"`);
+    if (id === undefined) throw new Error(`${where}: unknown spawner "${s}"`);
     return id;
+  };
+  const starts = eras.map((e) => (e.start ?? []).map((s) => spawnerRef(s, `era "${e.id}" start`)));
+  const start = starts[0] ?? [];
+  const fromGoal = eras.map((e, i) => {
+    if (e.fromGoal === undefined) return -1;
+    if (i === 0) throw new Error(`era "${e.id}": the first era has no goal before it`);
+    return spawnerRef(e.fromGoal, `era "${e.id}" fromGoal`);
   });
   const goal = eras.map((e) => (e.goal ? item(e.goal, `era "${e.id}" goal`) : -1));
 
@@ -229,6 +240,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
     recipes: recipeList,
     chains,
     start,
+    starts,
+    fromGoal,
     goal,
     itemId: (k) => ids.get(k),
     spawnerId: (k) => spawnerIds.get(k),

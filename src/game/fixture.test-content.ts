@@ -42,7 +42,12 @@ export const TEST_ERAS: readonly EraDef[] = [
     baseValue: 10,
     chains: [{ id: "clay", names: names("clay") }],
     recipes: [],
-    spawners: [],
+    spawners: [
+      { id: "hearth", name: msg("Hearth"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
+      { id: "pit", name: msg("Pit"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
+    ],
+    start: ["pit"],
+    fromGoal: "hearth",
     machines: [{ id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" }],
   },
 ];

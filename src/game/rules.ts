@@ -21,7 +21,17 @@ export type GameEvent =
   | { readonly kind: "none" }
   | { readonly kind: "move"; readonly from: At; readonly to: At }
   | { readonly kind: "swap"; readonly from: At; readonly to: At }
-  | { readonly kind: "merge"; readonly from: At; readonly to: At; readonly item: number; readonly recipe: boolean; readonly newEra: boolean; readonly found: boolean }
+  | {
+      readonly kind: "merge";
+      readonly from: At;
+      readonly to: At;
+      readonly item: number;
+      readonly recipe: boolean;
+      readonly newEra: boolean;
+      readonly found: boolean;
+      /** Tiles where spawners appeared because a new era opened. */
+      readonly spawners: readonly At[];
+    }
   | { readonly kind: "spawner-made"; readonly from: At; readonly to: At; readonly spawner: number; readonly found: boolean }
   | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number; readonly found: boolean }
   | { readonly kind: "empty"; readonly at: At }
@@ -130,11 +140,36 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (w.discover(result.item)) found = true;
   w.setItem(to.x, to.y, result.item);
   let newEra = false;
+  let spawners: At[] = [];
   if (result.item === w.cat.goal[w.era] && w.era < w.cat.eras.length - 1) {
     w.era++;
     newEra = true;
+    spawners = openEra(w, to);
   }
-  return { kind: "merge", from, to, item: result.item, recipe: a !== b, newEra, found };
+  return { kind: "merge", from, to, item: result.item, recipe: a !== b, newEra, found, spawners };
+}
+
+/**
+ * A new era opens where its goal was merged: the goal item may turn into
+ * the era's first spawner, and the era's start spawners land on the
+ * nearest free tiles (one that finds no room within reach is left out).
+ */
+function openEra(w: World, at: At): At[] {
+  const placed: At[] = [];
+  const add = (kind: number, t: At) => {
+    w.addSpawner(kind, t.x, t.y, w.cat.spawners[kind]!.stock, 0);
+    placed.push(t);
+  };
+  const hearth = w.cat.fromGoal[w.era]!;
+  if (hearth >= 0) {
+    w.setItem(at.x, at.y, -1);
+    add(hearth, at);
+  }
+  for (const kind of w.cat.starts[w.era]!) {
+    const t = nearestFree(w, at);
+    if (t) add(kind, t);
+  }
+  return placed;
 }
 
 /** The player taps a spawner: one item from its stock lands on the nearest free tile. */

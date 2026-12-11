@@ -92,6 +92,16 @@ describe("drag", () => {
     expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", newEra: true });
     expect(w.era).toBe(1);
   });
+
+  it("turns the goal into the new era's first spawner and places its start spawners nearby", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
+    const e = drag(w, at(0, 0), at(1, 0));
+    // The goal tile, then the nearest free tile (ties go to the one above).
+    expect(e).toMatchObject({ kind: "merge", spawners: [at(1, 0), at(1, -1)] });
+    expect(w.itemAt(mid + 1, mid)).toBe(-1);
+    expect(cat.spawners[w.spawners[w.spawnerAt(mid + 1, mid)]!.kind]!.key).toBe("hearth");
+    expect(cat.spawners[w.spawners[w.spawnerAt(mid + 1, mid - 1)]!.kind]!.key).toBe("pit");
+  });
 });
 
 describe("dropKind", () => {

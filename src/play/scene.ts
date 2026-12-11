@@ -333,6 +333,8 @@ export class GameScene implements Scene {
           audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
           if (e.newEra) {
             this.say(t("A new era begins!"));
+            // A placeholder until the era change gets its own animation.
+            for (const at of e.spawners) this.fx.pop(at, 0.3);
             this.terrain.fogKey = eraStyle(this.world.cat.eras[this.world.era]!.id).fog;
             this.terrain.update();
             this.ground.invalidateAll();
