@@ -8,6 +8,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
+import { pwa } from "./tools/pwa.ts";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -34,6 +35,17 @@ const banner =
 
 export default defineConfig({
   base: "./",
+  plugins: [
+    pwa(
+      {
+        name: "Coalesce",
+        shortName: "Coalesce",
+        description: "Merge and build your way from the stone age to the singularity.",
+        colour: "#13151f",
+      },
+      version,
+    ),
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __APP_BUILD__: JSON.stringify(buildStamp()),

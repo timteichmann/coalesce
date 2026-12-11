@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Boot: display, input, scenes, the frame recorder and the loop, plus the
-// URL experiments and the ?perf overlay. Storage, saves, audio and the
-// service worker join here as they are built.
+// URL experiments, the ?perf overlay and the service worker. Storage,
+// saves and audio join here as they are built.
 
 import { setBitmaps } from "./engine/bake.ts";
 import { Display } from "./engine/display.ts";
@@ -15,6 +15,7 @@ import { PerfOverlay } from "./engine/perf.ts";
 import { Recorder } from "./engine/recorder.ts";
 import { SceneManager } from "./engine/scene.ts";
 import { TitleScene } from "./menu/title.ts";
+import { registerServiceWorker } from "./sw.ts";
 
 const canvas = document.getElementById("game");
 if (!(canvas instanceof HTMLCanvasElement)) throw new Error("missing #game canvas");
@@ -76,4 +77,5 @@ if (import.meta.env.DEV) {
 
 scenes.go(new TitleScene());
 loop.start();
+registerServiceWorker();
 console.info(`Coalesce ${__APP_VERSION__} (${__APP_BUILD__})`);
