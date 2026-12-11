@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Boot: display, input, scenes, the frame recorder and the loop, plus the
-// URL experiments, the ?perf overlay and the service worker. Storage,
-// saves and audio join here as they are built.
+// URL experiments, the ?perf overlay, the service worker and the save.
+// Audio joins here once it is built.
 
+import { SaveManager } from "./core/saves.ts";
+import type { GameState } from "./core/state.ts";
 import { setBitmaps } from "./engine/bake.ts";
 import { Display } from "./engine/display.ts";
 import { experiments } from "./engine/experiments.ts";
@@ -14,6 +16,7 @@ import { Loop } from "./engine/loop.ts";
 import { PerfOverlay } from "./engine/perf.ts";
 import { Recorder } from "./engine/recorder.ts";
 import { SceneManager } from "./engine/scene.ts";
+import { openStorage } from "./engine/storage.ts";
 import { TitleScene } from "./menu/title.ts";
 import { registerServiceWorker } from "./sw.ts";
 
@@ -71,11 +74,16 @@ if (experiments.perf) {
 }
 
 // Dev-only handle for tools (browser driver, benchmarks); stripped from production builds.
-if (import.meta.env.DEV) {
-  (window as unknown as { __game: unknown }).__game = { display, scenes, loop, input, recorder };
-}
+const dev: Record<string, unknown> | null = import.meta.env.DEV ? { display, scenes, loop, input, recorder } : null;
+if (dev) (window as unknown as { __game: unknown }).__game = dev;
 
 scenes.go(new TitleScene());
 loop.start();
 registerServiceWorker();
+
+// Load the save after the first frame is up, so start-up never waits on storage.
+const saves = new SaveManager(await openStorage("coalesce"));
+saves.attach(document, window);
+const state: GameState = await saves.load();
+if (dev) Object.assign(dev, { saves, state });
 console.info(`Coalesce ${__APP_VERSION__} (${__APP_BUILD__})`);
