@@ -39,6 +39,20 @@ function orb(name: string, ramp: string): Sprite {
   return new Sprite(name, rows);
 }
 
+/** A few grass tile variants, so chunks are painted from baked tiles. */
+const GRASS = Array.from({ length: 8 }, (_, v) => {
+  const rows: string[] = [];
+  for (let y = 0; y < TILE; y++) {
+    let r = "";
+    for (let x = 0; x < TILE; x++) {
+      const n = hash2(v * 977 + (x >> 1), y >> 1);
+      r += n < 0.08 ? "G" : n < 0.5 ? "F" : "E";
+    }
+    rows.push(r);
+  }
+  return new Sprite(`grass${v}`, rows);
+});
+
 const ITEMS = [
   orb("s0", "cdef"), orb("s1", "jklm"), orb("s2", "qrst"), orb("s3", "xyzA"), orb("s4", "DEFG"),
   orb("s5", "KLMN"), orb("s6", "RSTU"), orb("s7", "Y789"), orb("s8", "2345"), orb("s9", "bcde"),
@@ -131,12 +145,8 @@ export class StressScene implements Scene {
     const size = CHUNK * TILE * k;
     img = bake(size, size, (ctx) => {
       for (let ty = 0; ty < CHUNK; ty++) for (let tx = 0; tx < CHUNK; tx++) {
-        const gx = cx * CHUNK + tx, gy = cy * CHUNK + ty;
-        for (let py = 0; py < TILE; py += 2) for (let px = 0; px < TILE; px += 2) {
-          const n = hash2(gx * TILE + px, gy * TILE + py);
-          ctx.fillStyle = colour(n < 0.08 ? "G" : n < 0.5 ? "F" : "E");
-          ctx.fillRect((tx * TILE + px) * k, (ty * TILE + py) * k, 2 * k, 2 * k);
-        }
+        const v = Math.floor(hash2(cx * CHUNK + tx, cy * CHUNK + ty) * GRASS.length);
+        ctx.drawImage(GRASS[v]!.image("normal", k), tx * TILE * k, ty * TILE * k);
       }
       // Belts.
       for (const l of this.loops) {
