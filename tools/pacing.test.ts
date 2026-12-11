@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { describe, expect, it } from "vitest";
+import { statsCsv, type StatRow } from "../src/core/stats.ts";
+import { compile } from "../src/game/catalog.ts";
+import { TEST_ERAS } from "../src/game/fixture.test-content.ts";
+import { DEFAULT_PACE, hms, parseStatsCsv, simulate, usefulItems } from "./pacing.ts";
+
+const cat = compile(TEST_ERAS);
+const id = (k: string) => cat.itemId(k)!;
+
+describe("usefulItems", () => {
+  it("marks what leads to the goal, through levels, recipes and useful spawners", () => {
+    const useful = usefulItems(cat, id("tool:2"));
+    const yes = (k: string) => useful[id(k)] === 1;
+    // tool:2 ← tool:1 ← tool:0 ← rock:1 + wood:1 ← rock:0, wood:0.
+    for (const k of ["tool:2", "tool:1", "tool:0", "rock:1", "wood:1", "rock:0", "wood:0"]) expect(yes(k)).toBe(true);
+    // The quarry spawns rock:1, so its inputs count: rock:3 (and below) and tool:0.
+    expect(yes("rock:3")).toBe(true);
+    expect(yes("rock:4")).toBe(false);
+    expect(yes("wood:2")).toBe(false);
+    expect(yes("clay:0")).toBe(false);
+  });
+});
+
+describe("simulate", () => {
+  it("reaches the goal, the same way for the same seed", () => {
+    const opts = { pace: DEFAULT_PACE, seed: 3, maxSeconds: 3600 };
+    const a = simulate(cat, opts);
+    expect(a.goalAt).not.toBeNull();
+    expect(a.firstAt[id("tool:2")]).toBe(a.goalAt);
+    expect(a.counts.taps).toBeGreaterThan(0);
+    expect(simulate(cat, opts)).toEqual(a);
+  });
+
+  it("takes longer when people are slower", () => {
+    const fast = simulate(cat, { pace: DEFAULT_PACE, seed: 1, maxSeconds: 3600 });
+    const slow = simulate(cat, { pace: { ...DEFAULT_PACE, tap: 3, merge: 6 }, seed: 1, maxSeconds: 3600 });
+    expect(slow.goalAt!).toBeGreaterThan(fast.goalAt!);
+  });
+
+  it("stops at the time limit", () => {
+    const r = simulate(cat, { pace: DEFAULT_PACE, seed: 1, maxSeconds: 10 });
+    expect(r.goalAt).toBeNull();
+    expect(r.seconds).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe("parseStatsCsv", () => {
+  it("reads back what the game exports", () => {
+    const rows: StatRow[] = [
+      { run: 1, session: 1, at: 1000, kind: "session", item: "", level: -1, dist: 0, hold: 0, tick: 0 },
+      { run: 1, session: 1, at: 2500, kind: "merge", item: 'odd, "name"', level: 2, dist: 1.4, hold: 350, tick: 30 },
+    ];
+    expect(parseStatsCsv(statsCsv(rows))).toEqual(rows);
+  });
+});
+
+describe("hms", () => {
+  it("formats game seconds", () => expect(hms(3725.4)).toBe("1:02:05"));
+});
