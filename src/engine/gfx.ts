@@ -6,7 +6,7 @@
 // It draws through Draw2D, the small part of Canvas 2D we use, so a frame
 // recorder or a software canvas in tests can stand in for the real one.
 
-import { bake, type Baked } from "./bake.ts";
+import { bake, type Baked, type Paint2D } from "./bake.ts";
 import { REGULAR, type Font } from "./font.ts";
 import { INK, colour, darker, lighter } from "./palette.ts";
 import type { Sprite, Variant } from "./sprites.ts";
@@ -48,6 +48,16 @@ export interface TextOpts {
 }
 
 export type PanelStyle = "plain" | "raised" | "inset";
+
+/**
+ * Extra detail painted into a panel when it is baked (texture, stitching,
+ * corner pieces...), so a decorated panel costs one image draw like a plain
+ * one. `id` must differ between decorations; it is part of the cache key.
+ */
+export interface PanelDeco {
+  readonly id: string;
+  paint(ctx: Paint2D, w: number, h: number, key: string): void;
+}
 
 const PANEL_CAP = 128;
 
@@ -132,16 +142,17 @@ export class Gfx {
 
   /**
    * A panel with an ink outline, cut corners and three-tone shading in the
-   * ramp of `key`. Baked per size, colour and style.
+   * ramp of `key`, with an optional decoration on top. Baked per size,
+   * colour, style and decoration.
    */
-  panel(x: number, y: number, w: number, h: number, key = "2", style: PanelStyle = "raised", alpha = 1): void {
+  panel(x: number, y: number, w: number, h: number, key = "2", style: PanelStyle = "raised", alpha = 1, deco?: PanelDeco): void {
     const pw = Math.max(3, Math.round(w));
     const ph = Math.max(3, Math.round(h));
-    const id = `${pw}x${ph}:${key}:${style}`;
+    const id = `${pw}x${ph}:${key}:${style}:${deco?.id ?? ""}`;
     let img = this.panels.get(id);
     if (!img) {
       if (this.panels.size >= PANEL_CAP) this.panels.clear();
-      img = bakePanel(pw, ph, key, style);
+      img = bakePanel(pw, ph, key, style, deco);
       this.panels.set(id, img);
     }
     this.image(img, x, y, alpha);
@@ -185,28 +196,37 @@ export class Gfx {
   }
 }
 
-function bakePanel(w: number, h: number, key: string, style: PanelStyle): Baked {
+function bakePanel(w: number, h: number, key: string, style: PanelStyle, deco?: PanelDeco): Baked {
   return bake(w, h, (ctx) => {
-    const fill = colour(key);
-    const light = colour(lighter(key));
-    const dark = colour(darker(key));
-    // Outline with cut corners.
-    ctx.fillStyle = colour(INK);
-    ctx.fillRect(1, 0, w - 2, 1);
-    ctx.fillRect(1, h - 1, w - 2, 1);
-    ctx.fillRect(0, 1, 1, h - 2);
-    ctx.fillRect(w - 1, 1, 1, h - 2);
-    ctx.fillStyle = fill;
-    ctx.fillRect(1, 1, w - 2, h - 2);
-    if (style === "plain" || w < 5 || h < 5) return;
-    const top = style === "raised" ? light : dark;
-    const bottom = style === "raised" ? dark : light;
-    ctx.fillStyle = top;
-    ctx.fillRect(1, 1, w - 2, 1);
-    ctx.fillRect(1, 2, 1, h - 4);
-    ctx.fillStyle = bottom;
-    ctx.fillRect(1, h - 2, w - 2, 1);
-    ctx.fillRect(w - 2, 2, 1, h - 4);
+    paintPanel(ctx, w, h, key, style);
+    if (deco) {
+      ctx.save();
+      deco.paint(ctx, w, h, key);
+      ctx.restore();
+    }
   });
+}
+
+function paintPanel(ctx: Paint2D, w: number, h: number, key: string, style: PanelStyle): void {
+  const fill = colour(key);
+  const light = colour(lighter(key));
+  const dark = colour(darker(key));
+  // Outline with cut corners.
+  ctx.fillStyle = colour(INK);
+  ctx.fillRect(1, 0, w - 2, 1);
+  ctx.fillRect(1, h - 1, w - 2, 1);
+  ctx.fillRect(0, 1, 1, h - 2);
+  ctx.fillRect(w - 1, 1, 1, h - 2);
+  ctx.fillStyle = fill;
+  ctx.fillRect(1, 1, w - 2, h - 2);
+  if (style === "plain" || w < 5 || h < 5) return;
+  const top = style === "raised" ? light : dark;
+  const bottom = style === "raised" ? dark : light;
+  ctx.fillStyle = top;
+  ctx.fillRect(1, 1, w - 2, 1);
+  ctx.fillRect(1, 2, 1, h - 4);
+  ctx.fillStyle = bottom;
+  ctx.fillRect(1, h - 2, w - 2, 1);
+  ctx.fillRect(w - 2, 2, 1, h - 4);
 }
 

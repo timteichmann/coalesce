@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeCanvas, installFakeCanvas } from "../../tools/fakeCanvas.ts";
 import { setCanvasFactory } from "./bake.ts";
-import { Gfx, type Draw2D } from "./gfx.ts";
+import { Gfx, type Draw2D, type PanelDeco } from "./gfx.ts";
 import { PALETTE } from "./palette.ts";
 import { Sprite } from "./sprites.ts";
 
@@ -41,6 +41,26 @@ describe("Gfx", () => {
     expect(canvas.pixel(2, 1)).toEqual(rgb("d"));
     expect(canvas.pixel(8, 8)).toEqual(rgb("b"));
     expect(canvas.pixel(4, 4)).toEqual(rgb("c"));
+  });
+
+  it("paints a panel's decoration once into the baked panel", () => {
+    const { canvas, g } = setup(10, 10, 1);
+    let paints = 0;
+    const deco: PanelDeco = {
+      id: "dot",
+      paint(ctx, w, h) {
+        paints++;
+        ctx.fillStyle = PALETTE["r"]!;
+        ctx.fillRect(Math.floor(w / 2), Math.floor(h / 2), 1, 1);
+      },
+    };
+    g.panel(0, 0, 10, 10, "c", "raised", 1, deco);
+    g.panel(0, 0, 10, 10, "c", "raised", 1, deco);
+    expect(paints).toBe(1);
+    expect(canvas.pixel(5, 5)).toEqual(rgb("r"));
+    // The plain panel of the same size is a different image.
+    g.panel(0, 0, 10, 10, "c", "raised");
+    expect(canvas.pixel(5, 5)).toEqual(rgb("c"));
   });
 
   it("draws text aligned and with a drop shadow", () => {
