@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "version:next": "node tools/version.ts"
+    "version:next": "node tools/version.ts",
+    "shots": "SHOTS=1 vitest run tools/shots.test.ts"
   },
   "engines": {
     "node": ">=22"

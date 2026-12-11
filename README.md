@@ -24,6 +24,7 @@ Needs Node 22 or newer.
 | `npm test` | Run the tests |
 | `npm run typecheck` | Typecheck only |
 | `npm run version:next` | Print the version the next deploy will get |
+| `npm run shots` | Render every scene on several screens into `shots/*.png`, without a browser |
 
 ## Licence
 
