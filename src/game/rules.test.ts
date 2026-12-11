@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buyPlot, canBuyPlot, drag, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { buyPlot, canBuyPlot, drag, dropKind, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -91,6 +91,33 @@ describe("drag", () => {
     const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
     expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", newEra: true });
     expect(w.era).toBe(1);
+  });
+});
+
+describe("dropKind", () => {
+  it("previews every drag outcome without changing the world", () => {
+    const w = withItems([[0, 0, "rock:2"], [1, 0, "rock:2"], [2, 0, "wood:0"], [3, 0, "wood:1"], [3, 1, "rock:1"]]);
+    const before = [...Array(6)].map((_, i) => w.itemAt(mid + i - 1, mid));
+    expect(dropKind(w, at(0, 0), at(1, 0))).toBe("merge");
+    expect(dropKind(w, at(3, 0), at(3, 1))).toBe("merge"); // a recipe
+    expect(dropKind(w, at(0, 0), at(2, 0))).toBe("swap");
+    expect(dropKind(w, at(0, 0), at(0, 1))).toBe("move");
+    expect(dropKind(w, at(0, 0), at(0, 0))).toBe("none");
+    expect(dropKind(w, at(0, 0), at(-1, -1))).toBe("none"); // a spawner
+    expect(dropKind(w, at(0, 0), at(10, 0))).toBe("none"); // not owned
+    expect(dropKind(w, at(-1, -1), at(0, 1))).toBe("move"); // spawner onto free land
+    expect(dropKind(w, at(-1, -1), at(0, 0))).toBe("none"); // spawner onto an item
+    expect(dropKind(w, at(0, 2), at(0, 1))).toBe("none"); // nothing to drag
+    expect([...Array(6)].map((_, i) => w.itemAt(mid + i - 1, mid))).toEqual(before);
+    expect(w.spawners[0]).toMatchObject({ x: mid - 1, y: mid - 1 });
+  });
+
+  it("agrees with what drag then does", () => {
+    const w = withItems([[0, 0, "rock:2"], [1, 0, "rock:2"], [2, 0, "wood:0"], [3, 0, "rock:0"]]);
+    for (const [from, to] of [[at(0, 0), at(1, 0)], [at(1, 0), at(2, 0)], [at(2, 0), at(2, 2)], [at(3, 0), at(-1, -1)]] as const) {
+      const kind = dropKind(w, from, to);
+      expect(drag(w, from, to).kind).toBe(kind);
+    }
   });
 });
 

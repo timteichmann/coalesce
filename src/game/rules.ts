@@ -30,34 +30,48 @@ export type GameEvent =
 
 const NONE: GameEvent = { kind: "none" };
 
+/** What dragging `from` onto `to` would do, without doing it. */
+export type DropKind = "none" | "move" | "swap" | "merge";
+
 /**
- * The player drags whatever is on `from` onto `to`: an item moves, merges
- * (same items up a level, different ones by recipe) or swaps; a spawner
- * moves onto a free tile.
+ * What dragging whatever is on `from` onto `to` would do: an item moves,
+ * merges (same items up a level, different ones by recipe) or swaps; a
+ * spawner moves onto a free tile. Changes nothing, so the scene can show it
+ * while the player is still dragging.
  */
+export function dropKind(w: World, from: At, to: At): DropKind {
+  if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y)) return "none";
+  if (w.spawnerAt(from.x, from.y) >= 0) return w.free(to.x, to.y) ? "move" : "none";
+  const a = w.itemAt(from.x, from.y);
+  if (a < 0) return "none";
+  if (w.free(to.x, to.y)) return "move";
+  const b = w.itemAt(to.x, to.y);
+  if (b < 0) return "none"; // a structure: nothing to do with items yet
+  return w.cat.merge(a, b) ? "merge" : "swap";
+}
+
+/** The player drags whatever is on `from` onto `to` (see dropKind). */
 export function drag(w: World, from: At, to: At): GameEvent {
-  if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y)) return NONE;
+  const kind = dropKind(w, from, to);
+  if (kind === "none") return NONE;
   const spawner = w.spawnerAt(from.x, from.y);
   if (spawner >= 0) {
-    if (!w.free(to.x, to.y)) return NONE;
     w.moveSpawner(spawner, to.x, to.y);
     return { kind: "move", from, to };
   }
   const a = w.itemAt(from.x, from.y);
-  if (a < 0) return NONE;
-  if (w.free(to.x, to.y)) {
+  if (kind === "move") {
     w.setItem(from.x, from.y, -1);
     w.setItem(to.x, to.y, a);
     return { kind: "move", from, to };
   }
   const b = w.itemAt(to.x, to.y);
-  if (b < 0) return NONE; // a structure: nothing to do with items yet
-  const result = w.cat.merge(a, b);
-  if (!result) {
+  if (kind === "swap") {
     w.setItem(from.x, from.y, b);
     w.setItem(to.x, to.y, a);
     return { kind: "swap", from, to };
   }
+  const result = w.cat.merge(a, b)!;
   w.setItem(from.x, from.y, -1);
   // A merge of two different items is a recipe, recorded for the journal.
   let found = false;
