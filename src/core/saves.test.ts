@@ -32,6 +32,16 @@ describe("SaveManager", () => {
     expect(JSON.parse((await storage.get(SAVE_KEY))!)).toEqual({ ...newState(1), rng: 4 });
   });
 
+  it("resets to a new game, dropping pending changes", async () => {
+    const storage = new MemoryStorage();
+    const m = new SaveManager(storage, opts);
+    await m.replace({ ...newState(3), tick: 99 });
+    m.changed(() => ({ ...newState(3), tick: 100 }));
+    await m.reset();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await new SaveManager(storage, opts).load()).toEqual(newState(7));
+  });
+
   it("flushes at once on demand", async () => {
     const storage = new MemoryStorage();
     const m = new SaveManager(storage, opts);

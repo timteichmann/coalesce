@@ -83,6 +83,11 @@ export class SaveManager {
     win.addEventListener("pagehide", () => void this.flush());
   }
 
+  /** Replaces the save with a new game (progress reset). */
+  async reset(): Promise<void> {
+    await this.replace(newState(this.seed()));
+  }
+
   /** Replaces the save with a state (after an import). */
   async replace(state: GameState): Promise<void> {
     this.source = () => state;
