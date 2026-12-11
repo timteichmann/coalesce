@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Compiles content into a Catalog: every item gets a number, and lookups
+// the rules need often (next level, recipe results, prices) become arrays
+// and maps. Compiling also checks the content, so a typo in a recipe or a
+// spawner fails at once with a clear message instead of in play.
+
+import type { Msg } from "../engine/i18n.ts";
+import { LEVELS, type EraDef } from "./content.ts";
+
+/** What a merge of two items gives. */
+export type MergeResult = { readonly item: number } | { readonly spawner: number };
+
+export interface SpawnerKind {
+  readonly key: string;
+  readonly name: Msg;
+  readonly era: number;
+  readonly items: readonly number[];
+  /** Cumulative weights, for a weighted pick. */
+  readonly cumulative: readonly number[];
+  readonly stock: number;
+  /** Ticks to refill one item. */
+  readonly refillTicks: number;
+}
+
+export interface Catalog {
+  readonly eras: readonly EraDef[];
+  /** Per item id: */
+  readonly key: readonly string[];
+  readonly name: readonly Msg[];
+  readonly era: readonly number[];
+  readonly level: readonly number[];
+  readonly price: readonly number[];
+  readonly spawners: readonly SpawnerKind[];
+  itemId(key: string): number | undefined;
+  spawnerId(key: string): number | undefined;
+  /** The result of merging two items, or null when they don't merge. */
+  merge(a: number, b: number): MergeResult | null;
+  /** Spawner ids the game starts with. */
+  readonly start: readonly number[];
+  /** Per era: the item id that opens the next era, or -1. */
+  readonly goal: readonly number[];
+}
+
+/** Simulation ticks per second (see rules.ts). */
+export const TICKS_PER_SECOND = 20;
+
+export function compile(eras: readonly EraDef[]): Catalog {
+  const key: string[] = [];
+  const name: Msg[] = [];
+  const era: number[] = [];
+  const level: number[] = [];
+  const price: number[] = [];
+  const ids = new Map<string, number>();
+  const chainIds = new Set<string>();
+
+  eras.forEach((e, ei) => {
+    for (const c of e.chains) {
+      if (chainIds.has(c.id)) throw new Error(`chain "${c.id}" defined twice`);
+      chainIds.add(c.id);
+      if (c.names.length !== LEVELS) throw new Error(`chain "${c.id}" has ${c.names.length} levels, expected ${LEVELS}`);
+      for (let l = 0; l < LEVELS; l++) {
+        const k = `${c.id}:${l}`;
+        ids.set(k, key.length);
+        key.push(k);
+        name.push(c.names[l]!);
+        era.push(ei);
+        level.push(l);
+        price.push(Math.round(e.baseValue * (c.value ?? 1) * 2 ** l));
+      }
+    }
+  });
+
+  const item = (k: string, where: string): number => {
+    const id = ids.get(k);
+    if (id === undefined) throw new Error(`${where}: unknown item "${k}"`);
+    return id;
+  };
+
+  const spawners: SpawnerKind[] = [];
+  const spawnerIds = new Map<string, number>();
+  eras.forEach((e, ei) => {
+    for (const s of e.spawners) {
+      if (spawnerIds.has(s.id)) throw new Error(`spawner "${s.id}" defined twice`);
+      if (s.spawns.length === 0) throw new Error(`spawner "${s.id}" spawns nothing`);
+      if (s.stock < 1 || s.refill <= 0) throw new Error(`spawner "${s.id}" needs stock ≥ 1 and refill > 0`);
+      let total = 0;
+      const cumulative: number[] = [];
+      const items = s.spawns.map((sp) => {
+        if (!(sp.weight > 0)) throw new Error(`spawner "${s.id}": weight of "${sp.item}" must be > 0`);
+        total += sp.weight;
+        cumulative.push(total);
+        return item(sp.item, `spawner "${s.id}"`);
+      });
+      spawnerIds.set(s.id, spawners.length);
+      spawners.push({
+        key: s.id,
+        name: s.name,
+        era: ei,
+        items,
+        cumulative: cumulative.map((c) => c / total),
+        stock: s.stock,
+        refillTicks: Math.max(1, Math.round(s.refill * TICKS_PER_SECOND)),
+      });
+    }
+  });
+
+  const recipes = new Map<number, MergeResult>();
+  const pair = (a: number, b: number) => (a < b ? a * 65536 + b : b * 65536 + a);
+  for (const e of eras) {
+    for (const r of e.recipes) {
+      const where = `recipe ${r.a} + ${r.b}`;
+      const a = item(r.a, where);
+      const b = item(r.b, where);
+      if (a === b) throw new Error(`${where}: same items merge into the next level by rule`);
+      if (recipes.has(pair(a, b))) throw new Error(`${where}: defined twice`);
+      let out: MergeResult;
+      if (r.out.startsWith("spawner:")) {
+        const s = spawnerIds.get(r.out.slice(8));
+        if (s === undefined) throw new Error(`${where}: unknown spawner "${r.out}"`);
+        out = { spawner: s };
+      } else out = { item: item(r.out, where) };
+      recipes.set(pair(a, b), out);
+    }
+  }
+
+  const start = (eras[0]?.start ?? []).map((s) => {
+    const id = spawnerIds.get(s);
+    if (id === undefined) throw new Error(`start: unknown spawner "${s}"`);
+    return id;
+  });
+  const goal = eras.map((e) => (e.goal ? item(e.goal, `era "${e.id}" goal`) : -1));
+
+  return {
+    eras,
+    key,
+    name,
+    era,
+    level,
+    price,
+    spawners,
+    start,
+    goal,
+    itemId: (k) => ids.get(k),
+    spawnerId: (k) => spawnerIds.get(k),
+    merge(a, b) {
+      if (a === b) return level[a]! < LEVELS - 1 ? { item: a + 1 } : null;
+      return recipes.get(pair(a, b)) ?? null;
+    },
+  };
+}

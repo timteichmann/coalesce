@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Small content for rule tests, independent of the real eras.
+
+import { msg } from "../engine/i18n.ts";
+import type { EraDef } from "./content.ts";
+
+const names = (base: string) => [0, 1, 2, 3, 4, 5, 6].map((l) => msg(`${base} ${l}`));
+
+export const TEST_ERAS: readonly EraDef[] = [
+  {
+    id: "one",
+    name: msg("Era one"),
+    currency: msg("beads"),
+    baseValue: 1,
+    chains: [
+      { id: "rock", names: names("rock") },
+      { id: "wood", names: names("wood") },
+      { id: "tool", names: names("tool"), value: 1.5 },
+    ],
+    recipes: [
+      { a: "rock:1", b: "wood:1", out: "tool:0" },
+      { a: "rock:3", b: "tool:0", out: "spawner:quarry" },
+    ],
+    spawners: [
+      { id: "pile", name: msg("Pile"), spawns: [{ item: "rock:0", weight: 3 }, { item: "wood:0", weight: 1 }], stock: 4, refill: 2 },
+      { id: "quarry", name: msg("Quarry"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1 },
+    ],
+    start: ["pile"],
+    goal: "tool:2",
+  },
+  {
+    id: "two",
+    name: msg("Era two"),
+    currency: msg("coins"),
+    baseValue: 10,
+    chains: [{ id: "clay", names: names("clay") }],
+    recipes: [],
+    spawners: [],
+  },
+];

@@ -13,7 +13,8 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) return sources(p);
-    return p.endsWith(".ts") && !p.endsWith(".test.ts") ? [p] : [];
+    // Tests and test-only helpers (".test" anywhere in the name) are not shipped texts.
+    return p.endsWith(".ts") && !name.includes(".test") ? [p] : [];
   });
 }
 
