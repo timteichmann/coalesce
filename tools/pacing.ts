@@ -19,21 +19,24 @@
 //   7. otherwise wait for a refill or a machine.
 // "Useful" means on the way to the goal, or to a spawner that makes
 // something useful (see usefulItems). A machine is useful when it makes
-// something useful from useful inputs; the bot doesn't set workbenches.
+// something useful from useful inputs. The bot places a machine beside a
+// spawner that drops one of its inputs, so the machine feeds itself, and
+// it buys a workbench for each useful spawner it owns, set to merge that
+// spawner's lowest useful drop, beside it.
 // When the goal of one era is reached the bot plays on in the next, up to
 // `untilEra`.
 //
-// Machines are fed by hand, one drag per item, so a machine that merges
-// two items costs more drags than merging them by hand. How the bot treats
-// them is an option: "off" never buys any, "spare" (the default) feeds
-// only items it can't pair up right now, "first" feeds before it merges,
-// like a player keen on their machines.
+// Machines take inputs from next to them; the bot also carries inputs to
+// them by hand, one drag per item. How the bot treats machines is an
+// option: "off" never buys any, "spare" (the default) carries only items
+// it can't pair up right now, "first" carries before it merges, like a
+// player keen on their machines.
 
 import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buyPlot, canBuild, canBuyPlot, drag, machinePrice, machineUnlocked, plotPrice, sell, step, tap, type At } from "../src/game/rules.ts";
+import { build, buyPlot, canBuild, canBuyPlot, canMergeOnBench, drag, machinePrice, machineUnlocked, plotPrice, sell, setBench, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -197,10 +200,17 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       continue;
     }
     if (use !== "off") {
-      const b = nextMachine(w, usefulMachine);
+      const b = nextMachine(w, usefulMachine) ?? nextBench(w, useful);
       if (b) {
         spend(opts.pace.build);
-        if (build(w, b.kind, b.at).kind === "built") report.machines.push({ key: cat.machines[b.kind]!.key, at: now() });
+        const e = build(w, b.kind, b.at);
+        if (e.kind === "built") {
+          report.machines.push({ key: cat.machines[b.kind]!.key, at: now() });
+          if (b.merge) {
+            spend(opts.pace.build);
+            setBench(w, e.machine, b.merge, b.merge);
+          }
+        }
         continue;
       }
     }
@@ -380,19 +390,54 @@ function wanted(w: World, usefulMachine: boolean[]): { kind: number; era: number
   return null;
 }
 
-/** Where a machine fits nearest the middle of the map, leaving it free tiles to drop its output on. */
-function spot(w: World, kind: number): At | null {
-  const size = w.cat.machines[kind]!.size;
+/**
+ * A workbench for a useful spawner that has no machine beside it yet, set
+ * to merge two of the spawner's lowest useful drop, placed beside it; null
+ * when none is allowed, affordable or fits.
+ */
+function nextBench(w: World, useful: Uint8Array): { kind: number; at: At; merge: number } | null {
+  const kind = w.cat.machines.findIndex((k) => k.workbench);
+  if (kind < 0 || !machineUnlocked(w, kind)) return null;
+  if (w.currencies[w.cat.machines[kind]!.era]! < machinePrice(w, kind)) return null;
+  for (const s of w.spawners) {
+    if (w.machines.some((m) => touches(m.x, m.y, w.cat.machines[m.kind]!.size, s))) continue;
+    const drops = w.cat.spawners[s.kind]!.items.filter((d) => useful[d] === 1 && mergesOn(w, useful, d) && canMergeOnBench(w, d, d));
+    if (drops.length === 0) continue;
+    const merge = drops.reduce((a, b) => (w.cat.level[b]! < w.cat.level[a]! ? b : a));
+    const at = spot(w, kind, [s]);
+    if (at) return { kind, at, merge };
+  }
+  return null;
+}
+
+/** Whether a tile lies straight next to a size × size footprint at (x, y). */
+function touches(x: number, y: number, size: number, t: At): boolean {
+  const alongX = t.x >= x && t.x < x + size && (t.y === y - 1 || t.y === y + size);
+  const alongY = t.y >= y && t.y < y + size && (t.x === x - 1 || t.x === x + size);
+  return alongX || alongY;
+}
+
+/**
+ * Where a machine fits with a free tile beside it to drop its output on:
+ * beside one of `feeders` (spawners) if it can, so it takes its inputs on
+ * its own; else beside any spawner dropping one of its inputs; else
+ * nearest the middle of the map.
+ */
+function spot(w: World, kind: number, feeders?: readonly At[]): At | null {
+  const k = w.cat.machines[kind]!;
+  const size = k.size;
+  const near = feeders ?? w.spawners.filter((s) => w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d)));
   let best: { at: At; d: number } | null = null;
   const c = MAP / 2 - size / 2;
   for (let y = 0; y < MAP; y++) {
     for (let x = 0; x < MAP; x++) {
       if (!w.owned(x, y) || !canBuild(w, kind, { x, y })) continue;
-      // Keep the row below free for the output.
       let open = 0;
-      for (let i = 0; i < size; i++) if (w.free(x + i, y + size)) open++;
+      for (let i = 0; i < size; i++) if (w.free(x + i, y + size) || w.free(x + size, y + i)) open++;
       if (open === 0) continue;
-      const d = (x - c) ** 2 + (y - c) ** 2;
+      const fed = near.some((s) => touches(x, y, size, s));
+      if (feeders && !fed) continue;
+      const d = (x - c) ** 2 + (y - c) ** 2 - (fed ? MAP * MAP * 4 : 0);
       if (!best || d < best.d) best = { at: { x, y }, d };
     }
   }
