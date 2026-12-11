@@ -68,18 +68,32 @@ document.addEventListener("visibilitychange", () => {
 });
 
 if (experiments.perf) {
-  perf = new PerfOverlay(() => ({
-    frames: loop.stats.frames,
-    presented: recorder.stats.presented,
-    sleeps: loop.stats.sleeps,
-  }));
+  perf = new PerfOverlay(
+    () => ({
+      frames: loop.stats.frames,
+      presented: recorder.stats.presented,
+      sleeps: loop.stats.sleeps,
+    }),
+    () => {
+      const s = scenes.scene as { draws?: number; zoom?: number } | null;
+      return s?.draws !== undefined ? `draws ${s.draws}  zoom ${s.zoom?.toFixed(2)}` : "";
+    },
+  );
 }
 
 // Dev-only handle for tools (browser driver, benchmarks); stripped from production builds.
 const dev: Record<string, unknown> | null = import.meta.env.DEV ? { display, scenes, loop, input, recorder } : null;
 if (dev) (window as unknown as { __game: unknown }).__game = dev;
 
-scenes.go(new TitleScene());
+// ?stress=N opens the world-renderer benchmark instead (see bench/stress.ts).
+const params = new URLSearchParams(location.search);
+const stressParam = params.get("stress");
+if (stressParam !== null) {
+  const { StressScene } = await import("./bench/stress.ts");
+  const stress = new StressScene(Number(stressParam) || 3000, params.get("mode") ?? "both");
+  scenes.go(stress);
+  if (dev) dev["stress"] = stress;
+} else scenes.go(new TitleScene());
 loop.start();
 registerServiceWorker();
 
