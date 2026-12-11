@@ -20,18 +20,37 @@ import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
 import { ChunkLayer, scaleFor } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
+import { SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
-import { buyPlot, canBuyPlot, drag, dropKind, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
+import {
+  build,
+  buyPlot,
+  canBuild,
+  canBuyPlot,
+  drag,
+  dropKind,
+  machinePrice,
+  machineStatus,
+  plotPrice,
+  sell,
+  setBench,
+  step,
+  tap,
+  type At,
+  type GameEvent,
+} from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
 import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
+import { BenchPicker } from "./bench.ts";
+import { BuildBar } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { eraStyle } from "./style.ts";
@@ -55,7 +74,9 @@ export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInpu
 type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
+  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number }
+  /** A press on the build bar: scrolls it, or drags machine kind `machine` out to place it. */
+  | { kind: "build"; machine: number; start: PointerAt; at: PointerAt; moved: boolean; since: number; placing: boolean };
 
 interface Button {
   x: number;
@@ -94,6 +115,13 @@ export class GameScene implements Scene {
   private readonly menu: Menu;
   private readonly record: (input: StatInput) => void;
   private readonly journal = new Journal(() => audio.play("button"));
+  private readonly bar = new BuildBar();
+  /** Whether the build bar was drawn last frame (a selection panel hides it in portrait). */
+  private barShown = false;
+  private readonly picker = new BenchPicker(
+    (machine, a, b) => this.apply(setBench(this.world, machine, a, b)),
+    () => audio.play("button"),
+  );
 
   constructor(world: World, changed: () => void, actions: GameActions, clock: () => number = () => performance.now() / 1000) {
     this.world = world;
@@ -155,7 +183,7 @@ export class GameScene implements Scene {
   }
 
   animating(): boolean {
-    if (this.menu.open || this.journal.open) return false;
+    if (this.menu.open || this.journal.open || this.picker.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock())) return true;
     if (this.hold || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
@@ -166,7 +194,7 @@ export class GameScene implements Scene {
 
   /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
   wakeIn(): number {
-    if (this.menu.open || this.journal.open) return Infinity;
+    if (this.menu.open || this.journal.open || this.picker.open) return Infinity;
     return this.ambient.nextIn(this.clock());
   }
 
@@ -190,18 +218,23 @@ export class GameScene implements Scene {
   /** The item or spawner being dragged, if any. */
   private lifted(): (Hold & { kind: "item" | "structure" }) | null {
     const h = this.hold;
-    return h && h.kind !== "pan" && h.moved ? h : null;
+    return h && (h.kind === "item" || h.kind === "structure") && h.moved ? h : null;
   }
 
   pointerDown(p: PointerAt): boolean {
     if (this.menu.pointerDown(p)) return true;
     if (this.journal.pointerDown(p)) return true;
+    if (this.picker.pointerDown(p)) return true;
     for (const b of this.buttons) {
       if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
         audio.play("button");
         b.run();
         return true;
       }
+    }
+    if (this.barShown && this.bar.contains(p)) {
+      this.hold = { kind: "build", machine: this.bar.kindAt(p), start: p, at: p, moved: false, since: this.clock(), placing: false };
+      return true;
     }
     const at = this.tileAt(p);
     const w = this.world;
@@ -216,8 +249,21 @@ export class GameScene implements Scene {
 
   pointerMove(p: PointerAt): void {
     if (this.journal.open) return this.journal.pointerMove(p);
+    if (this.picker.open) return this.picker.pointerMove(p);
     const h = this.hold;
     if (!h) return;
+    if (h.kind === "build") {
+      if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
+      if (!h.placing && h.moved) {
+        // Out of the bar with a machine: start placing it; inside: scroll.
+        if (!this.bar.contains(p) && h.machine >= 0) {
+          h.placing = true;
+          audio.play("pick");
+        } else this.bar.scrollBy(this.bar.vertical ? h.at.y - p.y : h.at.x - p.x);
+      }
+      h.at = p;
+      return;
+    }
     if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) {
       h.moved = true;
       if (h.kind !== "pan") audio.play("pick");
@@ -228,15 +274,31 @@ export class GameScene implements Scene {
 
   pointerUp(p: PointerAt): void {
     if (this.journal.open) return this.journal.pointerUp(p);
+    if (this.picker.open) return this.picker.pointerUp(p);
     const h = this.hold;
     this.hold = null;
     if (!h) return;
     const w = this.world;
+    if (h.kind === "build") {
+      if (h.placing) return this.place(h.machine, p);
+      if (!h.moved && h.machine >= 0) {
+        audio.play("button");
+        this.say(t("{name}: drag it onto your land", { name: tr(w.cat.machines[h.machine]!.name) }));
+      }
+      return;
+    }
     const held = Math.round((this.clock() - h.since) * 1000);
     if (!h.moved) {
       // A tap.
       const at = this.tileAt(p);
-      if (h.kind === "structure") return this.apply(tap(w, h.from), held);
+      if (h.kind === "structure") {
+        if (w.machineAt(h.from.x, h.from.y) < 0) return this.apply(tap(w, h.from), held);
+        // A machine: show what it does.
+        this.plot = null;
+        this.selected = this.same(this.selected, h.from) ? null : h.from;
+        audio.play("button");
+        return;
+      }
       this.plot = null;
       if (h.kind === "item") {
         this.selected = this.same(this.selected, at) ? null : at;
@@ -255,16 +317,38 @@ export class GameScene implements Scene {
   pointerCancel(): void {
     this.hold = null;
     this.journal.pointerCancel();
+    this.picker.pointerCancel();
+  }
+
+  /** Top-left tile of a machine being placed: its footprint centred under the lifted point. */
+  private placeAt(kind: number, p: PointerAt): At {
+    const size = this.world.cat.machines[kind]!.size;
+    const c = this.heldCentre(p);
+    return { x: Math.round(c.x / TILE - size / 2), y: Math.round(c.y / TILE - size / 2) };
+  }
+
+  /** Buys and places a machine dragged out of the build bar. */
+  private place(kind: number, p: PointerAt): void {
+    const w = this.world;
+    if (this.bar.contains(p)) return; // dropped back on the bar
+    const at = this.placeAt(kind, p);
+    const e = build(w, kind, at);
+    if (e.kind !== "none") return this.apply(e);
+    audio.play("error");
+    const k = w.cat.machines[kind]!;
+    if (!canBuild(w, kind, at)) this.say(t("It needs free land of its size"));
+    else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[k.era]!.currency) }));
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.ambient.touch(this.clock());
-    if (!this.menu.open && !this.journal.open) this.cam.pinch(cx, cy, ratio, panX, panY);
+    if (!this.menu.open && !this.journal.open && !this.picker.open) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
     this.ambient.touch(this.clock());
-    if (this.journal.open) this.journal.wheel(steps);
+    if (this.picker.open) this.picker.wheel(steps);
+    else if (this.journal.open) this.journal.wheel(steps);
     else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
   }
 
@@ -388,6 +472,10 @@ export class GameScene implements Scene {
       case "built":
         audio.play("buy");
         this.fx.pop(e.at, 0.3);
+        this.selected = e.at;
+        break;
+      case "bench":
+        this.selected = { x: this.world.machines[e.machine]!.x, y: this.world.machines[e.machine]!.y };
         break;
     }
     this.changed();
@@ -446,7 +534,15 @@ export class GameScene implements Scene {
       const py = this.plot.py * PLOT * TILE;
       p.rect(px, py, PLOT * TILE, PLOT * TILE, "B", 0.18);
     }
-    if (this.selected) p.rect(this.selected.x * TILE, this.selected.y * TILE, TILE, TILE, "B", 0.25);
+    if (this.selected) {
+      // A selected machine lights its whole footprint.
+      const m = w.machineAt(this.selected.x, this.selected.y);
+      const mm = m >= 0 ? w.machines[m]! : null;
+      const size = mm ? cat.machines[mm.kind]!.size : 1;
+      const sx = mm ? mm.x : this.selected.x;
+      const sy = mm ? mm.y : this.selected.y;
+      p.rect(sx * TILE, sy * TILE, size * TILE, size * TILE, "B", 0.25);
+    }
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
     if (held) this.drawTarget(p, held.from, this.dropAt(held.at));
 
@@ -500,6 +596,10 @@ export class GameScene implements Scene {
       p.sprite(BIRD[q.frame]!, q.x, q.y, "normal", 1, 1, b.vx < 0);
     }
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
+
+    // A machine dragged out of the build bar: its footprint, green where it fits, and the machine over it.
+    const h = this.hold;
+    if (h && h.kind === "build" && h.placing) this.drawGhost(p, h.machine, h.at);
 
     // The held item follows the finger, lifted.
     if (held) {
@@ -660,10 +760,12 @@ export class GameScene implements Scene {
     this.buttons.push({ x: jx, y: 0, w: 17, h: 14, run: () => this.journal.show() });
     gfx.text(tr(era.name), jx - 3, 3, { ...text, align: "right" });
 
-    // Bottom panel for a selection.
-    const panelH = 30;
+    // Bottom panel for a selection: taller for a machine, which shows its inputs.
+    const panelH = this.selected && w.machineAt(this.selected.x, this.selected.y) >= 0 ? 34 : 30;
     const py = gfx.height - panelH;
-    if (this.selected) {
+    const machine = this.selected ? w.machineAt(this.selected.x, this.selected.y) : -1;
+    if (machine >= 0) this.drawMachinePanel(gfx, style, machine, py, panelH);
+    else if (this.selected) {
       const item = w.itemAt(this.selected.x, this.selected.y);
       if (item < 0) this.selected = null;
       else {
@@ -696,16 +798,76 @@ export class GameScene implements Scene {
       gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), c.x + (7 - c.x) * e - 8, c.y + (6 - c.y) * e - 8 - Math.sin(k * Math.PI) * 12);
     }
 
+    // The build bar, unless a selection panel is up.
+    this.barShown = false;
+    if (!this.selected && !this.plot) {
+      this.bar.layout(w, gfx.width, gfx.height, 14);
+      if (this.bar.visible) {
+        this.bar.draw(gfx, style, w);
+        this.barShown = true;
+      }
+    }
+
     this.journal.draw(gfx, style, w);
+    this.picker.draw(gfx, style, w);
     this.menu.draw(gfx, style);
-    if (this.menu.open || this.journal.open) return;
+    if (this.menu.open || this.journal.open || this.picker.open) return;
 
     if (this.toast) {
       const tw = gfx.measureText(this.toast.text) + 12;
-      const ty = (this.selected || this.plot ? py : gfx.height) - 22;
+      const bottom = this.selected || this.plot ? py : this.barShown && !this.bar.vertical ? this.bar.y : gfx.height;
+      const ty = bottom - 22;
       gfx.panel(Math.floor((gfx.width - tw) / 2), ty, tw, 15, style.panel);
       gfx.text(this.toast.text, Math.floor(gfx.width / 2), ty + 4, { ...text, align: "center" });
     }
+  }
+
+  /** What a selected machine uses and makes, how full it is and what it is doing; a workbench can be set here. */
+  private drawMachinePanel(gfx: Frame["gfx"], style: ReturnType<typeof eraStyle>, index: number, py: number, panelH: number): void {
+    const w = this.world;
+    const cat = w.cat;
+    const m = w.machines[index]!;
+    const kind = cat.machines[m.kind]!;
+    const text = { key: style.text, shadow: style.shadow };
+    gfx.panel(-1, py, gfx.width + 2, panelH + 1, style.panel);
+    gfx.text(tr(kind.name), 6, py + 4, text);
+    let x = 5;
+    const iy = py + 14;
+    m.inputs.forEach((item, i) => {
+      gfx.sprite(itemSprite(cat, item), x, iy);
+      const n = `${m.buffer[i]}/${m.counts[i]! * m.runs}`;
+      gfx.text(n, x + 16, iy + 8, { ...text, key: style.accent, font: SMALL });
+      x += 18 + gfx.measureText(n, SMALL);
+    });
+    if (m.inputs.length > 0) {
+      gfx.text("=", x + 2, iy + 4, text);
+      x += 10;
+    }
+    if (m.output >= 0) {
+      gfx.sprite(itemSprite(cat, m.output), x, iy);
+      x += 19;
+    }
+    const status = machineStatus(w, index);
+    const label =
+      status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "working" ? t("Working") : t("No room");
+    gfx.text(label, x, iy + 4, { ...text, key: status === "working" ? style.text : style.accent });
+    if (kind.workbench) this.button(gfx, t("Set"), gfx.width - 6, py + 7, style, () => this.picker.show(index));
+  }
+
+  /** A machine being placed: footprint tiles lit green where it fits, red where not, and the machine over them. */
+  private drawGhost(p: WorldPainter, kind: number, at: PointerAt): void {
+    const w = this.world;
+    const k = w.cat.machines[kind]!;
+    const o = this.placeAt(kind, at);
+    const ok = canBuild(w, kind, o) && w.currencies[k.era]! >= machinePrice(w, kind);
+    for (let dy = 0; dy < k.size; dy++) {
+      for (let dx = 0; dx < k.size; dx++) {
+        const free = w.free(o.x + dx, o.y + dy);
+        p.rect((o.x + dx) * TILE, (o.y + dy) * TILE, TILE, TILE, ok ? "G" : free ? "z" : "r", 0.4);
+      }
+    }
+    const own = machineSprite(w.cat, kind);
+    if (own) p.sprite(own, o.x * TILE, o.y * TILE - 3, "normal", 0.85, 1);
   }
 
   /** A button right-aligned at `right`. */

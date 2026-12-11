@@ -295,6 +295,16 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   return { kind: "bench", machine: index, output: m.output };
 }
 
+/** What a machine is doing: unset (a workbench), waiting for inputs, working, or done with no free tile for its output. */
+export type MachineStatus = "unset" | "waiting" | "working" | "blocked";
+
+export function machineStatus(w: World, index: number): MachineStatus {
+  const m = w.machines[index]!;
+  if (m.output < 0) return "unset";
+  if (m.progress < 0) return "waiting";
+  return m.progress >= w.cat.machines[m.kind]!.workTicks ? "blocked" : "working";
+}
+
 const NO_EVENTS: readonly GameEvent[] = [];
 
 /**

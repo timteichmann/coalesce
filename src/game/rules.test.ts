@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { MACHINE_PRICE_GROWTH, benchMerges, build, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { MACHINE_PRICE_GROWTH, benchMerges, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -314,6 +314,21 @@ describe("machines", () => {
     expect(w.itemAt(mid, mid + 1)).toBe(id("rock:0"));
     run(w, ticks(1));
     expect(w.itemAt(mid + 1, mid)).toBe(id("rock:0")); // then to the right
+  });
+
+  it("report what they are doing", () => {
+    const w = rich("tool:1");
+    build(w, press, at(0, 0));
+    expect(machineStatus(w, 0)).toBe("waiting");
+    w.machines[0]!.buffer = [2, 1];
+    run(w, 1);
+    expect(machineStatus(w, 0)).toBe("working");
+    w.machines[0]!.progress = cat.machines[press]!.workTicks;
+    expect(machineStatus(w, 0)).toBe("blocked");
+    const bench = cat.machineId("bench")!;
+    w.discover(id("rock:1"));
+    build(w, bench, at(-3, -3));
+    expect(machineStatus(w, 1)).toBe("unset");
   });
 
   it("stop when no tile around them is free, and go on once one is", () => {

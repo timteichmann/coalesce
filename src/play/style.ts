@@ -21,7 +21,7 @@ export interface EraStyle {
 const STYLES: Readonly<Record<string, EraStyle>> = {
   stone: { panel: "c", text: "g", shadow: "a", accent: "l", coin: "shell:0", fog: "5" },
   // Fired clay and brick; a warm grey wood smoke over the wild.
-  fire: { panel: "j", text: "n", shadow: "h", accent: "r", coin: "clay:2", fog: "4" },
+  fire: { panel: "j", text: "n", shadow: "h", accent: "z", coin: "clay:2", fog: "4" },
 };
 
 const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", coin: "shell:0", fog: "5" };

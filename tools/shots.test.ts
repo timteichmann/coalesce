@@ -54,11 +54,15 @@ function startedGame(page?: MenuPage): () => Scene {
   };
 }
 
-/** Fire & Clay under way: its spawners, some items and machines around the start. */
-function fireClay(): Scene {
+/** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
+function fireClay(open?: "panel" | "picker"): () => Scene {
+  return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
   world.era = 1;
+  world.currencies[1] = 120;
+  // Made so far: enough to open a few machines and workbench merges.
+  for (const k of ["stone:1", "stone:2", "wood:1", "clay:0", "clay:1", "clay:2", "grain:1", "bread:0", "bread:1", "pottery:0", "pottery:1"]) world.discover(cat.itemId(k)!);
   const mid = 64;
   const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
   // The start spawners sit at (-1, -1) and (0, -1).
@@ -73,11 +77,22 @@ function fireClay(): Scene {
   machine("clamp", 1, 2);
   const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "reed:1", "ore:0", "figures:0", "brick:1"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
-  return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  world.recipes.add("clay:1+water:0");
+  const quern = world.machineAt(mid, mid + 2);
+  world.machines[quern]!.buffer = [3];
+  world.machines[quern]!.progress = 30;
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void } };
+  if (open === "panel") inner.selected = { x: mid, y: mid + 2 };
+  if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
+  return scene;
+  };
 }
 
 const SCENES: Record<string, () => Scene> = {
-  "fire-clay": fireClay,
+  "fire-clay": fireClay(),
+  "fire-clay-panel": fireClay("panel"),
+  "fire-clay-picker": fireClay("picker"),
   title: () => new TitleScene(),
   game: startedGame(),
   "menu-stats": startedGame("stats"),
