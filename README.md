@@ -2,6 +2,8 @@
 
 Coalesce toward the singularity.
 
+Source: <https://github.com/timteichmann/coalesce>
+
 A merge-and-build game for phones and the browser. Start in the stone age by
 merging stones and sticks, turn what you make into spawners, then build an
 ever-growing factory of machines and conveyor belts that produces and merges
