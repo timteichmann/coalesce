@@ -1,0 +1,120 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Sprites are written in the source as rows of palette keys ("." is
+// transparent), easy to edit and to diff. A sprite is only parsed and
+// painted when first drawn, so start-up never builds art the session may
+// never show. Each look is baked once per variant and per whole-number
+// scale: the world draws sprites pre-scaled by k = ceil(zoom) with
+// smoothing on ("sharp bilinear"), which keeps pixels even at any zoom.
+
+import { bake, type Baked, type Paint2D } from "./bake.ts";
+import { CLEAR, INK, PALETTE, WHITE, colour } from "./palette.ts";
+
+/** normal: as drawn; white: a flash silhouette; ink: a silhouette for cast shadows. */
+export type Variant = "normal" | "white" | "ink";
+
+export interface Parsed {
+  readonly width: number;
+  readonly height: number;
+  /** Palette key per pixel, row by row ("." for transparent). */
+  readonly keys: readonly string[];
+}
+
+/** Parses sprite rows, with errors that name the sprite, row and column. */
+export function parseRows(name: string, rows: readonly string[]): Parsed {
+  if (rows.length === 0) throw new Error(`sprite "${name}" has no rows`);
+  const width = rows[0]!.length;
+  if (width === 0) throw new Error(`sprite "${name}" has empty rows`);
+  const keys: string[] = [];
+  rows.forEach((row, y) => {
+    if (row.length !== width) {
+      throw new Error(`sprite "${name}" row ${y} is ${row.length} wide, expected ${width}`);
+    }
+    for (let x = 0; x < row.length; x++) {
+      const k = row[x]!;
+      if (k !== CLEAR && PALETTE[k] === undefined) {
+        throw new Error(`sprite "${name}" row ${y} column ${x}: unknown palette key "${k}"`);
+      }
+      keys.push(k);
+    }
+  });
+  return { width, height: rows.length, keys };
+}
+
+/** Paints parsed pixels at scale `k`, merging runs of one colour into one rect. */
+export function paintParsed(ctx: Paint2D, p: Parsed, variant: Variant, k: number, ox = 0, oy = 0): void {
+  for (let y = 0; y < p.height; y++) {
+    let x = 0;
+    while (x < p.width) {
+      const key = p.keys[y * p.width + x]!;
+      if (key === CLEAR) {
+        x++;
+        continue;
+      }
+      const fill = variant === "normal" ? colour(key) : variant === "white" ? colour(WHITE) : colour(INK);
+      let end = x + 1;
+      while (end < p.width) {
+        const next = p.keys[y * p.width + end]!;
+        if (next === CLEAR) break;
+        if (variant === "normal" && next !== key) break;
+        end++;
+      }
+      ctx.fillStyle = fill;
+      ctx.fillRect(ox + x * k, oy + y * k, (end - x) * k, k);
+      x = end;
+    }
+  }
+}
+
+export class Sprite {
+  readonly name: string;
+  private readonly rows: readonly string[];
+  private parsed: Parsed | null = null;
+  private readonly images = new Map<string, Baked>();
+
+  constructor(name: string, rows: readonly string[]) {
+    this.name = name;
+    this.rows = rows;
+  }
+
+  get width(): number {
+    return this.parse().width;
+  }
+
+  get height(): number {
+    return this.parse().height;
+  }
+
+  parse(): Parsed {
+    return (this.parsed ??= parseRows(this.name, this.rows));
+  }
+
+  /** The baked look for a variant at whole-number scale `k`. */
+  image(variant: Variant = "normal", k = 1): Baked {
+    const scale = Math.max(1, Math.round(k));
+    const id = `${variant}:${scale}`;
+    let img = this.images.get(id);
+    if (!img) {
+      const p = this.parse();
+      img = bake(p.width * scale, p.height * scale, (ctx) => paintParsed(ctx, p, variant, scale));
+      this.images.set(id, img);
+    }
+    return img;
+  }
+}
+
+const registry = new Map<string, Sprite>();
+
+/** Declares a sprite. Parsing and painting wait until it is first used. */
+export function sprite(name: string, rows: readonly string[]): Sprite {
+  if (registry.has(name)) throw new Error(`sprite "${name}" defined twice`);
+  const s = new Sprite(name, rows);
+  registry.set(name, s);
+  return s;
+}
+
+/** Every declared sprite (tests parse them all to catch typos). */
+export function allSprites(): readonly Sprite[] {
+  return [...registry.values()];
+}
