@@ -28,6 +28,8 @@ export interface Scene extends InputHandler {
   draw(frame: Frame): void;
   /** True while something moves on its own, so the loop must not sleep. */
   animating?(): boolean;
+  /** Seconds until something will move on its own again (Infinity: never). */
+  wakeIn?(): number;
 }
 
 /** Seconds for each half of a scene fade. */
@@ -97,6 +99,10 @@ export class SceneManager implements InputHandler {
 
   animating(): boolean {
     return this.fading || (this.current?.animating?.() ?? false);
+  }
+
+  wakeIn(): number {
+    return this.current?.wakeIn?.() ?? Infinity;
   }
 
   pointerDown(p: PointerAt): boolean | void {

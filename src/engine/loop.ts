@@ -16,6 +16,8 @@ export interface LoopHost {
   draw(): void;
   /** True while something moves on its own. */
   animating(): boolean;
+  /** Seconds until something will move on its own again; the sleeping loop wakes then. */
+  wakeIn?(): number;
   /** Called at the start of each frame the loop runs, with its time in ms. */
   frameStart?(t: number): void;
   /** Called when the loop goes to sleep. */
@@ -31,6 +33,8 @@ export interface LoopOptions {
   lastInput?: () => number;
   /** Never sleep (the ?nosleep experiment). */
   neverSleep?: boolean;
+  /** Starts a timer; returns a function that cancels it. */
+  timer?: (ms: number, cb: () => void) => () => void;
 }
 
 export class Loop {
@@ -40,6 +44,8 @@ export class Loop {
   private readonly idleMs: number;
   private readonly lastInput: () => number;
   private readonly neverSleep: boolean;
+  private readonly timer: (ms: number, cb: () => void) => () => void;
+  private cancelTimer: (() => void) | null = null;
   private running = false;
   private scheduled = false;
   private last = -1;
@@ -57,6 +63,12 @@ export class Loop {
     this.idleMs = opts.idleMs ?? 2000;
     this.lastInput = opts.lastInput ?? (() => this.now());
     this.neverSleep = opts.neverSleep ?? false;
+    this.timer =
+      opts.timer ??
+      ((ms, cb) => {
+        const id = setTimeout(cb, ms);
+        return () => clearTimeout(id);
+      });
   }
 
   get sleeping(): boolean {
@@ -72,11 +84,15 @@ export class Loop {
 
   stop(): void {
     this.running = false;
+    this.cancelTimer?.();
+    this.cancelTimer = null;
   }
 
   /** Wakes a sleeping loop (input, a resize, a finished load). */
   wake(): void {
     if (!this.running || this.scheduled) return;
+    this.cancelTimer?.();
+    this.cancelTimer = null;
     this.last = -1;
     this.schedule();
   }
@@ -120,6 +136,11 @@ export class Loop {
       this.stats.sleeps++;
       this.acc = 0;
       this.host.slept?.();
+      const wakeIn = this.host.wakeIn?.() ?? Infinity;
+      if (Number.isFinite(wakeIn)) this.cancelTimer = this.timer(Math.max(0, wakeIn * 1000), () => {
+        this.cancelTimer = null;
+        this.wake();
+      });
       return;
     }
     this.schedule();

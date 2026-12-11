@@ -53,6 +53,7 @@ const loop: Loop = new Loop(
       perf?.window.frameWork(performance.now() - start);
     },
     animating: () => scenes.animating(),
+    wakeIn: () => scenes.wakeIn(),
     frameStart: (t) => perf?.window.frameStart(t),
     slept: () => perf?.window.resetGap(),
   },

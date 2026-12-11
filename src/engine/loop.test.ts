@@ -69,3 +69,55 @@ describe("Loop", () => {
     expect(h.calls.draws).toBeLessThanOrEqual(61);
   });
 });
+
+describe("Loop wake timer", () => {
+  function timed(wakeIn: () => number) {
+    let pending: ((t: number) => void) | null = null;
+    const timers: { ms: number; cb: () => void; cancelled: boolean }[] = [];
+    const loop = new Loop(
+      { update: () => {}, draw: () => {}, animating: () => false, wakeIn },
+      {
+        requestFrame: (cb) => ((pending = cb), 1),
+        now: () => 1e6,
+        lastInput: () => 0,
+        timer: (ms, cb) => {
+          const t = { ms, cb, cancelled: false };
+          timers.push(t);
+          return () => void (t.cancelled = true);
+        },
+      },
+    );
+    const frame = () => {
+      const cb = pending;
+      pending = null;
+      cb?.(1e6);
+    };
+    return { loop, timers, frame, hasPending: () => pending !== null };
+  }
+
+  it("sets a timer for the host's next motion when it sleeps, and wakes on it", () => {
+    const h = timed(() => 2.5);
+    h.loop.start();
+    h.frame();
+    expect(h.loop.sleeping).toBe(true);
+    expect(h.timers.map((t) => t.ms)).toEqual([2500]);
+    h.timers[0]!.cb();
+    expect(h.hasPending()).toBe(true);
+  });
+
+  it("sets no timer when nothing will move", () => {
+    const h = timed(() => Infinity);
+    h.loop.start();
+    h.frame();
+    expect(h.loop.sleeping).toBe(true);
+    expect(h.timers).toEqual([]);
+  });
+
+  it("cancels the timer when woken early", () => {
+    const h = timed(() => 5);
+    h.loop.start();
+    h.frame();
+    h.loop.wake();
+    expect(h.timers[0]!.cancelled).toBe(true);
+  });
+});
