@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The live game world: the map's tiles, owned land, spawners, currencies
+// The live game world: the map's tiles, owned land, spawners, machines, currencies
 // and the random generator, in a form the rules can work on quickly. It is
 // built from a saved GameState with a catalog and turned back into one for
 // saving. Building drops what the content doesn't know (removed items,
@@ -16,6 +16,9 @@ export const MAP = 128;
 export const PLOT = 4;
 export const PLOTS = MAP / PLOT;
 
+/** A machine holds inputs for this many runs. */
+export const BUFFER_RUNS = 2;
+
 export interface Spawner {
   kind: number;
   x: number;
@@ -25,7 +28,24 @@ export interface Spawner {
   timer: number;
 }
 
-/** Tile contents: 0 empty, > 0 item id + 1, < 0 −(spawner index + 1). */
+export interface Machine {
+  kind: number;
+  /** Top-left tile of its footprint. */
+  x: number;
+  y: number;
+  /** Items held per input, in the kind's input order. */
+  buffer: number[];
+  /** Ticks into the current run; -1 while waiting for inputs. A run at workTicks is done and waits for a free tile. */
+  progress: number;
+}
+
+/** Machine cells count down from here, below every spawner cell. */
+const MACHINE_BASE = 1 << 20;
+
+/**
+ * Tile contents: 0 empty, > 0 item id + 1, −(spawner index + 1) for a
+ * spawner, −(MACHINE_BASE + machine index + 1) for every tile a machine covers.
+ */
 export type Cell = number;
 
 export class World {
@@ -38,6 +58,7 @@ export class World {
   readonly plots: Uint8Array;
   readonly cells: Int32Array;
   readonly spawners: Spawner[];
+  readonly machines: Machine[];
   /** Per item id: 1 once the player has seen it. */
   readonly discovered: Uint8Array;
   /** Recipe keys ("a+b") the player has made. */
@@ -52,6 +73,7 @@ export class World {
     this.plots = new Uint8Array(PLOTS * PLOTS);
     this.cells = new Int32Array(MAP * MAP);
     this.spawners = [];
+    this.machines = [];
     this.discovered = new Uint8Array(cat.key.length);
     for (const k of s.discovered) {
       const id = cat.itemId(k);
@@ -73,6 +95,14 @@ export class World {
       if (kind === undefined || !w.free(sp.x, sp.y)) continue;
       const k = cat.spawners[kind]!;
       w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, k.stock), Math.min(sp.timer, k.refillTicks - 1));
+    }
+    for (const m of s.machines) {
+      const kind = cat.machineId(m.kind);
+      if (kind === undefined) continue;
+      const k = cat.machines[kind]!;
+      if (!w.fits(m.x, m.y, k.size)) continue;
+      const buffer = k.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, k.counts[i]! * BUFFER_RUNS));
+      w.addMachine(kind, m.x, m.y, buffer, Math.min(m.progress, k.workTicks));
     }
     for (const [i, key] of s.items) {
       const id = cat.itemId(key);
@@ -107,6 +137,7 @@ export class World {
       plots,
       items,
       spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer })),
+      machines: this.machines.map((m) => ({ kind: this.cat.machines[m.kind]!.key, x: m.x, y: m.y, buffer: [...m.buffer], progress: m.progress })),
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
     };
@@ -149,7 +180,48 @@ export class World {
   /** The spawner index on a tile, or -1. */
   spawnerAt(x: number, y: number): number {
     const c = this.cell(x, y);
-    return c < 0 ? -c - 1 : -1;
+    return c < 0 && c > -MACHINE_BASE ? -c - 1 : -1;
+  }
+
+  /** The machine index covering a tile, or -1. */
+  machineAt(x: number, y: number): number {
+    const c = this.cell(x, y);
+    return c <= -MACHINE_BASE ? -c - 1 - MACHINE_BASE : -1;
+  }
+
+  /**
+   * Whether a size × size footprint at (x, y) lies on owned land and is
+   * free, apart from tiles taken by `ignore` (a machine index being moved).
+   */
+  fits(x: number, y: number, size: number, ignore = -1): boolean {
+    for (let dy = 0; dy < size; dy++) {
+      for (let dx = 0; dx < size; dx++) {
+        if (this.free(x + dx, y + dy)) continue;
+        if (ignore < 0 || !this.owned(x + dx, y + dy) || this.machineAt(x + dx, y + dy) !== ignore) return false;
+      }
+    }
+    return true;
+  }
+
+  addMachine(kind: number, x: number, y: number, buffer: number[], progress: number): number {
+    const index = this.machines.length;
+    this.machines.push({ kind, x, y, buffer, progress });
+    this.cover(index, -MACHINE_BASE - index - 1);
+    return index;
+  }
+
+  moveMachine(index: number, x: number, y: number): void {
+    const m = this.machines[index]!;
+    this.cover(index, 0);
+    m.x = x;
+    m.y = y;
+    this.cover(index, -MACHINE_BASE - index - 1);
+  }
+
+  private cover(index: number, cell: Cell): void {
+    const m = this.machines[index]!;
+    const size = this.cat.machines[m.kind]!.size;
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) this.cells[(m.y + dy) * MAP + m.x + dx] = cell;
   }
 
   /** Puts an item on a tile (or clears it with -1). Whatever is on the map counts as seen. */

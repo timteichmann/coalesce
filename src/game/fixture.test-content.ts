@@ -27,6 +27,10 @@ export const TEST_ERAS: readonly EraDef[] = [
       { id: "pile", name: msg("Pile"), spawns: [{ item: "rock:0", weight: 3 }, { item: "wood:0", weight: 1 }], stock: 4, refill: 2 },
       { id: "quarry", name: msg("Quarry"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1 },
     ],
+    machines: [
+      { id: "digger", name: msg("Digger"), inputs: [], output: "rock:0", time: 1, price: 5 },
+      { id: "press", name: msg("Press"), inputs: [{ item: "rock:1", count: 2 }, { item: "wood:1", count: 1 }], output: "tool:0", time: 2, price: 10, size: 2 },
+    ],
     start: ["pile"],
     goal: "tool:2",
   },
@@ -38,5 +42,6 @@ export const TEST_ERAS: readonly EraDef[] = [
     chains: [{ id: "clay", names: names("clay") }],
     recipes: [],
     spawners: [],
+    machines: [{ id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" }],
   },
 ];

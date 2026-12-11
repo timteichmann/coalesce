@@ -24,6 +24,21 @@ export interface SpawnerKind {
   readonly refillTicks: number;
 }
 
+export interface MachineKind {
+  readonly key: string;
+  readonly name: Msg;
+  readonly era: number;
+  /** Item ids used per run, with counts; empty for a producer. */
+  readonly inputs: readonly number[];
+  readonly counts: readonly number[];
+  readonly output: number;
+  readonly workTicks: number;
+  readonly price: number;
+  /** Item id that must be discovered before it can be bought, or -1. */
+  readonly unlock: number;
+  readonly size: number;
+}
+
 export interface RecipeInfo {
   /** "a+b" with the item keys sorted: how saves name it. */
   readonly key: string;
@@ -53,10 +68,12 @@ export interface Catalog {
   readonly level: readonly number[];
   readonly price: readonly number[];
   readonly spawners: readonly SpawnerKind[];
+  readonly machines: readonly MachineKind[];
   readonly recipes: readonly RecipeInfo[];
   readonly chains: readonly ChainInfo[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
+  machineId(key: string): number | undefined;
   /** The result of merging two items, or null when they don't merge. */
   merge(a: number, b: number): MergeResult | null;
   /** Spawner ids the game starts with. */
@@ -151,6 +168,42 @@ export function compile(eras: readonly EraDef[]): Catalog {
     }
   });
 
+  const machines: MachineKind[] = [];
+  const machineIds = new Map<string, number>();
+  eras.forEach((e, ei) => {
+    for (const m of e.machines ?? []) {
+      const where = `machine "${m.id}"`;
+      if (machineIds.has(m.id)) throw new Error(`${where} defined twice`);
+      if (!(m.time > 0) || !(m.price >= 0)) throw new Error(`${where} needs time > 0 and price ≥ 0`);
+      const size = m.size ?? 1;
+      if (!Number.isInteger(size) || size < 1 || size > 3) throw new Error(`${where}: size must be 1 to 3`);
+      const inputs = m.inputs.map((i) => item(i.item, where));
+      if (new Set(inputs).size !== inputs.length) throw new Error(`${where}: an input is listed twice`);
+      const counts = m.inputs.map((i) => {
+        if (!Number.isInteger(i.count) || i.count < 1) throw new Error(`${where}: count of "${i.item}" must be ≥ 1`);
+        return i.count;
+      });
+      const output = item(m.output, where);
+      // The frontier rule: by default a machine opens once the level above its output has been made.
+      let unlock = -1;
+      if (m.unlock !== undefined) unlock = item(m.unlock, where);
+      else if (level[output]! < LEVELS - 1) unlock = output + 1;
+      machineIds.set(m.id, machines.length);
+      machines.push({
+        key: m.id,
+        name: m.name,
+        era: ei,
+        inputs,
+        counts,
+        output,
+        workTicks: Math.max(1, Math.round(m.time * TICKS_PER_SECOND)),
+        price: m.price,
+        unlock,
+        size,
+      });
+    }
+  });
+
   const start = (eras[0]?.start ?? []).map((s) => {
     const id = spawnerIds.get(s);
     if (id === undefined) throw new Error(`start: unknown spawner "${s}"`);
@@ -166,12 +219,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
     level,
     price,
     spawners,
+    machines,
     recipes: recipeList,
     chains,
     start,
     goal,
     itemId: (k) => ids.get(k),
     spawnerId: (k) => spawnerIds.get(k),
+    machineId: (k) => machineIds.get(k),
     merge(a, b) {
       if (a === b) return level[a]! < LEVELS - 1 ? { item: a + 1 } : null;
       return recipes.get(pair(a, b)) ?? null;

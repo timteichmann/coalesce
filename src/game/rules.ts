@@ -9,7 +9,7 @@
 
 import { random } from "../engine/rng.ts";
 import { recipeKey } from "./catalog.ts";
-import { MAP, PLOTS, type World } from "./world.ts";
+import { BUFFER_RUNS, MAP, PLOTS, type Machine, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -26,28 +26,54 @@ export type GameEvent =
   | { readonly kind: "empty"; readonly at: At }
   | { readonly kind: "full"; readonly at: At }
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number }
-  | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number };
+  | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
+  | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
+  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
+  | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number };
 
 const NONE: GameEvent = { kind: "none" };
 
 /** What dragging `from` onto `to` would do, without doing it. */
-export type DropKind = "none" | "move" | "swap" | "merge";
+export type DropKind = "none" | "move" | "swap" | "merge" | "feed";
 
 /**
  * What dragging whatever is on `from` onto `to` would do: an item moves,
  * merges (same items up a level, different ones by recipe) or swaps; a
- * spawner moves onto a free tile. Changes nothing, so the scene can show it
- * while the player is still dragging.
+ * spawner moves onto a free tile, a machine onto free tiles for its whole
+ * footprint (held by the tile it was picked up at), and an item dropped on
+ * a machine that uses it and has room is fed to it. Changes nothing, so the
+ * scene can show it while the player is still dragging.
  */
 export function dropKind(w: World, from: At, to: At): DropKind {
   if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y)) return "none";
   if (w.spawnerAt(from.x, from.y) >= 0) return w.free(to.x, to.y) ? "move" : "none";
+  const m = w.machineAt(from.x, from.y);
+  if (m >= 0) {
+    const o = machineDropOrigin(w, m, from, to);
+    return w.fits(o.x, o.y, w.cat.machines[w.machines[m]!.kind]!.size, m) ? "move" : "none";
+  }
   const a = w.itemAt(from.x, from.y);
   if (a < 0) return "none";
   if (w.free(to.x, to.y)) return "move";
+  const target = w.machineAt(to.x, to.y);
+  if (target >= 0) return room(w, target, a) >= 0 ? "feed" : "none";
   const b = w.itemAt(to.x, to.y);
-  if (b < 0) return "none"; // a structure: nothing to do with items yet
+  if (b < 0) return "none"; // a spawner
   return w.cat.merge(a, b) ? "merge" : "swap";
+}
+
+/** Where a machine's top-left tile goes when the tile it is held by is dropped on `to`. */
+function machineDropOrigin(w: World, index: number, from: At, to: At): At {
+  const m = w.machines[index]!;
+  return { x: m.x + to.x - from.x, y: m.y + to.y - from.y };
+}
+
+/** The input slot of a machine that takes an item and has room for it, or -1. */
+function room(w: World, index: number, item: number): number {
+  const m = w.machines[index]!;
+  const kind = w.cat.machines[m.kind]!;
+  const slot = kind.inputs.indexOf(item);
+  return slot >= 0 && m.buffer[slot]! < kind.counts[slot]! * BUFFER_RUNS ? slot : -1;
 }
 
 /** The player drags whatever is on `from` onto `to` (see dropKind). */
@@ -59,7 +85,19 @@ export function drag(w: World, from: At, to: At): GameEvent {
     w.moveSpawner(spawner, to.x, to.y);
     return { kind: "move", from, to };
   }
+  const machine = w.machineAt(from.x, from.y);
+  if (machine >= 0) {
+    const o = machineDropOrigin(w, machine, from, to);
+    w.moveMachine(machine, o.x, o.y);
+    return { kind: "move", from, to };
+  }
   const a = w.itemAt(from.x, from.y);
+  if (kind === "feed") {
+    const target = w.machineAt(to.x, to.y);
+    w.machines[target]!.buffer[room(w, target, a)]!++;
+    w.setItem(from.x, from.y, -1);
+    return { kind: "fed", from, to, item: a, machine: target };
+  }
   if (kind === "move") {
     w.setItem(from.x, from.y, -1);
     w.setItem(to.x, to.y, a);
@@ -158,8 +196,46 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
   return { kind: "plot", px, py, cost };
 }
 
-/** Advances the world by one tick: spawners refill. */
-export function step(w: World): void {
+/** Growth of a machine's price with each one of its kind already built. [proposal] */
+export const MACHINE_PRICE_GROWTH = 1.5;
+
+/** Whether the player may buy a machine yet: the item it waits for has been made. */
+export function machineUnlocked(w: World, kind: number): boolean {
+  const k = w.cat.machines[kind]!;
+  return k.era <= w.era && (k.unlock < 0 || w.discovered[k.unlock] === 1);
+}
+
+/** Price of the next machine of a kind, in its era's currency. */
+export function machinePrice(w: World, kind: number): number {
+  let built = 0;
+  for (const m of w.machines) if (m.kind === kind) built++;
+  return Math.round(w.cat.machines[kind]!.price * MACHINE_PRICE_GROWTH ** built);
+}
+
+/** Whether a machine could be placed with its top-left tile at `at`. */
+export function canBuild(w: World, kind: number, at: At): boolean {
+  return machineUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.machines[kind]!.size);
+}
+
+/** The player buys a machine and places it with its top-left tile at `at`. */
+export function build(w: World, kind: number, at: At): GameEvent {
+  if (!canBuild(w, kind, at)) return NONE;
+  const cost = machinePrice(w, kind);
+  const era = w.cat.machines[kind]!.era;
+  if (w.currencies[era]! < cost) return NONE;
+  w.currencies[era]! -= cost;
+  const k = w.cat.machines[kind]!;
+  const machine = w.addMachine(kind, at.x, at.y, k.inputs.map(() => 0), -1);
+  return { kind: "built", at, machine, cost };
+}
+
+const NO_EVENTS: readonly GameEvent[] = [];
+
+/**
+ * Advances the world by one tick: spawners refill and machines work.
+ * Returns what machines made, for the scene to show.
+ */
+export function step(w: World): readonly GameEvent[] {
   w.tick++;
   for (const s of w.spawners) {
     const kind = w.cat.spawners[s.kind]!;
@@ -169,6 +245,53 @@ export function step(w: World): void {
       s.stock++;
     }
   }
+  let events: GameEvent[] | null = null;
+  for (let i = 0; i < w.machines.length; i++) {
+    const e = work(w, i);
+    if (e) (events ??= []).push(e);
+  }
+  return events ?? NO_EVENTS;
+}
+
+/**
+ * One tick of one machine: start a run when every input is there (a
+ * producer always can), count it down, and when done drop the output on a
+ * free tile next to the machine. With no free tile it waits, done, and
+ * tries again next tick (back-pressure).
+ */
+function work(w: World, index: number): GameEvent | null {
+  const m = w.machines[index]!;
+  const kind = w.cat.machines[m.kind]!;
+  if (m.progress < 0) {
+    for (let i = 0; i < kind.inputs.length; i++) if (m.buffer[i]! < kind.counts[i]!) return null;
+    for (let i = 0; i < kind.inputs.length; i++) m.buffer[i]! -= kind.counts[i]!;
+    m.progress = 0;
+  }
+  if (m.progress < kind.workTicks) m.progress++;
+  if (m.progress < kind.workTicks) return null;
+  const to = outputTile(w, m, kind.size);
+  if (!to) return null;
+  m.progress = -1;
+  const found = w.discover(kind.output);
+  w.setItem(to.x, to.y, kind.output);
+  return { kind: "made", from: { x: m.x, y: m.y }, to, item: kind.output, machine: index, found };
+}
+
+/**
+ * The first free tile around a machine's footprint: the row below first
+ * (in front of it), then the right and left sides, the row above, and the
+ * corners last.
+ */
+function outputTile(w: World, m: Machine, size: number): At | null {
+  const { x, y } = m;
+  for (let i = 0; i < size; i++) if (w.free(x + i, y + size)) return { x: x + i, y: y + size };
+  for (let i = 0; i < size; i++) if (w.free(x + size, y + i)) return { x: x + size, y: y + i };
+  for (let i = 0; i < size; i++) if (w.free(x - 1, y + i)) return { x: x - 1, y: y + i };
+  for (let i = 0; i < size; i++) if (w.free(x + i, y - 1)) return { x: x + i, y: y - 1 };
+  for (const [cx, cy] of [[x - 1, y + size], [x + size, y + size], [x - 1, y - 1], [x + size, y - 1]] as const) {
+    if (w.free(cx, cy)) return { x: cx, y: cy };
+  }
+  return null;
 }
 
 /** Offsets around a tile, nearest first; ties in reading order. */

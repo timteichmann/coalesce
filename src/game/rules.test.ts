@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buyPlot, canBuyPlot, drag, dropKind, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { MACHINE_PRICE_GROWTH, build, buyPlot, canBuild, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -240,5 +240,133 @@ describe("journal", () => {
   it("lists recipes and chains in the catalog", () => {
     expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0"]);
     expect(cat.chains.map((c) => cat.key[c.first])).toEqual(["rock:0", "wood:0", "tool:0", "clay:0"]);
+  });
+});
+
+describe("machines", () => {
+  const digger = cat.machineId("digger")!;
+  const press = cat.machineId("press")!;
+  const ticks = (s: number) => s * TICKS_PER_SECOND;
+  /** Runs n ticks, collecting the events. */
+  const run = (w: World, n: number) => {
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+  /** A world with money and the given items discovered. */
+  function rich(...found: string[]): World {
+    const w = world();
+    w.currencies[0] = 1000;
+    for (const k of found) w.discover(id(k));
+    return w;
+  }
+
+  it("unlock one level above their output, or by their own item, and only in their era", () => {
+    const w = world();
+    expect(machineUnlocked(w, digger)).toBe(false);
+    w.discover(id("rock:1"));
+    expect(machineUnlocked(w, digger)).toBe(true);
+    expect(cat.machines[press]!.unlock).toBe(id("tool:1"));
+    const late = cat.machineId("late")!;
+    w.discover(id("rock:0"));
+    expect(machineUnlocked(w, late)).toBe(false);
+    w.era = 1;
+    expect(machineUnlocked(w, late)).toBe(true);
+  });
+
+  it("are bought for rising prices onto free owned land", () => {
+    const w = rich("rock:1");
+    expect(build(w, digger, at(-4, 2))).toMatchObject({ kind: "built", cost: 5 });
+    expect(w.currencies[0]).toBe(995);
+    expect(machinePrice(w, digger)).toBe(Math.round(5 * MACHINE_PRICE_GROWTH));
+    expect(build(w, digger, at(-4, 2)).kind).toBe("none"); // taken
+    expect(build(w, digger, at(-5, 2)).kind).toBe("none"); // not owned
+    w.currencies[0] = 1;
+    expect(build(w, digger, at(0, 2)).kind).toBe("none"); // too dear
+  });
+
+  it("need their whole footprint free", () => {
+    const w = rich("tool:1");
+    w.setItem(mid + 1, mid + 1, id("rock:0"));
+    expect(canBuild(w, press, at(0, 0))).toBe(false);
+    expect(canBuild(w, press, at(2, 2))).toBe(true);
+    build(w, press, at(2, 2));
+    for (const [dx, dy] of [[2, 2], [3, 2], [2, 3], [3, 3]] as const) expect(w.machineAt(mid + dx, mid + dy)).toBe(0);
+    expect(w.spawnerAt(mid + 2, mid + 2)).toBe(-1);
+  });
+
+  it("produce on their own and drop the output below first", () => {
+    const w = rich("rock:1");
+    build(w, digger, at(0, 0));
+    expect(run(w, ticks(1) - 1)).toEqual([]);
+    const [e] = run(w, 1);
+    expect(e).toMatchObject({ kind: "made", item: id("rock:0"), to: at(0, 1) });
+    expect(w.itemAt(mid, mid + 1)).toBe(id("rock:0"));
+    run(w, ticks(1));
+    expect(w.itemAt(mid + 1, mid)).toBe(id("rock:0")); // then to the right
+  });
+
+  it("stop when no tile around them is free, and go on once one is", () => {
+    const w = rich("rock:1");
+    // A corner of the land: only three tiles around it are owned.
+    const corner = { x: mid - 4, y: mid - 4 };
+    build(w, digger, corner);
+    expect(run(w, ticks(3)).length).toBe(3);
+    expect(run(w, ticks(2))).toEqual([]);
+    expect(w.machines[0]!.progress).toBe(cat.machines[digger]!.workTicks);
+    w.setItem(mid - 4, mid - 3, -1);
+    expect(run(w, 1)).toMatchObject([{ kind: "made", to: { x: mid - 4, y: mid - 3 } }]);
+  });
+
+  it("take dragged inputs into a small buffer and merge them", () => {
+    const w = rich("tool:1");
+    build(w, press, at(0, 0));
+    w.setItem(mid - 2, mid, id("rock:1"));
+    expect(dropKind(w, at(-2, 0), at(1, 1))).toBe("feed");
+    expect(drag(w, at(-2, 0), at(1, 1))).toMatchObject({ kind: "fed", item: id("rock:1"), machine: 0 });
+    expect(w.itemAt(mid - 2, mid)).toBe(-1);
+    // Room for two runs: four rocks, then no more.
+    for (let i = 0; i < 4; i++) {
+      w.setItem(mid - 2, mid, id("rock:1"));
+      drag(w, at(-2, 0), at(0, 0));
+    }
+    expect(w.machines[0]!.buffer).toEqual([4, 0]);
+    expect(w.itemAt(mid - 2, mid)).toBe(id("rock:1"));
+    expect(dropKind(w, at(-2, 0), at(0, 0))).toBe("none");
+    // Items it doesn't use stay where they are.
+    w.setItem(mid - 3, mid, id("wood:0"));
+    expect(dropKind(w, at(-3, 0), at(0, 0))).toBe("none");
+    expect(run(w, ticks(5))).toEqual([]);
+    w.setItem(mid - 3, mid, id("wood:1"));
+    drag(w, at(-3, 0), at(0, 1));
+    expect(w.machines[0]!.buffer).toEqual([4, 1]);
+    run(w, 1);
+    expect(w.machines[0]!.buffer).toEqual([2, 0]);
+    const made = run(w, ticks(2));
+    expect(made).toMatchObject([{ kind: "made", item: id("tool:0"), to: at(0, 2) }]);
+  });
+
+  it("move by any tile of their footprint, onto free land", () => {
+    const w = rich("tool:1");
+    build(w, press, at(0, 0));
+    w.setItem(mid + 3, mid + 3, id("rock:0"));
+    expect(dropKind(w, at(1, 1), at(2, 1))).toBe("move"); // overlaps itself
+    expect(dropKind(w, at(1, 1), at(3, 3))).toBe("none"); // onto the rock
+    drag(w, at(1, 1), at(2, 1));
+    expect(w.machines[0]).toMatchObject({ x: mid + 1, y: mid });
+    expect(w.machineAt(mid, mid)).toBe(-1);
+    expect(w.machineAt(mid + 2, mid + 1)).toBe(0);
+  });
+
+  it("are saved and loaded with their buffer and progress", () => {
+    const w = rich("tool:1", "rock:1");
+    build(w, press, at(0, 0));
+    build(w, digger, at(-3, -3));
+    w.machines[0]!.buffer = [3, 1];
+    run(w, 5);
+    const again = World.fromSave(cat, w.toSave());
+    expect(again.machines).toEqual(w.machines);
+    expect(again.machineAt(mid + 1, mid + 1)).toBe(0);
+    expect(again.toSave()).toEqual(w.toSave());
   });
 });

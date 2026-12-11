@@ -39,6 +39,12 @@ describe("compile", () => {
     expect(cat.goal).toEqual([id("tool:2"), -1]);
   });
 
+  it("compiles machines with work in ticks and the frontier unlock", () => {
+    const press = cat.machines[cat.machineId("press")!]!;
+    expect(press).toMatchObject({ inputs: [id("rock:1"), id("wood:1")], counts: [2, 1], output: id("tool:0"), workTicks: 40, size: 2, unlock: id("tool:1") });
+    expect(cat.machines[cat.machineId("late")!]).toMatchObject({ era: 1, unlock: id("rock:0") });
+  });
+
   it("rejects broken content with clear messages", () => {
     const base = TEST_ERAS[0]!;
     const broken = (patch: Partial<EraDef>) => () => compile([{ ...base, ...patch }]);
@@ -54,5 +60,11 @@ describe("compile", () => {
     ).toThrow(/defined twice/);
     expect(broken({ chains: [{ id: "short", names: [msg("a")] }] })).toThrow(/1 levels, expected 7/);
     expect(broken({ recipes: [{ a: "rock:1", b: "wood:1", out: "spawner:nope" }] })).toThrow(/unknown spawner/);
+    const machine = { id: "m", name: msg("M"), inputs: [], output: "rock:0", time: 1, price: 1 };
+    expect(broken({ machines: [{ ...machine, output: "nope:0" }] })).toThrow('machine "m": unknown item "nope:0"');
+    expect(broken({ machines: [{ ...machine, time: 0 }] })).toThrow(/time > 0/);
+    expect(broken({ machines: [{ ...machine, size: 4 }] })).toThrow(/size must be 1 to 3/);
+    expect(broken({ machines: [{ ...machine, inputs: [{ item: "rock:1", count: 0 }] }] })).toThrow(/count of "rock:1"/);
+    expect(broken({ machines: [machine, machine] })).toThrow(/defined twice/);
   });
 });

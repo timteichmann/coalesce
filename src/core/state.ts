@@ -20,6 +20,16 @@ export interface SavedSpawner {
   timer: number;
 }
 
+export interface SavedMachine {
+  kind: string;
+  x: number;
+  y: number;
+  /** Items held per input, in the machine's input order. */
+  buffer: number[];
+  /** Ticks into the current run; -1 when waiting for inputs. */
+  progress: number;
+}
+
 export interface GameState {
   version: typeof STATE_VERSION;
   /** mulberry32 state of the game's random generator. */
@@ -35,6 +45,7 @@ export interface GameState {
   /** Loose items: [tile index, item key]. */
   items: [number, string][];
   spawners: SavedSpawner[];
+  machines: SavedMachine[];
   /** Item keys the player has seen, for the journal. */
   discovered: string[];
   /** Recipes the player has made, as "a+b" with the item keys sorted. */
@@ -42,7 +53,7 @@ export interface GameState {
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], discovered: [], recipes: [] };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], machines: [], discovered: [], recipes: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -76,6 +87,12 @@ export function parseState(raw: unknown): GameState | null {
     if (!isRecord(s) || typeof s["kind"] !== "string") continue;
     spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]) });
   }
+  const machines: SavedMachine[] = [];
+  for (const m of list(raw["machines"])) {
+    if (!isRecord(m) || typeof m["kind"] !== "string") continue;
+    const progress = typeof m["progress"] === "number" && Number.isInteger(m["progress"]) && m["progress"] >= -1 ? m["progress"] : -1;
+    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), buffer: list(m["buffer"]).map((b) => count(b)), progress });
+  }
   return {
     version: STATE_VERSION,
     rng: typeof raw["rng"] === "number" && Number.isFinite(raw["rng"]) ? raw["rng"] >>> 0 : 1,
@@ -85,6 +102,7 @@ export function parseState(raw: unknown): GameState | null {
     plots: [...new Set(plots)],
     items,
     spawners,
+    machines,
     discovered: strings(raw["discovered"]),
     recipes: strings(raw["recipes"]),
   };
