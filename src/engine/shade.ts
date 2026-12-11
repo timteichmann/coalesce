@@ -5,10 +5,12 @@
 // material symbols (% & @), plus any palette keys placed by hand, which are
 // kept exactly (cracks, moss, glyphs, stitches). shadeMask() turns the
 // material areas into finished pixels in one consistent style:
-// - light from the top left, five tones per material;
+// - light from the top left and in front, five tones per material; the
+//   silhouette is lit as a rounded shape (its height is the distance to the
+//   edge), so lighting follows the form instead of a flat gradient;
 // - a selective outline: the material's darkest tone on edges facing the
 //   light, ink on edges facing away, so lit edges don't look heavy;
-// - rim light: a cool reflected tone along the inner shadow-side edge;
+// - rim light: a reflected tone along a straight run of the right edge;
 // - a glint on the most lit pixel, for materials that shine.
 // The result is ordinary sprite rows, so everything downstream is the same.
 
@@ -33,24 +35,32 @@ export function shadeMask(rows: readonly string[], materials: readonly Material[
   const inside = (x: number, y: number) => at(x, y) !== CLEAR;
   const mat = (ch: string) => MATERIAL_SYMBOLS.indexOf(ch);
 
-  // Bounds of the whole sprite, for the light gradient.
-  let minX = w, maxX = -1, minY = h, maxY = -1;
+  // Distance of every pixel to the outside (chamfer 3-4), as a height field:
+  // the silhouette is treated as a rounded shape, so lighting follows its form.
+  const dist = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dist[y * w + x] = inside(x, y) ? 1e6 : 0;
+  const d = (x: number, y: number) => (y >= 0 && y < h && x >= 0 && x < w ? dist[y * w + x]! : 0);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!inside(x, y)) continue;
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
+      const i = y * w + x;
+      if (dist[i] === 0) continue;
+      dist[i] = Math.min(dist[i]!, d(x - 1, y) + 3, d(x, y - 1) + 3, d(x - 1, y - 1) + 4, d(x + 1, y - 1) + 4);
     }
   }
-  const cx = (minX + maxX) / 2;
-  const cy = (minY + maxY) / 2;
-  const rx = Math.max(1, (maxX - minX + 1) / 2);
-  const ry = Math.max(1, (maxY - minY + 1) / 2);
+  for (let y = h - 1; y >= 0; y--) {
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x;
+      if (dist[i] === 0) continue;
+      dist[i] = Math.min(dist[i]!, d(x + 1, y) + 3, d(x, y + 1) + 3, d(x + 1, y + 1) + 4, d(x - 1, y + 1) + 4);
+    }
+  }
+  const height = (x: number, y: number) => Math.sqrt(d(x, y) / 3);
+
+  // Light from the top left and in front.
+  const L = [-0.55, -0.6, 0.58];
 
   const out: string[][] = rows.map((r) => [...r]);
-  const glintAt = new Map<number, { x: number; y: number; t: number }>();
+  const glintAt = new Map<number, { x: number; y: number; v: number }>();
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -65,22 +75,23 @@ export function shadeMask(rows: readonly string[], materials: readonly Material[
         out[y]![x] = (outU || outL) && !outR && !outD ? tones[0]! : INK;
         continue;
       }
-      // Light along the top-left diagonal, plus a bevel near the edges.
-      let t = ((x - cx) / rx + (y - cy) / ry) / 2;
-      if (!inside(x - 2, y) || !inside(x, y - 2)) t -= 0.25;
-      if (!inside(x + 2, y) || !inside(x, y + 2)) t += 0.25;
-      const tone = t < -0.6 ? 4 : t < -0.25 ? 3 : t < 0.15 ? 2 : t < 0.5 ? 1 : 0;
-      const shadowEdge = !inside(x + 1, y + 1) && (!inside(x + 2, y) || !inside(x, y + 2));
-      if (material.rim && shadowEdge && tone <= 1) out[y]![x] = material.rim;
+      const nx = (height(x - 1, y) - height(x + 1, y)) / 2;
+      const ny = (height(x, y - 1) - height(x, y + 1)) / 2;
+      const len = Math.hypot(nx, ny, 1);
+      const v = (nx * L[0]! + ny * L[1]! + L[2]!) / len; // 0 (dark) .. 1 (lit)
+      const tone = v > 0.86 ? 4 : v > 0.7 ? 3 : v > 0.5 ? 2 : v > 0.3 ? 1 : 0;
+      // Rim light: along a straight run of the right edge, on the dark side.
+      const rimRight = !inside(x + 2, y) && inside(x + 1, y - 1) && inside(x + 1, y + 1);
+      if (material.rim && rimRight && tone <= 1) out[y]![x] = material.rim;
       else out[y]![x] = tones[tone]!;
       if (material.glint) {
         const g = glintAt.get(m);
-        if (!g || t < g.t) glintAt.set(m, { x, y, t });
+        if (!g || v > g.v) glintAt.set(m, { x, y, v });
       }
     }
   }
   for (const [m, g] of glintAt) {
-    if (g.t < -0.45) out[g.y]![g.x] = materials[m]!.glint!;
+    if (g.v > 0.8) out[g.y]![g.x] = materials[m]!.glint!;
   }
   return out.map((r) => r.join(""));
 }

@@ -28,8 +28,8 @@ describe("shadeMask", () => {
 
   it("is lighter towards the top left and adds one glint", () => {
     const out = shadeMask(blob, [STONE]);
-    expect("456").toContain(out[3]![2]!); // lit side: light tones or the glint
-    expect("12U").toContain(out[5]![6]!); // shadow side: dark tones or rim light
+    const tone = (c: string) => (c === "6" ? 5 : c === "U" ? 0 : Number(c));
+    expect(tone(out[2]![3]!)).toBeGreaterThan(tone(out[5]![6]!)); // top left lighter than bottom right
     expect(out.join("").split("6").length - 1).toBe(1);
   });
 
