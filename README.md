@@ -21,6 +21,7 @@ Needs Node 22 or newer.
 | `npm run preview` | Serve the built `dist/` |
 | `npm test` | Run the tests |
 | `npm run typecheck` | Typecheck only |
+| `npm run version:next` | Print the version the next deploy will get |
 
 ## Licence
 

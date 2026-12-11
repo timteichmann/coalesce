@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 Tim Teichmann
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Every push to main is a release: test, build with the next version,
+# deploy to GitHub Pages, then tag the commit with that version.
+
+name: Deploy to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Compute version
+        id: version
+        run: echo "version=$(node tools/version.ts)" >> "$GITHUB_OUTPUT"
+      - run: npm run build
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Tag release
+        run: |
+          git tag "v${{ steps.version.outputs.version }}"
+          git push origin "v${{ steps.version.outputs.version }}"
