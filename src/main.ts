@@ -37,6 +37,11 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loop.wake();
 });
 
+// Dev-only handle for tools (browser driver, benchmarks); stripped from production builds.
+if (import.meta.env.DEV) {
+  (window as unknown as { __game: unknown }).__game = { display, scenes, loop, input };
+}
+
 scenes.go(new TitleScene());
 loop.start();
 console.info(`Coalesce ${__APP_VERSION__} (${__APP_BUILD__})`);
