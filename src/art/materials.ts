@@ -20,3 +20,4 @@ export const OCHRE: Material = { tones: "ijrkl" };
 export const FIRE: Material = { tones: "rszAB", glint: "*" };
 export const OBSIDIAN: Material = { tones: "XY1Z8", rim: "9", glint: "*" };
 export const STRAW: Material = { tones: "wxyzA" };
+export const WATER: Material = { tones: "RSTUV", glint: "W" };
