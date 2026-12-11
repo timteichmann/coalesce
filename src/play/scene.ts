@@ -22,6 +22,7 @@ import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { buyPlot, canBuyPlot, drag, plotPrice, sell, step, tap, type At, type GameEvent } from "../game/rules.ts";
 import { MAP, PLOT, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, TILE, groundTile, paintGroundChunk } from "./ground.ts";
+import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
@@ -74,6 +75,7 @@ export class GameScene implements Scene {
   private lastScale = 1;
 
   private readonly menu: Menu;
+  private readonly journal = new Journal(() => audio.play("button"));
 
   constructor(world: World, changed: () => void, actions: Omit<MenuActions, "click">) {
     this.world = world;
@@ -127,7 +129,7 @@ export class GameScene implements Scene {
   }
 
   animating(): boolean {
-    if (this.menu.open) return false;
+    if (this.menu.open || this.journal.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.hold || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
     const cat = this.world.cat;
@@ -142,6 +144,7 @@ export class GameScene implements Scene {
 
   pointerDown(p: PointerAt): boolean {
     if (this.menu.pointerDown(p)) return true;
+    if (this.journal.pointerDown(p)) return true;
     for (const b of this.buttons) {
       if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
         audio.play("button");
@@ -158,6 +161,7 @@ export class GameScene implements Scene {
   }
 
   pointerMove(p: PointerAt): void {
+    if (this.journal.open) return this.journal.pointerMove(p);
     const h = this.hold;
     if (!h) return;
     if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) {
@@ -169,6 +173,7 @@ export class GameScene implements Scene {
   }
 
   pointerUp(p: PointerAt): void {
+    if (this.journal.open) return this.journal.pointerUp(p);
     const h = this.hold;
     this.hold = null;
     if (!h) return;
@@ -195,14 +200,16 @@ export class GameScene implements Scene {
 
   pointerCancel(): void {
     this.hold = null;
+    this.journal.pointerCancel();
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
-    if (!this.menu.open) this.cam.pinch(cx, cy, ratio, panX, panY);
+    if (!this.menu.open && !this.journal.open) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
-    if (!this.menu.open) this.cam.wheel(cx, cy, steps);
+    if (this.journal.open) this.journal.wheel(steps);
+    else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
   }
 
   private same(a: At | null, b: At): boolean {
@@ -210,6 +217,7 @@ export class GameScene implements Scene {
   }
 
   private apply(e: GameEvent): void {
+    if ("found" in e && e.found) this.journal.unseen = true;
     switch (e.kind) {
       case "none":
         return;
@@ -374,8 +382,16 @@ export class GameScene implements Scene {
     // Menu button: three bars, at the right of the top bar.
     const mx = gfx.width - 17;
     for (let i = 0; i < 3; i++) gfx.rect(mx + 3, 3 + i * 3, 10, 2, style.text);
-    gfx.text(tr(era.name), mx - 4, 3, { ...text, align: "right" });
     this.buttons.push({ x: mx - 2, y: 0, w: 19, h: 14, run: () => this.menu.show() });
+    // Journal button: a closed book, with a dot when something new was found.
+    const jx = mx - 18;
+    gfx.rect(jx + 3, 2, 11, 10, style.shadow);
+    gfx.rect(jx + 4, 3, 9, 8, style.accent);
+    gfx.rect(jx + 5, 3, 1, 8, style.shadow);
+    gfx.rect(jx + 8, 5, 3, 1, style.text);
+    if (this.journal.unseen) gfx.rect(jx + 12, 1, 3, 3, "A");
+    this.buttons.push({ x: jx, y: 0, w: 17, h: 14, run: () => this.journal.show() });
+    gfx.text(tr(era.name), jx - 3, 3, { ...text, align: "right" });
 
     // Bottom panel for a selection.
     const panelH = 30;
@@ -413,8 +429,9 @@ export class GameScene implements Scene {
       gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), c.x + (7 - c.x) * e - 8, c.y + (6 - c.y) * e - 8 - Math.sin(k * Math.PI) * 12);
     }
 
+    this.journal.draw(gfx, style, w);
     this.menu.draw(gfx, style);
-    if (this.menu.open) return;
+    if (this.menu.open || this.journal.open) return;
 
     if (this.toast) {
       const tw = gfx.measureText(this.toast.text) + 12;
