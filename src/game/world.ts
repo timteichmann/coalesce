@@ -97,6 +97,9 @@ export interface Machine {
   dist: number;
   /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1. */
   last: number;
+  /** A goal machine's runs in a row so far, and ticks it has waited since the last (see GoalDef); 0 for other machines. */
+  streak: number;
+  idle: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
 }
@@ -295,6 +298,10 @@ export class World {
         machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.workTicks[kind]!)) : -1;
       }
       machine.last = m.last !== undefined && m.last < 4 * k.size ? m.last : -1;
+      if (k.goalRuns > 0) {
+        machine.streak = Math.min(m.streak ?? 0, k.goalRuns);
+        machine.idle = machine.streak > 0 ? Math.min(m.idle ?? 0, k.goalWait) : 0;
+      }
       machine.locked = m.locked === true;
     }
     for (const c of s.containers) {
@@ -363,6 +370,7 @@ export class World {
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
         ...(m.dist > 0 ? { dist: m.dist } : {}),
         ...(m.last >= 0 ? { last: m.last } : {}),
+        ...(m.streak > 0 ? { streak: m.streak, idle: m.idle } : {}),
         ...locked(m),
       })),
       containers: this.containers.map((c) => ({
@@ -573,6 +581,8 @@ export class World {
       load: -1,
       dist: 0,
       last: -1,
+      streak: 0,
+      idle: 0,
       locked: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);

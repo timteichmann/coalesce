@@ -70,7 +70,7 @@ export interface PerkDef {
 export interface RecipeDef {
   readonly a: string;
   readonly b: string;
-  /** An item key, or "spawner:<id>" for that spawner's plan (see SpawnerDef.plan). */
+  /** An item key, or "spawner:<id>" / "machine:<id>" for that spawner's or machine's plan (see SpawnerDef.plan, MachineDef.plan). */
   readonly out: string;
 }
 
@@ -148,12 +148,37 @@ export interface MachineDef {
   readonly size?: number;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items?: readonly IngredientDef[];
+  /**
+   * Name of its plan, an item a recipe makes (out "machine:<id>"). With a
+   * plan it opens once the plan is made, and the plan pays for the first
+   * one (no price); more cost their price and items as usual.
+   */
+  readonly plan?: Msg;
+  /** Makes it an era's goal: see GoalDef. */
+  readonly goal?: GoalDef;
+}
+
+/**
+ * A goal machine: its runs make nothing until `runs` of them come in a
+ * row, then it makes the goal item (named `item`, key "goal:<machine id>")
+ * that opens the next era. Waiting longer than `wait` seconds for its
+ * inputs between runs starts the count over.
+ */
+export interface GoalDef {
+  readonly runs: number;
+  readonly wait: number;
+  readonly item: Msg;
 }
 
 /** An energy store (a camp, later e.g. a boiler): fed with fuel, giving energy to the machines touching it. */
 export interface StoreDef {
   /** It takes in fuel until it holds this much energy. */
   readonly capacity: number;
+  /**
+   * Energy a spawner touching it uses per item it refills while the store
+   * has it: such a spawner refills BOOST times as fast. None by default.
+   */
+  readonly boost?: number;
 }
 
 /**
@@ -216,7 +241,7 @@ export interface EraDef {
   readonly start?: readonly string[];
   /** Spawner the previous era's goal item turns into when this era opens (it stays on its tile). */
   readonly fromGoal?: string;
-  /** Merging this item opens the next era. */
+  /** Making this item opens the next era: by merging, or "goal:<machine id>" from a goal machine. */
   readonly goal?: string;
   /**
    * The foundation this era brings: ground laid tile by tile on the

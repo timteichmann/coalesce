@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type ItemCost, type RecipeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { MAP, PLOTS, bonusChance, plotRing, type Machine, type Structure, type World } from "./world.ts";
+import { MAP, PLOTS, bonusChance, plotRing, type Machine, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -52,7 +52,9 @@ export type GameEvent =
   /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` (see outlet; machine -1), or was thrown away for want of any room (machine -1, `to` equal to `from`). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   /** A machine finished an item: straight into the machine covering `to` (into ≥ 0), into the container there (container ≥ 0), or onto the free tile `to`. */
-  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly into: number; readonly container: number; readonly found: boolean }
+  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly into: number; readonly container: number; readonly found: boolean; readonly newEra?: true; readonly spawners?: readonly At[] }
+  /** A goal machine finished a run that counts towards its row (see GoalDef). */
+  | { readonly kind: "ran"; readonly machine: number; readonly streak: number }
   /** The player put an item into a container. */
   | { readonly kind: "stored"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
   /** The player took an item out of a container onto a free tile. */
@@ -249,6 +251,20 @@ function wantsInput(w: World, index: number): boolean {
   return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
 }
 
+/** How many times as fast a spawner refills beside an energy store that boosts it (see StoreDef.boost). */
+export const BOOST = 2;
+
+/** The first energy store straight next to a spawner that boosts it and has the energy for its next item, or -1. */
+export function boostStore(w: World, s: Spawner): number {
+  for (let i = 0; i < 4; i++) {
+    const c = w.machineAt(s.x + CART_DX[i]!, s.y + CART_DY[i]!);
+    if (c < 0) continue;
+    const k = w.cat.machines[w.machines[c]!.kind]!;
+    if (k.boost > 0 && w.machines[c]!.energy >= k.boost) return c;
+  }
+  return -1;
+}
+
 /** The first energy store straight next to a machine holding at least `energy`, or -1. */
 function energyStore(w: World, index: number, energy: number): number {
   const m = w.machines[index]!;
@@ -357,19 +373,21 @@ export function drag(w: World, from: At, to: At): GameEvent {
 }
 
 /**
- * A new era opens where its goal was merged: the goal item may turn into
- * the era's first spawner, and the era's start spawners land on the
+ * A new era opens where its goal was made: the goal item may turn into
+ * the era's first spawner (on its tile, or beside it when `onTile` is false
+ * and `at` is a free tile), and the era's start spawners land on the
  * nearest free tiles (one that finds no room within reach is left out).
  */
-function openEra(w: World, at: At): At[] {
+function openEra(w: World, at: At | null, onTile = true): At[] {
   const placed: At[] = [];
   const add = (kind: number, t: At) => {
     w.addSpawner(kind, t.x, t.y, w.maxStock[kind]!, 0);
     placed.push(t);
   };
+  if (!at) return placed;
   const hearth = w.cat.fromGoal[w.era]!;
   if (hearth >= 0) {
-    w.setItem(at.x, at.y, -1);
+    if (onTile) w.setItem(at.x, at.y, -1);
     add(hearth, at);
   }
   for (const kind of w.cat.starts[w.era]!) {
@@ -717,7 +735,10 @@ function payItems(w: World, cost: readonly ItemCost[]): void {
 
 /** Items the next machine of a kind costs: none for the first of its kind. */
 export function machineItems(w: World, kind: number): readonly ItemCost[] {
-  return w.machines.some((m) => m.kind === kind) ? w.cat.machines[kind]!.items : NO_ITEMS;
+  const k = w.cat.machines[kind]!;
+  if (w.machines.some((m) => m.kind === kind)) return k.items;
+  // The first of a kind with a plan costs the plan.
+  return k.plan >= 0 ? [{ item: k.plan, count: 1 }] : NO_ITEMS;
 }
 
 /** Items the next container of a kind costs: none for the first of its kind. */
@@ -1028,6 +1049,7 @@ function machinesOf(w: World, kind: number): number {
 /** Price of a machine of a kind with `built` of them already on the map; belts all cost the same. */
 function machinePriceAfter(w: World, kind: number, built: number): number {
   const k = w.cat.machines[kind]!;
+  if (k.plan >= 0 && built === 0) return 0; // its plan pays for it
   return Math.round((k.price * (k.belt ? 1 : MACHINE_PRICE_GROWTH ** built)) / (1 + w.bonus.build));
 }
 
@@ -1163,9 +1185,12 @@ export function step(w: World): readonly GameEvent[] {
   w.tick++;
   for (const s of w.spawners) {
     if (s.stock >= w.maxStock[s.kind]!) continue;
-    if (++s.timer >= w.refillTicks[s.kind]!) {
+    const store = boostStore(w, s);
+    s.timer += store >= 0 ? BOOST : 1;
+    if (s.timer >= w.refillTicks[s.kind]!) {
       s.timer = 0;
       s.stock++;
+      if (store >= 0) w.machines[store]!.energy -= w.cat.machines[w.machines[store]!.kind]!.boost;
     }
   }
   let events: GameEvent[] | null = null;
@@ -1198,7 +1223,7 @@ export function step(w: World): readonly GameEvent[] {
 export function quietTicks(w: World): number {
   let next = Infinity;
   for (const s of w.spawners) {
-    if (s.stock < w.maxStock[s.kind]!) next = Math.min(next, Math.max(1, w.refillTicks[s.kind]! - s.timer));
+    if (s.stock < w.maxStock[s.kind]!) next = Math.min(next, Math.max(1, Math.ceil((w.refillTicks[s.kind]! - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))));
   }
   for (let i = 0; i < w.machines.length && next > 1; i++) {
     const m = w.machines[i]!;
@@ -1229,8 +1254,11 @@ export function quietTicks(w: World): number {
  */
 export function skip(w: World, n: number): void {
   w.tick += n;
-  for (const s of w.spawners) if (s.stock < w.maxStock[s.kind]!) s.timer += n;
+  for (const s of w.spawners) if (s.stock < w.maxStock[s.kind]!) s.timer += n * (boostStore(w, s) >= 0 ? BOOST : 1);
   for (const m of w.machines) {
+    // A goal machine waiting with runs in a row counts the wait (see work).
+    const k = w.cat.machines[m.kind]!;
+    if (k.goalRuns > 0 && m.progress < 0 && m.streak > 0 && (m.idle += n) > k.goalWait) m.streak = m.idle = 0;
     if (w.cat.machines[m.kind]!.cart > 0) {
       // On the way there or back; never while waiting at the end with its load (see cartQuiet).
       if (m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * w.workTicks[m.kind]!)) m.progress += n;
@@ -1251,6 +1279,8 @@ function work(w: World, index: number): GameEvent | null {
   if (m.output < 0) return null; // a workbench not set yet
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
+    // A goal machine waiting too long between runs starts its count over.
+    if (kind.goalRuns > 0 && m.streak > 0 && ++m.idle > kind.goalWait) m.streak = m.idle = 0;
     if (!hasInputs(m)) return null;
     // A run takes its energy from an energy store touching the machine.
     if (kind.energy > 0) {
@@ -1264,8 +1294,18 @@ function work(w: World, index: number): GameEvent | null {
   const ticks = w.workTicks[m.kind]!;
   if (m.progress < ticks) m.progress++;
   if (m.progress < ticks) return null;
+  if (kind.goalRuns > 0 && m.streak < kind.goalRuns) {
+    // A goal machine's run counts towards its row; the last one makes the goal.
+    m.streak++;
+    m.idle = 0;
+    if (m.streak < kind.goalRuns) {
+      m.progress = -1;
+      return { kind: "ran", machine: index, streak: m.streak };
+    }
+  }
   const out = outputTarget(w, index, kind.size);
   if (!out) return null;
+  if (kind.goalRuns > 0) m.streak = 0;
   // The double perk: now and then a run makes a second item, put away like the first.
   if (m.extra) m.extra = false;
   else if (w.bonus.double > 0 && random(w.random) < bonusChance(w.bonus.double)) m.extra = true;
@@ -1276,7 +1316,15 @@ function work(w: World, index: number): GameEvent | null {
     store(w, out.container, m.output);
     m.last = out.slot;
   } else w.setItem(out.at.x, out.at.y, m.output);
-  return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found };
+  // A goal machine's goal opens the next era, as merging a goal does.
+  let spawners: At[] | undefined;
+  if (m.output === w.cat.goal[w.era] && w.era < w.cat.eras.length - 1) {
+    w.era++;
+    // Put away into a machine or container, the goal leaves its tile free: the next era's first spawner goes beside.
+    const onTile = out.into < 0 && out.container < 0;
+    spawners = openEra(w, onTile ? out.at : (nearestFree(w, out.at) ?? null), onTile);
+  }
+  return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found, ...(spawners ? { newEra: true, spawners } : {}) };
 }
 
 /** A cart's step along each heading (see Machine.dir): down, right, left, up, the order of edgeTile's sides. */

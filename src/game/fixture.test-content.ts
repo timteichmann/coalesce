@@ -55,7 +55,7 @@ export const TEST_ERAS: readonly EraDef[] = [
     currency: msg("coins"),
     baseValue: 10,
     chains: [{ id: "clay", names: names("clay") }],
-    recipes: [],
+    recipes: [{ a: "clay:2", b: "rock:2", out: "machine:kiln" }],
     spawners: [
       { id: "hearth", name: msg("Hearth"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
       { id: "pit", name: msg("Pit"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
@@ -63,6 +63,23 @@ export const TEST_ERAS: readonly EraDef[] = [
     start: ["pit"],
     fromGoal: "hearth",
     foundation: { name: msg("Floor"), item: "clay:2" },
-    machines: [{ id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" }],
+    machines: [
+      { id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" },
+      { id: "kiln", name: msg("Kiln"), plan: msg("Kiln plan"), inputs: [{ item: "clay:1", count: 1 }], output: "clay:2", time: 1, price: 7, items: [{ item: "clay:3", count: 1 }] },
+      { id: "brazier", name: msg("Brazier"), inputs: [], store: { capacity: 6, boost: 1 }, price: 1, unlock: "rock:0" },
+      {
+        id: "yard",
+        name: msg("Yard"),
+        inputs: [
+          { item: "clay:1", count: 1 },
+          { item: "rock:1", count: 1 },
+        ],
+        time: 1,
+        price: 2,
+        unlock: "rock:0",
+        goal: { runs: 3, wait: 2, item: msg("Yard goal") },
+      },
+    ],
+    goal: "goal:yard",
   },
 ];

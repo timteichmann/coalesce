@@ -46,7 +46,33 @@ describe("compile", () => {
     expect(pile.refillTicks).toBe(40);
     expect(pile.cumulative).toEqual([0.75, 1]);
     expect(cat.start).toEqual([cat.spawnerId("pile")]);
-    expect(cat.goal).toEqual([id("tool:2"), -1]);
+    expect(cat.goal).toEqual([id("tool:2"), id("goal:yard")]);
+  });
+
+  it("makes a plan item for each machine a recipe makes, which opens it", () => {
+    const plan = id("plan:kiln");
+    const kiln = cat.machineId("kiln")!;
+    expect(cat.machinePlan[plan]).toBe(kiln);
+    expect(cat.plan[plan]).toBe(-1);
+    expect([cat.level[plan], cat.chain[plan], cat.era[plan]]).toEqual([-1, -1, 1]);
+    expect(cat.machines[kiln]!.plan).toBe(plan);
+    expect(cat.machines[kiln]!.unlock).toBe(plan);
+    expect(cat.material[plan]).toBe(true);
+  });
+
+  it("gives a goal machine its goal item, outside every chain", () => {
+    const yard = cat.machines[cat.machineId("yard")!]!;
+    expect(yard.output).toBe(id("goal:yard"));
+    expect([yard.goalRuns, yard.goalWait]).toEqual([3, 40]);
+    expect(cat.level[yard.output]).toBe(-1);
+  });
+
+  it("refuses a machine plan no recipe makes, and a goal machine with an output", () => {
+    const [one, two] = TEST_ERAS;
+    const kilnless = { ...two!, recipes: [] };
+    expect(() => compile([one!, kilnless])).toThrow(/plan name but no recipe/);
+    const bad = { ...two!, machines: two!.machines!.map((m) => (m.id === "yard" ? { ...m, output: "clay:0" } : m)) };
+    expect(() => compile([one!, bad])).toThrow(/goal machine/);
   });
 
   it("makes a plan item for each spawner a recipe makes, outside every chain", () => {

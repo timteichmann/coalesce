@@ -7,7 +7,7 @@
 // spawner fails at once with a clear message instead of in play.
 
 import type { Msg } from "../engine/i18n.ts";
-import { LEVELS, type EraDef, type Line, type PerkKind } from "./content.ts";
+import { LEVELS, type EraDef, type Line, type MachineDef, type PerkKind } from "./content.ts";
 
 /** Items something costs: how many of which item. */
 export interface ItemCost {
@@ -63,6 +63,13 @@ export interface MachineKind {
   readonly belt: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
+  /** Item id of its plan (which opens it and pays for the first one), or -1. */
+  readonly plan: number;
+  /** A goal machine (see GoalDef): runs in a row it needs, and ticks it may wait between them; 0 for any other machine. */
+  readonly goalRuns: number;
+  readonly goalWait: number;
+  /** For an energy store: energy a spawner touching it uses per item it refills, refilling BOOST times as fast; 0 for none. */
+  readonly boost: number;
   /** Era index of the foundation it must stand on (that one or a later one), or -1 if it may stand anywhere. */
   readonly ground: number;
 }
@@ -122,11 +129,13 @@ export interface Catalog {
   readonly key: readonly string[];
   readonly name: readonly Msg[];
   readonly era: readonly number[];
-  /** Level in its chain; -1 for a plan, which belongs to no chain. */
+  /** Level in its chain; -1 for a plan or a goal machine's item, which belong to no chain. */
   readonly level: readonly number[];
   readonly price: readonly number[];
   /** Spawner kind an item is the plan of, or -1 for a chain's item. Plans come after every chain's items. */
   readonly plan: readonly number[];
+  /** Machine kind an item is the plan of, or -1 (see MachineDef.plan). */
+  readonly machinePlan: readonly number[];
   readonly spawners: readonly SpawnerKind[];
   readonly machines: readonly MachineKind[];
   readonly containers: readonly ContainerKind[];
@@ -273,6 +282,41 @@ export function compile(eras: readonly EraDef[]): Catalog {
     }
   });
 
+  // Machine plans (as for spawners) and goal machines' items, after them.
+  const machinePlanOf = key.map(() => -1);
+  const machineDefs = new Map<string, { def: MachineDef; era: number }>();
+  eras.forEach((e, ei) => (e.machines ?? []).forEach((def) => machineDefs.set(def.id, { def, era: ei })));
+  const machinePlanIds = new Map<string, number>();
+  const synthetic = (k: string, n: Msg, ei: number, value: number) => {
+    if (ids.has(k)) throw new Error(`item "${k}" defined twice`);
+    const id = key.length;
+    ids.set(k, id);
+    key.push(k);
+    name.push(n);
+    era.push(ei);
+    level.push(-1);
+    chain.push(-1);
+    price.push(value);
+    plan.push(-1);
+    machinePlanOf.push(-1);
+    return id;
+  };
+  eras.forEach((e) => {
+    for (const r of e.recipes) {
+      if (!r.out.startsWith("machine:")) continue;
+      const mid = r.out.slice(8);
+      const found = machineDefs.get(mid);
+      if (!found) throw new Error(`recipe ${r.a} + ${r.b}: unknown machine "${r.out}"`);
+      if (machinePlanIds.has(mid)) continue;
+      if (!found.def.plan) throw new Error(`machine "${mid}" is made by a recipe but has no plan name`);
+      const where = `recipe ${r.a} + ${r.b}`;
+      machinePlanIds.set(mid, synthetic(`plan:${mid}`, found.def.plan, found.era, price[item(r.a, where)]! + price[item(r.b, where)]!));
+    }
+  });
+  for (const [mid, { def }] of machineDefs) if (def.plan && !machinePlanIds.has(mid)) throw new Error(`machine "${mid}" has a plan name but no recipe makes it`);
+  const goalItemIds = new Map<string, number>();
+  for (const [mid, { def, era: ei }] of machineDefs) if (def.goal) goalItemIds.set(mid, synthetic(`goal:${mid}`, def.goal.item, ei, 0));
+
 
   const fuel = key.map(() => 0);
   for (const e of eras) {
@@ -294,7 +338,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const b = item(r.b, where);
       if (a === b) throw new Error(`${where}: same items merge into the next level by rule`);
       if (recipes.has(pair(a, b))) throw new Error(`${where}: defined twice`);
-      const out: MergeResult = { item: r.out.startsWith("spawner:") ? spawners[spawnerIds.get(r.out.slice(8))!]!.plan : item(r.out, where) };
+      const out: MergeResult = {
+        item: r.out.startsWith("spawner:") ? spawners[spawnerIds.get(r.out.slice(8))!]!.plan : r.out.startsWith("machine:") ? machinePlanIds.get(r.out.slice(8))! : item(r.out, where),
+      };
       recipes.set(pair(a, b), out);
       recipeList.push({ key: recipeKey(r.a, r.b), a, b, out, era: ei });
     }
@@ -342,12 +388,20 @@ export function compile(eras: readonly EraDef[]): Catalog {
       });
       const workbench = m.workbench === true;
       if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
-      if (!workbench && !m.store && !m.cart && !belt && m.output === undefined) throw new Error(`${where} needs an output`);
-      const output = m.output === undefined ? -1 : item(m.output, where);
+      if (m.goal) {
+        if (m.output !== undefined || m.inputs.length === 0 || workbench || m.store || m.cart || belt) throw new Error(`${where}: a goal machine has inputs and no output of its own`);
+        if (!Number.isInteger(m.goal.runs) || m.goal.runs < 1 || !(m.goal.wait > 0)) throw new Error(`${where}: a goal needs runs ≥ 1 and wait > 0`);
+      }
+      if (!workbench && !m.store && !m.cart && !belt && !m.goal && m.output === undefined) throw new Error(`${where} needs an output`);
+      const output = m.goal ? goalItemIds.get(m.id)! : m.output === undefined ? -1 : item(m.output, where);
+      const boost = m.store?.boost ?? 0;
+      if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
       // The frontier rule: by default a machine opens once the level above its output has been made.
       let unlock = -1;
+      const planItem = machinePlanIds.get(m.id) ?? -1;
       if (m.unlock !== undefined) unlock = item(m.unlock, where);
-      else if (output >= 0 && level[output]! < LEVELS - 1) unlock = output + 1;
+      else if (planItem >= 0) unlock = planItem; // opens with its plan
+      else if (output >= 0 && level[output]! >= 0 && level[output]! < LEVELS - 1) unlock = output + 1;
       machineIds.set(m.id, machines.length);
       machines.push({
         key: m.id,
@@ -366,6 +420,10 @@ export function compile(eras: readonly EraDef[]): Catalog {
         cart,
         belt,
         items: costs(m.items, where),
+        plan: planItem,
+        goalRuns: m.goal?.runs ?? 0,
+        goalWait: m.goal ? Math.max(1, Math.round(m.goal.wait * TICKS_PER_SECOND)) : 0,
+        boost,
         // Belts lie on any of the player's land.
         ground: belt ? -1 : groundOf[ei]!,
       });
@@ -451,6 +509,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
   for (const f of foundation) if (f >= 0) material[f] = true;
   for (const g of goal) if (g >= 0) material[g] = true;
   for (const sp of spawners) if (sp.plan >= 0) material[sp.plan] = true;
+  for (const m of machines) if (m.plan >= 0) material[m.plan] = true;
+  machines.forEach((m, kind) => m.plan >= 0 && (machinePlanOf[m.plan] = kind));
 
   return {
     eras,
@@ -460,6 +520,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     level,
     price,
     plan,
+    machinePlan: machinePlanOf,
     spawners,
     machines,
     containers,

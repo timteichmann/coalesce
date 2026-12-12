@@ -601,7 +601,7 @@ describe("journal", () => {
   });
 
   it("lists recipes and chains in the catalog", () => {
-    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0"]);
+    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0", "clay:2+rock:2"]);
     expect(cat.chains.map((c) => cat.key[c.first])).toEqual(["rock:0", "wood:0", "tool:0", "clay:0"]);
   });
 });
@@ -2115,5 +2115,104 @@ describe("foundations", () => {
     s.ground["one"] = [mid * MAP + mid];
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(s)));
     expect(again.toSave().ground).toEqual({ two: [(mid + 1) * MAP + mid + 1] });
+  });
+});
+
+describe("machine plans, boosts and goal machines", () => {
+  /** A world in era two with floor laid on a square of tiles around the centre. */
+  function eraTwo(): World {
+    const w = world();
+    w.era = 1;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (w.owned(mid + dx, mid + dy)) w.ground[(mid + dy) * MAP + mid + dx] = 2;
+    return w;
+  }
+  const run = (w: World, n: number) => {
+    const out: GameEvent[] = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+
+  it("open a machine with its plan, which pays for the first one; more cost money and items", () => {
+    const w = eraTwo();
+    const kiln = cat.machineId("kiln")!;
+    expect(machineUnlocked(w, kiln)).toBe(false);
+    w.setItem(mid + 2, mid + 2, id("plan:kiln"));
+    w.discover(id("plan:kiln"));
+    expect(machineUnlocked(w, kiln)).toBe(true);
+    expect(machineCost(w, kiln)).toMatchObject({ items: [{ item: id("plan:kiln"), count: 1 }] });
+    expect(machineCost(w, kiln).money.every((m) => m === 0)).toBe(true);
+    expect(build(w, kiln, at(0, 1)).kind).toBe("built");
+    expect(w.itemAt(mid + 2, mid + 2)).toBe(-1); // the plan is used up
+    expect(machineCost(w, kiln)).toMatchObject({ items: [{ item: id("clay:3"), count: 1 }] });
+    expect(machineCost(w, kiln).money[1]).toBe(Math.round(7 * MACHINE_PRICE_GROWTH));
+  });
+
+  it("make a spawner touching a store with energy refill twice as fast, using energy per item", () => {
+    const slow = eraTwo();
+    const fast = eraTwo();
+    for (const w of [slow, fast]) {
+      w.discover(id("rock:0"));
+      w.addSpawner(cat.spawnerId("pit")!, mid, mid, 0, 0);
+    }
+    fast.machines[fast.addMachine(cat.machineId("brazier")!, mid + 1, mid)]!.energy = 2;
+    const ticks = slow.refillTicks[cat.spawnerId("pit")!]!;
+    run(slow, ticks * 2);
+    run(fast, ticks * 2);
+    const pit = (w: World) => w.spawners.find((s) => s.x === mid && s.y === mid)!;
+    expect(pit(slow).stock).toBe(2);
+    // Twice as fast while the energy lasts (one per item), then as usual.
+    expect(fast.machines[0]!.energy).toBe(0);
+    expect(pit(fast).stock).toBe(3);
+  });
+
+  it("refill boosted spawners the same when quiet ticks are skipped", () => {
+    const make = () => {
+      const w = eraTwo();
+      w.discover(id("rock:0"));
+      w.addSpawner(cat.spawnerId("pit")!, mid, mid, 0, 0);
+      w.machines[w.addMachine(cat.machineId("brazier")!, mid + 1, mid)]!.energy = 5;
+      return w;
+    };
+    const a = make();
+    const b = make();
+    run(a, 300);
+    while (b.tick < 300) {
+      const quiet = Math.min(quietTicks(b) - 1, 300 - b.tick);
+      if (quiet > 0) skip(b, quiet);
+      else step(b);
+    }
+    expect(b.toSave()).toEqual(a.toSave());
+  });
+
+  it("count a goal machine's runs in a row, make the goal after enough, and start over after a long wait", () => {
+    const w = eraTwo();
+    w.discover(id("rock:0"));
+    const yard = w.addMachine(cat.machineId("yard")!, mid, mid);
+    const m = w.machines[yard]!;
+    const feed = () => (m.buffer = m.buffer.map((_, i) => m.counts[i]!));
+    const second = TICKS_PER_SECOND;
+    feed();
+    let events = run(w, second + 1);
+    expect(events).toContainEqual({ kind: "ran", machine: yard, streak: 1 });
+    // Waiting longer than 2 s for inputs starts the count over.
+    run(w, 3 * second);
+    expect(m.streak).toBe(0);
+    for (let i = 0; i < 3; i++) {
+      feed();
+      events = run(w, second + 1);
+    }
+    expect(events.some((e) => e.kind === "made" && e.item === id("goal:yard"))).toBe(true);
+    expect(w.discovered[id("goal:yard")]).toBe(1);
+    expect(m.streak).toBe(0);
+  });
+
+  it("keep a goal machine's count in a save", () => {
+    const w = eraTwo();
+    w.discover(id("rock:0"));
+    const m = w.machines[w.addMachine(cat.machineId("yard")!, mid, mid)]!;
+    m.streak = 2;
+    m.idle = 5;
+    const back = World.fromSave(cat, w.toSave());
+    expect([back.machines[0]!.streak, back.machines[0]!.idle]).toEqual([2, 5]);
   });
 });
