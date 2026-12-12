@@ -34,8 +34,8 @@ export type GameEvent =
     }
   | { readonly kind: "spawner-made"; readonly from: At; readonly to: At; readonly spawner: number; readonly found: boolean }
   | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number; readonly found: boolean }
-  | { readonly kind: "empty"; readonly at: At }
-  | { readonly kind: "full"; readonly at: At }
+  /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
+  | { readonly kind: "refused"; readonly at: At | null; readonly reason: Reason }
   /** `count` items sold together (more than one from a container). */
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
   /** Loose items sold off the land in one go (Declutter, or every copy of one item): `money` per era index. */
@@ -63,7 +63,31 @@ export type GameEvent =
   /** The player researched with a top item: its chain's perk grew a step (now `count` items in). */
   | { readonly kind: "researched"; readonly at: At; readonly item: number; readonly chain: number; readonly count: number };
 
+/**
+ * Why an action the player asked for can't be done: a spawner or container
+ * is empty; there is no free tile nearby for what it gives; a cost can't be
+ * paid (`short`, see shortOf); a structure is locked in place; a start
+ * spawner can't be sold; or no free land of a structure's size is left.
+ */
+export type Reason =
+  | { readonly why: "empty"; readonly refills: boolean }
+  | { readonly why: "full" }
+  | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
+  | { readonly why: "locked" }
+  | { readonly why: "unsellable" }
+  | { readonly why: "noRoom"; readonly size: number };
+
 const NONE: GameEvent = { kind: "none" };
+
+function refused(at: At | null, reason: Reason): GameEvent {
+  return { kind: "refused", at, reason };
+}
+
+/** A refusal for a cost the player can't pay, or null when they can. */
+function unpaid(w: World, cost: Cost, at: At | null = null): GameEvent | null {
+  const short = shortOf(w, cost);
+  return short ? refused(at, { why: "short", short }) : null;
+}
 
 /** What dragging `from` onto `to` would do, without doing it. */
 export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
@@ -264,9 +288,9 @@ function openEra(w: World, at: At): At[] {
 export function tap(w: World, at: At): GameEvent {
   const box = w.containerAt(at.x, at.y);
   if (box >= 0) {
-    if (w.containers[box]!.count <= 0) return { kind: "empty", at };
+    if (w.containers[box]!.count <= 0) return refused(at, { why: "empty", refills: false });
     const to = nearestFree(w, at);
-    if (!to) return { kind: "full", at };
+    if (!to) return refused(at, { why: "full" });
     const item = unstore(w, box);
     w.setItem(to.x, to.y, item);
     return { kind: "taken", from: at, to, item, container: box };
@@ -274,9 +298,9 @@ export function tap(w: World, at: At): GameEvent {
   const index = w.spawnerAt(at.x, at.y);
   if (index < 0) return NONE;
   const s = w.spawners[index]!;
-  if (s.stock <= 0) return { kind: "empty", at };
+  if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
   const to = nearestFree(w, at);
-  if (!to) return { kind: "full", at };
+  if (!to) return refused(at, { why: "full" });
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
   w.setItem(to.x, to.y, item);
@@ -520,9 +544,11 @@ export function refund(w: World, at: At): Refund | null {
  */
 export function sellAt(w: World, at: At): GameEvent {
   if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
-  const r = refund(w, at);
   const s = w.structure(at.x, at.y);
-  if (!r || !s || s.thing.locked) return NONE;
+  if (!s) return NONE;
+  if (s.thing.locked) return refused(at, { why: "locked" });
+  const r = refund(w, at);
+  if (!r) return refused(at, { why: "unsellable" });
   const origin = { x: s.x, y: s.y };
   const { key, size } = s;
   w.removeStructure(s);
@@ -664,7 +690,8 @@ export function canPlaceContainer(w: World, kind: number, at: At): boolean {
 export function buildContainer(w: World, kind: number, at: At): GameEvent {
   if (!canPlaceContainer(w, kind, at)) return NONE;
   const cost = containerCost(w, kind);
-  if (!canPay(w, cost)) return NONE;
+  const no = unpaid(w, cost, at);
+  if (no) return no;
   pay(w, cost);
   const container = w.addContainer(kind, at.x, at.y);
   return { kind: "placed", at, container, cost: cost.money[w.cat.containers[kind]!.era]! };
@@ -687,7 +714,9 @@ export function upgradeCost(w: World, index: number): Cost | null {
 export function upgradeContainer(w: World, index: number): GameEvent {
   const c = w.containers[index];
   const cost = c ? upgradeCost(w, index) : null;
-  if (!c || !cost || !canPay(w, cost)) return NONE;
+  if (!c || !cost) return NONE;
+  const no = unpaid(w, cost, { x: c.x, y: c.y });
+  if (no) return no;
   pay(w, cost);
   c.level++;
   return { kind: "upgraded", container: index, cost: cost.money[w.cat.containers[c.kind]!.era]! };
@@ -717,7 +746,8 @@ export function plotCost(w: World): Cost {
 export function buyPlot(w: World, px: number, py: number): GameEvent {
   if (!canBuyPlot(w, px, py)) return NONE;
   const cost = plotCost(w);
-  if (!canPay(w, cost)) return NONE;
+  const no = unpaid(w, cost);
+  if (no) return no;
   pay(w, cost);
   w.plots[py * PLOTS + px] = 1;
   return { kind: "plot", px, py, cost: cost.money[w.era]! };
@@ -767,7 +797,9 @@ export function hintCost(w: World, era: number): Cost | null {
 export function buyHint(w: World, era: number): GameEvent {
   const r = nextHint(w, era);
   const cost = hintCost(w, era);
-  if (!r || !cost || !canPay(w, cost)) return NONE;
+  if (!r || !cost) return NONE;
+  const no = unpaid(w, cost);
+  if (no) return no;
   pay(w, cost);
   w.hints.add(r.key);
   return { kind: "hint", recipe: r.key, era, cost: cost.money[era]! };
@@ -827,7 +859,8 @@ export function machineCost(w: World, kind: number): Cost {
 export function build(w: World, kind: number, at: At): GameEvent {
   if (!canBuild(w, kind, at)) return NONE;
   const cost = machineCost(w, kind);
-  if (!canPay(w, cost)) return NONE;
+  const no = unpaid(w, cost, at);
+  if (no) return no;
   pay(w, cost);
   const machine = w.addMachine(kind, at.x, at.y);
   return { kind: "built", at, machine, cost: cost.money[w.cat.machines[kind]!.era]! };
@@ -1183,6 +1216,31 @@ export function nearestFree(w: World, at: At, count = Infinity): At | null {
     if (x >= 0 && y >= 0 && x < MAP && y < MAP && w.free(x, y)) return { x, y };
   }
   return null;
+}
+
+/** A structure the player can buy: a machine or container kind. */
+export interface Buyable {
+  readonly type: "machine" | "container";
+  readonly kind: number;
+}
+
+/** What the next one of a buyable structure costs. */
+export function buyableCost(w: World, b: Buyable): Cost {
+  return b.type === "machine" ? machineCost(w, b.kind) : containerCost(w, b.kind);
+}
+
+/**
+ * The player buys a structure and it goes on the free land nearest `near`
+ * (in tiles, fractions allowed; see freeSpot), or is refused: when it
+ * can't be paid for, or no free land of its size is left.
+ */
+export function buyNear(w: World, b: Buyable, near: { x: number; y: number }): GameEvent {
+  const no = unpaid(w, buyableCost(w, b));
+  if (no) return no;
+  const size = b.type === "machine" ? w.cat.machines[b.kind]!.size : 1;
+  const spot = freeSpot(w, size, near);
+  if (!spot) return refused(null, { why: "noRoom", size });
+  return b.type === "machine" ? build(w, b.kind, spot) : buildContainer(w, b.kind, spot);
 }
 
 /**

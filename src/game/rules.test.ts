@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -150,6 +150,20 @@ describe("costs", () => {
     const digger = cat.machineId("digger")!;
     expect(machineCost(w, digger).money[cat.machines[digger]!.era]).toBe(machinePrice(w, digger));
     expect(plotCost(w).money[w.era]).toBe(plotPrice(w));
+  });
+});
+
+describe("buyNear", () => {
+  it("places a bought structure on the free land nearest a point, or says why it can't", () => {
+    const w = world();
+    const box = { type: "container", kind: cat.containerId("box")! } as const;
+    expect(buyNear(w, box, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } });
+    w.currencies[0] = 1000;
+    const e = buyNear(w, box, { x: mid + 0.5, y: mid + 0.5 });
+    expect(e).toMatchObject({ kind: "placed", at: { x: mid, y: mid } });
+    // A 2 × 2 press with no 2 × 2 spot left.
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y) && (x + y) % 2 === 0) w.setItem(x, y, 0);
+    expect(buyNear(w, { type: "machine", kind: cat.machineId("press")! }, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "noRoom", size: 2 } });
   });
 });
 
@@ -313,7 +327,7 @@ describe("spawners", () => {
     const w = world();
     const events = Array.from({ length: 5 }, () => tap(w, at(-1, -1)));
     expect(events.slice(0, 4).every((e) => e.kind === "spawn")).toBe(true);
-    expect(events[4]!.kind).toBe("empty");
+    expect(events[4]).toMatchObject({ kind: "refused", reason: { why: "empty", refills: true } });
     // The four nearest tiles: up, left, right, down (reading order on ties).
     const spots = events.slice(0, 4).map((e) => (e.kind === "spawn" ? [e.to.x - mid, e.to.y - mid] : null));
     expect(spots).toEqual([[-1, -2], [-2, -1], [0, -1], [-1, 0]]);
@@ -354,7 +368,7 @@ describe("spawners", () => {
   it("report a full map", () => {
     const w = world();
     for (let y = mid - 4; y < mid + 4; y++) for (let x = mid - 4; x < mid + 4; x++) if (w.free(x, y)) w.setItem(x, y, id("rock:0"));
-    expect(tap(w, at(-1, -1)).kind).toBe("full");
+    expect(tap(w, at(-1, -1))).toMatchObject({ kind: "refused", reason: { why: "full" } });
     expect(nearestFree(w, at(0, 0))).toBeNull();
   });
 });
@@ -405,7 +419,7 @@ describe("selling and land", () => {
     expect(plotPrice(w)).toBeGreaterThan(first);
     expect(w.owned(mid + 4, mid)).toBe(true);
     w.currencies[0] = 0;
-    expect(buyPlot(w, c + 2, c).kind).toBe("none");
+    expect(buyPlot(w, c + 2, c)).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } });
   });
 });
 
@@ -556,7 +570,7 @@ describe("machines", () => {
     expect(build(w, digger, at(-4, 2)).kind).toBe("none"); // taken
     expect(build(w, digger, at(-5, 2)).kind).toBe("none"); // not owned
     w.currencies[0] = 1;
-    expect(build(w, digger, at(0, 2)).kind).toBe("none"); // too dear
+    expect(build(w, digger, at(0, 2))).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } }); // too dear
   });
 
   it("need their whole footprint free", () => {
@@ -876,7 +890,7 @@ describe("recipe hints", () => {
   it("need the currency, then reveal the recipe and price the next by its ingredients", () => {
     const w = world();
     const price = hintPrice(w, 0);
-    expect(buyHint(w, 0).kind).toBe("none");
+    expect(buyHint(w, 0)).toMatchObject({ kind: "refused", reason: { why: "short" } });
     w.currencies[0] = 100;
     expect(buyHint(w, 0)).toEqual({ kind: "hint", recipe: "rock:1+wood:1", era: 0, cost: price });
     expect(w.currencies[0]).toBe(100 - price);
@@ -1015,10 +1029,10 @@ describe("item costs", () => {
     expect(machineItems(w, eater)).toEqual([]);
     expect(build(w, eater, at(1, 1)).kind).toBe("built");
     expect(machineItems(w, eater)).toEqual([{ item: id("rock:1"), count: 2 }]);
-    expect(build(w, eater, at(2, 2)).kind).toBe("none");
+    expect(build(w, eater, at(2, 2))).toMatchObject({ kind: "refused", reason: { why: "short", short: { item: { item: id("rock:1"), count: 2 } } } });
     w.setItem(mid - 3, mid + 3, id("rock:1"));
     expect(missingItem(w, machineItems(w, eater))).toEqual({ item: id("rock:1"), count: 2 });
-    expect(build(w, eater, at(2, 2)).kind).toBe("none");
+    expect(build(w, eater, at(2, 2))).toMatchObject({ kind: "refused", reason: { why: "short", short: { item: { item: id("rock:1"), count: 2 } } } });
     expect(w.itemAt(mid - 3, mid + 3)).toBe(id("rock:1")); // nothing taken when it can't be bought
   });
 
@@ -1052,7 +1066,7 @@ describe("item costs", () => {
       expect(buy(i).kind).toBe("plot");
     }
     expect(plotItems(w)).toEqual([{ item: id("wood:2"), count: 1 }]);
-    expect(buy(4).kind).toBe("none");
+    expect(buy(4)).toMatchObject({ kind: "refused", reason: { why: "short", short: { item: { item: id("wood:2") } } } });
     w.setItem(mid, mid, id("wood:2"));
     expect(buy(4).kind).toBe("plot");
     expect(w.itemAt(mid, mid)).toBe(-1);
@@ -1107,7 +1121,7 @@ describe("containers", () => {
     expect(tap(w, at(0, 0))).toMatchObject({ kind: "taken", item: id("rock:0") });
     tap(w, at(0, 0));
     expect(w.containers[0]).toMatchObject({ item: -1, count: 0 });
-    expect(tap(w, at(0, 0)).kind).toBe("empty");
+    expect(tap(w, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "empty", refills: false } });
     // Empty, it takes any kind again.
     expect(drag(w, at(3, 0), at(0, 0)).kind).toBe("stored");
   });
@@ -1220,7 +1234,7 @@ describe("selling anything", () => {
     const half = Math.floor((salePrice(w, id("rock:3")) + salePrice(w, id("tool:0"))) * SELL_BACK);
     expect(half).toBeGreaterThan(0);
     expect(refund(w, at(-1, -1))).toBeNull(); // the start spawner
-    expect(sellAt(w, at(-1, -1)).kind).toBe("none");
+    expect(sellAt(w, at(-1, -1))).toMatchObject({ kind: "refused", reason: { why: "unsellable" } });
     const before = w.currencies[0]!;
     expect(sellAt(w, at(1, 0))).toMatchObject({ kind: "dismantled", at: at(1, 0), key: "quarry", items: [] });
     expect(w.currencies[0]).toBe(before + half);
@@ -1320,7 +1334,7 @@ describe("locks", () => {
       expect(w.lockedAt(t.x, t.y)).toBe(true);
       expect(dropKind(w, t, at(3, -3))).toBe("none");
       expect(drag(w, t, at(3, -3)).kind).toBe("none");
-      expect(sellAt(w, t).kind).toBe("none");
+      expect(sellAt(w, t)).toMatchObject({ kind: "refused", reason: { why: "locked" } });
       // Its price still shows, for the panel.
       expect(refund(w, t)).not.toBeNull();
     }

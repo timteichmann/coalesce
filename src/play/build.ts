@@ -16,21 +16,13 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
-import { canPay, containerCost, containerUnlocked, itemsHeld, machineCost, machineUnlocked, type Cost } from "../game/rules.ts";
+import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, type Buyable } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import { BUTTON_H, CLOSE_SIZE, closeButton, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
-export interface BuildEntry {
-  readonly type: "machine" | "container";
-  readonly kind: number;
-}
-
-/** What the next one of a drawer entry costs. */
-export function entryCost(w: World, e: BuildEntry): Cost {
-  return e.type === "machine" ? machineCost(w, e.kind) : containerCost(w, e.kind);
-}
+export type BuildEntry = Buyable;
 
 /** What the drawer's buttons do; the scene supplies them. */
 export interface DrawerActions {
@@ -172,7 +164,7 @@ export class BuildDrawer {
   private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
     const cat = w.cat;
     const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
-    const c = entryCost(w, e);
+    const c = buyableCost(w, e);
     const era = this.era(w, e);
     const cost = c.money[era]!;
     const items = c.items;

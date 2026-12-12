@@ -40,19 +40,16 @@ import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import {
-  build,
-  buildContainer,
   buyHint,
+  buyNear,
   buyPlot,
+  type Reason,
   canPay,
   plotCost,
-  shortOf,
   upgradeCost,
-  type Cost,
   canBuyPlot,
   drag,
   dropKind,
-  freeSpot,
   knownPartners,
   edgeTiles,
   footprint,
@@ -87,7 +84,7 @@ import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
-import { BuildDrawer, costItems, entryCost, type BuildEntry } from "./build.ts";
+import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
@@ -200,9 +197,8 @@ export class GameScene implements Scene {
     () => audio.play("button"),
     (era) => {
       const e = buyHint(this.world, era);
-      if (e.kind === "none") audio.play("error");
-      else this.apply(e);
-      return e.kind !== "none";
+      this.apply(e);
+      return e.kind === "hint";
     },
   );
   private readonly drawer = new BuildDrawer();
@@ -617,12 +613,7 @@ export class GameScene implements Scene {
       return;
     }
     if (h.kind === "pan") return;
-    if (this.overSell(p)) {
-      const e = sellAt(w, h.from);
-      if (e.kind !== "none") return this.apply(e, held);
-      audio.play("error");
-      return this.say(t("Start spawners can't be sold"));
-    }
+    if (this.overSell(p)) return this.apply(sellAt(w, h.from), held);
     // Where the lifted item was let go, so what it goes into takes it from there.
     this.released = this.heldCorner(p);
     this.apply(drag(w, h.from, this.dropAt(p)), held);
@@ -674,41 +665,38 @@ export class GameScene implements Scene {
     return true;
   }
 
-  private entrySize(e: BuildEntry): number {
-    return e.type === "machine" ? this.world.cat.machines[e.kind]!.size : 1;
-  }
-
   /**
    * Buys a structure from the build drawer: it goes on the free land
    * nearest the middle of the screen, the drawer shuts and the new
    * structure is selected, so the player can drag it where they want it.
    */
   private buy(entry: BuildEntry): void {
-    const w = this.world;
-    const machine = entry.type === "machine";
-    const cost = entryCost(w, entry);
-    if (!canPay(w, cost)) {
-      audio.play("error");
-      return this.cantPay(cost);
-    }
-    const spot = freeSpot(w, this.entrySize(entry), { x: this.cam.x / TILE, y: this.cam.y / TILE });
-    if (!spot) {
-      audio.play("error");
-      return this.say(machine ? t("No free land of its size") : t("No free tile left"));
-    }
-    this.drawer.open = false;
-    this.apply(machine ? build(w, entry.kind, spot) : buildContainer(w, entry.kind, spot));
+    const e = buyNear(this.world, entry, { x: this.cam.x / TILE, y: this.cam.y / TILE });
+    if (e.kind !== "refused") this.drawer.open = false;
+    this.apply(e);
   }
 
-  /** Says why a cost can't be paid: an item missing, else not enough of a currency. */
-  private cantPay(cost: Cost): void {
+  /** What the player is told when something is refused. */
+  private why(r: Reason): string {
     const w = this.world;
-    const short = shortOf(w, cost);
-    if (!short) return;
-    if ("item" in short) {
-      const name = tr(w.cat.name[short.item.item]!);
-      this.say(t("Needs {item}", { item: short.item.count > 1 ? `${short.item.count}x ${name}` : name }));
-    } else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[short.era]!.currency) }));
+    switch (r.why) {
+      case "empty":
+        return r.refills ? t("Empty: it refills over time") : t("Empty");
+      case "full":
+        return t("No free space nearby");
+      case "locked":
+        return t("Unlock it to sell it");
+      case "unsellable":
+        return t("Can't be sold");
+      case "noRoom":
+        return r.size > 1 ? t("No free land of its size") : t("No free tile left");
+      case "short": {
+        const s = r.short;
+        if ("era" in s) return t("Not enough {currency}", { currency: tr(w.cat.eras[s.era]!.currency) });
+        const name = tr(w.cat.name[s.item.item]!);
+        return t("Needs {item}", { item: s.item.count > 1 ? `${s.item.count}x ${name}` : name });
+      }
+    }
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
@@ -787,9 +775,10 @@ export class GameScene implements Scene {
         return this.record({ kind: "spawner", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
       case "spawn":
         return this.record({ kind: "spawn", ...item(e.item), ...base });
-      case "empty":
-      case "full":
-        return this.record({ kind: e.kind, ...structureAt(e.at), ...base });
+      case "refused":
+        // Taps on an empty spawner or with no room around are counted; other refusals aren't play.
+        if ((e.reason.why === "empty" || e.reason.why === "full") && e.at) return this.record({ kind: e.reason.why, ...structureAt(e.at), ...base });
+        return;
       case "move":
       case "swap": {
         // After the action the dragged thing sits on `to`.
@@ -861,13 +850,9 @@ export class GameScene implements Scene {
         this.fx.tapSpawner(e.from);
         this.fx.fly(e.item, e.from, e.to);
         break;
-      case "empty":
+      case "refused":
         audio.play("error");
-        this.say(t("Empty: it refills over time"));
-        return;
-      case "full":
-        audio.play("error");
-        this.say(t("No free space nearby"));
+        this.say(this.why(e.reason));
         return;
       case "researched":
         audio.play("buy");
@@ -1667,7 +1652,7 @@ export class GameScene implements Scene {
     const cost = c.money[w.era]!;
     const items = c.items;
     gfx.sprite(HAMMER, 4 + Math.floor((36 - HAMMER.width) / 2), py + 6 + Math.floor((36 - HAMMER.height) / 2));
-    const left = labelButton(gfx, style, t("Buy {n}", { n: cost }), right, py + 16, this.buttons, () => this.buyOffered(plot), {
+    const left = labelButton(gfx, style, t("Buy {n}", { n: cost }), right, py + 16, this.buttons, () => this.apply(buyPlot(w, plot.px, plot.py)), {
       icon: coinIcon(era.id),
       dim: !canPay(w, c),
     });
@@ -1792,7 +1777,7 @@ export class GameScene implements Scene {
       const one = paid.length <= 1;
       const era = one && paid[0] ? paid[0].era : w.era;
       const label = one ? String(paid[0]?.amount ?? 0) : t("Sell");
-      left = labelButton(gfx, style, label, right, py + 16, this.buttons, () => this.sellSpawner(index), one ? { icon: coinIcon(cat.eras[era]!.id), dim: s.locked } : { dim: s.locked });
+      left = labelButton(gfx, style, label, right, py + 16, this.buttons, () => this.apply(sellAt(w, { x: w.spawners[index]!.x, y: w.spawners[index]!.y })), one ? { icon: coinIcon(cat.eras[era]!.id), dim: s.locked } : { dim: s.locked });
     }
     const width = left - tx - 4;
     gfx.text(clip(gfx, tr(cat.spawners[s.kind]!.name), width), tx, py + 5, text);
@@ -1827,7 +1812,7 @@ export class GameScene implements Scene {
     const upItems = upCost?.items ?? [];
     let upLeft =
       upCost
-        ? labelButton(gfx, style, String(up), right, py + 5, this.buttons, () => this.upgradeBox(index), {
+        ? labelButton(gfx, style, String(up), right, py + 5, this.buttons, () => this.apply(upgradeContainer(w, index)), {
             icon: UP,
             dim: !canPay(w, upCost),
           })
@@ -1853,33 +1838,6 @@ export class GameScene implements Scene {
     const gw = Math.max(16, Math.min(sellLeft - 4 - gx, 60));
     gfx.text(`${c.count}/${cap}`, gx, iy + 3, { ...text, font: SMALL });
     meter(gfx, gx, iy + 11, gw, 6, c.count / cap, gauge(c.count / cap, "stuck"));
-  }
-
-  /** Buys the land on offer, or says why not. */
-  private buyOffered(plot: { px: number; py: number }): void {
-    const w = this.world;
-    const e = buyPlot(w, plot.px, plot.py);
-    if (e.kind !== "none") return this.apply(e);
-    audio.play("error");
-    this.cantPay(plotCost(w));
-  }
-
-  /** Sells a spawner from its panel, unless it is locked in place. */
-  private sellSpawner(index: number): void {
-    const s = this.world.spawners[index]!;
-    if (!s.locked) return this.apply(sellAt(this.world, { x: s.x, y: s.y }));
-    audio.play("error");
-    this.say(t("Unlock it to sell it"));
-  }
-
-  /** Upgrades a container, or says why not. */
-  private upgradeBox(index: number): void {
-    const w = this.world;
-    const e = upgradeContainer(w, index);
-    if (e.kind !== "none") return this.apply(e);
-    audio.play("error");
-    const cost = upgradeCost(w, index);
-    if (cost) this.cantPay(cost);
   }
 
   /**
@@ -1935,7 +1893,7 @@ export class GameScene implements Scene {
     const cost = c.money[w.era]!;
     const items = c.items;
     gfx.sprite(HAMMER, sx + Math.floor((36 - HAMMER.width) / 2), sy + Math.floor((36 - HAMMER.height) / 2));
-    s.button(t("Buy {n}", { n: cost }), () => this.buyOffered(plot), {
+    s.button(t("Buy {n}", { n: cost }), () => this.apply(buyPlot(w, plot.px, plot.py)), {
       icon: coinIcon(cat.eras[w.era]!.id),
       dim: !canPay(w, c),
     });
@@ -2016,7 +1974,7 @@ export class GameScene implements Scene {
     const upCost = upgradeCost(w, index);
     const upItems = upCost?.items ?? [];
     if (upCost) {
-      s.button(String(upCost.money[kind.era]!), () => this.upgradeBox(index), { icon: UP, dim: !canPay(w, upCost) });
+      s.button(String(upCost.money[kind.era]!), () => this.apply(upgradeContainer(w, index)), { icon: UP, dim: !canPay(w, upCost) });
       // The items the upgrade costs too, over its button.
       if (upItems.length > 0) s.above(16, (y) => itemCost(gfx, style, costItems(w, upItems), s.cx, y, "center"));
     } else s.above(8, (y) => gfx.text(t("Max"), s.cx, y, { key: style.accent, shadow: style.shadow, align: "center" }));
@@ -2045,9 +2003,9 @@ export class GameScene implements Scene {
     // Paid in one currency, the button shows the price; else the currencies are listed over it.
     if (r && paid.length <= 1) {
       const era = paid[0]?.era ?? w.era;
-      s.button(String(paid[0]?.amount ?? 0), () => this.sellSpawner(index), { icon: coinIcon(cat.eras[era]!.id), dim: sp.locked });
+      s.button(String(paid[0]?.amount ?? 0), () => this.apply(sellAt(w, { x: w.spawners[index]!.x, y: w.spawners[index]!.y })), { icon: coinIcon(cat.eras[era]!.id), dim: sp.locked });
     } else if (r) {
-      s.button(t("Sell"), () => this.sellSpawner(index), { dim: sp.locked });
+      s.button(t("Sell"), () => this.apply(sellAt(w, { x: w.spawners[index]!.x, y: w.spawners[index]!.y })), { dim: sp.locked });
       const chips = paid.map((m) => {
         const coin = coinIcon(cat.eras[m.era]!.id);
         return { w: coin.width + 2 + gfx.measureText(String(m.amount), SMALL), draw: (x: number, y: number) => price(gfx, style, coin, m.amount, x, y, true) };
