@@ -39,6 +39,10 @@ export interface MachineKind {
   /** Item id that must be discovered before it can be bought, or -1. */
   readonly unlock: number;
   readonly size: number;
+  /** Energy used per run, from a camp touching it; 0 if it needs none. */
+  readonly energy: number;
+  /** For a camp: the energy it fills up to; 0 for any other machine. */
+  readonly camp: number;
 }
 
 export interface ContainerKind {
@@ -97,6 +101,8 @@ export interface Catalog {
   readonly chains: readonly ChainInfo[];
   /** Per item id: its chain's index in `chains`. */
   readonly chain: readonly number[];
+  /** Per item id: energy it gives a camp, or 0 if it isn't food. */
+  readonly food: readonly number[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
   machineId(key: string): number | undefined;
@@ -163,6 +169,16 @@ export function compile(eras: readonly EraDef[]): Catalog {
     return id;
   };
 
+  const food = key.map(() => 0);
+  for (const e of eras) {
+    for (const f of e.food ?? []) {
+      const first = ids.get(`${f.chain}:0`);
+      if (first === undefined) throw new Error(`era "${e.id}" food: unknown chain "${f.chain}"`);
+      if (!(f.energy > 0)) throw new Error(`era "${e.id}" food "${f.chain}": energy must be > 0`);
+      for (let l = 0; l < LEVELS; l++) food[first + l] = f.energy * 2 ** l;
+    }
+  }
+
   const spawners: SpawnerKind[] = [];
   const spawnerIds = new Map<string, number>();
   eras.forEach((e, ei) => {
@@ -218,7 +234,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
     for (const m of e.machines ?? []) {
       const where = `machine "${m.id}"`;
       if (machineIds.has(m.id)) throw new Error(`${where} defined twice`);
-      if (!(m.time > 0) || !(m.price >= 0)) throw new Error(`${where} needs time > 0 and price ≥ 0`);
+      const camp = m.camp?.capacity ?? 0;
+      if (m.camp) {
+        if (!(camp > 0)) throw new Error(`${where}: a camp needs capacity > 0`);
+        if (m.workbench || m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: a camp has no inputs, output or energy use`);
+      } else if (!(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
+      if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
+      const energy = m.energy ?? 0;
+      if (!Number.isInteger(energy) || energy < 0) throw new Error(`${where}: energy must be a whole number ≥ 0`);
       const size = m.size ?? 1;
       if (!Number.isInteger(size) || size < 1 || size > 3) throw new Error(`${where}: size must be 1 to 3`);
       const inputs = m.inputs.map((i) => item(i.item, where));
@@ -229,7 +252,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       });
       const workbench = m.workbench === true;
       if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
-      if (!workbench && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (!workbench && !m.camp && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.output === undefined ? -1 : item(m.output, where);
       // The frontier rule: by default a machine opens once the level above its output has been made.
       let unlock = -1;
@@ -244,10 +267,12 @@ export function compile(eras: readonly EraDef[]): Catalog {
         counts,
         output,
         workbench,
-        workTicks: Math.max(1, Math.round(m.time * TICKS_PER_SECOND)),
+        workTicks: Math.max(1, Math.round((m.time ?? 1) * TICKS_PER_SECOND)),
         price: m.price,
         unlock,
         size,
+        energy,
+        camp,
       });
     }
   });
@@ -314,6 +339,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     recipes: recipeList,
     chains,
     chain,
+    food,
     start,
     starts,
     fromGoal,

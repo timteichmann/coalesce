@@ -713,6 +713,83 @@ describe("recipe hints", () => {
   });
 });
 
+describe("energy", () => {
+  const camp = cat.machineId("camp")!;
+  const eater = cat.machineId("eater")!;
+  const run = (w: World, n: number) => {
+    const out: GameEvent[] = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+  /** A world with the eater at (1, 1) and, if asked, a camp right of it at (2, 1) holding `energy`. */
+  function setup(energy?: number): World {
+    const w = world();
+    w.currencies[0] = 100;
+    w.discover(id("wood:0"));
+    build(w, eater, at(1, 1));
+    if (energy !== undefined) {
+      build(w, camp, at(2, 1));
+      w.machines[1]!.energy = energy;
+    }
+    return w;
+  }
+
+  it("stops a machine that needs energy with no camp touching it", () => {
+    const w = setup();
+    expect(run(w, 40).some((e) => e.kind === "made")).toBe(false);
+    expect(machineStatus(w, 0)).toBe("hungry");
+  });
+
+  it("runs a machine on a camp's energy, a run's worth at a time", () => {
+    const w = setup(4);
+    run(w, 1);
+    expect(w.machines[1]!.energy).toBe(2);
+    expect(machineStatus(w, 0)).toBe("working");
+    const made = run(w, 2 * TICKS_PER_SECOND + 1).filter((e) => e.kind === "made");
+    expect(made).toHaveLength(2);
+    expect(w.machines[1]!.energy).toBe(0);
+    expect(machineStatus(w, 0)).toBe("hungry");
+  });
+
+  it("feeds a camp food lying next to it, but nothing else, until it is full", () => {
+    const w = setup(0);
+    // Left of the camp is the eater; below, above and right of it are free.
+    w.setItem(mid + 2, mid + 2, id("rock:1")); // 2 energy
+    w.setItem(mid + 3, mid + 1, id("wood:1")); // not food
+    w.setItem(mid + 2, mid, id("rock:2")); // 4 energy
+    run(w, PULL_TICKS * 4);
+    expect(w.itemAt(mid + 3, mid + 1)).toBe(id("wood:1"));
+    expect(w.itemAt(mid + 2, mid + 2)).toBe(-1);
+    expect(w.itemAt(mid + 2, mid)).toBe(-1);
+  });
+
+  it("takes food dropped on it by hand, and refuses what isn't food", () => {
+    const w = setup(0);
+    w.setItem(mid, mid + 3, id("rock:2"));
+    w.setItem(mid + 1, mid + 3, id("wood:2"));
+    expect(dropKind(w, at(1, 3), at(2, 1))).toBe("none");
+    expect(drag(w, at(0, 3), at(2, 1))).toMatchObject({ kind: "fed", machine: 1 });
+    expect(w.machines[1]!.energy).toBe(4);
+  });
+
+  it("is handed food straight from a machine beside it", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    w.discover(id("rock:1"));
+    build(w, cat.machineId("digger")!, at(1, 1)); // makes rock:0
+    build(w, camp, at(1, 2)); // right below it
+    const made = run(w, TICKS_PER_SECOND + 1).filter((e) => e.kind === "made");
+    expect(made[0]).toMatchObject({ into: 1 });
+    expect(w.machines[1]!.energy).toBe(1);
+  });
+
+  it("survives a save", () => {
+    const w = setup(3);
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.machines[1]!.energy).toBe(3);
+  });
+});
+
 describe("containers", () => {
   const box = cat.containerId("box")!;
   const digger = cat.machineId("digger")!;

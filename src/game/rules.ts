@@ -115,8 +115,38 @@ function machineDropOrigin(w: World, index: number, from: At, to: At): At {
 /** The input slot of a machine that takes an item and has room for it, or -1. */
 function room(w: World, index: number, item: number): number {
   const m = w.machines[index]!;
+  // A camp takes any food while it isn't full.
+  const camp = w.cat.machines[m.kind]!.camp;
+  if (camp > 0) return w.cat.food[item]! > 0 && m.energy < camp ? 0 : -1;
   const slot = m.inputs.indexOf(item);
   return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
+}
+
+/** Puts an item into a machine's input slot from room(); a camp turns food into energy. */
+function put(w: World, index: number, slot: number, item: number): void {
+  const m = w.machines[index]!;
+  if (w.cat.machines[m.kind]!.camp > 0) m.energy += w.cat.food[item]!;
+  else m.buffer[slot]!++;
+}
+
+/** Whether a machine reaches for inputs: it has room for some, or it is a camp that isn't full. */
+function wantsInput(w: World, index: number): boolean {
+  const m = w.machines[index]!;
+  const camp = w.cat.machines[m.kind]!.camp;
+  if (camp > 0) return m.energy < camp;
+  return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
+}
+
+/** The first camp straight next to a machine holding at least `energy`, or -1. */
+function feedingCamp(w: World, index: number, energy: number): number {
+  const m = w.machines[index]!;
+  const size = w.cat.machines[m.kind]!.size;
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    const c = w.machineAt(t.x, t.y);
+    if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.camp > 0 && w.machines[c]!.energy >= energy) return c;
+  }
+  return -1;
 }
 
 /** Whether a container has room for an item: it is empty, or holds that item and isn't full. */
@@ -163,7 +193,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
   const a = w.itemAt(from.x, from.y);
   if (kind === "feed") {
     const target = w.machineAt(to.x, to.y);
-    w.machines[target]!.buffer[room(w, target, a)]!++;
+    put(w, target, room(w, target, a), a);
     w.setItem(from.x, from.y, -1);
     return { kind: "fed", from, to, item: a, machine: target };
   }
@@ -508,14 +538,20 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   return { kind: "bench", machine: index, output: m.output };
 }
 
-/** What a machine is doing: unset (a workbench), waiting for inputs, working, or done with no free tile for its output. */
-export type MachineStatus = "unset" | "waiting" | "working" | "blocked";
+/** What a machine is doing: unset (a workbench, or a camp), waiting for inputs, hungry (inputs there, no camp touching it with energy enough), working, or done with no free tile for its output. */
+export type MachineStatus = "unset" | "waiting" | "hungry" | "working" | "blocked";
 
 export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
   if (m.output < 0) return "unset";
-  if (m.progress < 0) return "waiting";
+  if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "hungry" : "waiting";
   return m.progress >= w.workTicks[m.kind]! ? "blocked" : "working";
+}
+
+/** Whether a machine holds every input for a run (a producer always does). */
+function hasInputs(m: Machine): boolean {
+  for (let i = 0; i < m.inputs.length; i++) if (m.buffer[i]! < m.counts[i]!) return false;
+  return true;
 }
 
 const NO_EVENTS: readonly GameEvent[] = [];
@@ -559,7 +595,13 @@ function work(w: World, index: number): GameEvent | null {
   if (m.output < 0) return null; // a workbench not set yet
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
-    for (let i = 0; i < m.inputs.length; i++) if (m.buffer[i]! < m.counts[i]!) return null;
+    if (!hasInputs(m)) return null;
+    // Workers eat: a run takes its energy from a camp touching the machine.
+    if (kind.energy > 0) {
+      const camp = feedingCamp(w, index, kind.energy);
+      if (camp < 0) return null;
+      w.machines[camp]!.energy -= kind.energy;
+    }
     for (let i = 0; i < m.inputs.length; i++) m.buffer[i]! -= m.counts[i]!;
     m.progress = 0;
   }
@@ -573,7 +615,7 @@ function work(w: World, index: number): GameEvent | null {
   else if (w.bonus.double > 0 && random(w.random) < bonusChance(w.bonus.double)) m.extra = true;
   m.progress = m.extra ? ticks : -1;
   const found = w.discover(m.output);
-  if (out.into >= 0) w.machines[out.into]!.buffer[room(w, out.into, m.output)]!++;
+  if (out.into >= 0) put(w, out.into, room(w, out.into, m.output), m.output);
   else if (out.container >= 0) store(w, out.container, m.output);
   else w.setItem(out.at.x, out.at.y, m.output);
   return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found };
@@ -645,7 +687,7 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
  */
 function pull(w: World, index: number): GameEvent | null {
   const m = w.machines[index]!;
-  if (m.output < 0 || !m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs)) return null;
+  if (!wantsInput(w, index)) return null;
   const size = w.cat.machines[m.kind]!.size;
   const into = { x: m.x, y: m.y };
   for (let i = 0; i < 4 * size; i++) {
@@ -654,7 +696,7 @@ function pull(w: World, index: number): GameEvent | null {
     if (item < 0) continue;
     const slot = room(w, index, item);
     if (slot < 0) continue;
-    m.buffer[slot]!++;
+    put(w, index, slot, item);
     w.setItem(t.x, t.y, -1);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
   }
@@ -665,7 +707,7 @@ function pull(w: World, index: number): GameEvent | null {
     const slot = room(w, index, w.containers[box]!.item);
     if (slot < 0) continue;
     const item = unstore(w, box);
-    m.buffer[slot]!++;
+    put(w, index, slot, item);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
   }
   for (let i = 0; i < 4 * size; i++) {
@@ -677,7 +719,7 @@ function pull(w: World, index: number): GameEvent | null {
     const item = takeFromSpawner(w, s);
     const slot = room(w, index, item);
     if (slot >= 0) {
-      m.buffer[slot]!++;
+      put(w, index, slot, item);
       return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
     }
     const spill = nearestFree(w, t, 8);

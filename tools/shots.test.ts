@@ -67,7 +67,7 @@ function journalHint(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | MenuPage): () => Scene {
+function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -88,6 +88,8 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   machine("workbench", -1, 2);
   machine("quern", 0, 2);
   machine("clamp", 1, 2);
+  // A camp beside the workbench, half full.
+  world.machines[machine("camp", -2, 2)]!.energy = 22;
   const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "reed:1", "ore:0", "figures:0", "brick:1"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
   world.recipes.add("clay:1+water:0");
@@ -105,6 +107,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   if (open === "panel") inner.selected = { x: mid, y: mid + 2 };
   if (open === "jar") inner.selected = { x: mid + 3, y: mid + 3 };
   if (open === "item") inner.selected = { x: mid - 4, y: mid - 4 };
+  if (open === "camp") inner.selected = { x: mid - 2, y: mid + 2 };
   if (open === "top") {
     // A top item, its chain researched twice already.
     world.setItem(mid + 3, mid - 3, cat.itemId("clay:6")!);
@@ -114,7 +117,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   }
   if (open === "drawer") inner.drawer.open = true;
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "drawer") (scene as unknown as { menu: Menu }).menu.show(open);
+  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -127,6 +130,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-jar": fireClay("jar"),
   "fire-clay-item": fireClay("item"),
   "fire-clay-top": fireClay("top"),
+  "fire-clay-camp": fireClay("camp"),
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
   title: () => new TitleScene(),

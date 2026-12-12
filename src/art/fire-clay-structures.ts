@@ -6,7 +6,7 @@
 // as their footprint: 16 × 16 for one tile, 32 × 32 for 2 × 2.
 
 import { art } from "./fire-clay.ts";
-import { ASH, BRICK, CHARCOAL, CLAY, FIBRE, FIRE, GRAIN, MALACHITE, POTTERY, SALT, STONE, STRAW, WATER, WOOD } from "./materials.ts";
+import { ASH, BRICK, CHARCOAL, CLAY, FIBRE, FIRE, GRAIN, HIDE, MALACHITE, POTTERY, SALT, STONE, STRAW, WATER, WOOD } from "./materials.ts";
 import type { ItemArt } from "./stone-age.ts";
 
 export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
@@ -161,6 +161,26 @@ export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
 };
 
 export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
+  // A hide tent on poles, its fire in front: where the workers eat.
+  camp: art(
+    [HIDE, WOOD, STONE],
+    `
+    ...&.....&......
+    ....&...&.......
+    .....&.&........
+    .....%%%........
+    ....%%%%%.......
+    ...%%%%%%%......
+    ..%%%%0%%%%.....
+    .%%%%%00%%%%....
+    %%%%%%00%%%%%.B.
+    %%%%%%00%%%%zAB.
+    .......&&..zAsAz
+    ......@@@@.sszsr
+    ......@&&&&&&&@.
+    .......@@@@@@@..
+    `,
+  ),
   workbench: art(
     [WOOD, STONE],
     `

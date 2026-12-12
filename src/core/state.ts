@@ -30,6 +30,8 @@ export interface SavedMachine {
   buffer: number[];
   /** Ticks into the current run; -1 when waiting for inputs. */
   progress: number;
+  /** A camp's stored energy; 0 for other machines. */
+  energy: number;
 }
 
 export interface SavedContainer {
@@ -114,7 +116,7 @@ export function parseState(raw: unknown): GameState | null {
     if (!isRecord(m) || typeof m["kind"] !== "string") continue;
     const progress = typeof m["progress"] === "number" && Number.isInteger(m["progress"]) && m["progress"] >= -1 ? m["progress"] : -1;
     const merge = typeof m["merge"] === "string" ? m["merge"] : "";
-    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress });
+    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]) });
   }
   const containers: SavedContainer[] = [];
   for (const c of list(raw["containers"])) {
