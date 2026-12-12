@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -128,6 +128,30 @@ describe("dropKind", () => {
       const kind = dropKind(w, from, to);
       expect(drag(w, from, to).kind).toBe(kind);
     }
+  });
+});
+
+describe("reach", () => {
+  const sorted = (l: readonly { x: number; y: number }[]) => l.map((t) => `${t.x - mid},${t.y - mid}`).sort();
+
+  it("is the tiles straight next to a machine's whole footprint, from any of its tiles", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    w.discover(id("tool:1"));
+    expect(build(w, cat.machineId("press")!, at(2, 2)).kind).toBe("built"); // covers (2..3, 2..3)
+    const ring = ["1,2", "1,3", "2,1", "2,4", "3,1", "3,4", "4,2", "4,3"];
+    expect(sorted(reach(w, at(2, 2)))).toEqual(ring);
+    expect(sorted(reach(w, at(3, 3)))).toEqual(ring);
+  });
+
+  it("is a spawner's four straight neighbours, and nothing for an item or a free tile", () => {
+    const w = world();
+    const pile = w.spawners.findIndex((s) => s.kind === cat.spawnerId("pile"));
+    const s = w.spawners[pile]!;
+    expect(sorted(reach(w, { x: s.x, y: s.y }))).toEqual(sorted([{ x: s.x, y: s.y + 1 }, { x: s.x + 1, y: s.y }, { x: s.x - 1, y: s.y }, { x: s.x, y: s.y - 1 }]));
+    w.setItem(mid + 3, mid + 3, id("rock:1"));
+    expect(reach(w, at(3, 3))).toEqual([]);
+    expect(reach(w, at(3, 2))).toEqual([]);
   });
 });
 

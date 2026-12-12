@@ -855,11 +855,33 @@ function work(w: World, index: number): GameEvent | null {
 }
 
 /**
+ * The tiles a structure on `at` works with: those straight next to its
+ * footprint (a machine's, or a spawner's or container's one tile). Machines
+ * and energy stores take, hand over and power only there, and only from there
+ * can a machine reach a spawner or container. Empty for items and free tiles.
+ */
+export function reach(w: World, at: At): At[] {
+  const m = w.machineAt(at.x, at.y);
+  let size = 1;
+  let corner = at;
+  if (m >= 0) {
+    corner = { x: w.machines[m]!.x, y: w.machines[m]!.y };
+    size = w.cat.machines[w.machines[m]!.kind]!.size;
+  } else if (w.spawnerAt(at.x, at.y) < 0 && w.containerAt(at.x, at.y) < 0) return [];
+  const out: At[] = [];
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(corner, size, i);
+    if (t.x >= 0 && t.y >= 0 && t.x < MAP && t.y < MAP) out.push(t);
+  }
+  return out;
+}
+
+/**
  * Tile i (0 to 4 × size − 1) straight next to a machine's footprint, never
  * diagonal: the row below first (in front of it), then the right and left
  * sides, then the row above.
  */
-function edgeTile(m: Machine, size: number, i: number): At {
+function edgeTile(m: At, size: number, i: number): At {
   const k = i % size;
   switch ((i / size) | 0) {
     case 0:

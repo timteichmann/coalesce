@@ -46,6 +46,7 @@ import {
   containerItems,
   dropKind,
   knownPartners,
+  reach,
   machineItems,
   missingItem,
   plotItems,
@@ -775,6 +776,7 @@ export class GameScene implements Scene {
       const sx = mm ? mm.x : this.selected.x;
       const sy = mm ? mm.y : this.selected.y;
       p.rect(sx * TILE, sy * TILE, size * TILE, size * TILE, "B", 0.25);
+      this.drawReach(p, reach(w, this.selected));
     }
     // The selected or lifted item lights up everything it is known to merge with.
     const partnerOf = lifted ?? this.selected;
@@ -959,6 +961,31 @@ export class GameScene implements Scene {
         for (let i = 0; i <= right; i++) p.line((tx + i) * TILE, ty * TILE, 0, span, "0", alpha, px);
         for (let i = 0; i <= bottom; i++) p.line(tx * TILE, (ty + i) * TILE, span, 0, "0", alpha, px);
       }
+    }
+  }
+
+  /**
+   * Shows the tiles a selected structure works with (see reach): a light
+   * tint, framed on every side that doesn't face another of them or the
+   * structure itself, so the player sees what "touching" means.
+   */
+  private drawReach(p: WorldPainter, tiles: readonly At[]): void {
+    if (tiles.length === 0) return;
+    const sel = this.selected!;
+    const w = this.world;
+    const own = w.machineAt(sel.x, sel.y);
+    const inside = (x: number, y: number) => (own >= 0 ? w.machineAt(x, y) === own : x === sel.x && y === sel.y);
+    const ring = new Set(tiles.map((t) => t.y * MAP + t.x));
+    const open = (x: number, y: number) => !ring.has(y * MAP + x) && !inside(x, y);
+    const px = Math.max(1, Math.round(this.cam.zoom / 2));
+    for (const t of tiles) {
+      const tx = t.x * TILE;
+      const ty = t.y * TILE;
+      p.rect(tx, ty, TILE, TILE, "B", 0.12);
+      if (open(t.x, t.y - 1)) p.line(tx, ty, TILE, 0, "B", 0.45, px);
+      if (open(t.x, t.y + 1)) p.line(tx, ty + TILE, TILE, 0, "B", 0.45, px);
+      if (open(t.x - 1, t.y)) p.line(tx, ty, 0, TILE, "B", 0.45, px);
+      if (open(t.x + 1, t.y)) p.line(tx + TILE, ty, 0, TILE, "B", 0.45, px);
     }
   }
 
