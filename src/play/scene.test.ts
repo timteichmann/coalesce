@@ -8,6 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
+import { step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import { GameScene } from "./scene.ts";
 
@@ -565,5 +566,55 @@ describe("a lifted machine", () => {
     expect(drawn.length).toBeGreaterThan(0);
     const last = drawn[drawn.length - 1]!;
     expect([Math.round(last.tx), Math.round(last.ty)]).toEqual([m.x, m.y]);
+  });
+});
+
+describe("the world while the loop sleeps", () => {
+  beforeAll(() => installFakeCanvas());
+
+  /** A game with a drying rack in the middle of a run (it needs no camp until its next run), and an empty start spawner. */
+  function running(): { scene: GameScene; world: World } {
+    const { scene, world } = setup();
+    world.addMachine(world.cat.machineId("dryingrack")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.machines[0]!.progress = 0;
+    for (const sp of world.spawners) sp.stock = 0;
+    return { scene, world };
+  }
+
+  it("lets the loop sleep while machines run and spawners refill, and wakes it for their next change", () => {
+    const { scene } = running();
+    scene.update(1 / 60);
+    expect(scene.animating()).toBe(false);
+    // Not every frame: the rack's bar grows a pixel every few ticks, a spawner refills every so often.
+    expect(scene.wakeIn()).toBeGreaterThan(0.1);
+    expect(scene.wakeIn()).toBeLessThan(5);
+  });
+
+  it("catches up on the time asleep exactly as if it had stepped every tick", () => {
+    const a = running();
+    const b = running();
+    const start = a.world.tick;
+    a.scene.resumed(30);
+    for (let i = 0; i < 10 && (i === 0 || a.scene.animating()); i++) a.scene.update(1 / 60);
+    const ticks = a.world.tick - start;
+    expect(ticks).toBeGreaterThanOrEqual(30 * 20);
+    // Plus the few frames run after it.
+    expect(ticks).toBeLessThanOrEqual(30 * 20 + 4);
+    const made: GameEvent[] = [];
+    for (let i = 0; i < ticks; i++) made.push(...step(b.world));
+    expect(made.some((e) => e.kind === "made")).toBe(true);
+    expect(a.world.toSave()).toEqual(b.world.toSave());
+  });
+
+  it("fills a machine's bar on the map in whole world pixels", () => {
+    const { scene, world, draw } = { ...setup() };
+    world.addMachine(world.cat.machineId("dryingrack")!, MAP / 2 + 2, MAP / 2 + 2);
+    const rects: number[] = [];
+    const painter = { rect: (_x: number, _y: number, w: number) => void rects.push(w) };
+    world.machines[0]!.progress = 50;
+    (scene as unknown as { drawMachine(p: unknown, i: number, tx: number, ty: number, s: number): void }).drawMachine({ ...painter, sprite: () => {} }, 0, 0, 0, 1);
+    draw();
+    expect(rects.every((w) => Number.isInteger(w))).toBe(true);
+    expect(rects).toContain(Math.floor((12 * 50) / world.workTicks[world.machines[0]!.kind]!));
   });
 });

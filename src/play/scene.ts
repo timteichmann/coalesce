@@ -74,6 +74,8 @@ import {
   sellContainer,
   setBench,
   setLocked,
+  quietTicks,
+  skip,
   step,
   tap,
   upgradeContainer,
@@ -93,7 +95,7 @@ import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, Stack, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelButton, meter, price, slot, wrap, type Hit } from "./widgets.ts";
+import { BUTTON_H, Stack, barPixels, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelButton, meter, nextBarStep, price, slot, wrap, type Hit } from "./widgets.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -112,6 +114,8 @@ const HELD_SCALE = 1.15;
 /** Seconds the drag grid takes to fade in or out. */
 const GRID_FADE = 0.15;
 const TICK = 1 / TICKS_PER_SECOND;
+/** Most ticks one frame steps through one by one when catching up; the rest wait for the next frame. */
+const CATCH_UP = 200;
 
 /** What the game asks of its host: the menu's actions, and where to report play stats. */
 export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInput): void };
@@ -136,6 +140,11 @@ const COLUMN_W = 100;
 const NUDGE_MARGIN = 6;
 /** Side of the round buttons in the bottom corners: the hammer that opens the build drawer, and the view lock. */
 const FAB = 24;
+
+/** Width of the bar under a machine of `size` tiles on the map, in world pixels. */
+function machineBar(size: number): number {
+  return size * TILE - 4;
+}
 
 export class GameScene implements Scene {
   private readonly world: World;
@@ -238,13 +247,8 @@ export class GameScene implements Scene {
 
   update(dt: number): void {
     this.acc += dt;
-    let ticked = false;
     const sim = mark();
-    while (this.acc >= TICK) {
-      this.acc -= TICK;
-      for (const e of step(this.world)) this.apply(e);
-      ticked = true;
-    }
+    const ticked = this.simulate();
     if (ticked) measure("sim", sim);
     if (ticked) {
       this.sinceSave += dt;
@@ -271,14 +275,50 @@ export class GameScene implements Scene {
     this.gridFade = this.lifted() ? Math.min(1, this.gridFade + fade) : Math.max(0, this.gridFade - fade);
   }
 
+  /** The time the loop slept still has to be simulated: the world keeps going while the game is open. */
+  resumed(seconds: number): void {
+    this.acc += seconds;
+  }
+
+  /**
+   * Runs the ticks that are due. Ticks that only count (see quietTicks)
+   * are jumped over at once, the rest stepped one by one, at most
+   * CATCH_UP per frame. True if any tick ran.
+   */
+  private simulate(): boolean {
+    const w = this.world;
+    let due = 0;
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      due++;
+    }
+    if (due === 0) return false;
+    let steps = 0;
+    while (due > 0 && steps < CATCH_UP) {
+      if (due > 1) {
+        const quiet = Math.min(quietTicks(w) - 1, due);
+        if (quiet > 0) {
+          skip(w, quiet);
+          due -= quiet;
+          continue;
+        }
+      }
+      for (const e of step(w)) this.apply(e);
+      due--;
+      steps++;
+    }
+    this.acc += due * TICK;
+    return true;
+  }
+
   animating(): boolean {
+    // Still catching up after a sleep.
+    if (this.acc >= TICK) return true;
     if (this.menu.open || this.journal.open || this.picker.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock()) || this.eraChange) return true;
-    if (this.hold || this.nudge !== 0 || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
-    const w = this.world;
-    if (w.machines.some((m) => m.progress >= 0 && m.progress < w.workTicks[m.kind]!)) return true;
-    return w.spawners.some((s) => s.stock < w.maxStock[s.kind]!);
+    // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
+    return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || !!this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
   }
 
   /** A finger resting on a structure (spawner, container or machine) long enough selects it, showing its panel. */
@@ -330,8 +370,28 @@ export class GameScene implements Scene {
 
   /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
   wakeIn(): number {
-    if (this.menu.open || this.journal.open || this.picker.open) return Infinity;
-    return this.ambient.nextIn(this.clock());
+    const sim = Math.max(0, this.simWake() * TICK - this.acc);
+    if (this.menu.open || this.journal.open || this.picker.open) return sim;
+    return Math.min(sim, this.ambient.nextIn(this.clock()));
+  }
+
+  /**
+   * Ticks until the world changes (see quietTicks) or a running machine's
+   * bar on the map grows by a pixel. The selected machine's panel shows a
+   * finer bar, so while it runs that is every tick.
+   */
+  private simWake(): number {
+    const w = this.world;
+    let next = quietTicks(w);
+    const selected = this.selected ? w.machineAt(this.selected.x, this.selected.y) : -1;
+    for (let i = 0; i < w.machines.length && next > 1; i++) {
+      const m = w.machines[i]!;
+      const kind = w.cat.machines[m.kind]!;
+      const ticks = w.workTicks[m.kind]!;
+      if (kind.store > 0 || m.output < 0 || m.progress < 0 || m.progress >= ticks) continue;
+      next = Math.min(next, i === selected ? 1 : nextBarStep(m.progress, ticks, machineBar(kind.size)) - m.progress);
+    }
+    return next;
   }
 
   // ---- input ----
@@ -1199,9 +1259,11 @@ export class GameScene implements Scene {
       if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
     }
     // An energy store's bar shows its energy; another machine's, the run in progress.
-    const fill = kind.store > 0 ? Math.min(1, m.energy / kind.store) : m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
-    p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
-    if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");
+    // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
+    const bar = machineBar(kind.size);
+    const filled = kind.store > 0 ? bar * Math.min(1, m.energy / kind.store) : m.progress < 0 ? 0 : barPixels(m.progress, w.workTicks[m.kind]!, bar);
+    p.rect(x + 2, y + span - 1, bar, 2, "0", 0.8);
+    if (filled > 0) p.rect(x + 2, y + span - 1, filled, 2, filled >= bar ? "6" : "z");
     if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
   }
 

@@ -123,6 +123,16 @@ export function meter(g: Gfx, x: number, y: number, w: number, h: number, fill: 
   }
 }
 
+/** Whole pixels filled of a `width`-pixel bar after `done` of `total`: the bar is full only when done. */
+export function barPixels(done: number, total: number, width: number): number {
+  return Math.floor((width * Math.max(0, Math.min(done, total))) / total);
+}
+
+/** The smallest count above `done` at which barPixels() grows (past `total` once full). */
+export function nextBarStep(done: number, total: number, width: number): number {
+  return Math.floor(((barPixels(done, total, width) + 1) * total + width - 1) / width);
+}
+
 /** Breaks text into lines no wider than `width`, at spaces; at most `max` lines, the last cut short with "..." if needed. */
 export function wrap(g: Gfx, text: string, width: number, font: Font = REGULAR, max = 2): string[] {
   const words = text.split(" ");
