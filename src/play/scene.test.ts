@@ -39,29 +39,47 @@ function setup(clock: () => number = () => 0, landscape = false): { scene: GameS
 describe("the build drawer", () => {
   beforeAll(() => installFakeCanvas());
 
-  it("opens from the hammer button and places a dragged-out jar on the land", () => {
-    const { scene, world, f, draw, at, tile } = setup();
+  type Drawer = { open: boolean; scroll: number; hits: { x: number; y: number; w: number; h: number; run(): void }[] };
+
+  /** Opens the drawer from the hammer in the bottom-right corner. */
+  function openDrawer(scene: GameScene, f: Fit, draw: () => void, at: (x: number, y: number) => PointerAt): Drawer {
     draw();
-    // The hammer sits in the bottom-right corner.
     const hammer = at(f.width - 4 - 12, f.height - 4 - 12);
     scene.pointerDown(hammer);
     scene.pointerUp(hammer);
     draw();
-    const drawer = (scene as unknown as { drawer: { open: boolean; entryAt(p: PointerAt): { type: string } | null; x: number; y: number; w: number; h: number } }).drawer;
+    return (scene as unknown as { drawer: Drawer }).drawer;
+  }
+
+  it("buys a jar with its Buy button, puts it on free land and selects it", () => {
+    const { scene, world, f, draw, at } = setup();
+    const drawer = openDrawer(scene, f, draw, at);
     expect(drawer.open).toBe(true);
-    // Find the jar's card.
-    let card: PointerAt | null = null;
-    for (let y = drawer.y; y < drawer.y + drawer.h && !card; y += 4) {
-      for (let x = drawer.x; x < drawer.x + drawer.w && !card; x += 4) if (drawer.entryAt(at(x, y))?.type === "container") card = at(x, y);
-    }
-    expect(card).not.toBeNull();
-    scene.pointerDown(card!);
-    const target = tile(64, 62, 10);
-    scene.pointerMove(target);
-    expect(drawer.open).toBe(false); // out of the way while aiming
-    scene.pointerUp(target);
-    expect(world.containerAt(64, 62)).toBe(0);
+    // Machines come first, the jar last: its Buy button is the last button drawn (scroll down to it).
+    drawer.scroll = 1e9;
+    draw();
+    const b = drawer.hits[drawer.hits.length - 1]!;
+    const p = at(b.x + b.w / 2, b.y + b.h / 2);
+    scene.pointerDown(p);
+    scene.pointerUp(p);
+    expect(world.containers).toHaveLength(1);
+    const jar = world.containers[0]!;
     expect(world.currencies[1]).toBe(500 - world.cat.containers[0]!.price);
+    expect(drawer.open).toBe(false);
+    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: jar.x, y: jar.y });
+  });
+
+  it("scrolls, without buying, when a drag starts on a Buy button", () => {
+    const { scene, world, f, draw, at } = setup();
+    const drawer = openDrawer(scene, f, draw, at);
+    const b = drawer.hits[1]!; // the first card's Buy (after the close button)
+    const p = at(b.x + b.w / 2, b.y + b.h / 2);
+    scene.pointerDown(p);
+    scene.pointerMove(at(p.x, p.y - 30));
+    scene.pointerUp(at(p.x, p.y - 30));
+    expect(world.machines).toHaveLength(0);
+    expect(world.currencies[1]).toBe(500);
+    expect(drawer.open).toBe(true);
   });
 
   it("selects a tapped container, taking one item out", () => {

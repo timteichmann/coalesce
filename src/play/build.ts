@@ -5,8 +5,8 @@
 // as cards with the structure, its name, what it makes and its price. It
 // stays out of the way behind the hammer button and opens from the bottom
 // in portrait, from the right in landscape. Cards scroll when they don't
-// all fit; dragging a card out onto the map places the structure (the
-// scene does that part, and closes the drawer while the player aims).
+// all fit. Each card's Buy button hands the entry to the scene, which puts
+// the structure on free land and selects it, to be dragged where wanted.
 
 import { containerSprite, itemSprite, machineSprite, platformSprite } from "../art/index.ts";
 import { CLOSE, coinIcon } from "../art/icons.ts";
@@ -17,7 +17,7 @@ import type { ItemCost } from "../game/catalog.ts";
 import { containerItems, containerPrice, containerUnlocked, itemsHeld, machineItems, machinePrice, machineUnlocked, missingItem } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { fitSprite, iconButton, itemCost, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, fitSprite, iconButton, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export interface BuildEntry {
@@ -25,8 +25,14 @@ export interface BuildEntry {
   readonly kind: number;
 }
 
+/** What the drawer's buttons do; the scene supplies them. */
+export interface DrawerActions {
+  close(): void;
+  buy(entry: BuildEntry): void;
+}
+
 const CARD_W = 54;
-const CARD_H = 94;
+const CARD_H = 108;
 const GAP = 3;
 const HEADER = 22;
 /** Share of the screen the drawer may cover in portrait. */
@@ -86,7 +92,7 @@ export class BuildDrawer {
     return this.open && p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h;
   }
 
-  /** The close button (or another control) under a point: runs it and returns true. */
+  /** The button (close or a card's Buy) under a point: runs it and returns true. */
   press(p: PointerAt): boolean {
     for (const b of this.hits) {
       if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
@@ -95,18 +101,6 @@ export class BuildDrawer {
       }
     }
     return false;
-  }
-
-  /** The entry whose card is under a point, or null. */
-  entryAt(p: PointerAt): BuildEntry | null {
-    if (!this.contains(p)) return null;
-    const { left, top } = this.grid();
-    const cx = Math.floor((p.x - left) / (CARD_W + GAP));
-    const ry = p.y - top + this.scroll;
-    const cy = Math.floor(ry / (CARD_H + GAP));
-    if (cx < 0 || cx >= this.cols || ry < 0 || p.y < top) return null;
-    if (p.x - left - cx * (CARD_W + GAP) >= CARD_W || ry - cy * (CARD_H + GAP) >= CARD_H) return null;
-    return this.entries[cy * this.cols + cx] ?? null;
   }
 
   scrollBy(delta: number): void {
@@ -120,24 +114,22 @@ export class BuildDrawer {
     return { left: this.x + Math.floor((this.w - gridW) / 2), top: this.y + HEADER };
   }
 
-  draw(g: Gfx, style: EraStyle, w: World, close: () => void, click: () => void): void {
+  draw(g: Gfx, style: EraStyle, w: World, actions: DrawerActions): void {
     this.hits = [];
     if (!this.open) return;
     const text = { key: style.text, shadow: style.shadow };
     framePanel(g, style, this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1);
     g.text(t("Build"), this.x + 7, this.y + 7, text);
-    iconButton(g, style, this.x + this.w - 20, this.y + 3, 16, CLOSE, this.hits, () => {
-      click();
-      close();
-    });
+    iconButton(g, style, this.x + this.w - 20, this.y + 3, 16, CLOSE, this.hits, actions.close);
     style.skin.divider(g, this.x + Math.floor(this.w / 2), this.y + HEADER - 5, this.w - 40);
     const { left, top } = this.grid();
-    g.clip(this.x + 2, top, this.w - 4, this.h - HEADER - 5, () => {
+    const viewBottom = this.y + this.h - 5;
+    g.clip(this.x + 2, top, this.w - 4, viewBottom - top, () => {
       this.entries.forEach((e, i) => {
         const cx = left + (i % this.cols) * (CARD_W + GAP);
         const cy = top + Math.floor(i / this.cols) * (CARD_H + GAP) + GAP - this.scroll;
         if (cy + CARD_H < top || cy > this.y + this.h) return;
-        this.card(g, style, w, e, cx, cy, coinIcon(w.cat.eras[this.era(w, e)]!.id));
+        this.card(g, style, w, e, cx, cy, coinIcon(w.cat.eras[this.era(w, e)]!.id), top, viewBottom, actions);
       });
     });
     // A hint of more below: a soft shade at the bottom edge while it scrolls.
@@ -148,7 +140,8 @@ export class BuildDrawer {
     return e.type === "machine" ? w.cat.machines[e.kind]!.era : w.cat.containers[e.kind]!.era;
   }
 
-  private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>): void {
+  /** One card; its Buy button reacts only while wholly in view (between `top` and `bottom`), so a half-hidden one is never pressed by mistake. */
+  private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
     const cat = w.cat;
     const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
     const cost = machine ? machinePrice(w, e.kind) : containerPrice(w, e.kind);
@@ -164,8 +157,14 @@ export class BuildDrawer {
     if (machine && machine.output >= 0) g.sprite(itemSprite(cat, machine.output), sx + 19, y + 21, { alpha: afford ? 1 : 0.6 });
     const lines = wrap(g, name, CARD_W - 6);
     lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
-    price(g, style, coin, cost, x + CARD_W / 2, y + CARD_H - 30, w.currencies[this.era(w, e)]! >= cost, undefined, "center");
-    if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + CARD_H - 19, "center");
+    price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[this.era(w, e)]! >= cost, undefined, "center");
+    if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + 74, "center");
+    // Buy: dimmed when it can't be paid for, but it still reacts, to say why.
+    const label = t("Buy");
+    const by = y + CARD_H - BUTTON_H - 3;
+    const hits: Hit[] = [];
+    labelButton(g, style, label, x + Math.floor((CARD_W + labelWidth(g, label)) / 2), by, hits, () => actions.buy(e), { dim: !afford });
+    if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
   }
 }
 

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -312,6 +312,28 @@ describe("spawners", () => {
     for (let y = mid - 4; y < mid + 4; y++) for (let x = mid - 4; x < mid + 4; x++) if (w.free(x, y)) w.setItem(x, y, id("rock:0"));
     expect(tap(w, at(-1, -1)).kind).toBe("full");
     expect(nearestFree(w, at(0, 0))).toBeNull();
+  });
+});
+
+describe("freeSpot", () => {
+  it("finds the free land nearest a point that the footprint fits on", () => {
+    const w = world();
+    // The start spawner sits at (mid - 1, mid - 1); a 1 × 1 spot by it goes next door.
+    expect(freeSpot(w, 1, { x: mid - 0.5, y: mid - 0.5 })).toEqual({ x: mid - 1, y: mid - 2 });
+    // A 2 × 2 one keeps clear of it, centred as near as it can be.
+    const s = freeSpot(w, 2, { x: mid, y: mid })!;
+    expect(w.fits(s.x, s.y, 2)).toBe(true);
+    expect(s).toEqual({ x: mid, y: mid - 1 });
+  });
+
+  it("stays on owned land, however far the point is", () => {
+    const w = world();
+    expect(freeSpot(w, 1, { x: 0, y: 0 })).toEqual({ x: mid - 4, y: mid - 4 });
+  });
+
+  it("is null when nothing of that size fits", () => {
+    const w = world();
+    expect(freeSpot(w, 9, { x: mid, y: mid })).toBeNull();
   });
 });
 

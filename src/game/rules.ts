@@ -1034,3 +1034,25 @@ export function nearestFree(w: World, at: At, count = Infinity): At | null {
   }
   return null;
 }
+
+/**
+ * Top-left tile of the free owned land of `size` × `size` tiles whose
+ * middle is nearest to `near` (in tiles, fractions allowed), or null when
+ * none is left. Ties go to the first in reading order.
+ */
+export function freeSpot(w: World, size: number, near: { x: number; y: number }): At | null {
+  let best: At | null = null;
+  let bestD = Infinity;
+  for (let y = 0; y + size <= MAP; y++) {
+    for (let x = 0; x + size <= MAP; x++) {
+      const dx = x + size / 2 - near.x;
+      const dy = y + size / 2 - near.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD && w.fits(x, y, size)) {
+        best = { x, y };
+        bestD = d;
+      }
+    }
+  }
+  return best;
+}

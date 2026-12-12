@@ -39,13 +39,12 @@ import {
   buildContainer,
   buyHint,
   buyPlot,
-  canBuild,
   canBuyPlot,
-  canPlaceContainer,
   containerPrice,
   drag,
   containerItems,
   dropKind,
+  freeSpot,
   knownPartners,
   edgeTiles,
   footprint,
@@ -109,8 +108,8 @@ type Hold =
   /** `long`: a long press opened the structure's panel, so letting go doesn't tap it. */
   | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
   | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  /** A press in the build drawer: scrolls it, or drags `entry` out to place it. */
-  | { kind: "build"; entry: BuildEntry | null; start: PointerAt; at: PointerAt; moved: boolean; since: number; placing: boolean };
+  /** A press in the build drawer: a drag scrolls it, a tap presses a button there. */
+  | { kind: "build"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
 
 /** Height of the top bar, in logical pixels. */
 const TOP = 20;
@@ -349,8 +348,7 @@ export class GameScene implements Scene {
     const pb = this.panelBox;
     if (pb && p.x >= pb.x && p.x < pb.x + pb.w && p.y >= pb.y && p.y < pb.y + pb.h) return true;
     if (this.drawer.contains(p)) {
-      if (this.drawer.press(p)) return true;
-      this.hold = { kind: "build", entry: this.drawer.entryAt(p), start: p, at: p, moved: false, since: this.clock(), placing: false };
+      this.hold = { kind: "build", start: p, at: p, moved: false, since: this.clock() };
       return true;
     }
     const at = this.tileAt(p);
@@ -371,14 +369,7 @@ export class GameScene implements Scene {
     if (!h) return;
     if (h.kind === "build") {
       if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
-      if (!h.placing && h.moved) {
-        // Out of the drawer with a card: start placing it, with the drawer out of the way; inside: scroll.
-        if (!this.drawer.contains(p) && h.entry) {
-          h.placing = true;
-          this.drawer.open = false;
-          audio.play("pick");
-        } else this.drawer.scrollBy(h.at.y - p.y);
-      }
+      if (h.moved) this.drawer.scrollBy(h.at.y - p.y);
       h.at = p;
       return;
     }
@@ -400,11 +391,8 @@ export class GameScene implements Scene {
     if (!h) return;
     const w = this.world;
     if (h.kind === "build") {
-      if (h.placing && h.entry) return this.place(h.entry, p);
-      if (!h.moved && h.entry) {
-        audio.play("button");
-        this.say(t("{name}: drag it onto your land", { name: this.entryName(h.entry) }));
-      }
+      // Pressed on letting go, so a scroll that starts on a button doesn't press it.
+      if (!h.moved) this.drawer.press(p);
       return;
     }
     const held = Math.round((this.clock() - h.since) * 1000);
@@ -484,43 +472,32 @@ export class GameScene implements Scene {
     return true;
   }
 
-  private entryName(e: BuildEntry): string {
-    const cat = this.world.cat;
-    return tr(e.type === "machine" ? cat.machines[e.kind]!.name : cat.containers[e.kind]!.name);
-  }
-
   private entrySize(e: BuildEntry): number {
     return e.type === "machine" ? this.world.cat.machines[e.kind]!.size : 1;
   }
 
-  /** Top-left tile of a structure being placed: its footprint centred under the lifted point. */
-  private placeAt(e: BuildEntry, p: PointerAt): At {
-    const size = this.entrySize(e);
-    const c = this.heldCentre(p);
-    return { x: Math.round(c.x / TILE - size / 2), y: Math.round(c.y / TILE - size / 2) };
-  }
-
-  /** Whether a structure being placed would fit and can be paid for. */
-  private canPlace(e: BuildEntry, at: At): { fits: boolean; afford: boolean } {
+  /**
+   * Buys a structure from the build drawer: it goes on the free land
+   * nearest the middle of the screen, the drawer shuts and the new
+   * structure is selected, so the player can drag it where they want it.
+   */
+  private buy(entry: BuildEntry): void {
     const w = this.world;
-    if (e.type === "machine") {
-      const afford = w.currencies[w.cat.machines[e.kind]!.era]! >= machinePrice(w, e.kind) && !missingItem(w, machineItems(w, e.kind));
-      return { fits: canBuild(w, e.kind, at), afford };
+    const machine = entry.type === "machine";
+    const era = machine ? w.cat.machines[entry.kind]!.era : w.cat.containers[entry.kind]!.era;
+    const cost = machine ? machinePrice(w, entry.kind) : containerPrice(w, entry.kind);
+    const items = machine ? machineItems(w, entry.kind) : containerItems(w, entry.kind);
+    if (w.currencies[era]! < cost || missingItem(w, items)) {
+      audio.play("error");
+      return this.cantPay(era, items);
     }
-    const afford = w.currencies[w.cat.containers[e.kind]!.era]! >= containerPrice(w, e.kind) && !missingItem(w, containerItems(w, e.kind));
-    return { fits: canPlaceContainer(w, e.kind, at), afford };
-  }
-
-  /** Buys and places a structure dragged out of the build drawer. */
-  private place(entry: BuildEntry, p: PointerAt): void {
-    const w = this.world;
-    const at = this.placeAt(entry, p);
-    const e = entry.type === "machine" ? build(w, entry.kind, at) : buildContainer(w, entry.kind, at);
-    if (e.kind !== "none") return this.apply(e);
-    audio.play("error");
-    const era = entry.type === "machine" ? w.cat.machines[entry.kind]!.era : w.cat.containers[entry.kind]!.era;
-    if (!this.canPlace(entry, at).fits) this.say(entry.type === "machine" ? t("It needs free land of its size") : t("It needs a free tile"));
-    else this.cantPay(era, entry.type === "machine" ? machineItems(w, entry.kind) : containerItems(w, entry.kind));
+    const spot = freeSpot(w, this.entrySize(entry), { x: this.cam.x / TILE, y: this.cam.y / TILE });
+    if (!spot) {
+      audio.play("error");
+      return this.say(machine ? t("No free land of its size") : t("No free tile left"));
+    }
+    this.drawer.open = false;
+    this.apply(machine ? build(w, entry.kind, spot) : buildContainer(w, entry.kind, spot));
   }
 
   /** Says why a purchase failed: an item missing, else not enough of the era's currency. */
@@ -932,10 +909,6 @@ export class GameScene implements Scene {
     }
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
-    // A structure dragged out of the build drawer: its footprint, green where it fits, and the structure over it.
-    const h = this.hold;
-    if (h && h.kind === "build" && h.placing && h.entry) this.drawGhost(p, h.entry, h.at);
-
     // The held item follows the finger, lifted.
     if (held) {
       const centre = this.heldCentre(held.at);
@@ -1048,19 +1021,11 @@ export class GameScene implements Scene {
 
   /**
    * Shows the tiles a structure works with (see edgeTiles), so the player
-   * sees what "touching" means: around a structure being placed from the
-   * drawer or dragged (where it would land, if it can), else around the
-   * selected one.
+   * sees what "touching" means: around a structure being dragged (where it
+   * would land, if it can), else around the selected one.
    */
   private drawReaches(p: WorldPainter, held: ReturnType<GameScene["lifted"]>): void {
     const w = this.world;
-    const h = this.hold;
-    if (h && h.kind === "build" && h.placing && h.entry) {
-      const size = this.entrySize(h.entry);
-      const corner = this.placeAt(h.entry, h.at);
-      this.drawReach(p, corner, size);
-      return;
-    }
     const f = held ? footprint(w, held.from) : null;
     if (held && f) {
       // A structure being dragged: around where it would land, nothing while it can't.
@@ -1252,7 +1217,13 @@ export class GameScene implements Scene {
     if (this.drawer.open) {
       this.selected = null;
       this.plot = null;
-      this.drawer.draw(gfx, style, w, () => (this.drawer.open = false), () => audio.play("button"));
+      this.drawer.draw(gfx, style, w, {
+        close: () => {
+          audio.play("button");
+          this.drawer.open = false;
+        },
+        buy: (e) => this.buy(e),
+      });
       bottom = this.drawer.vertical ? H : this.drawer.y;
     } else if (this.selected || this.plot) {
       if (column) {
@@ -1818,22 +1789,5 @@ export class GameScene implements Scene {
     const secs = Math.round((w.refillTicks[sp.kind]! / TICKS_PER_SECOND) * 10) / 10;
     s.text(t("+1 every {s} s", { s: secs }), true);
     if (!r) s.text(t("Can't be sold"), true, 2);
-  }
-
-  /** A structure being placed: footprint tiles lit green where it fits, red where not, and the structure over them. */
-  private drawGhost(p: WorldPainter, e: BuildEntry, at: PointerAt): void {
-    const w = this.world;
-    const size = this.entrySize(e);
-    const o = this.placeAt(e, at);
-    const can = this.canPlace(e, o);
-    const ok = can.fits && can.afford;
-    for (let dy = 0; dy < size; dy++) {
-      for (let dx = 0; dx < size; dx++) {
-        const free = w.free(o.x + dx, o.y + dy);
-        p.rect((o.x + dx) * TILE, (o.y + dy) * TILE, TILE, TILE, ok ? "G" : free ? "z" : "r", 0.4);
-      }
-    }
-    const own = e.type === "machine" ? machineSprite(w.cat, e.kind) : containerSprite(w.cat, e.kind);
-    if (own) p.sprite(own, o.x * TILE, o.y * TILE - 3, "normal", 0.85, 1);
   }
 }
