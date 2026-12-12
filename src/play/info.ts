@@ -127,7 +127,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       return { title: tr(k.name), lines };
     }
     if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap(s.kind) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
-    else if (k.workbench) lines.push(t("Set it to any merge you have made by hand"));
+    else if (k.workbench) lines.push(t("Set it to any merge you have made by hand, once you have merged two of what it makes"));
     else {
       const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");
       lines.push(k.inputs.length > 0 ? t("Makes {out} from {ins}", { out: seen(w, k.output), ins }) : t("Makes {out} on its own", { out: seen(w, k.output) }));

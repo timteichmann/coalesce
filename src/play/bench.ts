@@ -3,7 +3,9 @@
 
 // Choosing what a workbench makes: an overlay listing every merge it may
 // be set to now (game/rules.ts benchMerges), one row each, "a + b = result",
-// with "Nothing" on top to unset it. Drag to scroll, tap a row to pick.
+// with "Nothing" on top to unset it. Below them, dimmed and not to be
+// picked, the merges made by hand that wait for the frontier (benchLocked),
+// under a line saying how to unlock them. Drag to scroll, tap a row to pick.
 
 import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
@@ -12,15 +14,27 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import { MENU_SLIDE } from "../menu/menu.ts";
-import { benchMerges } from "../game/rules.ts";
+import { benchLocked, benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { CLOSE_SIZE, clip, ButtonPress, closeButton, inside, slot, type Hit } from "./widgets.ts";
+import { CLOSE_SIZE, clip, ButtonPress, closeButton, inside, slot, textLines, type Hit } from "./widgets.ts";
 
 const ROW = 24;
 const HEADER = 26;
+
+/** How strongly a locked merge is drawn. */
+const LOCKED_ALPHA = 0.45;
+
+/** A line of the list: a merge (a = -1 for "Nothing"), or the note above the locked ones. */
+interface Entry {
+  a: number;
+  b: number;
+  locked: boolean;
+}
+
+const NOTE: Entry = { a: -1, b: -1, locked: true };
 
 interface Row {
   a: number;
@@ -143,11 +157,15 @@ export class BenchPicker implements Overlay {
 
   private drawList(g: Gfx, style: EraStyle, w: World, current: World["machines"][number]): void {
     const text = { key: style.text, shadow: style.shadow };
+    // Picked from: "Nothing" and the merges allowed now. Then, if any, the line about the locked ones and those.
     const merges: [number, number][] = [[-1, -1], ...benchMerges(w)];
+    const locked = benchLocked(w);
+    const entries: Entry[] = merges.map(([a, b]) => ({ a, b, locked: false }));
+    if (locked.length > 0) entries.push(NOTE, ...locked.map(([a, b]) => ({ a, b, locked: true })));
     const pw = Math.min(g.width - 8, 190);
     const px = Math.floor((g.width - pw) / 2);
     // As tall as the list, up to the screen; centred.
-    const ph = Math.min(g.height - 8, HEADER + merges.length * ROW + 8);
+    const ph = Math.min(g.height - 8, HEADER + entries.length * ROW + 8);
     const py = Math.max(4, Math.floor((g.height - ph) / 2));
     framePanel(g, style, px, py, pw, ph);
     g.text(t("Workbench makes"), px + 8, py + 7, { ...text, width: pw - 8 - CLOSE_SIZE - 8 });
@@ -157,36 +175,49 @@ export class BenchPicker implements Overlay {
 
     const top = py + HEADER;
     this.viewH = ph - HEADER - 6;
-    this.contentH = merges.length * ROW;
+    this.contentH = entries.length * ROW;
     this.scroller.setRange(this.contentH, this.viewH);
     this.box = { x: px + 5, y: top, w: pw - 10, h: this.viewH };
     g.clip(px + 5, top, pw - 10, this.viewH, () => {
-      merges.forEach(([a, b], i) => {
+      entries.forEach((e, i) => {
         const y = top + i * ROW - this.scroll;
         if (y + ROW < top || y > top + this.viewH) return;
-        this.rows.push({ a, b, y });
-        const chosen = current.a === a && current.b === b;
-        // Each choice a card; the current one in the accent colour.
-        g.panel(px + 6, y + 1, pw - 12, ROW - 2, chosen ? style.accent : style.panel, "raised");
-        const left = px + 10;
-        if (a < 0) {
-          g.text(t("Nothing"), left + 2, y + 8, { ...text, width: pw - 20 });
+        if (e === NOTE) {
+          textLines(g, t("Merge two of what these make to unlock them"), px + Math.floor(pw / 2), y + 2, pw - 16, { ...text, align: "center" });
           return;
         }
-        const out = w.cat.merge(a, b);
-        const item = (id: number, x: number) => {
-          slot(g, style, x, y + 3, 18, 18);
-          g.sprite(itemSprite(w.cat, id), x + 1, y + 4);
-        };
-        item(a, left);
-        g.text("+", left + 23, y + 8, { ...text, align: "center" });
-        item(b, left + 28);
-        g.sprite(ARROW, left + 49, y + 9);
-        if (out && "item" in out) {
-          item(out.item, left + 60);
-          g.text(clip(g, tr(w.cat.name[out.item]!), pw - 12 - (left + 82 - px)), left + 82, y + 8, { ...text, key: chosen ? style.text : style.accent });
+        const { a, b } = e;
+        if (e.locked) {
+          g.layer(0, 0, LOCKED_ALPHA, () => this.drawMerge(g, style, w, a, b, y, px, pw, false));
+          return;
         }
+        this.rows.push({ a, b, y });
+        this.drawMerge(g, style, w, a, b, y, px, pw, current.a === a && current.b === b);
       });
     });
+  }
+
+  /** One merge as a card: "a + b → result", or "Nothing" for a = -1; the chosen one in the accent colour. */
+  private drawMerge(g: Gfx, style: EraStyle, w: World, a: number, b: number, y: number, px: number, pw: number, chosen: boolean): void {
+    const text = { key: style.text, shadow: style.shadow };
+    g.panel(px + 6, y + 1, pw - 12, ROW - 2, chosen ? style.accent : style.panel, "raised");
+    const left = px + 10;
+    if (a < 0) {
+      g.text(t("Nothing"), left + 2, y + 8, { ...text, width: pw - 20 });
+      return;
+    }
+    const out = w.cat.merge(a, b);
+    const item = (id: number, x: number) => {
+      slot(g, style, x, y + 3, 18, 18);
+      g.sprite(itemSprite(w.cat, id), x + 1, y + 4);
+    };
+    item(a, left);
+    g.text("+", left + 23, y + 8, { ...text, align: "center" });
+    item(b, left + 28);
+    g.sprite(ARROW, left + 49, y + 9);
+    if (out && "item" in out) {
+      item(out.item, left + 60);
+      g.text(clip(g, tr(w.cat.name[out.item]!), pw - 12 - (left + 82 - px)), left + 82, y + 8, { ...text, key: chosen ? style.text : style.accent });
+    }
   }
 }

@@ -937,24 +937,44 @@ export function build(w: World, kind: number, at: At): GameEvent {
 }
 
 /**
+ * What a merge a + b would make on a workbench once the frontier allows
+ * it, or -1: the player has made that merge by hand (a recipe they made,
+ * or two of an item they have) and it makes an item (not a spawner) below
+ * the top level.
+ */
+function benchOutput(w: World, a: number, b: number): number {
+  const out = w.cat.merge(a, b);
+  if (!out || w.cat.level[out.item]! < 0 || w.cat.level[out.item]! >= LEVELS - 1) return -1;
+  const made = a === b ? w.discovered[out.item] === 1 : w.recipes.has(recipeKey(w.cat.key[a]!, w.cat.key[b]!));
+  return made ? out.item : -1;
+}
+
+/**
  * Whether a workbench may be set to merge a and b: the player has made
- * that merge by hand (a recipe they made, or two of an item they have),
- * it makes an item (not a spawner), and the frontier rule holds: the
+ * that merge by hand, it makes an item, and the frontier rule holds: the
  * level above its result has been made too.
  */
 export function canMergeOnBench(w: World, a: number, b: number): boolean {
-  const out = w.cat.merge(a, b);
-  if (!out || w.cat.level[out.item]! < 0) return false;
-  const made = a === b ? w.discovered[out.item] === 1 : w.recipes.has(recipeKey(w.cat.key[a]!, w.cat.key[b]!));
-  return made && w.cat.level[out.item]! < LEVELS - 1 && w.discovered[out.item + 1] === 1;
+  const out = benchOutput(w, a, b);
+  return out >= 0 && w.discovered[out + 1] === 1;
+}
+
+/** Every merge made by hand that a workbench may make or will once the level above its result is made, as [a, b] item pairs, in a fixed order. */
+function handMerges(w: World): [number, number][] {
+  const out: [number, number][] = [];
+  for (let id = 0; id < w.cat.key.length; id++) if (benchOutput(w, id, id) >= 0) out.push([id, id]);
+  for (const r of w.cat.recipes) if (benchOutput(w, r.a, r.b) >= 0) out.push([r.a, r.b]);
+  return out;
 }
 
 /** Every merge a workbench may be set to now, as [a, b] item pairs. */
 export function benchMerges(w: World): [number, number][] {
-  const out: [number, number][] = [];
-  for (let id = 0; id < w.cat.key.length; id++) if (canMergeOnBench(w, id, id)) out.push([id, id]);
-  for (const r of w.cat.recipes) if (canMergeOnBench(w, r.a, r.b)) out.push([r.a, r.b]);
-  return out;
+  return handMerges(w).filter(([a, b]) => canMergeOnBench(w, a, b));
+}
+
+/** Every merge made by hand that waits only for the frontier: the level above its result hasn't been made yet. */
+export function benchLocked(w: World): [number, number][] {
+  return handMerges(w).filter(([a, b]) => !canMergeOnBench(w, a, b));
 }
 
 /**
