@@ -86,4 +86,21 @@ describe("Gestures", () => {
     g.wheel(5, 6, -1000);
     expect(log).toEqual(["wheel 5,6 1", "wheel 5,6 -3"]);
   });
+
+  it("marks presses from a mouse, and tells the handler when a pinch starts", () => {
+    const got: string[] = [];
+    const g = new Gestures(
+      () => ({
+        pointerDown: (p) => void got.push(`down ${p.mouse}`),
+        pointerUp: (p) => void got.push(`up ${p.mouse}`),
+        pinchStart: () => void got.push("pinch start"),
+      }),
+      () => 1,
+    );
+    g.down(1, 0, 0, true);
+    g.up(1, 0, 0);
+    g.down(2, 0, 0);
+    g.down(3, 50, 0);
+    expect(got).toEqual(["down true", "up true", "down false", "pinch start"]);
+  });
 });

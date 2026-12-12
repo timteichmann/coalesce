@@ -37,7 +37,7 @@ export const INFO = sprite("icon:info", [
   "...00000...",
 ]);
 
-/** A lock, shut (the view, or a structure locked in place): brass body, steel shackle. */
+/** A lock, shut (a structure locked in place): brass body, steel shackle. */
 export const LOCK_SHUT = sprite("icon:lock-shut", [
   "..........",
   "..........",
@@ -73,23 +73,38 @@ export const LOCK_OPEN = sprite("icon:lock-open", [
   "..........",
 ]);
 
-/** The view free to pan: four arrows pointing out from the middle. */
-export const PAN = sprite("icon:pan", [
-  ".......0.......",
-  "......060......",
-  ".....06560.....",
-  "....0645440....",
-  "...0.00500.0...",
-  "..060.050.060..",
-  ".0650005000560.",
-  "065555555555540",
-  ".0540005000440.",
-  "..040.050.040..",
-  "...0.00500.0...",
-  "....0665640....",
-  ".....06540.....",
-  "......040......",
-  ".......0.......",
+/** Zoom in: a raised plus, lit from the top left. */
+export const PLUS = sprite("icon:plus", [
+  ".....000.....",
+  "....06660....",
+  "....06540....",
+  "....06540....",
+  ".00006540000.",
+  "0666655566660",
+  "0655555555540",
+  "0644455544440",
+  ".00006540000.",
+  "....06540....",
+  "....06540....",
+  "....06440....",
+  ".....000.....",
+]);
+
+/** Zoom out: a raised minus, lit from the top left. */
+export const MINUS = sprite("icon:minus", [
+  ".............",
+  ".............",
+  ".............",
+  ".............",
+  ".00000000000.",
+  "0666666666660",
+  "0655555555540",
+  "0644444444440",
+  ".00000000000.",
+  ".............",
+  ".............",
+  ".............",
+  ".............",
 ]);
 
 /** A tiny padlock, shut, marking a structure locked in place on the map. */

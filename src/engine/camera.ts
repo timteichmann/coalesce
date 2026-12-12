@@ -75,6 +75,16 @@ export class Camera {
     this.clamp();
   }
 
+  /** Sets the zoom to exactly `zoom` (clamped) about a screen point, keeping the world point under it fixed. */
+  zoomTo(zoom: number, sx: number, sy: number): void {
+    const wx = this.toWorldX(sx);
+    const wy = this.toWorldY(sy);
+    this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, zoom));
+    this.x = wx - (sx - this.viewW / 2) / this.zoom;
+    this.y = wy - (sy - this.viewH / 2) / this.zoom;
+    this.clamp();
+  }
+
   /** A pinch step from the input layer: pan with the fingers, then zoom about them. */
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.pan(panX, panY);

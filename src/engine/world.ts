@@ -20,8 +20,8 @@ import type { Draw2D } from "./gfx.ts";
 import { INK, colour } from "./palette.ts";
 import type { Sprite, Variant } from "./sprites.ts";
 
-/** Largest pre-scale; beyond it the extra sharpness isn't visible. */
-const MAX_K = 8;
+/** Largest pre-scale: the closest zoom level (see play/zoom.ts), so every level draws at its own scale. */
+const MAX_K = 11;
 
 export class WorldPainter {
   readonly ctx: Draw2D;

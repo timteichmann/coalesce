@@ -30,7 +30,8 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
+import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, PADLOCK, PLUS, UP, coinIcon } from "../art/icons.ts";
+import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
 import { beltSprite, containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
@@ -43,7 +44,6 @@ import { beyondTap, type PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
 import { mark, measure } from "../engine/debug.ts";
-import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { hash2 } from "../engine/rng.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
@@ -104,7 +104,7 @@ import {
   type GameEvent,
   type MachineStatus,
 } from "../game/rules.ts";
-import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { MAP, PLOT, START, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { experiments } from "../engine/experiments.ts";
 import { WorldLayer } from "../engine/layer.ts";
 import { colour } from "../engine/palette.ts";
@@ -217,6 +217,17 @@ const TOP = 20;
 const NUDGE_MARGIN = 6;
 /** Side of the round buttons in the bottom corners: the hammer that opens the build drawer, and the view lock. */
 const FAB = 24;
+/** Height of the laying bar under the top bar. */
+const LAYING_H = 8 + 2 * LINE;
+/**
+ * Logical pixels kept free along the screen's edges at the starting zoom:
+ * phones use those strips for back (left, right) and home (bottom)
+ * gestures, which swallow a drag that starts there (about 32 CSS pixels on
+ * common phones).
+ */
+const EDGE = 24;
+/** How far two fingers must spread (or close) beyond the input's dead zone for a pinch to step one zoom level. */
+const PINCH_STEP = 1.2;
 
 /** Width of the bar under a machine of `size` tiles on the map, in world pixels. */
 function machineBar(size: number): number {
@@ -234,6 +245,10 @@ export class GameScene implements Scene {
   private groundVersion = 0;
   /** Loose items that hold still, cached as one image over the ground (see itemsKey). */
   private readonly itemsLayer = new WorldLayer({ tile: TILE, cols: MAP, rows: MAP });
+  /** How far the fingers spread since the pinch began or last stepped a level (see PINCH_STEP). */
+  private spread = 1;
+  /** Wheel steps summed until they make a whole zoom step. */
+  private wheelSum = 0;
   /** Tiles (y · MAP + x) whose item is drawn live this frame: lifted, or in an effect. */
   private readonly liveTiles = new Set<number>();
   private readonly terrain: Terrain;
@@ -339,7 +354,8 @@ export class GameScene implements Scene {
     this.cam.setBounds({ x: 0, y: 0, w: MAP * TILE, h: MAP * TILE });
     this.cam.x = (MAP / 2) * TILE;
     this.cam.y = (MAP / 2) * TILE;
-    this.cam.minZoom = 0.5;
+    this.cam.minZoom = ZOOM_LEVELS[0]!;
+    this.cam.maxZoom = ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!;
     this.overlays = [this.info, this.menu, this.picker, this.journal, this.drawer];
   }
 
@@ -389,8 +405,13 @@ export class GameScene implements Scene {
     this.fit = fit;
     audio.setTheme(eraTheme(this.world.cat.eras[this.world.era]!.id));
     this.cam.setView(fit.deviceW, fit.deviceH);
-    // Fit the start area with a margin.
-    this.cam.zoom = Math.min(fit.deviceW, fit.deviceH) / (9.5 * TILE);
+    // The closest level that shows the start land whole, clear of the edge-gesture strips (back
+    // gestures left and right, home at the bottom) and the top bar. The land sits in the middle of
+    // the screen, so it needs the same room above and below; the bottom buttons only take the corners.
+    const land = START * PLOT * TILE;
+    const s = fit.scale;
+    const band = Math.max(TOP + 4, EDGE) * s;
+    this.cam.zoom = fitLevel(land, land, fit.deviceW, fit.deviceH, EDGE * s, band, band);
   }
 
   resize(fit: Fit): void {
@@ -685,7 +706,8 @@ export class GameScene implements Scene {
       if (h.kind === "structure" && this.world.lockedAt(h.from.x, h.from.y)) h = this.hold = { kind: "pan", start: h.start, at: h.at, moved: true, since: h.since };
       else if (h.kind !== "pan") audio.play("pick");
     }
-    if (h.kind === "pan" && h.moved && !viewLockSetting.get()) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
+    // A finger never pans (two fingers do); a mouse dragging empty ground does, having no second finger.
+    if (h.kind === "pan" && h.moved && h.start.mouse) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
     h.at = p;
   }
 
@@ -888,15 +910,37 @@ export class GameScene implements Scene {
     }
   }
 
-  pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
-    this.ambient.touch(this.clock());
-    if (!this.modal()) this.cam.pinch(cx, cy, ratio, panX, panY);
+  pinchStart(): void {
+    this.spread = 1;
   }
 
+  /** Two fingers pan the map; spreading or closing them far enough steps one zoom level, about the fingers. */
+  pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
+    this.ambient.touch(this.clock());
+    if (this.modal()) return;
+    this.cam.pan(panX, panY);
+    this.spread *= ratio;
+    if (this.spread >= PINCH_STEP || this.spread <= 1 / PINCH_STEP) {
+      this.zoomStep(this.spread > 1 ? 1 : -1, cx, cy);
+      this.spread = 1;
+    }
+  }
+
+  /** The wheel steps zoom levels: a notch, or a trackpad's small deltas summed up to one. */
   wheel(cx: number, cy: number, steps: number): void {
     this.ambient.touch(this.clock());
     const s = this.lastScale;
-    if (!this.overlays.some((o) => o.open && o.wheel(cx / s, cy / s, steps))) this.cam.wheel(cx, cy, steps);
+    if (this.overlays.some((o) => o.open && o.wheel(cx / s, cy / s, steps))) return;
+    this.wheelSum += steps;
+    if (Math.abs(this.wheelSum) >= 1) {
+      this.zoomStep(this.wheelSum > 0 ? -1 : 1, cx, cy);
+      this.wheelSum = 0;
+    }
+  }
+
+  /** Zooms one level in (1) or out (-1) about a device-pixel point (the screen's middle if none). */
+  private zoomStep(dir: number, cx = this.cam.viewW / 2, cy = this.cam.viewH / 2): void {
+    this.cam.zoomTo(stepLevel(this.cam.zoom, dir), cx, cy);
   }
 
   /** Whether a lifted thing at pointer `p` is over the sell spot: the finger or the lifted thing itself. */
@@ -911,12 +955,12 @@ export class GameScene implements Scene {
   /**
    * On a wide screen the info panel is a column down the left edge. When a
    * new selection would sit under it, the camera slides right just far
-   * enough to show it, unless the player has locked the view.
+   * enough to show it.
    */
   private updateNudge(dt: number): void {
     const sel = this.selected;
     const f = this.fit;
-    if (!sel || !f || f.width <= f.height || viewLockSetting.get()) {
+    if (!sel || !f || f.width <= f.height) {
       this.nudge = 0;
       this.nudgedFor = sel;
       return;
@@ -2003,7 +2047,7 @@ export class GameScene implements Scene {
         this.info.show(e);
       },
     };
-    // The info panel's right edge in the column, for the view lock beside it.
+    // The info panel's right edge in the column, for the toast to centre beside it.
     let panelRight = 0;
     if (this.drawer.open) {
       this.drawer.draw(gfx, style, w, drawerActions);
@@ -2033,13 +2077,12 @@ export class GameScene implements Scene {
       if (W <= H) bottom = Math.min(bottom, fy);
     }
     if (!hidden && !this.drawer.open) {
-      // The view lock in the bottom left, beside the info column if it shows: arrows while the map pans, a padlock while it doesn't.
-      const lx = panelRight + 4;
-      const locked = viewLockSetting.get();
-      iconButton(gfx, style, lx, fy, FAB, locked ? LOCK_SHUT : PAN, this.buttons, () =>
-        this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
-      );
-      if (W <= H) bottom = Math.min(bottom, fy);
+      // Zoom in and out, in the top right corner over the map (below the laying bar while it shows).
+      const zx = W - FAB - 4;
+      const zy = TOP + 4 + (this.laying ? LAYING_H + 2 : 0);
+      const zoom = this.cam.zoom;
+      iconButton(gfx, style, zx, zy, FAB, PLUS, this.buttons, () => this.zoomStep(1), zoom < this.cam.maxZoom);
+      iconButton(gfx, style, zx, zy + FAB + 4, FAB, MINUS, this.buttons, () => this.zoomStep(-1), zoom > this.cam.minZoom);
     }
 
     for (const c of this.coins) {
@@ -2083,7 +2126,7 @@ export class GameScene implements Scene {
     const w = this.world;
     const era = foundationEra(w);
     const text = { key: style.text, shadow: style.shadow };
-    const h = 8 + 2 * LINE;
+    const h = LAYING_H;
     const y = TOP + 2;
     framePanel(gfx, style, 2, y, W - 4, h);
     // The item the next tile costs (a belt's first costs none: its picture stands in).

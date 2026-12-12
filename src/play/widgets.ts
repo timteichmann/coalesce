@@ -81,10 +81,11 @@ export function fitSprite(g: Gfx, s: Sprite, x: number, y: number, w: number, h:
 }
 
 /** A square button with an icon in the middle. */
-export function iconButton(g: Gfx, style: EraStyle, x: number, y: number, size: number, icon: Sprite, hits: Hit[], run: () => void): void {
+export function iconButton(g: Gfx, style: EraStyle, x: number, y: number, size: number, icon: Sprite, hits: Hit[], run: () => void, enabled = true): void {
   buttonPanel(g, style, x, y, size, size);
-  g.sprite(icon, x + Math.floor((size - icon.width) / 2), y + Math.floor((size - icon.height) / 2));
-  hits.push({ x, y, w: size, h: size, run });
+  // A button that can't do anything now shows its icon faint and only keeps the press off the map.
+  g.sprite(icon, x + Math.floor((size - icon.width) / 2), y + Math.floor((size - icon.height) / 2), { alpha: enabled ? 1 : 0.35 });
+  hits.push({ x, y, w: size, h: size, run: enabled ? run : () => {} });
 }
 
 /** Height of a tab. */

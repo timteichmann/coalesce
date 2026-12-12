@@ -18,6 +18,8 @@ export interface PointerAt {
   /** Device pixels. */
   readonly dx: number;
   readonly dy: number;
+  /** From a mouse (not a finger or pen). */
+  readonly mouse?: boolean;
 }
 
 export interface InputHandler {
@@ -27,6 +29,8 @@ export interface InputHandler {
   pointerUp?(p: PointerAt): void;
   /** The press ended without a release, e.g. a second finger came down. */
   pointerCancel?(): void;
+  /** Two fingers came down: a pinch starts. */
+  pinchStart?(): void;
   /**
    * A pinch step: zoom by `ratio` about the device-pixel point (cx, cy),
    * after panning by (panX, panY) device pixels.
@@ -58,6 +62,8 @@ export class Gestures {
   /** Finger spread when the pinch began, and whether it has left the dead zone. */
   private startDist = 1;
   private zooming = false;
+  /** Whether the press in progress comes from a mouse. */
+  private mouse = false;
   private readonly handler: () => InputHandler | null;
   private readonly scale: () => number;
 
@@ -66,11 +72,12 @@ export class Gestures {
     this.scale = scale;
   }
 
-  down(id: number, x: number, y: number): void {
+  down(id: number, x: number, y: number, mouse = false): void {
     this.points.set(id, { x, y });
     if (this.mode === "idle" && this.points.size === 1) {
       this.mode = "press";
       this.primary = id;
+      this.mouse = mouse;
       this.handler()?.pointerDown?.(this.at(x, y));
     } else if ((this.mode === "press" || this.mode === "drain") && this.points.size === 2) {
       if (this.mode === "press") this.handler()?.pointerCancel?.();
@@ -137,11 +144,12 @@ export class Gestures {
     this.last = this.measure();
     this.startDist = this.last.dist;
     this.zooming = false;
+    this.handler()?.pinchStart?.();
   }
 
   private at(dx: number, dy: number): PointerAt {
     const s = this.scale();
-    return { x: dx / s, y: dy / s, dx, dy };
+    return { x: dx / s, y: dy / s, dx, dy, mouse: this.mouse };
   }
 
   private measure(): { cx: number; cy: number; dist: number } {
@@ -175,7 +183,7 @@ export class Input {
       this.touch();
       canvas.setPointerCapture?.(e.pointerId);
       const [x, y] = pos(e);
-      this.gestures.down(e.pointerId, x, y);
+      this.gestures.down(e.pointerId, x, y, e.pointerType === "mouse");
       e.preventDefault();
     });
     canvas.addEventListener("pointermove", (e) => {

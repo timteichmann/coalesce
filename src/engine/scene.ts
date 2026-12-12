@@ -148,6 +148,9 @@ export class SceneManager implements InputHandler {
   pointerCancel(): void {
     this.current?.pointerCancel?.();
   }
+  pinchStart(): void {
+    if (!this.fading) this.current?.pinchStart?.();
+  }
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     if (!this.fading) this.current?.pinch?.(cx, cy, ratio, panX, panY);
   }

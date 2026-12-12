@@ -476,15 +476,18 @@ describe("locking a structure", () => {
     s.press(s.buttons().find((b) => b.x > 40)!);
     expect(s.world.spawnerAt(64, 62)).toBe(s.world.spawners.length - 1);
     expect(s.world.currencies[0]).toBe(before);
-    // A drag on it pans: the camera moves, the quarry stays.
+    // A finger dragging it does nothing (two fingers pan); a mouse dragging it pans. The quarry stays.
     const cam = (s.scene as unknown as { cam: { x: number } }).cam;
     const camX = cam.x;
-    const from = s.tile(64, 62);
-    s.scene.pointerDown(from);
-    const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
-    s.scene.pointerMove(to);
-    s.scene.pointerUp(to);
-    expect(cam.x).toBeGreaterThan(camX);
+    for (const mouse of [false, true]) {
+      const from = { ...s.tile(64, 62), mouse };
+      s.scene.pointerDown(from);
+      const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
+      s.scene.pointerMove(to);
+      s.scene.pointerUp(to);
+      if (mouse) expect(cam.x).toBeGreaterThan(camX);
+      else expect(cam.x).toBe(camX);
+    }
     expect(s.world.spawnerAt(64, 62)).toBeGreaterThanOrEqual(0);
     // Unlocked again, it moves.
     s.press(s.buttons().find((b) => b.x === 4)!);
@@ -613,16 +616,19 @@ describe("a drag that starts just beside something", () => {
     expect(s.world.itemAt(s.x + 2, s.y)).toBe(0);
   });
 
-  it("pans when the press lands in the middle of the empty tile", () => {
+  it("leaves the item when the press lands in the middle of the empty tile: a finger doesn't pan, a mouse does", () => {
     const s = withItem();
     const camX = s.cam.x;
-    const from = s.tile(s.x + 1, s.y);
-    s.scene.pointerDown(from);
-    const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
-    s.scene.pointerMove(to);
-    s.scene.pointerUp(to);
-    expect(s.cam.x).toBeGreaterThan(camX);
-    expect(s.world.itemAt(s.x, s.y)).toBe(0);
+    for (const mouse of [false, true]) {
+      const from = { ...s.tile(s.x + 1, s.y), mouse };
+      s.scene.pointerDown(from);
+      const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
+      s.scene.pointerMove(to);
+      s.scene.pointerUp(to);
+      if (mouse) expect(s.cam.x).toBeGreaterThan(camX);
+      else expect(s.cam.x).toBe(camX);
+      expect(s.world.itemAt(s.x, s.y)).toBe(0);
+    }
   });
 
   it("stays a tap on the empty tile when it doesn't move", () => {
@@ -1087,5 +1093,57 @@ describe("the info card", () => {
     const badge = hits.find((b) => b.w === 17 && b.h === 17 && b.y > s.f.height / 2)!;
     press(s, badge);
     expect((s.scene as unknown as Inner).info.subject).toEqual({ type: "item", kind: 0 });
+  });
+});
+
+describe("zoom", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Cam = { zoom: number; x: number; viewW: number };
+
+  it("starts at a whole-number level that fits the start land clear of the screen's edges", () => {
+    const { scene, f } = setup();
+    const cam = (scene as unknown as { cam: Cam }).cam;
+    expect(Number.isInteger(cam.zoom)).toBe(true);
+    // 8 tiles of 16 px fit with room left on both sides.
+    expect(8 * 16 * cam.zoom).toBeLessThanOrEqual(f.deviceW - 2 * 24 * f.scale);
+  });
+
+  it("steps one level with the + and - buttons in the top right corner", () => {
+    const { scene, f, draw, at } = setup();
+    const cam = (scene as unknown as { cam: Cam }).cam;
+    const start = cam.zoom;
+    draw();
+    const plus = at(f.width - 4 - 12, 20 + 4 + 12);
+    const minus = at(f.width - 4 - 12, 20 + 4 + 24 + 4 + 12);
+    scene.pointerDown(plus);
+    scene.pointerUp(plus);
+    const closer = cam.zoom;
+    expect(closer).toBeGreaterThan(start);
+    expect(Number.isInteger(closer)).toBe(true);
+    draw();
+    scene.pointerDown(minus);
+    scene.pointerUp(minus);
+    draw();
+    scene.pointerDown(minus);
+    scene.pointerUp(minus);
+    expect(cam.zoom).toBeLessThan(start);
+  });
+
+  it("steps one level per pinch past the threshold, and pans with the fingers", () => {
+    const { scene } = setup();
+    const cam = (scene as unknown as { cam: Cam }).cam;
+    const start = cam.zoom;
+    const x = cam.x;
+    scene.pinchStart();
+    scene.pinch(500, 500, 1.1, 0, 0);
+    expect(cam.zoom).toBe(start);
+    scene.pinch(500, 500, 1.1, 0, 0);
+    expect(cam.zoom).toBeGreaterThan(start);
+    expect(Number.isInteger(cam.zoom)).toBe(true);
+    const z = cam.zoom;
+    scene.pinch(500, 500, 1, -30, 0);
+    expect(cam.zoom).toBe(z);
+    expect(cam.x).toBeGreaterThan(x);
   });
 });
