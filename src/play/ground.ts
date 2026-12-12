@@ -98,13 +98,6 @@ function wildTile(c00: number, c10: number, c01: number, c11: number, variant: n
   return tile;
 }
 
-/** Where owned land ends: the face of the raised land on the tile below it, and blades hanging over. */
-const LIP = new Sprite("lip", ["-=-=--=-==-=-=-=", "dccdcdccdccdcdcc", "cbcccbcbccbccbcc", "bbabbbabbabbbabb", "aabaaaabaaabaaba"]);
-const LIP_BLADES = Array.from({ length: 4 }, (_, v) => {
-  const row = Array.from({ length: TILE }, (_, i) => (hash2(i * 31 + v * 977, 5) < 0.3 ? "-" : "."));
-  return new Sprite(`lip-blades${v}`, [row.join("")]);
-});
-
 /**
  * Wild grass over an edge of owned land, per side (0 top, 1 bottom,
  * 2 left, 3 right), in a few variants: blades of uneven length reaching
@@ -313,16 +306,15 @@ export class Terrain {
   }
 
   /**
-   * Paints tiles x0..x1, y0..y1 (inclusive) in layers: ground, the rim
-   * of owned land, then growth (one row further down too,
+   * Paints tiles x0..x1, y0..y1 (inclusive) in layers: ground, the wild
+   * grass over the land's edge, then growth (one row further down too,
    * since trees reach up into the tile above). The mist goes on top, from
    * fogImage().
    */
   paint(pen: GroundPen, x0: number, y0: number, x1: number, y1: number): void {
     const w = this.world;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen.sprite(this.baseTile(x, y), x * TILE, y * TILE);
-    // From one row and column early: a rim reaches into the tiles below and right of the land.
-    for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) if (w.owned(x, y)) this.paintEdge(pen, x, y);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (w.owned(x, y)) this.paintEdge(pen, x, y);
     for (let y = y0; y <= y1 + 1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dec = this.decorAt(x, y);
@@ -334,43 +326,27 @@ export class Terrain {
     }
   }
 
-  /**
-   * The rim of owned land, which stands a little above the wild: a lit
-   * edge on the sides facing the light (top, left), wild grass growing
-   * over the top and side edges, and below the land the earth face of the
-   * step with blades hanging over it and a shadow falling onto the wild.
-   * A faint checker on the land helps the eye find tiles.
-   */
+  /** Wild grass growing over the sides of an owned tile that border the wild, over a soft shade. */
   private paintEdge(pen: GroundPen, x: number, y: number): void {
     const w = this.world;
     const wx = x * TILE;
     const wy = y * TILE;
-    if ((x + y) % 2 === 0) pen.rect(wx, wy, TILE, TILE, "~", 0.07);
     const v = (side: number) => FRINGE[side]![Math.floor(hash2(x * 7 + side, y * 13) * 4)]!;
-    const up = w.owned(x, y - 1);
-    const down = w.owned(x, y + 1);
-    const left = w.owned(x - 1, y);
-    const right = w.owned(x + 1, y);
-    if (!up) {
-      pen.rect(wx, wy, TILE, 1, "~", 0.45);
+    if (!w.owned(x, y - 1)) {
+      pen.rect(wx, wy, TILE, 3, ":", 0.3);
       pen.sprite(v(0), wx, wy);
     }
-    if (!left) {
-      pen.rect(wx, wy, 1, TILE, "~", 0.3);
+    if (!w.owned(x, y + 1)) {
+      pen.rect(wx, wy + TILE - 3, TILE, 3, ":", 0.3);
+      pen.sprite(v(1), wx, wy + TILE - 3);
+    }
+    if (!w.owned(x - 1, y)) {
+      pen.rect(wx, wy, 3, TILE, ":", 0.3);
       pen.sprite(v(2), wx, wy);
     }
-    if (!right) {
-      pen.rect(wx + TILE - 2, wy, 2, TILE, ",", 0.18);
+    if (!w.owned(x + 1, y)) {
+      pen.rect(wx + TILE - 3, wy, 3, TILE, ":", 0.3);
       pen.sprite(v(3), wx + TILE - 3, wy);
-      // Shadow of the step on the wild to the right.
-      pen.rect(wx + TILE, wy + 2, 2, TILE, "0", 0.22);
-    }
-    if (!down) {
-      pen.rect(wx, wy + TILE - 2, TILE, 2, ",", 0.18);
-      pen.sprite(LIP, wx, wy + TILE);
-      pen.sprite(LIP_BLADES[Math.floor(hash2(x * 3, y * 11) * 4)]!, wx, wy + TILE);
-      pen.rect(wx + (left ? 0 : 1), wy + TILE + 5, TILE + (right ? 0 : 1), 2, "0", 0.3);
-      pen.rect(wx + (left ? 0 : 1), wy + TILE + 7, TILE + (right ? 0 : 1), 2, "0", 0.14);
     }
   }
 
