@@ -192,6 +192,8 @@ export class GameScene implements Scene {
   private panelBox: { x: number; y: number; w: number; h: number } | null = null;
   /** The screen, as last entered or resized. */
   private fit: Fit | null = null;
+  /** While a drop is applied: world pixels of the top-left of the item where the player let go of it. */
+  private released: { x: number; y: number } | undefined;
   /** How far the camera still slides to bring a selection out from under the column, in device pixels; and the selection it was worked out for. */
   private nudge = 0;
   private nudgedFor: At | null = null;
@@ -626,7 +628,23 @@ export class GameScene implements Scene {
       audio.play("error");
       return this.say(t("Start spawners can't be sold"));
     }
+    // Where the lifted item was let go, so what it goes into takes it from there.
+    this.released = this.heldCorner(p);
     this.apply(drag(w, h.from, this.dropAt(p)), held);
+    this.released = undefined;
+  }
+
+  /** World pixels of the top-left of a tile-sized item whose middle is where a lifted item is drawn at pointer `p`. */
+  private heldCorner(p: PointerAt): { x: number; y: number } {
+    const c = this.heldCentre(p);
+    return { x: c.x - TILE / 2, y: c.y - TILE / 2 };
+  }
+
+  /** The middle of a machine's footprint, in (fractional) tiles. */
+  private machineMiddle(index: number): At {
+    const m = this.world.machines[index]!;
+    const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
+    return { x: m.x + half, y: m.y + half };
   }
 
   pointerCancel(): void {
@@ -895,7 +913,7 @@ export class GameScene implements Scene {
       }
       case "stored":
         audio.play("drop");
-        this.fx.feed(e.item, e.from, e.to);
+        this.fx.feed(e.item, e.from, e.to, this.released);
         this.fx.pop(e.to, 0.12);
         break;
       case "taken":
@@ -925,6 +943,7 @@ export class GameScene implements Scene {
         break;
       case "fed":
         audio.play("drop");
+        this.fx.feed(e.item, e.from, this.machineMiddle(e.machine), this.released);
         this.fx.pop(e.to, 0.12);
         break;
       case "pulled": {
@@ -934,18 +953,13 @@ export class GameScene implements Scene {
           if (!this.same(e.from, e.to)) this.fx.fly(e.item, e.from, e.to); // else thrown away
           break;
         }
-        const m = this.world.machines[e.machine]!;
-        const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
-        this.fx.feed(e.item, e.from, { x: m.x + half, y: m.y + half });
+        this.fx.feed(e.item, e.from, this.machineMiddle(e.machine));
         break;
       }
       case "made": {
         // Quiet: many machines would drown out the player's own merges.
-        if (e.into >= 0) {
-          const m = this.world.machines[e.into]!;
-          const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
-          this.fx.feed(e.item, e.from, { x: m.x + half, y: m.y + half });
-        } else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
+        if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineMiddle(e.into));
+        else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
         else this.fx.fly(e.item, e.from, e.to);
         break;
       }

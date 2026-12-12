@@ -48,9 +48,13 @@ export class Effects {
     this.flights.push({ item, fx: fromTile.x * 16, fy: fromTile.y * 16 - 4, to, t: 0, duration: 0.28 });
   }
 
-  /** An item flying into a machine, `to` its middle in (fractional) tiles. */
-  feed(item: number, fromTile: At, to: At): void {
-    this.flights.push({ item, fx: fromTile.x * 16, fy: fromTile.y * 16, to, t: 0, duration: 0.24, into: true });
+  /**
+   * An item flying into a machine or container, `to` its middle in
+   * (fractional) tiles: from its tile, or from `start` (world pixels of its
+   * top-left), where the player let go of it.
+   */
+  feed(item: number, fromTile: At, to: At, start?: { x: number; y: number }): void {
+    this.flights.push({ item, fx: start?.x ?? fromTile.x * 16, fy: start?.y ?? fromTile.y * 16, to, t: 0, duration: 0.24, into: true });
   }
 
   slide(item: number, from: At, to: At): void {

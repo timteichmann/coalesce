@@ -671,6 +671,49 @@ describe("a selection", () => {
   });
 });
 
+describe("an item dropped into something", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Flights = { fx: { flights: { fx: number; fy: number; to: { x: number; y: number }; into?: boolean }[] } };
+
+  it("goes into a jar from where it was let go, not from where it was picked up", () => {
+    const s = setup();
+    const w = s.world;
+    const clay = w.cat.itemId("clay:2")!;
+    w.setItem(60, 66, clay);
+    w.addContainer(0, 64, 62);
+    s.draw();
+    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerMove(s.tile(64, 62, 10));
+    s.scene.pointerUp(s.tile(64, 62, 10));
+    expect(w.containers[0]!.count).toBe(1);
+    const f = (s.scene as unknown as Flights).fx.flights;
+    expect(f).toHaveLength(1);
+    expect(Math.abs(f[0]!.fx - 64 * 16)).toBeLessThan(2);
+    expect(Math.abs(f[0]!.fy - 62 * 16)).toBeLessThan(2);
+  });
+
+  it("flies into the middle of a machine it feeds", () => {
+    const s = setup();
+    const w = s.world;
+    const kiln = w.cat.machineId("kiln")!;
+    const m = w.addMachine(kiln, 64, 62);
+    const input = w.machines[m]!.inputs[0]!;
+    w.setItem(60, 66, input);
+    s.draw();
+    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerMove(s.tile(65, 63, 10));
+    s.scene.pointerUp(s.tile(65, 63, 10));
+    expect(w.machines[m]!.buffer[0]).toBe(1);
+    const f = (s.scene as unknown as Flights).fx.flights;
+    expect(f).toHaveLength(1);
+    expect(f[0]!.into).toBe(true);
+    const half = (w.cat.machines[kiln]!.size - 1) / 2;
+    expect(f[0]!.to).toEqual({ x: 64 + half, y: 62 + half });
+    expect(Math.abs(f[0]!.fx - 65 * 16)).toBeLessThan(2);
+  });
+});
+
 describe("the world while the loop sleeps", () => {
   beforeAll(() => installFakeCanvas());
 
