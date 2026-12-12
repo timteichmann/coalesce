@@ -105,6 +105,7 @@ import {
   type MachineStatus,
 } from "../game/rules.ts";
 import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { colour } from "../engine/palette.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
@@ -322,6 +323,8 @@ export class GameScene implements Scene {
       cols: MAP / CHUNK,
       rows: MAP / CHUNK,
       paint: (ctx, cx, cy, k) => paintGroundChunk(this.terrain, ctx, cx, cy, k),
+      // Plain wild grass, where a chunk shows before anything of it is baked.
+      placeholder: colour(":"),
     });
     this.cam.setBounds({ x: 0, y: 0, w: MAP * TILE, h: MAP * TILE });
     this.cam.x = (MAP / 2) * TILE;
@@ -1314,7 +1317,11 @@ export class GameScene implements Scene {
     // Far out, the ground comes from cached chunks; close in, tile by tile.
     let since = mark();
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
-    else this.drawGroundLive(p, x0, y0, x1, y1);
+    else {
+      this.drawGroundLive(p, x0, y0, x1, y1);
+      // Ready for the first zoom out: the cheapest scale of every chunk, a little each frame.
+      this.ground.prebake(this.cam);
+    }
     measure("ground", since);
     since = mark();
     const now = this.clock();

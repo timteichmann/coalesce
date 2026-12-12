@@ -25,7 +25,12 @@ function setup(opts: { cost?: number; budget?: number; maxBytes?: number } = {})
     },
   });
   const drawn: { img: Baked; w: number }[] = [];
-  const ctx = { drawImage: (img: Baked, _x: number, _y: number, w: number) => void drawn.push({ img, w }) } as unknown as Draw2D;
+  let placeholders = 0;
+  const ctx = {
+    drawImage: (img: Baked, _x: number, _y: number, w: number) => void drawn.push({ img, w }),
+    fillStyle: "",
+    fillRect: () => void placeholders++,
+  } as unknown as Draw2D;
   const cam = new Camera();
   cam.setBounds({ x: 0, y: 0, w: 128, h: 128 });
   cam.setView(32, 32);
@@ -36,9 +41,14 @@ function setup(opts: { cost?: number; budget?: number; maxBytes?: number } = {})
   const frame = () => {
     drawn.length = 0;
     painted.length = 0;
+    placeholders = 0;
     layer.draw(ctx, cam, edges);
   };
-  return { layer, cam, frame, drawn, painted };
+  /** Runs frames until nothing is left to bake. */
+  const settle = () => {
+    for (let i = 0; i < 100 && (i === 0 || layer.busy()); i++) frame();
+  };
+  return { layer, cam, frame, settle, drawn, painted, placeholders: () => placeholders };
 }
 
 describe("ChunkLayer", () => {
@@ -52,12 +62,20 @@ describe("ChunkLayer", () => {
     expect(scaleFor(50)).toBe(8);
   });
 
-  it("paints visible chunks without a fallback at once, even over budget", () => {
-    const { frame, drawn, painted } = setup({ cost: 10 });
+  it("bakes a chunk with nothing yet at scale 1 first, and shows the rest as placeholders past the budget", () => {
+    const { frame, settle, cam, drawn, painted, placeholders, layer } = setup({ cost: 10 });
+    cam.x = 16; // two chunks visible: 0,0 and 1,0
     frame();
-    // At zoom 2 a 32 px view covers 16 world px around (8, 8): chunk 0,0 only.
-    expect(painted[0]).toBe("0,0@2");
+    expect(painted).toEqual(["0,0@1"]);
     expect(drawn).toHaveLength(1);
+    expect(placeholders()).toBe(1);
+    expect(layer.busy()).toBe(true);
+    settle();
+    expect(layer.busy()).toBe(false);
+    frame();
+    expect(placeholders()).toBe(0);
+    expect(drawn.map((d) => d.w)).toEqual([16, 16]);
+    expect(layer.stats.placeholders).toBeGreaterThan(0);
   });
 
   it("pre-bakes neighbouring scales and nearby chunks in spare budget", () => {
@@ -66,13 +84,27 @@ describe("ChunkLayer", () => {
     expect(painted).toContain("0,0@1");
     expect(painted).toContain("0,0@3");
     expect(painted).toContain("1,1@2");
+    frame();
+    expect(painted).toContain("0,0@2");
     expect(layer.busy()).toBe(false);
   });
 
+  it("prebakes scale 1 of every chunk nearest first, a budget at a time", () => {
+    const { layer, cam, painted } = setup({ cost: 1 });
+    cam.x = 40; // chunk 2,0
+    expect(layer.prebake(cam, 3)).toBe(true);
+    expect(painted[0]).toBe("2,0@1");
+    expect(painted.length).toBe(3);
+    while (layer.prebake(cam, 10));
+    expect(new Set(painted).size).toBe(64);
+    expect(painted.every((p) => p.endsWith("@1"))).toBe(true);
+    expect(layer.prebake(cam, 10)).toBe(false);
+  });
+
   it("draws from the nearest baked scale and sharpens in a later frame", () => {
-    const { frame, cam, painted, layer } = setup({ cost: 5, budget: 4 });
+    const { frame, settle, cam, painted, layer } = setup({ cost: 5, budget: 4 });
     cam.x = 16; // two chunks visible: 0,0 and 1,0
-    frame(); // both have nothing to fall back on, so both are painted
+    settle();
     cam.zoom = 3.5; // wants k = 4
     frame();
     // The first is sharpened within the budget, the second falls back to k = 2.
@@ -84,8 +116,8 @@ describe("ChunkLayer", () => {
   });
 
   it("drops the least recently drawn chunks above the memory cap", () => {
-    // Each k=2 chunk is 32 × 32 × 4 = 4 KiB.
-    const { frame, cam, layer } = setup({ budget: 0, maxBytes: 4096 * 2 });
+    // Each k=1 chunk is 16 × 16 × 4 = 1 KiB; a budget of 1 bakes one chunk a frame.
+    const { frame, cam, layer } = setup({ budget: 1, maxBytes: 1024 });
     frame();
     cam.x = 120;
     cam.y = 120;
@@ -94,14 +126,14 @@ describe("ChunkLayer", () => {
     cam.y = 120;
     frame();
     expect(layer.stats.evicted).toBeGreaterThan(0);
-    expect(layer.heldBytes).toBeLessThanOrEqual(4096 * 2);
+    expect(layer.heldBytes).toBeLessThanOrEqual(1024);
   });
 
   it("forgets invalidated chunks", () => {
-    const { frame, layer, painted } = setup({ budget: 0 });
+    const { frame, layer, painted } = setup({ budget: 1 });
     frame();
     layer.invalidate(0, 0);
     frame();
-    expect(painted).toEqual(["0,0@2"]);
+    expect(painted).toEqual(["0,0@1"]);
   });
 });

@@ -6,8 +6,13 @@
 // drawImage. Painting is the slow part, so it is spread out:
 // - Each frame bakes for at most a time budget. A chunk that isn't ready
 //   at the wanted scale is drawn from the nearest scale already baked
-//   (briefly softer or blockier) and sharpened in a later frame. Only a
-//   chunk with no baked scale at all is painted at once, to never show a hole.
+//   (briefly softer or blockier) and sharpened in a later frame. A chunk
+//   with no baked scale at all is baked at scale 1 first (cheapest), and
+//   past the budget filled with a flat placeholder colour until its turn:
+//   zooming out far no longer freezes a frame painting every chunk at once.
+// - While the world is drawn close in (no chunks), prebake() fills in
+//   scale 1 of every chunk in frames that run anyway, so the first zoom out
+//   finds something to show everywhere.
 // - Leftover budget pre-bakes what zooming or panning will need next: the
 //   neighbouring scales of visible chunks, then a ring of chunks around the
 //   view.
@@ -32,6 +37,8 @@ export interface ChunkOptions {
   budgetMs?: number;
   /** Most bytes of baked chunks to keep. */
   maxBytes?: number;
+  /** CSS colour shown where a chunk has nothing baked yet. */
+  placeholder?: string;
   now?: () => number;
 }
 
@@ -52,7 +59,7 @@ export class ChunkLayer {
   private frame = 0;
   /** Chunks drawn from a fallback scale or not pre-baked yet. */
   private pending = 0;
-  readonly stats = { baked: 0, fallbacks: 0, evicted: 0 };
+  readonly stats = { baked: 0, fallbacks: 0, placeholders: 0, evicted: 0 };
 
   constructor(opts: ChunkOptions) {
     // Defaults per option: spreading would let an explicit undefined erase them.
@@ -60,6 +67,7 @@ export class ChunkLayer {
       ...opts,
       budgetMs: opts.budgetMs ?? 4,
       maxBytes: opts.maxBytes ?? 160 * 1024 * 1024,
+      placeholder: opts.placeholder ?? "#000000",
       now: opts.now ?? (() => performance.now()),
     };
   }
@@ -98,15 +106,23 @@ export class ChunkLayer {
         let img = this.get(cx, cy, k);
         if (!img) {
           const fallback = this.nearest(cx, cy, k);
-          if (!fallback || left() > 0) img = this.bakeAt(cx, cy, k);
-          else {
+          if (left() > 0) {
+            // Nothing at all yet: the cheap scale first, sharpened in a later frame.
+            img = this.bakeAt(cx, cy, fallback ? k : 1);
+            if (!fallback && k !== 1) pending++;
+          } else if (fallback) {
             img = fallback;
             pending++;
             this.stats.fallbacks++;
-          }
+          } else pending++;
         }
         const [x, y, w, h] = edges(cx * size, cy * size, size, size);
-        ctx.drawImage(img, x, y, w, h);
+        if (img) ctx.drawImage(img, x, y, w, h);
+        else {
+          ctx.fillStyle = this.opts.placeholder;
+          ctx.fillRect(x, y, w, h);
+          this.stats.placeholders++;
+        }
       }
     }
 
@@ -135,6 +151,30 @@ export class ChunkLayer {
     this.evict();
   }
 
+  /**
+   * Bakes scale 1 of chunks that have no scale at all, nearest to the
+   * camera first, for at most `budgetMs`; for frames drawn without chunks.
+   * Returns whether any are left.
+   */
+  prebake(cam: Camera, budgetMs = this.opts.budgetMs): boolean {
+    const { size, cols, rows, now } = this.opts;
+    const start = now();
+    const ccx = clamp(Math.floor(cam.x / size), 0, cols - 1);
+    const ccy = clamp(Math.floor(cam.y / size), 0, rows - 1);
+    // Ring by ring outwards from the chunk under the camera.
+    for (let r = 0; r < Math.max(cols, rows); r++) {
+      for (let cy = ccy - r; cy <= ccy + r; cy++) {
+        for (let cx = ccx - r; cx <= ccx + r; cx++) {
+          if (Math.max(Math.abs(cx - ccx), Math.abs(cy - ccy)) !== r) continue;
+          if (cx < 0 || cy < 0 || cx >= cols || cy >= rows || this.nearest(cx, cy, 0)) continue;
+          if (now() - start >= budgetMs) return true;
+          this.bakeAt(cx, cy, 1);
+        }
+      }
+    }
+    return false;
+  }
+
   private get(cx: number, cy: number, k: number): Baked | null {
     const e = this.cache.get(key(cx, cy, k));
     if (!e) return null;
@@ -144,7 +184,7 @@ export class ChunkLayer {
 
   /** The baked scale closest to k, preferring sharper ones. */
   private nearest(cx: number, cy: number, k: number): Baked | null {
-    for (let d = 1; d < MAX_K; d++) {
+    for (let d = 1; d <= MAX_K; d++) {
       const up = this.get(cx, cy, k + d);
       if (up) return up;
       const down = this.get(cx, cy, k - d);
