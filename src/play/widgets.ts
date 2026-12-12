@@ -124,7 +124,22 @@ export function itemCost(g: Gfx, style: EraStyle, items: readonly CostItem[], x:
   return w;
 }
 
-/** A thin progress bar with an ink frame; `key` colours the filled part. */
+/**
+ * What a gauge shows: still filling; full and fine (a spawner's stock, an
+ * energy store); or stuck full (a finished run with nowhere to go, a full
+ * jar that keeps machines waiting).
+ */
+export type GaugeState = "filling" | "full" | "stuck";
+
+/** One colour per gauge state, the same on the map and in panels. */
+export const GAUGE: Readonly<Record<GaugeState, string>> = { filling: "z", full: "A", stuck: "s" };
+
+/** The colour of a gauge `fill` (0 to 1) full: filling below 1, else what full means for it. */
+export function gauge(fill: number, whenFull: "full" | "stuck"): string {
+  return GAUGE[fill >= 1 ? whenFull : "filling"];
+}
+
+/** A thin progress bar with an ink frame; `key` colours the filled part (see gauge()). */
 export function meter(g: Gfx, x: number, y: number, w: number, h: number, fill: number, key: string): void {
   g.rect(x, y, w, h, "0");
   g.rect(x + 1, y + 1, w - 2, h - 2, "1");

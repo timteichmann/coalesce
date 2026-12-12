@@ -95,7 +95,7 @@ import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, Stack, barPixels, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelButton, meter, nextBarStep, price, slot, wrap, type Hit } from "./widgets.ts";
+import { BUTTON_H, Stack, gauge, barPixels, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelButton, meter, nextBarStep, price, slot, wrap, type Hit } from "./widgets.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -1365,9 +1365,14 @@ export class GameScene implements Scene {
     // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
     const bar = machineBar(kind.size);
     const filled = kind.store > 0 ? bar * Math.min(1, m.energy / kind.store) : m.progress < 0 ? 0 : barPixels(m.progress, w.workTicks[m.kind]!, bar);
-    p.rect(x + 2, y + span - 1, bar, 2, "0", 0.8);
-    if (filled > 0) p.rect(x + 2, y + span - 1, filled, 2, filled >= bar ? "6" : "z");
+    this.drawBar(p, x + 2, y + span - 1, bar, filled, gauge(filled / bar, kind.store > 0 ? "full" : "stuck"));
     if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
+  }
+
+  /** A gauge under a structure on the map: `width` world pixels of dark track at (x, y), `filled` of them in `key`. */
+  private drawBar(p: WorldPainter, x: number, y: number, width: number, filled: number, key: string): void {
+    p.rect(x, y, width, 2, "0", 0.8);
+    if (filled > 0) p.rect(x, y, filled, 2, key);
   }
 
   /** A structure locked in place: a small padlock in the bottom right of its footprint, just above its bar. */
@@ -1395,8 +1400,7 @@ export class GameScene implements Scene {
     // What it holds peeks out of its mouth.
     if (c.count > 0) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
     const fill = c.count / w.capacity(index);
-    p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
-    if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "s" : "z");
+    this.drawBar(p, x + 2, y + 15, 12, 12 * fill, gauge(fill, "stuck"));
     if (c.locked) this.drawPadlock(p, tx, ty, 1);
   }
 
@@ -1414,8 +1418,7 @@ export class GameScene implements Scene {
     }
     // Stock: a small bar under the spawner.
     const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
-    p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
-    if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "A" : "z");
+    this.drawBar(p, x + 2, y + 15, 12, 12 * fill, gauge(fill, "full"));
     if (s.locked) this.drawPadlock(p, tx, ty, 1);
   }
 
@@ -1748,7 +1751,7 @@ export class GameScene implements Scene {
     if (statusX + 30 <= right) {
       gfx.text(clip(gfx, label, right - statusX), statusX, iy + 2, { ...text, key: status === "working" ? style.text : style.accent });
       const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
-      meter(gfx, statusX, iy + 13, Math.min(right - statusX, 44), 5, fill, fill >= 1 ? "s" : "A");
+      meter(gfx, statusX, iy + 13, Math.min(right - statusX, 44), 5, fill, gauge(fill, "stuck"));
     }
   }
 
@@ -1772,7 +1775,7 @@ export class GameScene implements Scene {
     const gx = x + 4;
     const label = t("Energy {n}", { n: m.energy });
     gfx.text(clip(gfx, label, right - gx), gx, iy + 2, text);
-    meter(gfx, gx, iy + 13, Math.min(right - gx, 44), 5, Math.min(1, m.energy / kind.store), m.energy > 0 ? "A" : "s");
+    meter(gfx, gx, iy + 13, Math.min(right - gx, 44), 5, Math.min(1, m.energy / kind.store), gauge(m.energy / kind.store, "full"));
   }
 
   /**
@@ -1856,7 +1859,7 @@ export class GameScene implements Scene {
     const gx = tx + 23;
     const gw = Math.max(16, Math.min(sellLeft - 4 - gx, 60));
     gfx.text(`${c.count}/${cap}`, gx, iy + 3, { ...text, font: SMALL });
-    meter(gfx, gx, iy + 11, gw, 6, c.count / cap, c.count >= cap ? "s" : "A");
+    meter(gfx, gx, iy + 11, gw, 6, c.count / cap, gauge(c.count / cap, "stuck"));
   }
 
   /** Buys the land on offer, or says why not. */
@@ -1972,7 +1975,7 @@ export class GameScene implements Scene {
       s.row(cat.chains.filter((c) => cat.fuel[c.first]! > 0).map((c) => itemSlot(c.first)), 20, 2);
       s.gap(1);
       s.text(t("Energy {n}", { n: m.energy }));
-      meter(gfx, s.cx - 30, s.y, 60, 5, Math.min(1, m.energy / kind.store), m.energy > 0 ? "A" : "s");
+      meter(gfx, s.cx - 30, s.y, 60, 5, Math.min(1, m.energy / kind.store), gauge(m.energy / kind.store, "full"));
       return;
     }
     const parts = m.inputs.map((id, i) => {
@@ -1995,7 +1998,7 @@ export class GameScene implements Scene {
       status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "noEnergy" ? t("Needs energy") : status === "working" ? t("Working") : t("No room");
     s.text(label, status !== "working");
     const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
-    meter(gfx, s.cx - 30, s.y, 60, 5, fill, fill >= 1 ? "s" : "A");
+    meter(gfx, s.cx - 30, s.y, 60, 5, fill, gauge(fill, "stuck"));
   }
 
   /** A container in the column: what it holds and how full it is; selling all of it, and its next upgrade with what that costs. */
@@ -2031,7 +2034,7 @@ export class GameScene implements Scene {
     slot(gfx, style, x, s.y, 20, 20);
     if (c.count > 0) gfx.sprite(itemSprite(cat, c.item), x + 2, s.y + 2);
     gfx.text(`${c.count}/${cap}`, x + 23, s.y + 3, { key: style.text, shadow: style.shadow, font: SMALL });
-    meter(gfx, x + 23, s.y + 11, gw, 6, c.count / cap, c.count >= cap ? "s" : "A");
+    meter(gfx, x + 23, s.y + 11, gw, 6, c.count / cap, gauge(c.count / cap, "stuck"));
   }
 
   /** A spawner in the column: its stock and refill rate, and selling it, which a start spawner can't be. */
