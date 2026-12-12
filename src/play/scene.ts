@@ -57,6 +57,7 @@ import {
   dropKind,
   dropOrigin,
   knownPartners,
+  takers,
   edgeTiles,
   footprint,
   machineStatus,
@@ -1070,10 +1071,10 @@ export class GameScene implements Scene {
       p.rect(sx * TILE, sy * TILE, size * TILE, size * TILE, "B", 0.25);
     }
     this.drawReaches(p, held);
-    // The selected or lifted item lights up everything it is known to merge with.
+    // The selected or lifted item lights up everywhere it can go: what it is known to merge with, and what would take it in.
     const partnerOf = lifted ?? this.selected;
     const own = partnerOf ? w.itemAt(partnerOf.x, partnerOf.y) : -1;
-    if (own >= 0) this.drawPartners(p, partnerOf!, knownPartners(w, own), x0, y0, x1, y1);
+    if (own >= 0) this.drawWhereTo(p, partnerOf!, own, x0, y0, x1, y1);
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
     const target = held && !this.overSell(held.at) ? this.dropTarget(held.from, this.dropAt(held.at)) : null;
     if (target) this.drawTarget(p, target, "fill");
@@ -1300,23 +1301,40 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Marks the visible items in `partners` (see knownPartners), except the one at `from` itself. */
-  private drawPartners(p: WorldPainter, from: At, partners: Uint8Array, x0: number, y0: number, x1: number, y1: number): void {
+  /**
+   * Marks everywhere the item on `from` can go, one look for all: the
+   * visible items it is known to merge with (see knownPartners), but itself,
+   * and the whole of every machine and container that would take it in (see
+   * takers).
+   */
+  private drawWhereTo(p: WorldPainter, from: At, item: number, x0: number, y0: number, x1: number, y1: number): void {
     const w = this.world;
-    const px = Math.max(1, Math.round(this.cam.zoom / 2));
+    const partners = knownPartners(w, item);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        const item = w.itemAt(x, y);
-        if (item < 0 || partners[item] !== 1 || (x === from.x && y === from.y)) continue;
-        const tx = x * TILE;
-        const ty = y * TILE;
-        p.rect(tx, ty, TILE, TILE, "z", 0.22);
-        p.line(tx, ty, TILE, 0, "A", 0.55, px);
-        p.line(tx, ty + TILE, TILE, 0, "A", 0.55, px);
-        p.line(tx, ty, 0, TILE, "A", 0.55, px);
-        p.line(tx + TILE, ty, 0, TILE, "A", 0.55, px);
+        const other = w.itemAt(x, y);
+        if (other >= 0 && partners[other] === 1 && (x !== from.x || y !== from.y)) this.drawGoes(p, x, y, 1);
       }
     }
+    for (const s of takers(w, item)) this.drawGoes(p, s.x, s.y, s.size);
+  }
+
+  /** The mark of a place a selected or lifted item can go (see drawWhereTo), `size` tiles square from (tx, ty). */
+  private drawGoes(p: WorldPainter, tx: number, ty: number, size: number): void {
+    p.rect(tx * TILE, ty * TILE, size * TILE, size * TILE, "z", 0.22);
+    this.drawFrame(p, tx, ty, size, "A", 0.55);
+  }
+
+  /** A frame around the `size` tiles square from (tx, ty), its lines as thick as the zoom asks. */
+  private drawFrame(p: WorldPainter, tx: number, ty: number, size: number, key: string, alpha: number): void {
+    const px = Math.max(1, Math.round(this.cam.zoom / 2));
+    const x = tx * TILE;
+    const y = ty * TILE;
+    const span = size * TILE;
+    p.line(x, y, span, 0, key, alpha, px);
+    p.line(x, y + span, span, 0, key, alpha, px);
+    p.line(x, y, 0, span, key, alpha, px);
+    p.line(x + span, y, 0, span, key, alpha, px);
   }
 
   /**
@@ -1335,15 +1353,8 @@ export class GameScene implements Scene {
   /** Draws a drop target (see dropTarget): its fill, under what is on the map, or its frame, over it. */
   private drawTarget(p: WorldPainter, target: NonNullable<ReturnType<GameScene["dropTarget"]>>, part: "fill" | "frame"): void {
     const { corner, size, look } = target;
-    const x = corner.x * TILE;
-    const y = corner.y * TILE;
-    const span = size * TILE;
-    if (part === "fill") return p.rect(x, y, span, span, look.fill, look.fillAlpha);
-    const px = Math.max(1, Math.round(this.cam.zoom / 2));
-    p.line(x, y, span, 0, look.edge, look.edgeAlpha, px);
-    p.line(x, y + span, span, 0, look.edge, look.edgeAlpha, px);
-    p.line(x, y, 0, span, look.edge, look.edgeAlpha, px);
-    p.line(x + span, y, 0, span, look.edge, look.edgeAlpha, px);
+    if (part === "fill") p.rect(corner.x * TILE, corner.y * TILE, size * TILE, size * TILE, look.fill, look.fillAlpha);
+    else this.drawFrame(p, corner.x, corner.y, size, look.edge, look.edgeAlpha);
   }
 
   /** The tiles a drop of what is on `from` onto `to` concerns: the footprint a structure would cover, else the whole of what is on `to`. */

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -710,6 +710,26 @@ describe("workbenches", () => {
     build(w, bench, at(0, 0));
     return w;
   }
+
+  it("are among the places an item can go only while they have room for it, as are containers that would store it", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
+    expect(setBench(w, 0, id("rock:0"), id("rock:0"))).toMatchObject({ kind: "bench" });
+    for (const [x, y] of [[-3, 2], [-2, 2], [-3, -3]]) expect(w.free(mid + x!, mid + y!) && w.owned(mid + x!, mid + y!)).toBe(true);
+    const empty = w.addContainer(0, mid - 3, mid + 2);
+    const wood = w.addContainer(0, mid - 2, mid + 2);
+    w.containers[wood]!.item = id("wood:0");
+    w.containers[wood]!.count = 1;
+    const where = (k: string) => takers(w, id(k)).map((s) => `${s.type}:${s.index}`);
+    expect(where("rock:0")).toEqual(["machine:0", `container:${empty}`]);
+    expect(where("wood:0")).toEqual([`container:${empty}`, `container:${wood}`]);
+    // Every place it says, a drop would go into.
+    for (const s of takers(w, id("rock:0"))) {
+      w.setItem(mid - 3, mid - 3, id("rock:0"));
+      expect(["feed", "store"]).toContain(dropKind(w, at(-3, -3), { x: s.x, y: s.y }));
+    }
+    w.machines[0]!.buffer[0] = w.machines[0]!.counts[0]! * w.machines[0]!.runs;
+    expect(where("rock:0")).toEqual([`container:${empty}`]);
+  });
 
   it("do nothing until set", () => {
     const w = withBench("rock:1");

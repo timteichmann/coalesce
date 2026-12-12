@@ -136,6 +136,18 @@ export function knownPartners(w: World, item: number): Uint8Array {
   return out;
 }
 
+/** Every structure `item` could be dropped into now (see dropKind): machines with room for it, and containers that would store it. */
+export function takers(w: World, item: number): Structure[] {
+  const out: Structure[] = [];
+  w.machines.forEach((m, i) => {
+    if (room(w, i, item) >= 0) out.push(w.structure(m.x, m.y)!);
+  });
+  w.containers.forEach((c, i) => {
+    if (accepts(w, i, item)) out.push(w.structure(c.x, c.y)!);
+  });
+  return out;
+}
+
 /** Where a structure's top-left tile goes when the tile it is held by, `from`, is dropped on `to`. */
 export function dropOrigin(s: Structure, from: At, to: At): At {
   return { x: s.x + to.x - from.x, y: s.y + to.y - from.y };
