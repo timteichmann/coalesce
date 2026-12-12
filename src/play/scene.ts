@@ -231,6 +231,10 @@ export class GameScene implements Scene {
   private readonly groundLayer = new WorldLayer({ tile: TILE, cols: MAP, rows: MAP, background: "0" });
   /** Counts changes to the ground's look (land, foundations, era), so its layer knows to repaint. */
   private groundVersion = 0;
+  /** Loose items that hold still, cached as one image over the ground (see itemsKey). */
+  private readonly itemsLayer = new WorldLayer({ tile: TILE, cols: MAP, rows: MAP });
+  /** Tiles (y · MAP + x) whose item is drawn live this frame: lifted, or in an effect. */
+  private readonly liveTiles = new Set<number>();
   private readonly terrain: Terrain;
   private readonly ambient: Ambient;
   /** Seconds on a clock that keeps running while the loop sleeps. */
@@ -1329,7 +1333,7 @@ export class GameScene implements Scene {
       this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
     } else {
       // One cached image while the zoom holds still; tile by tile while it changes.
-      const cached = this.groundLayer.draw(p, this.groundVersion, x0, y0, x1, y1, (lp, a, b, c, d) => this.drawGroundLive(lp, a, b, c, d));
+      const cached = this.groundLayer.draw(p, () => this.groundVersion, x0, y0, x1, y1, (lp, a, b, c, d) => this.drawGroundLive(lp, a, b, c, d));
       if (!cached) this.drawGroundLive(p, x0, y0, x1, y1);
       // Ready for the first zoom out: the cheapest scale of every chunk, a little each frame.
       this.ground.prebake(this.cam);
@@ -1379,11 +1383,19 @@ export class GameScene implements Scene {
     since = mark();
     const twinklers = this.twinklers;
     twinklers.length = 0;
+    // Items that hold still come from one cached image (close in, while the zoom holds); the rest is drawn live.
+    const live = this.liveTiles;
+    live.clear();
+    if (held && held.kind === "item") live.add(held.from.y * MAP + held.from.x);
+    this.fx.tilesInPlay(live, (x, y) => y * MAP + x);
+    const layered = scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => this.drawStillItems(lp, a, b, c, d));
+    if (!layered && scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.itemsLayer.clear();
+    const inLayer = (x: number, y: number, c: number) => layered && c > 0 && !live.has(y * MAP + x);
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
-        if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
+        if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y) || inLayer(x, y, c)) continue;
         // A machine casts its shadow from the bottom row of its footprint only; a belt lies flat.
         const m = w.machineAt(x, y);
         if (m >= 0 && (y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1 || w.cat.machines[w.machines[m]!.kind]!.belt)) continue;
@@ -1397,6 +1409,7 @@ export class GameScene implements Scene {
         const look = this.fx.lookAt(x, y);
         if (c > 0) {
           if (cat.level[c - 1] === LEVELS - 1 && cat.plan[c - 1]! < 0 && twinklers.length < MAX_TWINKLERS) twinklers.push({ x, y });
+          if (inLayer(x, y, c)) continue;
           const sprite = itemSprite(cat, c - 1);
           const wy = y * TILE - midPivot(look.sy);
           p.sprite(sprite, x * TILE, wy, "normal", 1, look.sx, false, look.sy);
@@ -1497,6 +1510,44 @@ export class GameScene implements Scene {
     measure("ui", since);
   }
 
+  /**
+   * Sums up the still loose items over tiles x0..x1, y0..y1: each tile's
+   * item, or a mark where one is drawn live. Equal sums mean the items
+   * layer still shows the same.
+   */
+  private itemsKey(x0: number, y0: number, x1: number, y1: number): number {
+    const w = this.world;
+    const live = this.liveTiles;
+    let h = 0x811c9dc5;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const c = w.cell(x, y);
+        const v = c <= 0 ? 0 : live.has(y * MAP + x) ? -1 : c;
+        h = Math.imul(h ^ v, 16777619);
+      }
+    }
+    return h;
+  }
+
+  /** The loose items that hold still over tiles x0..x1, y0..y1, as the live loops would draw them: shadows first, then the items. */
+  private drawStillItems(p: WorldPainter, x0: number, y0: number, x1: number, y1: number): void {
+    const w = this.world;
+    const cat = w.cat;
+    const live = this.liveTiles;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const c = w.cell(x, y);
+        if (c > 0 && !live.has(y * MAP + x)) p.shadow(SHADOW, x * TILE + 2, y * TILE + itemFoot(cat, c - 1) - 4, 12, 5, 0.28);
+      }
+    }
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const c = w.cell(x, y);
+        if (c > 0 && !live.has(y * MAP + x)) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(1), "normal", 1, 1, false, 1);
+      }
+    }
+  }
+
   perfGauges(): Record<string, number> {
     const w = this.world;
     let items = 0;
@@ -1511,7 +1562,7 @@ export class GameScene implements Scene {
       draws: this.painter?.draws ?? 0,
       chunks: this.ground.count,
       chunk_mb: this.ground.heldBytes / 1048576,
-      layer_mp: this.groundLayer.pixels / 1e6,
+      layer_mp: (this.groundLayer.pixels + this.itemsLayer.pixels) / 1e6,
       effects: fx.count,
       animals: this.ambient.rabbits.length + this.ambient.butterflies.length + this.ambient.birds.length,
     };

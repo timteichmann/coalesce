@@ -184,6 +184,14 @@ export class Effects {
     return this.flights.some((f) => !f.into && f.to.x === x && f.to.y === y) || this.slides.some((s) => x >= s.to.x && y >= s.to.y && x < s.to.x + s.size && y < s.to.y + s.size);
   }
 
+  /** Adds the tiles whose content an effect hides, moves or flashes right now, as `index(x, y)`, to `out`. */
+  tilesInPlay(out: Set<number>, index: (x: number, y: number) => number): void {
+    for (const p of this.pops) out.add(index(p.at.x, p.at.y));
+    for (const q of this.squash) out.add(index(q.at.x, q.at.y));
+    for (const f of this.flights) if (!f.into) out.add(index(f.to.x, f.to.y));
+    for (const s of this.slides) for (let dy = 0; dy < s.size; dy++) for (let dx = 0; dx < s.size; dx++) out.add(index(s.to.x + dx, s.to.y + dy));
+  }
+
   /** Scale for a tile's content: a pop overshoots and settles. */
   scaleAt(x: number, y: number): number {
     return this.lookAt(x, y).sx;

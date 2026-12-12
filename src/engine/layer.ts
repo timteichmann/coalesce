@@ -6,7 +6,7 @@
 // than the screen, then drawn each frame with a single drawImage. Panning
 // only moves it (world positions round to whole pixels, see world.ts, so it
 // lines up with live drawing pixel for pixel); it is painted again when
-// its content changes (a version key), when the view leaves it, or when
+// its content changes (a key computed over the tiles it covers), when the view leaves it, or when
 // the zoom settles at a new value. While the zoom is still changing from
 // frame to frame (a pinch), draw() declines and the caller draws live, so
 // a pinch doesn't bake a layer every frame.
@@ -28,6 +28,9 @@ export interface LayerOptions {
   /** Palette colour the layer is filled with first (opaque layers), or none for a transparent one. */
   background?: string;
 }
+
+/** A number summing up what a layer shows over tiles x0..x1, y0..y1 (a version, or a hash of the tiles). */
+export type LayerKey = (x0: number, y0: number, x1: number, y1: number) => number;
 
 /** Paints tiles x0..x1, y0..y1 (inclusive) with a painter. */
 export type LayerPaint = (p: WorldPainter, x0: number, y0: number, x1: number, y1: number) => void;
@@ -66,23 +69,30 @@ export class WorldLayer {
   }
 
   /**
-   * Draws the layer for visible tiles x0..x1, y0..y1 with content version
-   * `key`, painting it first if needed. False (nothing drawn) while the
-   * zoom is still changing: the caller then draws live.
+   * Draws the layer for visible tiles x0..x1, y0..y1, painting it first if
+   * needed. `key` sums up the content of a range of tiles: when it differs
+   * from the one the image was painted with, it is painted again. False
+   * (nothing drawn) while the zoom is still changing: the caller then draws
+   * live.
    */
-  draw(p: WorldPainter, key: number, x0: number, y0: number, x1: number, y1: number, paint: LayerPaint): boolean {
+  draw(p: WorldPainter, key: LayerKey, x0: number, y0: number, x1: number, y1: number, paint: LayerPaint): boolean {
     const zoom = p.scale;
     const steady = zoom === this.lastZoom;
     this.lastZoom = zoom;
     if (!steady) return false;
-    if (!this.img || zoom !== this.zoom || key !== this.key || x0 < this.x0 || y0 < this.y0 || x1 > this.x1 || y1 > this.y1) {
+    if (!this.img || zoom !== this.zoom || x0 < this.x0 || y0 < this.y0 || x1 > this.x1 || y1 > this.y1 || key(this.x0, this.y0, this.x1, this.y1) !== this.key) {
       this.build(zoom, key, x0, y0, x1, y1, paint);
     }
     p.image(this.img!, this.px, this.py, this.w, this.h);
     return true;
   }
 
-  private build(zoom: number, key: number, x0: number, y0: number, x1: number, y1: number, paint: LayerPaint): void {
+  /** Whether a tile is in the image now (so whoever draws live can leave it out). */
+  holds(x: number, y: number): boolean {
+    return this.img !== null && x >= this.x0 && y >= this.y0 && x <= this.x1 && y <= this.y1;
+  }
+
+  private build(zoom: number, key: LayerKey, x0: number, y0: number, x1: number, y1: number, paint: LayerPaint): void {
     const { tile, cols, rows, margin, background } = this.opts;
     const mx = Math.max(2, Math.ceil((x1 - x0 + 1) * margin));
     const my = Math.max(2, Math.ceil((y1 - y0 + 1) * margin));
@@ -106,7 +116,7 @@ export class WorldLayer {
     this.w = w;
     this.h = h;
     this.zoom = zoom;
-    this.key = key;
+    this.key = key(bx0, by0, bx1, by1);
     this.stats.builds++;
   }
 
