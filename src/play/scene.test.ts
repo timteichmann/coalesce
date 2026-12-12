@@ -97,3 +97,41 @@ describe("the currency counter", () => {
     ]);
   });
 });
+
+describe("the sell spot", () => {
+  beforeAll(() => installFakeCanvas());
+
+  /** Lifts what is on a tile and drops it on the sell spot, which shows once something is lifted. */
+  function dropOnSellSpot(s: ReturnType<typeof setup>, tx: number, ty: number): void {
+    s.draw();
+    s.scene.pointerDown(s.tile(tx, ty));
+    s.scene.pointerMove(s.tile(tx, ty, 20));
+    s.draw();
+    const spot = (s.scene as unknown as { sellSpot: { x: number; y: number; w: number; h: number } | null }).sellSpot;
+    expect(spot).not.toBeNull();
+    const p = s.at(spot!.x + spot!.w / 2, spot!.y + spot!.h / 2);
+    s.scene.pointerMove(p);
+    s.draw();
+    s.scene.pointerUp(p);
+  }
+
+  it("sells a made spawner dropped on it, and frees its tile", () => {
+    const s = setup();
+    const quarry = s.world.cat.spawnerId("quarry")!;
+    s.world.addSpawner(quarry, 64, 62, 1, 0);
+    const before = s.world.currencies[0]!;
+    dropOnSellSpot(s, 64, 62);
+    expect(s.world.spawnerAt(64, 62)).toBe(-1);
+    expect(s.world.free(64, 62)).toBe(true);
+    expect(s.world.currencies[0]).toBeGreaterThan(before);
+  });
+
+  it("keeps a start spawner dropped on it where it was", () => {
+    const s = setup();
+    const start = s.world.spawners[0]!;
+    const count = s.world.spawners.length;
+    dropOnSellSpot(s, start.x, start.y);
+    expect(s.world.spawners).toHaveLength(count);
+    expect(s.world.spawnerAt(start.x, start.y)).toBe(0);
+  });
+});

@@ -67,7 +67,7 @@ function journalHint(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | MenuPage): () => Scene {
+function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -116,8 +116,23 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     inner.selected = { x: mid + 3, y: mid - 3 };
   }
   if (open === "drawer") inner.drawer.open = true;
+  if (open === "sell") {
+    // The jar lifted a little up and left, with the sell spot showing what it would pay.
+    const cam = (scene as unknown as { cam: { toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
+    const finger = {
+      get dx() {
+        return cam.toScreenX((mid + 2) * 16);
+      },
+      get dy() {
+        return cam.toScreenY((mid + 3) * 16);
+      },
+      x: 0,
+      y: 0,
+    };
+    (scene as unknown as { hold: unknown }).hold = { kind: "structure", from: { x: mid + 3, y: mid + 3 }, start: finger, at: finger, moved: true, since: 0 };
+  }
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer") (scene as unknown as { menu: Menu }).menu.show(open);
+  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -131,6 +146,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-item": fireClay("item"),
   "fire-clay-top": fireClay("top"),
   "fire-clay-camp": fireClay("camp"),
+  "fire-clay-sell": fireClay("sell"),
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
   title: () => new TitleScene(),

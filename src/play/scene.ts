@@ -9,7 +9,9 @@
 // A lifted item floats above the finger and lands where it is drawn; while
 // it is held, a faint grid shows the tiles and the tile it would land on
 // lights up, brighter when the drop would merge.
-// Tapping an item selects it (to sell it); tapping wild land next to yours
+// Dragging anything (an item, spawner, machine or container) onto the sell
+// spot, which stands in for the hammer button while something is lifted,
+// sells it. Tapping an item selects it (to sell it); tapping wild land next to yours
 // offers it for sale. Around the land lies the wild (ground.ts), with
 // animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
@@ -54,7 +56,9 @@ import {
   research,
   researchable,
   salePrice,
+  refund,
   sell,
+  sellAt,
   sellContainer,
   setBench,
   step,
@@ -75,8 +79,8 @@ import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
-import { eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, clip, fitSprite, iconButton, itemCost, labelButton, meter, slot, wrap, type Hit } from "./widgets.ts";
+import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
+import { BUTTON_H, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelButton, meter, price, slot, wrap, type Hit } from "./widgets.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -135,6 +139,8 @@ export class GameScene implements Scene {
   private lastScale = 1;
   /** Drag grid opacity, 0 to 1. */
   private gridFade = 0;
+  /** Where a lifted thing is dropped to sell it, in logical pixels; null while nothing is lifted. */
+  private sellSpot: { x: number; y: number; w: number; h: number } | null = null;
 
   private readonly menu: Menu;
   private readonly record: (input: StatInput) => void;
@@ -393,6 +399,12 @@ export class GameScene implements Scene {
       return;
     }
     if (h.kind === "pan") return;
+    if (this.overSell(p)) {
+      const e = sellAt(w, h.from);
+      if (e.kind !== "none") return this.apply(e, held);
+      audio.play("error");
+      return this.say(t("Start spawners can't be sold"));
+    }
     this.apply(drag(w, h.from, this.dropAt(p)), held);
   }
 
@@ -465,6 +477,16 @@ export class GameScene implements Scene {
     else if (!this.menu.open && !viewLockSetting.get()) this.cam.wheel(cx, cy, steps);
   }
 
+  /** Whether a lifted thing at pointer `p` is over the sell spot: the finger or the lifted thing itself. */
+  private overSell(p: PointerAt): boolean {
+    const s = this.sellSpot;
+    if (!s) return false;
+    const c = this.heldCentre(p);
+    const scale = this.lastScale;
+    const inside = (x: number, y: number) => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
+    return inside(p.x, p.y) || inside(this.cam.toScreenX(c.x) / scale, this.cam.toScreenY(c.y) / scale);
+  }
+
   private same(a: At | null, b: At): boolean {
     return !!a && a.x === b.x && a.y === b.y;
   }
@@ -505,6 +527,8 @@ export class GameScene implements Scene {
       }
       case "sold":
         return this.record({ kind: "sell", ...item(e.item), ...base });
+      case "dismantled":
+        return this.record({ kind: "sell", item: e.key, level: -1, ...base });
       case "plot":
         return this.record({ kind: "plot", item: `${e.px},${e.py}`, level: -1, ...base });
       case "fed":
@@ -583,6 +607,16 @@ export class GameScene implements Scene {
         const y = this.cam.toScreenY(e.at.y * TILE + 8) / scale;
         // More coins for a bigger sale, staggered so they stream to the counter.
         for (let i = 0; i < Math.min(e.count, 6); i++) this.coins.push({ x: x + (i % 3) * 3 - 3, y: y - i * 2, t: -i * 0.06 });
+        break;
+      }
+      case "dismantled": {
+        audio.play("sell");
+        if (this.selected && this.selected.x >= e.at.x && this.selected.x < e.at.x + e.size && this.selected.y >= e.at.y && this.selected.y < e.at.y + e.size) this.selected = null;
+        for (const to of e.items) this.fx.pop(to, 0.18);
+        const scale = this.lastScale;
+        const x = this.cam.toScreenX((e.at.x + e.size / 2) * TILE) / scale;
+        const y = this.cam.toScreenY((e.at.y + e.size / 2) * TILE) / scale;
+        for (let i = 0; i < 4; i++) this.coins.push({ x: x + (i % 3) * 3 - 3, y: y - i * 2, t: -i * 0.06 });
         break;
       }
       case "stored":
@@ -726,7 +760,7 @@ export class GameScene implements Scene {
     const own = partnerOf ? w.itemAt(partnerOf.x, partnerOf.y) : -1;
     if (own >= 0) this.drawPartners(p, partnerOf!, knownPartners(w, own), x0, y0, x1, y1);
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
-    if (held) this.drawTarget(p, held.from, this.dropAt(held.at));
+    if (held && !this.overSell(held.at)) this.drawTarget(p, held.from, this.dropAt(held.at));
     if (this.eraChange) this.drawEraGlow(p, this.eraChange);
 
     // "under": rabbits and the marks beneath the items (plot, selection, grid, drop target).
@@ -1061,7 +1095,12 @@ export class GameScene implements Scene {
     } else if (this.selected || this.plot) {
       if (this.drawPanel(gfx, style, panelW, py)) bottom = W > H ? H : py;
     }
-    if (this.drawer.any && !this.drawer.open && !hidden) {
+    const lifted = this.lifted();
+    this.sellSpot = null;
+    if (lifted) {
+      // While something is lifted, the sell spot takes the hammer's corner.
+      this.drawSellSpot(gfx, style, lifted, W, Math.min(bottom, H));
+    } else if (this.drawer.any && !this.drawer.open && !hidden) {
       const fx = W - FAB - 4;
       const fy = Math.min(bottom, H) - FAB - 4;
       iconButton(gfx, style, fx, fy, FAB, HAMMER, this.buttons, () => {
@@ -1094,6 +1133,43 @@ export class GameScene implements Scene {
       framePanel(gfx, style, Math.floor((W - tw) / 2), ty, tw, 17);
       gfx.text(clip(gfx, this.toast.text, tw - 10), Math.floor(W / 2), ty + 5, { ...text, align: "center" });
     }
+  }
+
+  /**
+   * The sell spot in the bottom right corner, above `bottom`: what dropping
+   * the lifted thing there pays (each era's currency, and items given
+   * back), or that it can't be sold. It lights up while the lifted thing is
+   * over it.
+   */
+  private drawSellSpot(gfx: Frame["gfx"], style: EraStyle, held: Hold & { kind: "item" | "structure" }, W: number, bottom: number): void {
+    const w = this.world;
+    const cat = w.cat;
+    const r = refund(w, held.from);
+    const label = r ? t("Sell") : t("Can't sell");
+    const chips: { coin: ReturnType<typeof coinIcon>; amount: number }[] = [];
+    if (r) {
+      r.money.forEach((amount, e) => {
+        if (amount > 0) chips.push({ coin: coinIcon(cat.eras[e]!.id), amount });
+      });
+      if (chips.length === 0) chips.push({ coin: coinIcon(cat.eras[w.era]!.id), amount: 0 });
+    }
+    const chipW = (c: { coin: ReturnType<typeof coinIcon>; amount: number }) => c.coin.width + 2 + gfx.measureText(String(c.amount), SMALL);
+    const moneyW = chips.reduce((sum, c, i) => sum + chipW(c) + (i > 0 ? 4 : 0), 0);
+    const items = r ? costItems(w, r.items).map((c) => ({ ...c, ok: true })) : [];
+    const itemsW = itemCostWidth(gfx, items);
+    const sw = Math.max(56, gfx.measureText(label) + 12, moneyW + 12, itemsW + 12);
+    const sh = r ? (items.length > 0 ? 46 : 32) : 22;
+    const x = W - sw - 4;
+    const y = bottom - sh - 4;
+    this.sellSpot = { x, y, w: sw, h: sh };
+    const over = this.overSell(held.at);
+    if (over && r) buttonPanel(gfx, style, x, y, sw, sh);
+    else framePanel(gfx, style, x, y, sw, sh, r ? 1 : 0.8);
+    gfx.text(label, x + Math.floor(sw / 2), y + 6, { key: r ? style.text : style.shadow, shadow: r ? style.shadow : undefined, align: "center" });
+    if (!r) return;
+    let cx = x + Math.floor((sw - moneyW) / 2);
+    for (const c of chips) cx += price(gfx, style, c.coin, c.amount, cx, y + 18, true) + 4;
+    if (items.length > 0) itemCost(gfx, style, items, x + Math.floor(sw / 2), y + 28, "center");
   }
 
   /** Where flying coins land: the coin of the counter in the top bar (logical pixels). */
