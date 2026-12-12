@@ -32,6 +32,8 @@ export interface Scene extends InputHandler {
   wakeIn?(): number;
   /** Figures for the ?perf overlay and log (items, draws…); read twice a second. */
   perfGauges?(): Record<string, number>;
+  /** Takes a back press: true if it was used, false to let the next one leave the game. */
+  back?(): boolean;
 }
 
 /** Seconds for each half of a scene fade. */
@@ -105,6 +107,12 @@ export class SceneManager implements InputHandler {
 
   wakeIn(): number {
     return this.current?.wakeIn?.() ?? Infinity;
+  }
+
+  /** A back press goes to the scene; during a fade it is swallowed. */
+  back(): boolean {
+    if (this.fading) return true;
+    return this.current?.back?.() ?? false;
   }
 
   pointerDown(p: PointerAt): boolean | void {

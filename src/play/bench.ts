@@ -47,6 +47,11 @@ export class BenchPicker {
     return this.machine >= 0;
   }
 
+  close(): void {
+    this.machine = -1;
+    this.press = null;
+  }
+
   show(machine: number): void {
     this.machine = machine;
     this.scroll = 0;

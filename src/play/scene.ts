@@ -441,6 +441,31 @@ export class GameScene implements Scene {
     this.picker.pointerCancel();
   }
 
+  /**
+   * A back press (on Android also the edge swipe) shuts what is open, topmost
+   * first: menu page, journal, picker, build drawer, then a selection or land
+   * on offer. With nothing open it says that one more back leaves the game.
+   */
+  back(): boolean {
+    this.hold = null;
+    if (this.menu.back()) {
+      // The menu shut or went up a page.
+    } else if (this.journal.open) {
+      this.journal.open = false;
+      this.journal.pointerCancel();
+    } else if (this.picker.open) this.picker.close();
+    else if (this.drawer.open) this.drawer.open = false;
+    else if (this.selected || this.plot) {
+      this.selected = null;
+      this.plot = null;
+    } else {
+      this.say(t("Back again to leave"));
+      return false;
+    }
+    audio.play("button");
+    return true;
+  }
+
   private entryName(e: BuildEntry): string {
     const cat = this.world.cat;
     return tr(e.type === "machine" ? cat.machines[e.kind]!.name : cat.containers[e.kind]!.name);

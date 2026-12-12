@@ -54,6 +54,9 @@ const BUTTON_W = 120;
 const BUTTON_H = 18;
 const GAP = 4;
 
+/** The page each page's Back button leads to; pages without one close. */
+const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "saves", saves: "main", stats: "main", about: "main" };
+
 export class Menu {
   open = false;
   private page: MenuPage = "main";
@@ -76,6 +79,15 @@ export class Menu {
 
   close(): void {
     this.open = false;
+  }
+
+  /** A back press: up one page, as its Back button would, or shut from the top page. Returns whether it was open. */
+  back(): boolean {
+    if (!this.open) return false;
+    const up = BACK_TO[this.page];
+    if (up) this.go(up);
+    else this.close();
+    return true;
   }
 
   /** Takes a press while open; returns whether it was handled (always, while open). */

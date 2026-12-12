@@ -276,3 +276,44 @@ describe("wild land", () => {
     expect(plot()).toEqual({ px: 17, py: 16 });
   });
 });
+
+describe("a back press", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Inner = {
+    menu: { open: boolean; page: string; show(page?: string): void };
+    journal: { open: boolean };
+    drawer: { open: boolean };
+    selected: unknown;
+    toast: { text: string } | null;
+  };
+
+  it("shuts what is open, topmost first, a menu page at a time", () => {
+    const { scene } = setup();
+    const s = scene as unknown as Inner;
+    s.selected = { x: 64, y: 62 };
+    s.drawer.open = true;
+    s.journal.open = true;
+    s.menu.show("reset");
+    expect(scene.back()).toBe(true);
+    expect(s.menu.page).toBe("saves");
+    expect(scene.back()).toBe(true);
+    expect(s.menu.page).toBe("main");
+    expect(scene.back()).toBe(true);
+    expect(s.menu.open).toBe(false);
+    expect(s.journal.open).toBe(true);
+    expect(scene.back()).toBe(true);
+    expect(s.journal.open).toBe(false);
+    expect(scene.back()).toBe(true);
+    expect(s.drawer.open).toBe(false);
+    expect(scene.back()).toBe(true);
+    expect(s.selected).toBeNull();
+    expect(s.toast).toBeNull();
+  });
+
+  it("with nothing open, says one more leaves and lets it", () => {
+    const { scene } = setup();
+    expect(scene.back()).toBe(false);
+    expect((scene as unknown as Inner).toast?.text).toBe("Back again to leave");
+  });
+});

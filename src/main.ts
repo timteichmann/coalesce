@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Boot: display, input, scenes, the frame recorder and the loop, plus the
+// Boot: display, input, the back guard, scenes, the frame recorder and the loop, plus the
 // URL experiments, the ?perf overlay (debug builds), the service worker, the save and
 // then the game. Audio joins here once it is built.
 
@@ -9,6 +9,7 @@ import { SaveManager, exportSave, importSave } from "./core/saves.ts";
 import type { GameState } from "./core/state.ts";
 import { Stats, statsCsv, summarize } from "./core/stats.ts";
 import { audio } from "./engine/audio.ts";
+import { BackGuard, browserHistoryHost } from "./engine/back.ts";
 import { bakedCount, setBitmaps } from "./engine/bake.ts";
 import { DEBUG, mark, measure, setProbeSink } from "./engine/debug.ts";
 import { Display } from "./engine/display.ts";
@@ -74,8 +75,14 @@ const loop: Loop = new Loop(
   },
   { lastInput: () => input.lastInput, neverSleep: experiments.nosleep },
 );
+// Back (and Android's edge swipe) goes to the game; put up on input, when browsers allow it.
+const backGuard = new BackGuard(browserHistoryHost(), () => {
+  loop.wake();
+  return scenes.back();
+});
 const input = new Input(canvas, () => scenes, () => display.current.scale, () => {
   perf?.input(performance.now());
+  backGuard.arm();
   audio.unlock();
   screenAwake.request();
   loop.wake();
