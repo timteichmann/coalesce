@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type RecipeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { MAP, PLOTS, type Machine, type World } from "./world.ts";
+import { MAP, PLOTS, bonusChance, type Machine, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -52,7 +52,9 @@ export type GameEvent =
   | { readonly kind: "upgraded"; readonly container: number; readonly cost: number }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   | { readonly kind: "bench"; readonly machine: number; readonly output: number }
-  | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number };
+  | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
+  /** The player researched with a top item: its chain's perk grew a step (now `count` items in). */
+  | { readonly kind: "researched"; readonly at: At; readonly item: number; readonly chain: number; readonly count: number };
 
 const NONE: GameEvent = { kind: "none" };
 
@@ -195,8 +197,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
   }
   if ("spawner" in result) {
     w.setItem(to.x, to.y, -1);
-    const kind = w.cat.spawners[result.spawner]!;
-    w.addSpawner(result.spawner, to.x, to.y, kind.stock, 0);
+    w.addSpawner(result.spawner, to.x, to.y, w.maxStock[result.spawner]!, 0);
     return { kind: "spawner-made", from, to, spawner: result.spawner, found };
   }
   if (w.discover(result.item)) found = true;
@@ -219,7 +220,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
 function openEra(w: World, at: At): At[] {
   const placed: At[] = [];
   const add = (kind: number, t: At) => {
-    w.addSpawner(kind, t.x, t.y, w.cat.spawners[kind]!.stock, 0);
+    w.addSpawner(kind, t.x, t.y, w.maxStock[kind]!, 0);
     placed.push(t);
   };
   const hearth = w.cat.fromGoal[w.era]!;
@@ -257,7 +258,11 @@ export function tap(w: World, at: At): GameEvent {
   return { kind: "spawn", from: at, to, item, found };
 }
 
-/** Takes one item out of a spawner's stock (which must not be empty), picked by weight. */
+/**
+ * Takes one item out of a spawner's stock (which must not be empty),
+ * picked by weight. With research it may come out a level higher
+ * (upgrade perk), or leave the stock as it was (free perk).
+ */
 function takeFromSpawner(w: World, index: number): number {
   const s = w.spawners[index]!;
   const kind = w.cat.spawners[s.kind]!;
@@ -269,16 +274,27 @@ function takeFromSpawner(w: World, index: number): number {
       break;
     }
   }
-  if (s.stock === kind.stock) s.timer = 0;
+  let item = kind.items[pick]!;
+  // Each perk draws only once researched, so a game without research runs as before.
+  if (w.bonus.upgrade > 0 && w.cat.level[item]! < LEVELS - 1 && random(w.random) < bonusChance(w.bonus.upgrade)) item++;
+  if (w.bonus.free > 0 && random(w.random) < bonusChance(w.bonus.free)) return item;
+  if (s.stock >= w.maxStock[s.kind]!) s.timer = 0;
   s.stock--;
-  return kind.items[pick]!;
+  return item;
 }
 
 /** The player sells the item on a tile for its era's currency. */
+/** What an item sells for now: its price, raised by its era's sell perk. */
+export function salePrice(w: World, item: number): number {
+  const era = w.cat.era[item]!;
+  const bonus = w.sellBonus[era]!;
+  return bonus > 0 ? Math.round(w.cat.price[item]! * (1 + bonus)) : w.cat.price[item]!;
+}
+
 export function sell(w: World, at: At): GameEvent {
   const item = w.itemAt(at.x, at.y);
   if (item < 0) return NONE;
-  const amount = w.cat.price[item]!;
+  const amount = salePrice(w, item);
   w.currencies[w.cat.era[item]!]! += amount;
   w.setItem(at.x, at.y, -1);
   return { kind: "sold", at, item, amount, count: 1 };
@@ -290,7 +306,7 @@ export function sellContainer(w: World, index: number): GameEvent {
   if (!c || c.count <= 0) return NONE;
   const item = c.item;
   const count = c.count;
-  const amount = w.cat.price[item]! * count;
+  const amount = salePrice(w, item) * count;
   w.currencies[w.cat.era[item]!]! += amount;
   c.count = 0;
   c.item = -1;
@@ -349,7 +365,7 @@ const START_PLOTS = 4;
 /** Price of the next plot, in the current era's currency. */
 export function plotPrice(w: World): number {
   const extra = Math.max(0, w.ownedPlots() - START_PLOTS);
-  return Math.round(w.cat.eras[w.era]!.baseValue * 25 * 1.3 ** extra);
+  return Math.round((w.cat.eras[w.era]!.baseValue * 25 * 1.3 ** extra) / (1 + w.bonus.land));
 }
 
 /** Whether a plot can be bought: on the map, not owned, next to owned land. */
@@ -376,7 +392,7 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
  */
 export function hintPrice(w: World, era: number): number {
   const r = nextHint(w, era);
-  return r ? Math.max(1, w.cat.price[r.a]! + w.cat.price[r.b]!) : 0;
+  return r ? Math.max(1, Math.round((w.cat.price[r.a]! + w.cat.price[r.b]!) / (1 + w.bonus.hints))) : 0;
 }
 
 /**
@@ -414,6 +430,21 @@ export function buyHint(w: World, era: number): GameEvent {
   return { kind: "hint", recipe: r.key, era, cost };
 }
 
+/** Whether an item can be researched with: a chain's top item, whose chain has a perk. */
+export function researchable(w: World, item: number): boolean {
+  return item >= 0 && w.cat.level[item] === LEVELS - 1 && w.cat.chains[w.cat.chain[item]!]!.perk !== null;
+}
+
+/** The player researches with the top item on a tile instead of selling it: it is used up and its chain's perk grows a step. */
+export function research(w: World, at: At): GameEvent {
+  const item = w.itemAt(at.x, at.y);
+  if (!researchable(w, item)) return NONE;
+  const chain = w.cat.chain[item]!;
+  w.setItem(at.x, at.y, -1);
+  w.researchChain(chain);
+  return { kind: "researched", at, item, chain, count: w.research[chain]! };
+}
+
 /** Growth of a machine's price with each one of its kind already built. [proposal] */
 export const MACHINE_PRICE_GROWTH = 1.5;
 
@@ -427,7 +458,7 @@ export function machineUnlocked(w: World, kind: number): boolean {
 export function machinePrice(w: World, kind: number): number {
   let built = 0;
   for (const m of w.machines) if (m.kind === kind) built++;
-  return Math.round(w.cat.machines[kind]!.price * MACHINE_PRICE_GROWTH ** built);
+  return Math.round((w.cat.machines[kind]!.price * MACHINE_PRICE_GROWTH ** built) / (1 + w.bonus.build));
 }
 
 /** Whether a machine could be placed with its top-left tile at `at`. */
@@ -484,7 +515,7 @@ export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
   if (m.output < 0) return "unset";
   if (m.progress < 0) return "waiting";
-  return m.progress >= w.cat.machines[m.kind]!.workTicks ? "blocked" : "working";
+  return m.progress >= w.workTicks[m.kind]! ? "blocked" : "working";
 }
 
 const NO_EVENTS: readonly GameEvent[] = [];
@@ -500,9 +531,8 @@ export const PULL_TICKS = 5;
 export function step(w: World): readonly GameEvent[] {
   w.tick++;
   for (const s of w.spawners) {
-    const kind = w.cat.spawners[s.kind]!;
-    if (s.stock >= kind.stock) continue;
-    if (++s.timer >= kind.refillTicks) {
+    if (s.stock >= w.maxStock[s.kind]!) continue;
+    if (++s.timer >= w.refillTicks[s.kind]!) {
       s.timer = 0;
       s.stock++;
     }
@@ -533,11 +563,15 @@ function work(w: World, index: number): GameEvent | null {
     for (let i = 0; i < m.inputs.length; i++) m.buffer[i]! -= m.counts[i]!;
     m.progress = 0;
   }
-  if (m.progress < kind.workTicks) m.progress++;
-  if (m.progress < kind.workTicks) return null;
+  const ticks = w.workTicks[m.kind]!;
+  if (m.progress < ticks) m.progress++;
+  if (m.progress < ticks) return null;
   const out = outputTarget(w, index, kind.size);
   if (!out) return null;
-  m.progress = -1;
+  // The double perk: now and then a run makes a second item, put away like the first.
+  if (m.extra) m.extra = false;
+  else if (w.bonus.double > 0 && random(w.random) < bonusChance(w.bonus.double)) m.extra = true;
+  m.progress = m.extra ? ticks : -1;
   const found = w.discover(m.output);
   if (out.into >= 0) w.machines[out.into]!.buffer[room(w, out.into, m.output)]!++;
   else if (out.container >= 0) store(w, out.container, m.output);

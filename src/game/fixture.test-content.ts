@@ -15,9 +15,9 @@ export const TEST_ERAS: readonly EraDef[] = [
     currency: msg("beads"),
     baseValue: 1,
     chains: [
-      { id: "rock", names: names("rock") },
-      { id: "wood", names: names("wood") },
-      { id: "tool", names: names("tool"), value: 1.5 },
+      { id: "rock", names: names("rock"), perk: { kind: "refill", spawners: ["pile"], text: msg("Pile refills faster") } },
+      { id: "wood", names: names("wood"), perk: { kind: "speed", machines: ["digger"], text: msg("Digger works faster") } },
+      { id: "tool", names: names("tool"), value: 1.5, perk: { kind: "sell", step: 1, text: msg("Era one sells for more") } },
     ],
     recipes: [
       { a: "rock:1", b: "wood:1", out: "tool:0" },

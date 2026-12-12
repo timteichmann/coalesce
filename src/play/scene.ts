@@ -23,7 +23,7 @@ import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
 import { ChunkLayer, scaleFor } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
-import { SMALL } from "../engine/font.ts";
+import { REGULAR, SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
@@ -46,6 +46,9 @@ import {
   machinePrice,
   machineStatus,
   plotPrice,
+  research,
+  researchable,
+  salePrice,
   sell,
   sellContainer,
   setBench,
@@ -56,7 +59,7 @@ import {
   type At,
   type GameEvent,
 } from "../game/rules.ts";
-import { MAP, PLOT, type World } from "../game/world.ts";
+import { MAP, PLOT, perkBonus, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
@@ -68,7 +71,7 @@ import { BuildDrawer, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, clip, fitSprite, iconButton, labelButton, meter, slot, type Hit } from "./widgets.ts";
+import { BUTTON_H, clip, fitSprite, iconButton, labelButton, meter, slot, wrap, type Hit } from "./widgets.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -218,9 +221,9 @@ export class GameScene implements Scene {
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock()) || this.eraChange) return true;
     if (this.hold || this.gridFade > 0 || this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy())) return true;
-    const cat = this.world.cat;
-    if (this.world.machines.some((m) => m.progress >= 0 && m.progress < cat.machines[m.kind]!.workTicks)) return true;
-    return this.world.spawners.some((s) => s.stock < cat.spawners[s.kind]!.stock);
+    const w = this.world;
+    if (w.machines.some((m) => m.progress >= 0 && m.progress < w.workTicks[m.kind]!)) return true;
+    return w.spawners.some((s) => s.stock < w.maxStock[s.kind]!);
   }
 
   /** Runs the era change: sparks while the light builds, the switch at the flash, then the new spawners one by one. */
@@ -493,6 +496,8 @@ export class GameScene implements Scene {
         return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: -1, ...base });
       case "hint":
         return this.record({ kind: "hint", item: e.recipe, level: -1, ...base });
+      case "researched":
+        return this.record({ kind: "research", ...item(e.item), ...base });
       case "stored":
         return this.record({ kind: "store", ...item(e.item), ...base });
       case "taken":
@@ -545,6 +550,13 @@ export class GameScene implements Scene {
         audio.play("error");
         this.say(t("No free space nearby"));
         return;
+      case "researched":
+        audio.play("buy");
+        this.fx.pop(e.at, 0.3);
+        this.fx.sparkle(e.at, "AB*6zO", 16);
+        this.selected = null;
+        this.say(t("{perk}: +{p} %", { perk: tr(this.world.cat.chains[e.chain]!.perk!.text), p: Math.round(perkBonus(this.world.cat.chains[e.chain]!.perk!.step, e.count) * 1000) / 10 }));
+        break;
       case "sold": {
         audio.play("sell");
         // A container stays selected when emptied; a sold item is gone.
@@ -936,7 +948,7 @@ export class GameScene implements Scene {
       p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
       if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
     }
-    const fill = m.progress < 0 ? 0 : m.progress / kind.workTicks;
+    const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
     p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");
   }
@@ -968,7 +980,7 @@ export class GameScene implements Scene {
       p.sprite(itemSprite(w.cat, kind.items[0]!), x, y - 4, "normal", 1, scale * 0.8);
     }
     // Stock: a small bar under the spawner.
-    const fill = s.stock / kind.stock;
+    const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
     p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "A" : "z");
   }
@@ -1121,7 +1133,21 @@ export class GameScene implements Scene {
     if (item >= 0) {
       fitSprite(gfx, itemSprite(cat, item), 6, py + 8, 32, 32);
       const era = cat.eras[cat.era[item]!]!;
-      const left = labelButton(gfx, style, String(cat.price[item]), right, py + 16, this.buttons, () => this.apply(sell(w, sel!)), { icon: coinIcon(era.id) });
+      if (researchable(w, item)) {
+        // A top item: sell it, or research with it for its chain's perk.
+        const chain = cat.chain[item]!;
+        const perk = cat.chains[chain]!.perk!;
+        const n = w.research[chain]!;
+        const next = Math.round((perk.step / (n + 1)) * 1000) / 10;
+        const sellLeft = labelButton(gfx, style, String(salePrice(w, item)), right, py + 5, this.buttons, () => this.apply(sell(w, sel!)), { icon: coinIcon(era.id) });
+        // The research button says what the next step adds.
+        const researchLeft = labelButton(gfx, style, `+${next} %`, right, py + 7 + BUTTON_H, this.buttons, () => this.apply(research(w, sel!)), { icon: UP });
+        const width = Math.min(sellLeft, researchLeft) - tx - 4;
+        gfx.text(clip(gfx, tr(cat.name[item]!), width), tx, py + 5, text);
+        wrap(gfx, tr(perk.text), width, REGULAR, 3).forEach((line, i) => gfx.text(line, tx, py + 16 + i * 10, sub));
+        return true;
+      }
+      const left = labelButton(gfx, style, String(salePrice(w, item)), right, py + 16, this.buttons, () => this.apply(sell(w, sel!)), { icon: coinIcon(era.id) });
       gfx.text(clip(gfx, tr(cat.name[item]!), left - tx - 4), tx, py + 10, text);
       gfx.text(t("Level {n}", { n: cat.level[item]! }), tx, py + 25, sub);
       return true;
@@ -1180,7 +1206,7 @@ export class GameScene implements Scene {
     const statusX = Math.max(x + 2, tx);
     if (statusX + 30 <= right) {
       gfx.text(clip(gfx, label, right - statusX), statusX, iy + 2, { ...text, key: status === "working" ? style.text : style.accent });
-      const fill = m.progress < 0 ? 0 : m.progress / kind.workTicks;
+      const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
       meter(gfx, statusX, iy + 13, Math.min(right - statusX, 44), 5, fill, fill >= 1 ? "s" : "A");
     }
   }
@@ -1214,7 +1240,7 @@ export class GameScene implements Scene {
           }, { icon: UP, dim: w.currencies[kind.era]! < up })
         : right - gfx.measureText(t("Max")) - 6;
     if (up <= 0) gfx.text(t("Max"), right - 3, py + 9, { ...text, key: style.accent, align: "right" });
-    const worth = c.count > 0 ? cat.price[c.item]! * c.count : 0;
+    const worth = c.count > 0 ? salePrice(w, c.item) * c.count : 0;
     const sellLeft =
       c.count > 0
         ? labelButton(gfx, style, String(worth), right, py + 7 + BUTTON_H, this.buttons, () => this.apply(sellContainer(w, index)), {

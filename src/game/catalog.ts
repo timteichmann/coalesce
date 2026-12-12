@@ -7,7 +7,7 @@
 // spawner fails at once with a clear message instead of in play.
 
 import type { Msg } from "../engine/i18n.ts";
-import { LEVELS, type EraDef } from "./content.ts";
+import { LEVELS, type EraDef, type PerkKind } from "./content.ts";
 
 /** What a merge of two items gives. */
 export type MergeResult = { readonly item: number } | { readonly spawner: number };
@@ -64,6 +64,17 @@ export interface ChainInfo {
   readonly era: number;
   /** Item id of level 0; the chain's levels follow in order. */
   readonly first: number;
+  /** What researching with its top item improves, or null. */
+  readonly perk: PerkInfo | null;
+}
+
+export interface PerkInfo {
+  readonly kind: PerkKind;
+  readonly text: Msg;
+  /** Spawner kinds (refill) or machine kinds (speed) it applies to. */
+  readonly spawners: readonly number[];
+  readonly machines: readonly number[];
+  readonly step: number;
 }
 
 /** How saves name the recipe of two items. */
@@ -84,6 +95,8 @@ export interface Catalog {
   readonly containers: readonly ContainerKind[];
   readonly recipes: readonly RecipeInfo[];
   readonly chains: readonly ChainInfo[];
+  /** Per item id: its chain's index in `chains`. */
+  readonly chain: readonly number[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
   machineId(key: string): number | undefined;
@@ -122,13 +135,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
   const price: number[] = [];
   const ids = new Map<string, number>();
   const chainIds = new Set<string>();
-  const chains: ChainInfo[] = [];
+  const chains: { era: number; first: number; perk: PerkInfo | null }[] = [];
+  const chain: number[] = [];
 
   eras.forEach((e, ei) => {
     for (const c of e.chains) {
       if (chainIds.has(c.id)) throw new Error(`chain "${c.id}" defined twice`);
       chainIds.add(c.id);
-      chains.push({ era: ei, first: key.length });
+      chains.push({ era: ei, first: key.length, perk: null });
       if (c.names.length !== LEVELS) throw new Error(`chain "${c.id}" has ${c.names.length} levels, expected ${LEVELS}`);
       for (let l = 0; l < LEVELS; l++) {
         const k = `${c.id}:${l}`;
@@ -137,6 +151,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         name.push(c.names[l]!);
         era.push(ei);
         level.push(l);
+        chain.push(chains.length - 1);
         price.push(itemPrice(e.baseValue, c.value ?? 1, l));
       }
     }
@@ -256,6 +271,27 @@ export function compile(eras: readonly EraDef[]): Catalog {
     if (id === undefined) throw new Error(`${where}: unknown spawner "${s}"`);
     return id;
   };
+  let ci = 0;
+  for (const e of eras) {
+    for (const c of e.chains) {
+      const p = c.perk;
+      const info = chains[ci++]!;
+      if (!p) continue;
+      const where = `chain "${c.id}" perk`;
+      const step = p.step ?? 0.1;
+      if (!(step > 0)) throw new Error(`${where}: step must be > 0`);
+      const machines = (p.machines ?? []).map((m) => {
+        const id = machineIds.get(m);
+        if (id === undefined) throw new Error(`${where}: unknown machine "${m}"`);
+        return id;
+      });
+      const spawners = (p.spawners ?? []).map((s) => spawnerRef(s, where));
+      if (p.kind === "refill" && (spawners.length === 0 || machines.length > 0)) throw new Error(`${where}: refill lists spawners only`);
+      if (p.kind === "speed" && (machines.length === 0 || spawners.length > 0)) throw new Error(`${where}: speed lists machines only`);
+      if (p.kind !== "refill" && p.kind !== "speed" && (spawners.length > 0 || machines.length > 0)) throw new Error(`${where}: ${p.kind} lists nothing`);
+      info.perk = { kind: p.kind, text: p.text, spawners, machines, step };
+    }
+  }
   const starts = eras.map((e) => (e.start ?? []).map((s) => spawnerRef(s, `era "${e.id}" start`)));
   const start = starts[0] ?? [];
   const fromGoal = eras.map((e, i) => {
@@ -277,6 +313,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     containers,
     recipes: recipeList,
     chains,
+    chain,
     start,
     starts,
     fromGoal,

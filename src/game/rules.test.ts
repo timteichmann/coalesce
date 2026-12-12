@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { knownPartners, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
-import { MAP, PLOTS, World } from "./world.ts";
+import { knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
 const id = (k: string) => cat.itemId(k)!;
@@ -148,6 +148,81 @@ describe("knownPartners", () => {
     expect(partners(w, "rock:3")).toEqual(["rock:3"]); // rock:3 + tool:0 still unknown
     w.recipes.add("rock:3+tool:0"); // makes a spawner: still a known merge
     expect(partners(w, "tool:0")).toEqual(["rock:3", "tool:0"]);
+  });
+});
+
+describe("research", () => {
+  it("adds ever smaller steps that never stop", () => {
+    expect(perkBonus(0.1, 0)).toBe(0);
+    expect(perkBonus(0.1, 1)).toBeCloseTo(0.1);
+    expect(perkBonus(0.1, 2)).toBeCloseTo(0.15);
+    expect(perkBonus(0.1, 10)).toBeCloseTo(0.2929, 3);
+    expect(perkBonus(0.1, 101) - perkBonus(0.1, 100)).toBeGreaterThan(0);
+  });
+
+  it("uses up a top item instead of selling it, and only a top item", () => {
+    const w = withItems([[0, 0, "rock:6"], [1, 0, "rock:5"], [2, 0, "clay:6"]]);
+    expect(researchable(w, id("rock:5"))).toBe(false);
+    expect(researchable(w, id("clay:6"))).toBe(false); // its chain has no perk
+    expect(research(w, at(1, 0)).kind).toBe("none");
+    expect(research(w, at(0, 0))).toMatchObject({ kind: "researched", item: id("rock:6"), count: 1 });
+    expect(w.itemAt(mid, mid)).toBe(-1);
+    expect(w.currencies[0]).toBe(0); // no currency for it
+    expect(w.research[cat.chain[id("rock:0")]!]).toBe(1);
+  });
+
+  it("makes listed spawners refill faster", () => {
+    const w = withItems([[0, 0, "rock:6"]]);
+    const pile = cat.spawnerId("pile")!;
+    const before = w.refillTicks[pile]!;
+    research(w, at(0, 0));
+    expect(w.refillTicks[pile]).toBe(Math.round(before / 1.1));
+    expect(w.refillTicks[cat.spawnerId("quarry")!]).toBe(cat.spawners[cat.spawnerId("quarry")!]!.refillTicks);
+  });
+
+  it("makes listed machines work faster", () => {
+    const w = withItems([[0, 0, "wood:6"], [1, 0, "wood:6"]]);
+    const digger = cat.machineId("digger")!;
+    research(w, at(0, 0));
+    research(w, at(1, 0));
+    expect(w.workTicks[digger]).toBe(Math.round(cat.machines[digger]!.workTicks / 1.15));
+  });
+
+  it("raises what an era's items sell for", () => {
+    const w = withItems([[0, 0, "tool:6"], [1, 0, "rock:2"]]);
+    const base = cat.price[id("rock:2")]!;
+    research(w, at(0, 0)); // step 1: +100 %
+    expect(salePrice(w, id("rock:2"))).toBe(base * 2);
+    expect(salePrice(w, id("clay:2"))).toBe(cat.price[id("clay:2")]); // another era
+    expect(sell(w, at(1, 0))).toMatchObject({ amount: base * 2 });
+  });
+
+  it("chance perks: free drops, drops a level higher, two items from one run", () => {
+    // A bonus this big makes the chance all but certain.
+    const w = world();
+    w.bonus.free = 1e9;
+    tap(w, at(-1, -1));
+    expect(w.spawners[0]!.stock).toBe(w.maxStock[0]);
+    w.bonus.free = 0;
+    w.bonus.upgrade = 1e9;
+    const e = tap(w, at(-1, -1));
+    expect(e.kind === "spawn" && [id("rock:1"), id("wood:1")].includes(e.item)).toBe(true);
+    w.bonus.upgrade = 0;
+    w.bonus.double = 1e9;
+    w.currencies[0] = 100;
+    build(w, cat.machineId("digger")!, at(1, 1));
+    const made: GameEvent[] = [];
+    for (let i = 0; i <= cat.machines[cat.machineId("digger")!]!.workTicks; i++) made.push(...step(w).filter((e) => e.kind === "made"));
+    expect(made).toHaveLength(2);
+  });
+
+  it("survives a save", () => {
+    const w = withItems([[0, 0, "rock:6"], [1, 0, "rock:6"]]);
+    research(w, at(0, 0));
+    research(w, at(1, 0));
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.toSave().research).toEqual({ rock: 2 });
+    expect(again.refillTicks).toEqual(w.refillTicks);
   });
 });
 

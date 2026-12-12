@@ -10,6 +10,7 @@
 
 import { STATE_VERSION, type GameState } from "../core/state.ts";
 import { recipeKey, type Catalog } from "./catalog.ts";
+import type { PerkKind } from "./content.ts";
 
 /** The map is MAP × MAP tiles, bought in PLOT × PLOT plots. */
 export const MAP = 128;
@@ -18,6 +19,24 @@ export const PLOTS = MAP / PLOT;
 
 /** A machine holds inputs for this many runs; a workbench for one. */
 export const BUFFER_RUNS = 2;
+
+/** A perk's bonus after n top items researched: step × (1 + 1/2 + … + 1/n), growing ever more slowly. */
+export function perkBonus(step: number, n: number): number {
+  let h = 0;
+  for (let k = 1; k <= n; k++) h += 1 / k;
+  return step * h;
+}
+
+/** A chance from a bonus: approaches 1 but never reaches it. */
+export function bonusChance(bonus: number): number {
+  return bonus / (1 + bonus);
+}
+
+/** The id a save uses for a chain: its item keys without the level. */
+export function chainKey(cat: Catalog, chain: number): string {
+  const k = cat.key[cat.chains[chain]!.first]!;
+  return k.slice(0, k.lastIndexOf(":"));
+}
 
 export interface Spawner {
   kind: number;
@@ -45,6 +64,8 @@ export interface Machine {
   buffer: number[];
   /** Ticks into the current run; -1 while waiting for inputs. A run at workTicks is done and waits for a free tile. */
   progress: number;
+  /** The done run makes a second item (the double perk), to put away after the first. Not saved. */
+  extra: boolean;
 }
 
 export interface Container {
@@ -87,6 +108,17 @@ export class World {
   readonly recipes: Set<string>;
   /** Recipe keys the player bought a hint for. */
   readonly hints: Set<string>;
+  /** Per chain: top items researched. Change through research() so the effects below follow. */
+  readonly research: number[];
+  /** What research makes of the content's numbers (see applyResearch). Per spawner kind: */
+  readonly refillTicks: number[];
+  readonly maxStock: number[];
+  /** Per machine kind: */
+  readonly workTicks: number[];
+  /** Summed bonus of every perk of a kind that applies everywhere (not refill or speed). */
+  readonly bonus: Record<PerkKind, number>;
+  /** Per era: bonus to what its items sell for. */
+  readonly sellBonus: number[];
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -107,6 +139,55 @@ export class World {
     const known = new Set(cat.recipes.map((r) => r.key));
     this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
     this.hints = new Set(s.hints.filter((r) => known.has(r)));
+    this.research = cat.chains.map((_, i) => s.research[chainKey(cat, i)] ?? 0);
+    this.refillTicks = cat.spawners.map((k) => k.refillTicks);
+    this.maxStock = cat.spawners.map((k) => k.stock);
+    this.workTicks = cat.machines.map((k) => k.workTicks);
+    this.bonus = { refill: 0, speed: 0, stock: 0, upgrade: 0, free: 0, sell: 0, hints: 0, land: 0, buffer: 0, build: 0, capacity: 0, double: 0 };
+    this.sellBonus = cat.eras.map(() => 0);
+    this.applyResearch();
+  }
+
+  /** Researches with one top item of a chain: its perk grows a step. */
+  researchChain(chain: number): void {
+    this.research[chain]!++;
+    this.applyResearch();
+  }
+
+  /**
+   * Works out what the research done so far makes of the content's
+   * numbers: refill and work times shrink with speed, stock and machine
+   * buffers grow. Run when research changes; the rules read the results.
+   */
+  private applyResearch(): void {
+    const cat = this.cat;
+    const refill = cat.spawners.map(() => 0);
+    const speed = cat.machines.map(() => 0);
+    for (const k of Object.keys(this.bonus) as PerkKind[]) this.bonus[k] = 0;
+    this.sellBonus.fill(0);
+    cat.chains.forEach((c, i) => {
+      const p = c.perk;
+      const n = this.research[i]!;
+      if (!p || n === 0) return;
+      const b = perkBonus(p.step, n);
+      for (const s of p.spawners) refill[s]! += b;
+      for (const m of p.machines) speed[m]! += b;
+      if (p.kind === "sell") this.sellBonus[c.era]! += b;
+      else if (p.kind !== "refill" && p.kind !== "speed") this.bonus[p.kind] += b;
+    });
+    cat.spawners.forEach((k, i) => {
+      this.refillTicks[i] = Math.max(1, Math.round(k.refillTicks / (1 + refill[i]!)));
+      this.maxStock[i] = Math.round(k.stock * (1 + this.bonus.stock));
+    });
+    cat.machines.forEach((k, i) => {
+      this.workTicks[i] = Math.max(1, Math.round(k.workTicks / (1 + speed[i]!)));
+    });
+    for (const m of this.machines) m.runs = this.runsFor(m.kind);
+  }
+
+  /** How many runs of inputs a machine of a kind holds: one for a workbench. */
+  private runsFor(kind: number): number {
+    return this.cat.machines[kind]!.workbench ? 1 : Math.floor(BUFFER_RUNS * (1 + this.bonus.buffer));
   }
 
   static fromSave(cat: Catalog, s: GameState): World {
@@ -119,8 +200,7 @@ export class World {
     for (const sp of s.spawners) {
       const kind = cat.spawnerId(sp.kind);
       if (kind === undefined || !w.free(sp.x, sp.y)) continue;
-      const k = cat.spawners[kind]!;
-      w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, k.stock), Math.min(sp.timer, k.refillTicks - 1));
+      w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), Math.min(sp.timer, w.refillTicks[kind]! - 1));
     }
     for (const m of s.machines) {
       const kind = cat.machineId(m.kind);
@@ -134,7 +214,7 @@ export class World {
         if (out && "item" in out) w.setMerge(w.machines.length - 1, a, b);
       }
       machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * machine.runs));
-      machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, k.workTicks);
+      machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.workTicks[kind]!);
     }
     for (const c of s.containers) {
       const kind = cat.containerId(c.kind);
@@ -202,6 +282,7 @@ export class World {
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
       hints: [...this.hints].sort(),
+      research: Object.fromEntries(this.research.flatMap((n, i) => (n > 0 ? [[chainKey(this.cat, i), n]] : []))),
     };
   }
 
@@ -212,7 +293,7 @@ export class World {
     const mid = MAP / 2;
     this.cat.start.forEach((kind, i) => {
       const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
-      this.addSpawner(kind, x, mid - 1, this.cat.spawners[kind]!.stock, 0);
+      this.addSpawner(kind, x, mid - 1, this.maxStock[kind]!, 0);
     });
   }
 
@@ -257,10 +338,10 @@ export class World {
     return c <= -CONTAINER_BASE ? -c - 1 - CONTAINER_BASE : -1;
   }
 
-  /** How many items a container holds when full, with its upgrades. */
+  /** How many items a container holds when full, with its upgrades and research. */
   capacity(index: number): number {
     const c = this.containers[index]!;
-    return this.cat.containers[c.kind]!.capacity * 2 ** c.level;
+    return Math.round(this.cat.containers[c.kind]!.capacity * 2 ** c.level * (1 + this.bonus.capacity));
   }
 
   /** Places an empty container. */
@@ -306,9 +387,10 @@ export class World {
       inputs: [...k.inputs],
       counts: [...k.counts],
       output: k.output,
-      runs: k.workbench ? 1 : BUFFER_RUNS,
+      runs: this.runsFor(kind),
       buffer: k.inputs.map(() => 0),
       progress: -1,
+      extra: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);
     return index;
@@ -325,6 +407,7 @@ export class World {
     m.output = out && "item" in out ? out.item : -1;
     m.buffer = m.inputs.map(() => 0);
     m.progress = -1;
+    m.extra = false;
   }
 
   moveMachine(index: number, x: number, y: number): void {

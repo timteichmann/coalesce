@@ -23,47 +23,75 @@ export const FIRE_CLAY: EraDef = {
   currency: msg("tokens"),
   baseValue: 1,
   chains: [
-    { id: "clay", names: [msg("mud"), msg("clay lump"), msg("clay ball"), msg("clay coil"), msg("clay slab"), msg("clay heap"), msg("clay bed")] },
-    { id: "water", names: [msg("drop"), msg("splash"), msg("puddle"), msg("pool"), msg("pond"), msg("spring"), msg("sacred spring")] },
+    {
+      id: "clay",
+      names: [msg("mud"), msg("clay lump"), msg("clay ball"), msg("clay coil"), msg("clay slab"), msg("clay heap"), msg("clay bed")],
+      perk: { kind: "speed", machines: ["dryingrack", "clayworker"], text: msg("Drying rack and Clay pit worker work faster") },
+    },
+    {
+      id: "water",
+      names: [msg("drop"), msg("splash"), msg("puddle"), msg("pool"), msg("pond"), msg("spring"), msg("sacred spring")],
+      perk: { kind: "refill", spawners: ["riverbank", "well"], text: msg("Riverbank and Well refill faster") },
+    },
     {
       id: "ash",
       names: [msg("ash"), msg("cinder"), msg("charcoal"), msg("charcoal heap"), msg("charcoal mound"), msg("charcoal stack"), msg("ever-ember")],
+      perk: { kind: "speed", machines: ["clamp", "oven", "kiln"], text: msg("Charcoal clamp, Oven and Kiln work faster") },
     },
-    { id: "reed", names: [msg("reed"), msg("reed bundle"), msg("mat"), msg("basket"), msg("reed boat"), msg("reed hut"), msg("reed island")] },
-    { id: "grain", names: [msg("seed"), msg("ear"), msg("sheaf"), msg("stook"), msg("field"), msg("terraces"), msg("golden valley")] },
-    { id: "wool", names: [msg("wool tuft"), msg("fleece"), msg("yarn"), msg("thread spool"), msg("cloth"), msg("rug"), msg("tapestry")] },
+    {
+      id: "reed",
+      names: [msg("reed"), msg("reed bundle"), msg("mat"), msg("basket"), msg("reed boat"), msg("reed hut"), msg("reed island")],
+      perk: { kind: "buffer", step: 0.5, text: msg("Machines hold more inputs") },
+    },
+    {
+      id: "grain",
+      names: [msg("seed"), msg("ear"), msg("sheaf"), msg("stook"), msg("field"), msg("terraces"), msg("golden valley")],
+      perk: { kind: "refill", spawners: ["wildgrass", "field"], text: msg("Wild grass and Field refill faster") },
+    },
+    {
+      id: "wool",
+      names: [msg("wool tuft"), msg("fleece"), msg("yarn"), msg("thread spool"), msg("cloth"), msg("rug"), msg("tapestry")],
+      perk: { kind: "build", text: msg("Machines cost less") },
+    },
     {
       id: "herbs",
       names: [msg("herb leaf"), msg("sprig"), msg("herb bunch"), msg("herb garland"), msg("herb pouch"), msg("remedy"), msg("healer's chest")],
+      perk: { kind: "refill", spawners: ["pasture", "saltflat", "greenhill"], text: msg("Pasture, Salt flat and Green hill refill faster") },
     },
     {
       id: "salt",
       names: [msg("salt grain"), msg("salt crust"), msg("salt cake"), msg("salt block"), msg("salt pan"), msg("salt store"), msg("salt road")],
+      perk: { kind: "sell", text: msg("Fire & Clay items sell for more") },
     },
     {
       id: "pottery",
       value: 1.5,
       names: [msg("pinch pot"), msg("bowl"), msg("jug"), msg("jar"), msg("amphora"), msg("jar row"), msg("great urn")],
+      perk: { kind: "capacity", text: msg("Containers hold more") },
     },
     {
       id: "brick",
       value: 1.5,
       names: [msg("mud brick"), msg("brick"), msg("brick row"), msg("wall"), msg("house"), msg("courtyard"), msg("walled town")],
+      perk: { kind: "speed", machines: ["brickmould", "wheel", "crusher"], text: msg("Brick mould, Potter's wheel and Ore crusher work faster") },
     },
     {
       id: "bread",
       value: 1.5,
       names: [msg("flour"), msg("dough"), msg("flatbread"), msg("loaf"), msg("bread basket"), msg("oven batch"), msg("feast bread")],
+      perk: { kind: "speed", machines: ["pebblepile", "twigpile", "ropewalk", "quern"], text: msg("Pebble pile, Twig pile, Rope walk and Quern work faster") },
     },
     {
       id: "figures",
       value: 1.5,
       names: [msg("clay figure"), msg("painted figure"), msg("idol"), msg("shrine"), msg("altar"), msg("temple"), msg("ziggurat")],
+      perk: { kind: "double", text: msg("Machines may make two items") },
     },
     {
       id: "ore",
       value: 1.5,
       names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
+      perk: { kind: "refill", spawners: ["greenhill"], text: msg("Green hill refills faster") },
     },
   ],
   recipes: [

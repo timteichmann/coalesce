@@ -14,41 +14,68 @@ export const STONE_AGE: EraDef = {
   currency: msg("shells"),
   baseValue: 1,
   chains: [
-    { id: "stone", names: [msg("pebble"), msg("stone"), msg("cobble"), msg("rock"), msg("boulder"), msg("crag"), msg("monolith")] },
-    { id: "wood", names: [msg("twig"), msg("stick"), msg("branch"), msg("pole"), msg("log"), msg("log stack"), msg("elder trunk")] },
+    {
+      id: "stone",
+      names: [msg("pebble"), msg("stone"), msg("cobble"), msg("rock"), msg("boulder"), msg("crag"), msg("monolith")],
+      perk: { kind: "refill", spawners: ["scree", "quarry"], text: msg("Scree slope and Quarry refill faster") },
+    },
+    {
+      id: "wood",
+      names: [msg("twig"), msg("stick"), msg("branch"), msg("pole"), msg("log"), msg("log stack"), msg("elder trunk")],
+      perk: { kind: "refill", spawners: ["thicket", "grove"], text: msg("Thicket and Grove refill faster") },
+    },
     {
       id: "flint",
       names: [msg("flint chip"), msg("flint"), msg("flint nodule"), msg("flint core"), msg("blade core"), msg("flint hoard"), msg("obsidian heart")],
+      perk: { kind: "speed", machines: ["workbench", "knapper"], text: msg("Workbenches and Knapper work faster") },
     },
-    { id: "fibre", names: [msg("grass blade"), msg("tuft"), msg("fibre bundle"), msg("cord"), msg("rope"), msg("net"), msg("great net")] },
+    {
+      id: "fibre",
+      names: [msg("grass blade"), msg("tuft"), msg("fibre bundle"), msg("cord"), msg("rope"), msg("net"), msg("great net")],
+      perk: { kind: "refill", spawners: ["meadow"], text: msg("Meadow refills faster") },
+    },
     {
       id: "berries",
       names: [msg("berry"), msg("berry cluster"), msg("handful"), msg("berry heap"), msg("berry store"), msg("feast basket"), msg("harvest")],
+      perk: { kind: "stock", text: msg("Spawners hold more") },
     },
-    { id: "bone", names: [msg("bone shard"), msg("bone"), msg("bone pile"), msg("antler"), msg("horn"), msg("totem bone"), msg("ancestor skull")] },
-    { id: "hide", names: [msg("hide scrap"), msg("hide"), msg("pelt"), msg("fur"), msg("fur bundle"), msg("fur bedding"), msg("great fur")] },
+    {
+      id: "bone",
+      names: [msg("bone shard"), msg("bone"), msg("bone pile"), msg("antler"), msg("horn"), msg("totem bone"), msg("ancestor skull")],
+      perk: { kind: "upgrade", text: msg("Spawners may drop a level higher") },
+    },
+    {
+      id: "hide",
+      names: [msg("hide scrap"), msg("hide"), msg("pelt"), msg("fur"), msg("fur bundle"), msg("fur bedding"), msg("great fur")],
+      perk: { kind: "refill", spawners: ["hunting", "tidepool", "redcliff"], text: msg("Hunting ground, Tide pool and Red cliff refill faster") },
+    },
     {
       id: "shell",
       names: [msg("shell"), msg("cowrie"), msg("shell string"), msg("necklace"), msg("shell hoard"), msg("trade shells"), msg("chief's regalia")],
+      perk: { kind: "sell", text: msg("Stone Age items sell for more") },
     },
     {
       id: "ochre",
       names: [msg("ochre dust"), msg("ochre lump"), msg("pigment"), msg("paint pot"), msg("handprint"), msg("cave painting"), msg("painted cavern")],
+      perk: { kind: "hints", text: msg("Hints cost less") },
     },
     {
       id: "tools",
       value: 1.5,
       names: [msg("hand axe"), msg("scraper"), msg("spear"), msg("sling"), msg("bow"), msg("atlatl"), msg("hunter's kit")],
+      perk: { kind: "free", text: msg("Spawners may give an item for free") },
     },
     {
       id: "shelter",
       value: 1.5,
       names: [msg("windbreak"), msg("lean-to"), msg("hut frame"), msg("hut"), msg("longhouse"), msg("camp"), msg("settlement")],
+      perk: { kind: "land", text: msg("Land costs less") },
     },
     {
       id: "fire",
       value: 1.5,
       names: [msg("spark"), msg("tinder"), msg("kindling"), msg("embers"), msg("campfire"), msg("bonfire"), msg("First Flame")],
+      perk: { kind: "refill", spawners: ["hearth"], text: msg("Hearth refills faster") },
     },
   ],
   recipes: [
