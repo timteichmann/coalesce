@@ -87,6 +87,17 @@ export interface Container {
   locked: boolean;
 }
 
+/**
+ * A spawner, machine or container on the map, seen as one kind of thing:
+ * which array it is in and where, the object itself, its footprint (top-left
+ * tile and size) and its catalog key.
+ */
+export type Structure = (
+  | { readonly type: "spawner"; readonly thing: Spawner }
+  | { readonly type: "machine"; readonly thing: Machine }
+  | { readonly type: "container"; readonly thing: Container }
+) & { readonly index: number; readonly x: number; readonly y: number; readonly size: number; readonly key: string };
+
 /** Machine cells count down from here, below every spawner cell; container cells below every machine cell. */
 const MACHINE_BASE = 1 << 20;
 const CONTAINER_BASE = 1 << 26;
@@ -354,11 +365,44 @@ export class World {
     return c <= -CONTAINER_BASE ? -c - 1 - CONTAINER_BASE : -1;
   }
 
-  /** The spawner, machine or container on a tile, or null for an item or empty ground. */
-  structureAt(x: number, y: number): Spawner | Machine | Container | null {
+  /** The spawner, machine or container covering a tile (see Structure), or null for an item or empty ground. */
+  structure(x: number, y: number): Structure | null {
     const c = this.cell(x, y);
     if (c >= 0) return null;
-    return this.spawners[this.spawnerAt(x, y)] ?? this.machines[this.machineAt(x, y)] ?? this.containers[this.containerAt(x, y)] ?? null;
+    const cat = this.cat;
+    const s = this.spawnerAt(x, y);
+    if (s >= 0) {
+      const thing = this.spawners[s]!;
+      return { type: "spawner", thing, index: s, x: thing.x, y: thing.y, size: 1, key: cat.spawners[thing.kind]!.key };
+    }
+    const m = this.machineAt(x, y);
+    if (m >= 0) {
+      const thing = this.machines[m]!;
+      const k = cat.machines[thing.kind]!;
+      return { type: "machine", thing, index: m, x: thing.x, y: thing.y, size: k.size, key: k.key };
+    }
+    const b = this.containerAt(x, y);
+    const thing = this.containers[b]!;
+    return { type: "container", thing, index: b, x: thing.x, y: thing.y, size: 1, key: cat.containers[thing.kind]!.key };
+  }
+
+  /** The spawner, machine or container object covering a tile, or null for an item or empty ground. */
+  structureAt(x: number, y: number): Spawner | Machine | Container | null {
+    return this.structure(x, y)?.thing ?? null;
+  }
+
+  /** Moves a structure so its top-left tile is (x, y); the footprint there must fit (see fits). */
+  moveStructure(s: Structure, x: number, y: number): void {
+    if (s.type === "spawner") this.moveSpawner(s.index, x, y);
+    else if (s.type === "machine") this.moveMachine(s.index, x, y);
+    else this.moveContainer(s.index, x, y);
+  }
+
+  /** Takes a structure off the map; the ones of its type after it move down an index. */
+  removeStructure(s: Structure): void {
+    if (s.type === "spawner") this.removeSpawner(s.index);
+    else if (s.type === "machine") this.removeMachine(s.index);
+    else this.removeContainer(s.index);
   }
 
   /** Whether the structure on a tile is locked in place. */
@@ -401,13 +445,13 @@ export class World {
 
   /**
    * Whether a size × size footprint at (x, y) lies on owned land and is
-   * free, apart from tiles taken by `ignore` (a machine index being moved).
+   * free, apart from tiles taken by `ignore` (a structure being moved).
    */
-  fits(x: number, y: number, size: number, ignore = -1): boolean {
+  fits(x: number, y: number, size: number, ignore: Structure | null = null): boolean {
     for (let dy = 0; dy < size; dy++) {
       for (let dx = 0; dx < size; dx++) {
         if (this.free(x + dx, y + dy)) continue;
-        if (ignore < 0 || !this.owned(x + dx, y + dy) || this.machineAt(x + dx, y + dy) !== ignore) return false;
+        if (!ignore || !this.owned(x + dx, y + dy) || this.structureAt(x + dx, y + dy) !== ignore.thing) return false;
       }
     }
     return true;

@@ -131,6 +131,28 @@ describe("dropKind", () => {
   });
 });
 
+describe("structures", () => {
+  it("are found, moved and removed the same way whatever their type", () => {
+    const w = world();
+    const spawner = w.structure(w.spawners[0]!.x, w.spawners[0]!.y)!;
+    expect(spawner.type).toBe("spawner");
+    expect(spawner.size).toBe(1);
+    const press = cat.machineId("press")!;
+    w.addMachine(press, mid + 1, mid + 1);
+    const m = w.structure(mid + 2, mid + 2)!;
+    expect([m.type, m.x, m.y, m.size, m.key]).toEqual(["machine", mid + 1, mid + 1, 2, "press"]);
+    expect(w.structureAt(mid + 1, mid + 1)).toBe(m.thing);
+    // Moving by a tile overlaps its old footprint: still fits, ignoring itself.
+    expect(w.fits(mid + 2, mid + 1, m.size, m)).toBe(true);
+    w.moveStructure(m, mid + 2, mid + 1);
+    expect(w.structure(mid + 2, mid + 1)!.thing).toBe(m.thing);
+    expect(w.free(mid + 1, mid + 1)).toBe(true);
+    w.removeStructure(w.structure(mid + 2, mid + 1)!);
+    expect(w.machines).toHaveLength(0);
+    expect(w.structure(mid + 2, mid + 1)).toBeNull();
+  });
+});
+
 describe("reach", () => {
   const sorted = (l: readonly { x: number; y: number }[]) => l.map((t) => `${t.x - mid},${t.y - mid}`).sort();
 

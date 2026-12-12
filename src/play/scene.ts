@@ -83,7 +83,7 @@ import {
   type At,
   type GameEvent,
 } from "../game/rules.ts";
-import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type World } from "../game/world.ts";
+import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
@@ -389,8 +389,7 @@ export class GameScene implements Scene {
     const h = this.hold;
     if (!h || h.kind !== "structure" || h.moved || h.long || this.clock() - h.since < LONG_PRESS) return;
     const w = this.world;
-    const { x, y } = h.from;
-    if (w.spawnerAt(x, y) < 0 && w.containerAt(x, y) < 0 && w.machineAt(x, y) < 0) return;
+    if (!w.structure(h.from.x, h.from.y)) return;
     h.long = true;
     this.drawer.open = false;
     this.plot = null;
@@ -781,13 +780,7 @@ export class GameScene implements Scene {
     const dist = "from" in e && "to" in e ? Math.round(Math.hypot(e.to.x - e.from.x, e.to.y - e.from.y) * 10) / 10 : 0;
     const base = { dist, hold, tick: w.tick };
     const item = (id: number) => ({ item: cat.key[id]!, level: cat.level[id]! });
-    const structureAt = (at: At) => {
-      const s = w.spawnerAt(at.x, at.y);
-      const m = w.machineAt(at.x, at.y);
-      const c = w.containerAt(at.x, at.y);
-      const key = s >= 0 ? cat.spawners[w.spawners[s]!.kind]!.key : m >= 0 ? cat.machines[w.machines[m]!.kind]!.key : c >= 0 ? cat.containers[w.containers[c]!.kind]!.key : "";
-      return { item: key, level: -1 };
-    };
+    const structureAt = (at: At) => ({ item: w.structure(at.x, at.y)?.key ?? "", level: -1 });
     switch (e.kind) {
       case "none":
         return;
@@ -1057,9 +1050,9 @@ export class GameScene implements Scene {
     }
     const held = this.lifted();
     const lifted = held ? held.from : null;
-    // A lifted machine leaves its whole footprint.
-    const liftedMachine = lifted ? w.machineAt(lifted.x, lifted.y) : -1;
-    const isLifted = (x: number, y: number) => !!lifted && ((lifted.x === x && lifted.y === y) || (liftedMachine >= 0 && w.machineAt(x, y) === liftedMachine));
+    // A lifted structure leaves its whole footprint.
+    const liftedThing = lifted ? w.structureAt(lifted.x, lifted.y) : null;
+    const isLifted = (x: number, y: number) => !!lifted && ((lifted.x === x && lifted.y === y) || (!!liftedThing && w.structureAt(x, y) === liftedThing));
 
     // Land for sale: outline the offered plot.
     if (this.plot) {
@@ -1105,12 +1098,10 @@ export class GameScene implements Scene {
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
         const scale = this.fx.scaleAt(x, y);
         if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(scale), "normal", 1, scale);
-        else if (w.spawnerAt(x, y) >= 0) this.drawSpawner(p, w.spawnerAt(x, y), x, y, scale);
-        else if (w.containerAt(x, y) >= 0) this.drawContainer(p, w.containerAt(x, y), x, y, scale);
         else {
           // Drawn once, from its top-left tile.
-          const m = w.machines[w.machineAt(x, y)]!;
-          if (m.x === x && m.y === y) this.drawMachine(p, w.machineAt(x, y), x, y, scale);
+          const s = w.structure(x, y)!;
+          if (s.x === x && s.y === y) this.drawStructure(p, s, x, y, scale);
         }
       }
     }
@@ -1164,9 +1155,7 @@ export class GameScene implements Scene {
       const foot = c > 0 ? TILE - (TILE - itemFoot(cat, c - 1)) * HELD_SCALE : TILE;
       for (let i = 0; i < size; i++) p.shadow(SHADOW, wx + i * TILE + 1, wy + (size - 1) * TILE + foot + 3, 14, 6, 0.22);
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
-      else if (w.spawnerAt(held.from.x, held.from.y) >= 0) this.drawSpawner(p, w.spawnerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
-      else if (w.machineAt(held.from.x, held.from.y) >= 0) this.drawMachine(p, w.machineAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
-      else if (w.containerAt(held.from.x, held.from.y) >= 0) this.drawContainer(p, w.containerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
+      else this.drawStructure(p, w.structure(held.from.x, held.from.y)!, wx / TILE, wy / TILE, 1.1);
     }
 
     measure("moving", since);
@@ -1337,6 +1326,13 @@ export class GameScene implements Scene {
     p.line(x, y + TILE, TILE, 0, key, a, px);
     p.line(x, y, 0, TILE, key, a, px);
     p.line(x + TILE, y, 0, TILE, key, a, px);
+  }
+
+  /** A structure with its top-left at tile (tx, ty), at `scale`. */
+  private drawStructure(p: WorldPainter, s: Structure, tx: number, ty: number, scale: number): void {
+    if (s.type === "spawner") this.drawSpawner(p, s.index, tx, ty, scale);
+    else if (s.type === "machine") this.drawMachine(p, s.index, tx, ty, scale);
+    else this.drawContainer(p, s.index, tx, ty, scale);
   }
 
   /**

@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type ItemCost, type RecipeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { MAP, PLOTS, bonusChance, type Machine, type World } from "./world.ts";
+import { MAP, PLOTS, bonusChance, type Machine, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -71,21 +71,19 @@ export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
 /**
  * What dragging whatever is on `from` onto `to` would do: an item moves,
  * merges (same items up a level, different ones by recipe) or swaps; a
- * spawner moves onto a free tile, a machine onto free tiles for its whole
- * footprint (held by the tile it was picked up at), and an item dropped on
- * a machine that uses it and has room is fed to it, and onto a container
- * that takes it and has room is stored. A container moves like a spawner,
- * with what it holds. A structure locked in place doesn't move at all.
- * Changes nothing, so the
- * scene can show it while the player is still dragging.
+ * structure (spawner, machine or container, with what it holds) moves onto
+ * free tiles for its whole footprint, held by the tile it was picked up
+ * at; an item dropped on a machine that uses it and has room is fed to it,
+ * and onto a container that takes it and has room is stored. A structure
+ * locked in place doesn't move at all. Changes nothing, so the scene can
+ * show it while the player is still dragging.
  */
 export function dropKind(w: World, from: At, to: At): DropKind {
   if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y) || w.lockedAt(from.x, from.y)) return "none";
-  if (w.spawnerAt(from.x, from.y) >= 0 || w.containerAt(from.x, from.y) >= 0) return w.free(to.x, to.y) ? "move" : "none";
-  const m = w.machineAt(from.x, from.y);
-  if (m >= 0) {
-    const o = machineDropOrigin(w, m, from, to);
-    return w.fits(o.x, o.y, w.cat.machines[w.machines[m]!.kind]!.size, m) ? "move" : "none";
+  const s = w.structure(from.x, from.y);
+  if (s) {
+    const o = dropOrigin(s, from, to);
+    return w.fits(o.x, o.y, s.size, s) ? "move" : "none";
   }
   const a = w.itemAt(from.x, from.y);
   if (a < 0) return "none";
@@ -114,10 +112,9 @@ export function knownPartners(w: World, item: number): Uint8Array {
   return out;
 }
 
-/** Where a machine's top-left tile goes when the tile it is held by is dropped on `to`. */
-function machineDropOrigin(w: World, index: number, from: At, to: At): At {
-  const m = w.machines[index]!;
-  return { x: m.x + to.x - from.x, y: m.y + to.y - from.y };
+/** Where a structure's top-left tile goes when the tile it is held by, `from`, is dropped on `to`. */
+export function dropOrigin(s: Structure, from: At, to: At): At {
+  return { x: s.x + to.x - from.x, y: s.y + to.y - from.y };
 }
 
 /** The input slot of a machine that takes an item and has room for it, or -1. */
@@ -182,20 +179,10 @@ function unstore(w: World, index: number): number {
 export function drag(w: World, from: At, to: At): GameEvent {
   const kind = dropKind(w, from, to);
   if (kind === "none") return NONE;
-  const spawner = w.spawnerAt(from.x, from.y);
-  if (spawner >= 0) {
-    w.moveSpawner(spawner, to.x, to.y);
-    return { kind: "move", from, to };
-  }
-  const box = w.containerAt(from.x, from.y);
-  if (box >= 0) {
-    w.moveContainer(box, to.x, to.y);
-    return { kind: "move", from, to };
-  }
-  const machine = w.machineAt(from.x, from.y);
-  if (machine >= 0) {
-    const o = machineDropOrigin(w, machine, from, to);
-    w.moveMachine(machine, o.x, o.y);
+  const s = w.structure(from.x, from.y);
+  if (s) {
+    const o = dropOrigin(s, from, to);
+    w.moveStructure(s, o.x, o.y);
     return { kind: "move", from, to };
   }
   const a = w.itemAt(from.x, from.y);
@@ -454,16 +441,15 @@ export function refund(w: World, at: At): Refund | null {
   const held = (id: number, count: number) => {
     if (id >= 0 && count > 0) money[cat.era[id]!]! += salePrice(w, id) * count;
   };
-  const spawner = w.spawnerAt(at.x, at.y);
-  const machine = w.machineAt(at.x, at.y);
-  const box = w.containerAt(at.x, at.y);
-  if (spawner >= 0) {
-    const r = spawnerRecipe(w, w.spawners[spawner]!.kind);
+  const s = w.structure(at.x, at.y);
+  if (!s) return null;
+  if (s.type === "spawner") {
+    const r = spawnerRecipe(w, s.thing.kind);
     if (!r) return null;
     cost[cat.era[r.a]!]! += salePrice(w, r.a);
     cost[cat.era[r.b]!]! += salePrice(w, r.b);
-  } else if (machine >= 0) {
-    const m = w.machines[machine]!;
+  } else if (s.type === "machine") {
+    const m = s.thing;
     const k = cat.machines[m.kind]!;
     const others = machinesOf(w, m.kind) - 1;
     cost[k.era]! += machinePriceAfter(w, m.kind, others);
@@ -471,8 +457,8 @@ export function refund(w: World, at: At): Refund | null {
     m.inputs.forEach((id, i) => held(id, m.buffer[i]!));
     // A finished run waiting for room.
     if (m.output >= 0 && m.progress >= w.workTicks[m.kind]!) held(m.output, m.extra ? 2 : 1);
-  } else if (box >= 0) {
-    const c = w.containers[box]!;
+  } else {
+    const c = s.thing;
     const k = cat.containers[c.kind]!;
     const others = containersOf(w, c.kind) - 1;
     cost[k.era]! += containerPriceAfter(w, c.kind, others);
@@ -482,7 +468,7 @@ export function refund(w: World, at: At): Refund | null {
       costItems(k.upgradeItems[l] ?? NO_ITEMS);
     }
     held(c.item, c.count);
-  } else return null;
+  }
   cost.forEach((c, e) => (money[e]! += Math.floor(c * SELL_BACK)));
   const items: ItemCost[] = [];
   for (const [id, count] of back) {
@@ -501,31 +487,11 @@ export function refund(w: World, at: At): Refund | null {
 export function sellAt(w: World, at: At): GameEvent {
   if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
   const r = refund(w, at);
-  if (!r || w.lockedAt(at.x, at.y)) return NONE;
-  const cat = w.cat;
-  const spawner = w.spawnerAt(at.x, at.y);
-  const machine = w.machineAt(at.x, at.y);
-  let origin: At;
-  let key: string;
-  let size = 1;
-  if (spawner >= 0) {
-    const s = w.spawners[spawner]!;
-    origin = { x: s.x, y: s.y };
-    key = cat.spawners[s.kind]!.key;
-    w.removeSpawner(spawner);
-  } else if (machine >= 0) {
-    const m = w.machines[machine]!;
-    origin = { x: m.x, y: m.y };
-    key = cat.machines[m.kind]!.key;
-    size = cat.machines[m.kind]!.size;
-    w.removeMachine(machine);
-  } else {
-    const box = w.containerAt(at.x, at.y);
-    const c = w.containers[box]!;
-    origin = { x: c.x, y: c.y };
-    key = cat.containers[c.kind]!.key;
-    w.removeContainer(box);
-  }
+  const s = w.structure(at.x, at.y);
+  if (!r || !s || s.thing.locked) return NONE;
+  const origin = { x: s.x, y: s.y };
+  const { key, size } = s;
+  w.removeStructure(s);
   r.money.forEach((m, e) => (w.currencies[e]! += m));
   const placed: At[] = [];
   for (const c of r.items) {
@@ -1002,9 +968,8 @@ function work(w: World, index: number): GameEvent | null {
 
 /** The footprint of the structure (machine, spawner or container) covering `at`: its top-left tile and size, or null for items and free tiles. */
 export function footprint(w: World, at: At): { readonly corner: At; readonly size: number } | null {
-  const m = w.machineAt(at.x, at.y);
-  if (m >= 0) return { corner: { x: w.machines[m]!.x, y: w.machines[m]!.y }, size: w.cat.machines[w.machines[m]!.kind]!.size };
-  return w.spawnerAt(at.x, at.y) >= 0 || w.containerAt(at.x, at.y) >= 0 ? { corner: at, size: 1 } : null;
+  const s = w.structure(at.x, at.y);
+  return s ? { corner: { x: s.x, y: s.y }, size: s.size } : null;
 }
 
 /**
