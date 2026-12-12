@@ -96,6 +96,55 @@ export interface SimReport {
   counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number; failed: number; floors: number };
   /** Seconds spent waiting for refills with nothing else to do. */
   idle: number;
+  /** Per era, while it was the newest one open (see EraWork). */
+  work: EraWork[];
+}
+
+/**
+ * How an era went: when it opened and got its first machine, and the
+ * work done in it, in seconds of hand play (see handSeconds). The player's
+ * is the taps and merges; a machine's run counts what making its output by
+ * hand takes beyond its inputs. Halves split the era's time in two.
+ */
+export interface EraWork {
+  start: number;
+  /** Game seconds of the first machine of this era that saves work bought, or null. */
+  firstMachine: number | null;
+  hand: [number, number];
+  machines: [number, number];
+}
+
+/**
+ * Per item: seconds of hand play it takes to make: a tap if a spawner
+ * that needs no plan drops it, else the cheaper of its recipe and two of
+ * the level below; else a tap if a spawner from a plan drops it.
+ */
+export function handSeconds(cat: Catalog, pace: Pace): number[] {
+  const made = new Map<number, [number, number]>();
+  for (const r of cat.recipes) if (!made.has(r.out.item)) made.set(r.out.item, [r.a, r.b]);
+  const memo: number[] = cat.key.map(() => -1);
+  // Spawners built from plans come late: their drops count as made, if they can be.
+  const late = new Set<number>();
+  for (const sp of cat.spawners) for (const item of sp.items) if (sp.plan < 0) memo[item] = pace.tap;
+  else late.add(item);
+  const of = (id: number): number => {
+    if (memo[id]! >= 0) return memo[id]!;
+    memo[id] = Infinity; // A loop through recipes costs too much to take.
+    const r = made.get(id);
+    const byRecipe = r ? of(r[0]) + of(r[1]) + pace.merge : Infinity;
+    const byLevel = cat.level[id]! > 0 ? 2 * of(id - 1) + pace.merge : Infinity;
+    const best = Math.min(byRecipe, byLevel);
+    return (memo[id] = best === Infinity && late.has(id) ? pace.tap : best);
+  };
+  return cat.key.map((_, id) => of(id));
+}
+
+/** Hand play a run of a machine saves: its output's hand seconds beyond its inputs' (0 for a cart or belt). */
+export function machineWork(cat: Catalog, hand: readonly number[], kind: number, item: number): number {
+  const k = cat.machines[kind]!;
+  if (k.cart > 0 || k.belt || k.store > 0) return 0;
+  if (k.workbench) return hand[item]! - 2 * hand[item - 1]!;
+  return hand[item]! - k.inputs.reduce((sum, input, i) => sum + hand[input]! * k.counts[i]!, 0);
 }
 
 /**
@@ -146,6 +195,29 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     machines: [],
     counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0, failed: 0, floors: 0 },
     idle: 0,
+    work: [],
+  };
+  const hand = handSeconds(cat, opts.pace);
+  /** Work done in the newest era, per game minute: [hand, machines]. */
+  let minutes: [number, number][] = [];
+  const closeEra = () => {
+    const era = report.work[report.work.length - 1];
+    if (!era) return;
+    const half = Math.ceil(minutes.length / 2);
+    minutes.forEach(([h, m], i) => {
+      era.hand[i < half ? 0 : 1] += h;
+      era.machines[i < half ? 0 : 1] += m;
+    });
+    minutes = [];
+  };
+  const work = (seconds: number, machine: boolean) => {
+    if (report.work.length <= w.era) {
+      closeEra();
+      while (report.work.length <= w.era) report.work.push({ start: ticks / 20, firstMachine: null, hand: [0, 0], machines: [0, 0] });
+    }
+    const minute = Math.floor((ticks / 20 - report.work[w.era]!.start) / 60);
+    while (minutes.length <= minute) minutes.push([0, 0]);
+    minutes[minute]![machine ? 1 : 0] += seconds;
   };
   let ticks = 0;
   /** Per spawner index: tick of the last tap. */
@@ -164,6 +236,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         if (e.kind !== "made") continue;
         seen(e.item);
         report.counts.made++;
+        work(machineWork(cat, hand, w.machines[e.machine]!.kind, e.item), true);
       }
       ticks++;
     }
@@ -289,6 +362,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         seen(e.item);
         if (e.recipe) report.counts.recipes++;
         else report.counts.merges++;
+        work(opts.pace.merge, false);
       } else if (e.kind === "fed") report.counts.feeds++;
       else {
         report.counts.failed++;
@@ -332,6 +406,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         const e = build(w, b.kind, b.at);
         if (e.kind === "built") {
           report.machines.push({ key: cat.machines[b.kind]!.key, at: now() });
+          const era = report.work[cat.machines[b.kind]!.era];
+          if (era && era.firstMachine === null && k.store === 0 && k.cart === 0 && !k.belt) era.firstMachine = now();
           if (b.merge) {
             spend(opts.pace.build);
             setBench(w, e.machine, b.merge, b.merge);
@@ -403,6 +479,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       if (e.kind === "spawn") {
         seen(e.item);
         report.counts.taps++;
+        work(opts.pace.tap, false);
       }
       continue;
     }
@@ -418,6 +495,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     spend(1);
     report.idle += 1;
   }
+  closeEra();
   report.goalAt = report.eraGoals[until]!;
   report.seconds = now();
   return report;

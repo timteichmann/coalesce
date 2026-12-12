@@ -6,7 +6,7 @@ import { statsCsv, type StatRow } from "../src/core/stats.ts";
 import { compile } from "../src/game/catalog.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { TEST_ERAS } from "../src/game/fixture.test-content.ts";
-import { DEFAULT_PACE, hms, parseStatsCsv, simulate, usefulItems } from "./pacing.ts";
+import { DEFAULT_PACE, handSeconds, hms, machineWork, parseStatsCsv, simulate, usefulItems } from "./pacing.ts";
 
 const cat = compile(TEST_ERAS);
 const id = (k: string) => cat.itemId(k)!;
@@ -22,6 +22,35 @@ describe("usefulItems", () => {
     expect(yes("rock:4")).toBe(false);
     expect(yes("wood:2")).toBe(false);
     expect(yes("clay:0")).toBe(false);
+  });
+});
+
+describe("handSeconds", () => {
+  it("prices a drop as a tap, a merge as two of the level below and a merge, a recipe by its inputs", () => {
+    const hand = handSeconds(cat, DEFAULT_PACE);
+    const { tap, merge } = DEFAULT_PACE;
+    expect(hand[id("rock:0")]).toBeCloseTo(tap);
+    expect(hand[id("rock:2")]).toBeCloseTo(4 * tap + 3 * merge);
+    expect(hand[id("tool:0")]).toBeCloseTo(hand[id("rock:1")]! + hand[id("wood:1")]! + merge);
+  });
+});
+
+/** Eras whose machines are balanced to the rule below; the others follow. */
+const BALANCED = ["iron"];
+
+describe("machines", () => {
+  // A machine pulls its weight when it does more than the merges a player
+  // would make anyway: its output takes a quarter more hand play than its inputs.
+  it("save hand play: each run's output takes at least 1.25 times its inputs' to make by hand", () => {
+    const game = gameCatalog();
+    const hand = handSeconds(game, DEFAULT_PACE);
+    const weak: string[] = [];
+    game.machines.forEach((k, kind) => {
+      if (!BALANCED.includes(game.eras[k.era]!.id) || k.inputs.length === 0 || k.workbench || k.store > 0 || k.cart > 0 || k.belt) return;
+      const inputs = hand[k.output]! - machineWork(game, hand, kind, k.output);
+      if (hand[k.output]! < 1.25 * inputs) weak.push(`${k.key} ×${(hand[k.output]! / inputs).toFixed(2)}`);
+    });
+    expect(weak).toEqual([]);
   });
 });
 
