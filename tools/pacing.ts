@@ -38,8 +38,8 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotCost, sell, setBench, outlet, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
-import { MAP, PLOTS, World } from "../src/game/world.ts";
+import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotCost, sell, setBench, outlet, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
+import { MAP, PLOTS, World, type Machine, type Spawner } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
 export interface Pace {
@@ -93,7 +93,7 @@ export interface SimReport {
   plots: number[];
   /** Machines bought: key and game seconds. */
   machines: { key: string; at: number }[];
-  counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number };
+  counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number; failed: number; floors: number };
   /** Seconds spent waiting for refills with nothing else to do. */
   idle: number;
 }
@@ -104,14 +104,16 @@ export interface SimReport {
  * (and their inputs) of spawners that spawn something useful. Run to a
  * fixpoint.
  */
-export function usefulItems(cat: Catalog, goal: number): Uint8Array {
+export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[] = [], era = cat.era[goal]!): Uint8Array {
   const useful = new Uint8Array(cat.key.length);
+  // Nothing of an era after `era` (by default the goal's) can be had yet.
   const mark = (id: number): boolean => {
-    if (useful[id]) return false;
+    if (useful[id] || cat.era[id]! > era) return false;
     useful[id] = 1;
     return true;
   };
   mark(goal);
+  for (const s of seeds) mark(s);
   let changed = true;
   while (changed) {
     changed = false;
@@ -121,7 +123,7 @@ export function usefulItems(cat: Catalog, goal: number): Uint8Array {
     for (const r of cat.recipes) {
       const out = r.out.item;
       const kind = cat.plan[out]!;
-      if (kind >= 0 && cat.spawners[kind]!.items.some((i) => useful[i] === 1) && mark(out)) changed = true;
+      if (kind >= 0 && cat.spawners[kind]!.era <= era && cat.spawners[kind]!.items.some((i) => useful[i] === 1) && mark(out)) changed = true;
       if (useful[out] === 1 && (mark(r.a) || mark(r.b))) changed = true;
     }
   }
@@ -142,7 +144,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     spawners: [],
     plots: [],
     machines: [],
-    counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0 },
+    counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0, failed: 0, floors: 0 },
     idle: 0,
   };
   let ticks = 0;
@@ -169,26 +171,116 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
 
   // What counts as useful depends on the era's goal; worked out again when a new era opens.
   let planned = -1;
-  let useful = new Uint8Array(0);
+  let useful = new Uint8Array(0) as Uint8Array;
   let usefulSpawner: boolean[] = [];
   let usefulMachine: boolean[] = [];
+  /** Items to keep this many of, unmerged and unsold: a foundation's, for the machines to come. */
+  const reserve = new Map<number, number>();
+  /** Items the machines still to buy cost, wished for (see wish). */
+  const wished: number[] = [];
+  /** Items needed for the goal (or wished for) besides feeding machines: a machine mustn't eat them straight off a spawner. */
+  let shared = new Uint8Array(0) as Uint8Array;
+  /** Per item: how many more the bot still wants (see demand). */
+  let wantMore = new Int32Array(0) as Int32Array;
+  /** Per item: how many held the targets don't need. */
+  let spare = new Int32Array(0) as Int32Array;
+  /** Per item: how many more the plans still to make want. */
+  let planMore = new Int32Array(0) as Int32Array;
+  /**
+   * Whether an item may be used up for `out` (-1: fuel): what plans want
+   * goes only to what plans want; else it isn't wanted, or `out` is.
+   */
+  const spendable = (id: number, out: number) => {
+    if (out >= 0 && cat.plan[out]! >= 0) return true;
+    if (planMore[id]! > 0) return out >= 0 && planMore[out]! > 0;
+    return wantMore[id]! <= 0 || (out >= 0 && wantMore[out]! > 0);
+  };
+  const plansWanted = () => {
+    const plans: number[] = [];
+    cat.spawners.forEach((sp, kind) => {
+      if (sp.plan >= 0 && sp.era <= w.era && usefulSpawner[kind] && w.spawners.filter((x) => x.kind === kind).length + itemsHeld(w, sp.plan) < perKind) plans.push(sp.plan);
+    });
+    const targets: { item: number; count: number }[] = [{ item: cat.goal[w.era]!, count: 1 }];
+    for (const x of wished) targets.push({ item: x, count: 1 });
+    for (const [x, n] of reserve) targets.push({ item: x, count: n });
+    ({ first: planMore, want: wantMore, spare } = demand(
+      w,
+      plans.map((p) => ({ item: p, count: 1 })),
+      targets,
+    ));
+  };
   const plan = () => {
-    if (planned >= 0) w.currencies[w.era]! += opts.grant ?? 0;
+    if (planned !== w.era && planned >= 0) w.currencies[w.era]! += opts.grant ?? 0;
+    if (planned !== w.era) wished.length = 0;
     planned = w.era;
-    useful = usefulItems(cat, cat.goal[w.era]!);
-    usefulSpawner = cat.spawners.map((s) => s.items.some((i) => useful[i] === 1));
-    usefulMachine = cat.machines.map((k) => !k.workbench && useful[k.output] === 1 && k.inputs.every((i) => useful[i] === 1));
+    reserve.clear();
+    const goal = cat.goal[w.era]!;
+    const seeds = [...wished];
+    // A machine is worth having when it makes something useful from what this era can have;
+    // then its inputs are worth making too, fuel if it needs energy, and its foundation's item.
+    const usable = (k: Catalog["machines"][number]) => !k.workbench && k.store === 0 && k.cart === 0 && !k.belt && k.era <= w.era && k.inputs.every((i) => cat.era[i]! <= w.era);
+    shared = usefulItems(cat, goal, seeds);
+    for (let pass = 0; pass < 3; pass++) {
+      useful = usefulItems(cat, goal, seeds);
+      usefulMachine = cat.machines.map((k) => usable(k) && useful[k.output] === 1);
+      if (use === "off") break;
+      cat.machines.forEach((k, i) => {
+        if (usefulMachine[i]) for (const x of k.inputs) if (!useful[x]) seeds.push(x);
+      });
+      if (cat.machines.some((k, i) => usefulMachine[i] && k.energy > 0)) {
+        for (const c of cat.chains) if (c.era <= w.era && cat.fuel[c.first]! > 0 && !useful[c.first + 2]) seeds.push(c.first + 2);
+      }
+      const floor = foundationEra(w);
+      if (floor >= 0 && cat.machines.some((k, i) => usefulMachine[i] && k.ground >= 0)) {
+        const item = cat.foundation[floor]!;
+        if (!useful[item]) seeds.push(item);
+        reserve.set(item, FOUNDATION_RESERVE);
+      }
+    }
+    for (const x of wished) reserve.set(x, Math.max(reserve.get(x) ?? 0, 1));
+    usefulSpawner = cat.spawners.map((sp) => sp.items.some((i) => useful[i] === 1));
+    plansWanted();
+  };
+
+  /**
+   * Items the machines still to buy cost (and the energy store they need)
+   * become worth making and keeping, so the bot can pay for them.
+   */
+  const wish = () => {
+    const before = wished.length;
+    const want = (cost: readonly { item: number; count: number }[]) => {
+      for (const c of cost) if (!wished.includes(c.item) && itemsHeld(w, c.item) < c.count) wished.push(c.item);
+    };
+    let energy = false;
+    cat.machines.forEach((k, kind) => {
+      if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) return;
+      want(machineItems(w, kind));
+      if (k.energy > 0) energy = true;
+    });
+    if (energy) {
+      let store = -1;
+      cat.machines.forEach((k, i) => {
+        if (k.store > 0 && machineUnlocked(w, i)) store = i;
+      });
+      if (store >= 0) want(machineItems(w, store));
+    }
+    if (wished.length > before) plan();
   };
 
   const maxTicks = opts.maxSeconds * 20;
+  let loops = 0;
   while (report.eraGoals[until] === null && ticks < maxTicks) {
     if (w.era !== planned) plan();
-    const board = scan(w, useful);
-    const feeding = use === "off" ? null : feed(w, board, usefulMachine);
+    if (use !== "off" && loops++ % 50 === 0) {
+      wish();
+      plansWanted();
+    }
+    const board = scan(w, useful, reserve);
+    const feeding = use === "off" ? null : feed(w, board, usefulMachine, (id, out) => !spendable(id, out));
     const action =
-      recipe(w, board, useful, usefulSpawner, perKind) ??
+      recipe(w, board, useful, usefulSpawner, perKind, (id, out) => !spendable(id, out)) ??
       (use === "first" ? feeding : null) ??
-      pair(w, board, useful) ??
+      pair(w, board, useful, reserve) ??
       (use === "spare" ? feeding : null);
     if (action) {
       spend(opts.pace.merge);
@@ -198,18 +290,44 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         if (e.recipe) report.counts.recipes++;
         else report.counts.merges++;
       } else if (e.kind === "fed") report.counts.feeds++;
+      else {
+        report.counts.failed++;
+      }
       continue;
     }
     const raise = nextRaise(w);
     if (raise >= 0) {
       spend(opts.pace.build);
-      const e = buyNear(w, { type: "spawner", kind: raise }, { x: MAP / 2, y: MAP / 2 });
-      if (e.kind === "raised") report.spawners.push({ key: cat.spawners[raise]!.key, at: now() });
+      // On open ground if there is any, so it has tiles of its own to drop on.
+      const open = openGround(w, { x: MAP / 2, y: MAP / 2 });
+      const e = open ? buildSpawner(w, raise, open) : buyNear(w, { type: "spawner", kind: raise }, { x: MAP / 2, y: MAP / 2 });
+      if (e.kind === "raised") {
+        report.spawners.push({ key: cat.spawners[raise]!.key, at: now() });
+        plansWanted();
+      }
+      else {
+        report.counts.failed++;
+      }
       continue;
     }
     if (use !== "off") {
-      const b = nextMachine(w, usefulMachine) ?? nextBench(w, useful);
+      // A machine eating, straight off a spawner, what the goal needs too moves away.
+      const move = relocate(w, shared);
+      if (move) {
+        spend(opts.pace.build);
+        if (drag(w, move.from, move.to).kind === "none") report.counts.failed++;
+        continue;
+      }
+      const b: { kind: number; at: At; merge?: number } | null = nextMachine(w, usefulMachine, shared) ?? nextBench(w, useful);
       if (b) {
+        // Lay the foundation under it first, a tap a tile.
+        const k = cat.machines[b.kind]!;
+        for (let i = 0; i < k.size * k.size && k.ground >= 0; i++) {
+          const t = { x: b.at.x + (i % k.size), y: b.at.y + Math.floor(i / k.size) };
+          if (w.groundAt(t.x, t.y) >= k.ground) continue;
+          spend(opts.pace.tap);
+          if (layFoundation(w, t).kind === "ground") report.counts.floors++;
+        }
         spend(opts.pace.build);
         const e = build(w, b.kind, b.at);
         if (e.kind === "built") {
@@ -218,6 +336,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
             spend(opts.pace.build);
             setBench(w, e.machine, b.merge, b.merge);
           }
+        } else {
+          report.counts.failed++;
         }
         continue;
       }
@@ -232,6 +352,21 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       report.counts.sells++;
       continue;
     }
+    // Still short: sell a spare item of that era, the dearest first, keeping fuel.
+    if (saving) {
+      let best: At | null = null;
+      for (const [id, tiles] of board.byItem) {
+        if (cat.era[id] !== saving.era || spare[id]! <= 0 || cat.price[id]! <= 0 || cat.fuel[id]! > 0 || cat.plan[id]! >= 0) continue;
+        if (!best || cat.price[id]! > cat.price[w.itemAt(best.x, best.y)]!) best = tiles[0]!;
+      }
+      if (best) {
+        spend(opts.pace.sell);
+        spare[w.itemAt(best.x, best.y)]!--;
+        sell(w, best);
+        report.counts.sells++;
+        continue;
+      }
+    }
     if (crowded && board.junk.length > 0) {
       spend(opts.pace.sell);
       sell(w, board.junk[0]!);
@@ -240,7 +375,10 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     if (crowded) {
       const p = nextPlot(w);
-      if (p && canPay(w, plotCost(w, p.px, p.py))) {
+      const cost = p ? plotCost(w, p.px, p.py) : null;
+      // Saving up in the same currency: land waits unless the board is all but full.
+      const waits = !!saving && !!cost && cost.money[saving.era]! > 0 && board.free >= 3;
+      if (p && cost && !waits && canPay(w, cost)) {
         spend(opts.pace.plot);
         buyPlot(w, p.px, p.py);
         report.plots.push(now());
@@ -252,7 +390,10 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const room = board.free > 0 ? makeRoom(w, usefulSpawner, lastTap, s < 0 ? Infinity : (lastTap[s] ?? -1)) : null;
     if (room) {
       spend(opts.pace.merge);
-      drag(w, room.from, room.to);
+      const e = drag(w, room.from, room.to);
+      if (e.kind === "none" || e.kind === "refused") {
+        report.counts.failed++;
+      }
       continue;
     }
     if (s >= 0 && board.free > 0) {
@@ -291,7 +432,7 @@ interface Board {
   owned: number;
 }
 
-function scan(w: World, useful: Uint8Array): Board {
+function scan(w: World, useful: Uint8Array, reserve: ReadonlyMap<number, number>): Board {
   const byItem = new Map<number, At[]>();
   const items: At[] = [];
   const junk: At[] = [];
@@ -313,11 +454,47 @@ function scan(w: World, useful: Uint8Array): Board {
       if (list) list.push(at);
       else byItem.set(id, [at]);
       // Useless, or a spare copy of a dead end (an item only used as a recipe input).
-      if (!useful[id] || (list && list.length > SPARES && !mergesOn(w, useful, id))) junk.push(at);
+      if (!useful[id] || (list && list.length > Math.max(SPARES, reserve.get(id) ?? 0) && !mergesOn(w, useful, id))) junk.push(at);
     }
   }
   return { byItem, items, junk, free, owned };
 }
+
+/**
+ * How many more of each item the bot wants for `targets`, counting what
+ * it holds: a missing item is made by its recipe if it has one (a chain's
+ * start, or a shortcut), else by merging two of the level below; items
+ * only spawners drop end there.
+ */
+function demand(w: World, first: readonly { item: number; count: number }[], targets: readonly { item: number; count: number }[]): { first: Int32Array; want: Int32Array; spare: Int32Array } {
+  const cat = w.cat;
+  const want = new Int32Array(cat.key.length);
+  const have = new Int32Array(cat.key.length);
+  for (let id = 0; id < cat.key.length; id++) have[id] = itemsHeld(w, id);
+  const made = new Map<number, { a: number; b: number }>();
+  for (const r of cat.recipes) if (!made.has(r.out.item) && cat.era[r.a]! <= w.era && cat.era[r.b]! <= w.era) made.set(r.out.item, { a: r.a, b: r.b });
+  const need = (id: number, n: number, depth: number): void => {
+    const take = Math.min(have[id]!, n);
+    have[id]! -= take;
+    n -= take;
+    if (n <= 0 || depth > 40) return;
+    want[id]! += n;
+    const r = made.get(id);
+    if (r) {
+      need(r.a, n, depth + 1);
+      need(r.b, n, depth + 1);
+    } else if (cat.level[id]! > 0) need(id - 1, 2 * n, depth + 1);
+  };
+  // The first targets (spawner plans) get what is held before the others.
+  for (const t of first) if (t.item >= 0 && cat.era[t.item]! <= w.era) need(t.item, t.count, 0);
+  const firstWant = want.slice();
+  for (const t of targets) if (t.item >= 0 && cat.era[t.item]! <= w.era) need(t.item, t.count, 0);
+  // What is held and set aside for none of the targets.
+  return { first: firstWant, want, spare: have };
+}
+
+/** Foundation items the bot keeps in hand: enough for a 2 × 2 machine. */
+const FOUNDATION_RESERVE = 4;
 
 /** Copies the bot keeps of an item that is only a recipe input. */
 const SPARES = 2;
@@ -337,12 +514,14 @@ function nextRaise(w: World): number {
 }
 
 /** The best recipe on the board: spawner plans first (up to `perKind` spawners each, plans held counted), then the highest useful result. */
-function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boolean[], perKind: number): { from: At; to: At } | null {
+function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boolean[], perKind: number, kept: (id: number, out: number) => boolean): { from: At; to: At } | null {
   let best: { from: At; to: At; score: number } | null = null;
   for (const r of w.cat.recipes) {
     const a = board.byItem.get(r.a);
     const b = board.byItem.get(r.b);
     if (!a || !b) continue;
+    // What is kept for something that matters more isn't spent on this.
+    if (kept(r.a, r.out.item) || kept(r.b, r.out.item)) continue;
     let score: number;
     const kind = w.cat.plan[r.out.item]!;
     if (kind >= 0) {
@@ -358,10 +537,10 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
 }
 
 /** The lowest pair of the same useful item whose next level is useful too. */
-function pair(w: World, board: Board, useful: Uint8Array): { from: At; to: At } | null {
+function pair(w: World, board: Board, useful: Uint8Array, reserve: ReadonlyMap<number, number>): { from: At; to: At } | null {
   let best: { from: At; to: At; level: number } | null = null;
   for (const [id, tiles] of board.byItem) {
-    if (tiles.length < 2 || !useful[id] || !mergesOn(w, useful, id)) continue;
+    if (tiles.length < 2 + (reserve.get(id) ?? 0) || !useful[id] || !mergesOn(w, useful, id)) continue;
     const level = w.cat.level[id]!;
     if (!best || level < best.level) best = { from: tiles[1]!, to: tiles[0]!, level };
   }
@@ -386,12 +565,26 @@ function nextSpawner(w: World, usefulSpawner: boolean[], lastTap: number[]): num
  * drop again; null when there is none or nowhere to carry it.
  */
 function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before: number): { from: At; to: At } | null {
+  // A useful spawner crowded by structures moves to open ground first.
+  for (const s of w.spawners) {
+    if (!usefulSpawner[s.kind] || s.locked) continue;
+    let crowd = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && w.structure(s.x + dx, s.y + dy)) crowd++;
+    if (crowd < 3) continue;
+    const to = openGround(w, s);
+    if (to) return { from: { x: s.x, y: s.y }, to };
+  }
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i]!;
     if (!usefulSpawner[s.kind] || s.stock <= 0 || outlet(w, s, 1) || (lastTap[i] ?? -1) >= before) continue;
     let from: At | null = null;
     for (let dy = -1; dy <= 1 && !from; dy++) for (let dx = -1; dx <= 1 && !from; dx++) if (w.itemAt(s.x + dx, s.y + dy) >= 0) from = { x: s.x + dx, y: s.y + dy };
-    if (!from) continue;
+    if (!from) {
+      // Boxed in by structures: move the spawner itself to open ground.
+      const to = openGround(w, s);
+      if (to && !s.locked) return { from: { x: s.x, y: s.y }, to };
+      continue;
+    }
     let to: At | null = null;
     let best = Infinity;
     for (let y = 0; y < MAP; y++) {
@@ -406,29 +599,108 @@ function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before:
   return null;
 }
 
+/** The free tile nearest `near` with every tile around it free too (owned), or null. */
+function openGround(w: World, near: At): At | null {
+  let best: At | null = null;
+  let d = Infinity;
+  for (let y = 1; y < MAP - 1; y++) {
+    for (let x = 1; x < MAP - 1; x++) {
+      let ok = true;
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) ok = w.free(x + dx, y + dy);
+      if (!ok) continue;
+      const e = (x - near.x) ** 2 + (y - near.y) ** 2;
+      if (e < d) [best, d] = [{ x, y }, e];
+    }
+  }
+  return best;
+}
+
 /** An item on the board that a useful machine has room for, and the machine to carry it to. */
-function feed(w: World, board: Board, usefulMachine: boolean[]): { from: At; to: At } | null {
+function feed(w: World, board: Board, usefulMachine: boolean[], kept: (id: number, out: number) => boolean): { from: At; to: At } | null {
   for (const m of w.machines) {
     if (!usefulMachine[m.kind]) continue;
     for (let i = 0; i < m.inputs.length; i++) {
       if (m.buffer[i]! >= m.counts[i]! * m.runs) continue;
       const tiles = board.byItem.get(m.inputs[i]!);
-      if (tiles) return { from: tiles[0]!, to: { x: m.x, y: m.y } };
+      if (tiles && !kept(m.inputs[i]!, m.output)) return { from: tiles[0]!, to: { x: m.x, y: m.y } };
     }
+  }
+  // An energy store running low gets the cheapest fuel on the board.
+  for (const m of w.machines) {
+    if (w.cat.machines[m.kind]!.store === 0 || m.energy >= w.storeCap(m.kind) * 0.75) continue;
+    let best: At | null = null;
+    for (const [id, tiles] of board.byItem) {
+      if (w.cat.fuel[id]! <= 0 || kept(id, -1)) continue;
+      if (!best || w.cat.price[id]! < w.cat.price[w.itemAt(best.x, best.y)]!) best = tiles[0]!;
+    }
+    if (best) return { from: best, to: { x: m.x, y: m.y } };
   }
   return null;
 }
 
-/** A useful machine the bot has none of yet, can afford and has room for, with the spot nearest the centre. */
-function nextMachine(w: World, usefulMachine: boolean[]): { kind: number; at: At } | null {
+/**
+ * A useful machine the bot has none of yet, can afford (its foundation
+ * too) and has room for, with the spot nearest the centre. One that needs
+ * energy stands beside an energy store; with no room beside one, the bot
+ * builds a new store first.
+ */
+function nextMachine(w: World, usefulMachine: boolean[], shared: Uint8Array): { kind: number; at: At } | null {
+  let needsStore = false;
   for (let kind = 0; kind < w.cat.machines.length; kind++) {
     if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
-    const k = w.cat.machines[kind]!;
-    if (w.currencies[k.era]! < machinePrice(w, kind)) continue;
-    const at = spot(w, kind);
+    if (!canPay(w, machineCost(w, kind))) continue;
+    const at = spot(w, kind, undefined, shared);
     if (at) return { kind, at };
+    // No spot only for want of an energy store beside it: a new store makes room.
+    if (w.cat.machines[kind]!.energy > 0 && spot(w, kind, undefined, shared, undefined, true)) needsStore = true;
+  }
+  // At most one energy store for every three machines that need energy, and a first one.
+  const stores = w.machines.filter((m) => w.cat.machines[m.kind]!.store > 0).length;
+  const users = w.machines.filter((m) => w.cat.machines[m.kind]!.energy > 0).length;
+  return needsStore && stores <= users / 3 ? nextStore(w) : null;
+}
+
+/** A machine beside a spawner whose drops it eats though the goal needs them too, and a spot to move it to; or null. */
+function relocate(w: World, shared: Uint8Array): { from: At; to: At } | null {
+  for (const m of w.machines) {
+    const k = w.cat.machines[m.kind]!;
+    if (m.locked || k.inputs.length === 0) continue;
+    const bad = w.spawners.some((s) => touches(m.x, m.y, k.size, s) && w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d) && shared[d] === 1));
+    if (!bad) continue;
+    const to = spot(w, m.kind, undefined, shared, m);
+    if (to && (to.x !== m.x || to.y !== m.y)) return { from: { x: m.x, y: m.y }, to };
   }
   return null;
+}
+
+/** The newest energy store the bot may build and pay for, on open ground with room around it for machines; or null. */
+function nextStore(w: World): { kind: number; at: At } | null {
+  let kind = -1;
+  w.cat.machines.forEach((k, i) => {
+    if (k.store > 0 && machineUnlocked(w, i)) kind = i;
+  });
+  if (kind < 0 || !canPay(w, machineCost(w, kind))) return null;
+  const size = w.cat.machines[kind]!.size;
+  let best: { at: At; d: number } | null = null;
+  const c = MAP / 2 - size / 2;
+  for (let y = 0; y < MAP; y++) {
+    for (let x = 0; x < MAP; x++) {
+      if (!canBuild(w, kind, { x, y })) continue;
+      // Room for machines around it: free owned tiles in a ring two tiles wide.
+      let room = 0;
+      for (let dy = -2; dy < size + 2; dy++) for (let dx = -2; dx < size + 2; dx++) if (w.free(x + dx, y + dy)) room++;
+      const d = (x - c) ** 2 + (y - c) ** 2 - room * 40;
+      if (!best || d < best.d) best = { at: { x, y }, d };
+    }
+  }
+  return best ? { kind, at: best.at } : null;
+}
+
+/** Whether two square footprints share an edge. */
+function besides(ax: number, ay: number, as: number, bx: number, by: number, bs: number): boolean {
+  const overlapX = ax < bx + bs && bx < ax + as;
+  const overlapY = ay < by + bs && by < ay + as;
+  return ((ax + as === bx || bx + bs === ax) && overlapY) || ((ay + as === by || by + bs === ay) && overlapX);
 }
 
 /** A useful, unlocked machine kind the bot has none of yet but can't afford. */
@@ -454,7 +726,7 @@ function wanted(w: World, usefulMachine: boolean[]): { kind: number; era: number
 function nextBench(w: World, useful: Uint8Array): { kind: number; at: At; merge: number } | null {
   const kind = w.cat.machines.findIndex((k) => k.workbench);
   if (kind < 0 || !machineUnlocked(w, kind)) return null;
-  if (w.currencies[w.cat.machines[kind]!.era]! < machinePrice(w, kind)) return null;
+  if (!canPay(w, machineCost(w, kind))) return null;
   for (const s of w.spawners) {
     if (w.machines.some((m) => touches(m.x, m.y, w.cat.machines[m.kind]!.size, s))) continue;
     const drops = w.cat.spawners[s.kind]!.items.filter((d) => useful[d] === 1 && mergesOn(w, useful, d) && canMergeOnBench(w, d, d));
@@ -479,15 +751,32 @@ function touches(x: number, y: number, size: number, t: At): boolean {
  * its own; else beside any spawner dropping one of its inputs; else
  * nearest the middle of the map.
  */
-function spot(w: World, kind: number, feeders?: readonly At[]): At | null {
+function spot(w: World, kind: number, feeders?: readonly At[], shared?: Uint8Array, self?: Machine, anyEnergy = false): At | null {
   const k = w.cat.machines[kind]!;
   const size = k.size;
-  const near = feeders ?? w.spawners.filter((s) => w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d)));
+  // Spawners whose drops it takes: beside one it feeds itself, unless the drop is needed elsewhere too.
+  const drops = w.spawners.filter((s) => w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d)));
+  const eats = (s: Spawner) => w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d) && shared?.[d] === 1);
+  const near = feeders ?? drops.filter((s) => !eats(s));
+  const avoid = feeders ? [] : drops.filter((s) => eats(s));
   let best: { at: At; d: number } | null = null;
   const c = MAP / 2 - size / 2;
   for (let y = 0; y < MAP; y++) {
     for (let x = 0; x < MAP; x++) {
-      if (!w.owned(x, y) || !canBuild(w, kind, { x, y })) continue;
+      if (!w.owned(x, y) || !machineUnlocked(w, kind) || !w.fits(x, y, size, self ? w.structure(self.x, self.y) : null)) continue;
+      if (avoid.some((s) => touches(x, y, size, s))) continue;
+      // Ground it lacks must be laid, with the items in hand.
+      if (k.ground >= 0) {
+        let missing = 0;
+        for (let i = 0; i < size * size; i++) if (w.groundAt(x + (i % size), y + Math.floor(i / size)) < k.ground) missing++;
+        if (missing > 0) {
+          const floor = foundationEra(w);
+          const cost = floor >= k.ground ? foundationCost(w, floor).items[0] : undefined;
+          if (!cost || itemsHeld(w, cost.item) < missing * cost.count) continue;
+        }
+      }
+      // A machine that needs energy stands beside an energy store.
+      if (k.energy > 0 && !anyEnergy && !w.machines.some((m) => w.cat.machines[m.kind]!.store > 0 && besides(x, y, size, m.x, m.y, w.cat.machines[m.kind]!.size))) continue;
       let open = 0;
       for (let i = 0; i < size; i++) if (w.free(x + i, y + size) || w.free(x + size, y + i)) open++;
       if (open === 0) continue;
