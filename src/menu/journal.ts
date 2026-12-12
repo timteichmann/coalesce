@@ -16,6 +16,7 @@ import type { Gfx } from "../engine/gfx.ts";
 import { REGULAR } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
+import { Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
 import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
@@ -58,9 +59,8 @@ export class Journal {
   open = false;
   /** Something new was found since the journal was last opened. */
   unseen = false;
-  private scroll = 0;
+  private readonly scroller = new Scroller();
   private contentH = 0;
-  private viewH = 0;
   private entries: Entry[] = [];
   /** The tab shown; kept between openings. */
   tab: JournalTab = "chains";
@@ -68,7 +68,7 @@ export class Journal {
   private tabBoxes: { x: number; y: number; w: number; h: number; tab: JournalTab }[] = [];
   /** Hint buttons drawn this frame, by era. */
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
-  private press: { y: number; scroll: number; moved: boolean; start: PointerAt } | null = null;
+  private press: { moved: boolean; start: PointerAt } | null = null;
   private label: string | null = null;
   private readonly click: () => void;
   private readonly buyHint: (era: number) => boolean;
@@ -98,12 +98,13 @@ export class Journal {
       if (tb.tab !== this.tab) {
         this.click();
         this.tab = tb.tab;
-        this.scroll = 0;
+        this.scroller.reset();
         this.label = null;
       }
       return true;
     }
-    this.press = { y: p.y, scroll: this.scroll, moved: false, start: p };
+    // A press that stops a glide only stops it.
+    this.press = { moved: this.scroller.grab(p.y), start: p };
     return true;
   }
 
@@ -111,12 +112,13 @@ export class Journal {
     const pr = this.press;
     if (!pr) return;
     if (Math.abs(p.y - pr.start.y) > SLOP || Math.abs(p.x - pr.start.x) > SLOP) pr.moved = true;
-    if (pr.moved) this.setScroll(pr.scroll - (p.y - pr.y));
+    if (pr.moved) this.scroller.drag(p.y);
   }
 
   pointerUp(p: PointerAt): void {
     const pr = this.press;
     this.press = null;
+    this.scroller.release();
     if (!pr || pr.moved) return;
     const hb = this.hintBoxes.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
     if (hb) {
@@ -131,14 +133,26 @@ export class Journal {
 
   pointerCancel(): void {
     this.press = null;
+    this.scroller.cancel();
   }
 
   wheel(steps: number): void {
-    this.setScroll(this.scroll + steps * 30);
+    this.scroller.wheel(steps);
   }
 
-  private setScroll(v: number): void {
-    this.scroll = Math.max(0, Math.min(Math.max(0, this.contentH - this.viewH), v));
+  /** Moves a glide on. */
+  update(dt: number): void {
+    this.scroller.update(dt);
+  }
+
+  /** Whether the list is gliding. */
+  get busy(): boolean {
+    return this.scroller.busy;
+  }
+
+  /** How far the list is scrolled, in whole pixels. */
+  private get scroll(): number {
+    return Math.round(this.scroller.pos);
   }
 
   draw(g: Gfx, style: EraStyle, world: World): void {
@@ -174,7 +188,6 @@ export class Journal {
 
     const top = ty + TAB_H + 4;
     const viewH = py + ph - FOOTER - 2 - top;
-    this.viewH = viewH;
     const left = px + 6;
     const innerW = pw - 14;
     let y = 0;
@@ -182,7 +195,7 @@ export class Journal {
       y = this.tab === "chains" ? this.drawChains(g, style, world, left, top, innerW, viewH) : this.drawResearch(g, style, world, left, top, innerW, viewH);
     });
     this.contentH = y;
-    this.setScroll(this.scroll);
+    this.scroller.setRange(this.contentH, viewH);
     // Only entries inside the visible area can be tapped.
     this.entries = this.entries.filter((e) => e.y + e.h > top && e.y < top + viewH);
 

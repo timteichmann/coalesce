@@ -9,6 +9,7 @@ import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
+import { Scroller } from "../engine/scroller.ts";
 import { benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { ARROW } from "../art/icons.ts";
@@ -28,13 +29,13 @@ interface Row {
 export class BenchPicker {
   /** The workbench being set, or -1 when closed. */
   machine = -1;
-  private scroll = 0;
+  private readonly scroller = new Scroller();
   private contentH = 0;
   private viewH = 0;
   private rows: Row[] = [];
   private box = { x: 0, y: 0, w: 0, h: 0 };
   private closeBox = { x: 0, y: 0, w: 0, h: 0 };
-  private press: { y: number; scroll: number; moved: boolean; start: PointerAt } | null = null;
+  private press: { moved: boolean; start: PointerAt } | null = null;
   private readonly pick: (machine: number, a: number, b: number) => void;
   private readonly click: () => void;
 
@@ -50,11 +51,12 @@ export class BenchPicker {
   close(): void {
     this.machine = -1;
     this.press = null;
+    this.scroller.cancel();
   }
 
   show(machine: number): void {
     this.machine = machine;
-    this.scroll = 0;
+    this.scroller.reset();
   }
 
   pointerDown(p: PointerAt): boolean {
@@ -65,7 +67,8 @@ export class BenchPicker {
       this.machine = -1;
       return true;
     }
-    this.press = { y: p.y, scroll: this.scroll, moved: false, start: p };
+    // A press that stops a glide only stops it.
+    this.press = { moved: this.scroller.grab(p.y), start: p };
     return true;
   }
 
@@ -73,12 +76,13 @@ export class BenchPicker {
     const pr = this.press;
     if (!pr) return;
     if (Math.abs(p.y - pr.start.y) > SLOP || Math.abs(p.x - pr.start.x) > SLOP) pr.moved = true;
-    if (pr.moved) this.setScroll(pr.scroll - (p.y - pr.y));
+    if (pr.moved) this.scroller.drag(p.y);
   }
 
   pointerUp(p: PointerAt): void {
     const pr = this.press;
     this.press = null;
+    this.scroller.release();
     if (!pr || pr.moved) return;
     const b = this.box;
     if (p.x < b.x || p.x >= b.x + b.w || p.y < b.y || p.y >= b.y + b.h) return;
@@ -91,14 +95,26 @@ export class BenchPicker {
 
   pointerCancel(): void {
     this.press = null;
+    this.scroller.cancel();
   }
 
   wheel(steps: number): void {
-    this.setScroll(this.scroll + steps * 30);
+    this.scroller.wheel(steps);
   }
 
-  private setScroll(v: number): void {
-    this.scroll = Math.max(0, Math.min(Math.max(0, this.contentH - this.viewH), v));
+  /** Moves a glide on. */
+  update(dt: number): void {
+    this.scroller.update(dt);
+  }
+
+  /** Whether the list is gliding. */
+  get busy(): boolean {
+    return this.scroller.busy;
+  }
+
+  /** How far the list is scrolled, in whole pixels. */
+  private get scroll(): number {
+    return Math.round(this.scroller.pos);
   }
 
   draw(g: Gfx, style: EraStyle, w: World): void {
@@ -122,7 +138,7 @@ export class BenchPicker {
     const top = py + HEADER;
     this.viewH = ph - HEADER - 6;
     this.contentH = merges.length * ROW;
-    this.setScroll(this.scroll);
+    this.scroller.setRange(this.contentH, this.viewH);
     this.box = { x: px + 5, y: top, w: pw - 10, h: this.viewH };
     const current = w.machines[this.machine]!;
     g.clip(px + 5, top, pw - 10, this.viewH, () => {

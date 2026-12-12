@@ -13,6 +13,7 @@ import { coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
+import { Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
 import { containerItems, containerPrice, containerUnlocked, itemsHeld, machineItems, machinePrice, machineUnlocked, missingItem } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
@@ -40,7 +41,7 @@ const MAX_SHARE = 0.62;
 
 export class BuildDrawer {
   open = false;
-  scroll = 0;
+  readonly scroller = new Scroller();
   vertical = false;
   /** Where the drawer is on screen, set by layout(). */
   x = 0;
@@ -80,7 +81,7 @@ export class BuildDrawer {
       this.y = height - this.h;
     }
     this.contentH = Math.ceil(this.entries.length / this.cols) * (CARD_H + GAP) + GAP;
-    this.scrollBy(0);
+    this.scroller.setRange(this.contentH, this.h - HEADER - 5);
   }
 
   /** Whether there is anything to build at all (the hammer button shows only then). */
@@ -103,9 +104,9 @@ export class BuildDrawer {
     return false;
   }
 
-  scrollBy(delta: number): void {
-    const view = this.h - HEADER - 5;
-    this.scroll = Math.max(0, Math.min(Math.max(0, this.contentH - view), this.scroll + delta));
+  /** How far the cards are scrolled, in whole pixels. */
+  get scroll(): number {
+    return Math.round(this.scroller.pos);
   }
 
   /** Top-left of the card grid on screen (before scrolling), centred in the drawer. */

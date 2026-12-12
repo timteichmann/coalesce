@@ -262,6 +262,9 @@ export class GameScene implements Scene {
     this.updateNudge(dt);
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
     this.fx.update(dt);
+    this.journal.update(dt);
+    this.picker.update(dt);
+    this.drawer.scroller.update(dt);
     const animals = mark();
     this.ambient.view = this.cam.visible();
     this.ambient.update(this.clock());
@@ -314,6 +317,8 @@ export class GameScene implements Scene {
   animating(): boolean {
     // Still catching up after a sleep.
     if (this.acc >= TICK) return true;
+    // A list gliding after a flick.
+    if (this.journal.busy || this.picker.busy || this.drawer.scroller.busy) return true;
     if (this.menu.open || this.journal.open || this.picker.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock()) || this.eraChange) return true;
@@ -433,7 +438,9 @@ export class GameScene implements Scene {
     const pb = this.panelBox;
     if (pb && p.x >= pb.x && p.x < pb.x + pb.w && p.y >= pb.y && p.y < pb.y + pb.h) return true;
     if (this.drawer.contains(p)) {
-      this.hold = { kind: "build", start: p, at: p, moved: false, since: this.clock() };
+      // A press that stops a glide only stops it, like a drag.
+      const stopped = this.drawer.scroller.grab(p.y);
+      this.hold = { kind: "build", start: p, at: p, moved: stopped, since: this.clock() };
       return true;
     }
     const at = this.tileAt(p);
@@ -484,7 +491,7 @@ export class GameScene implements Scene {
     if (!h) return;
     if (h.kind === "build") {
       if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
-      if (h.moved) this.drawer.scrollBy(h.at.y - p.y);
+      if (h.moved) this.drawer.scroller.drag(p.y);
       h.at = p;
       return;
     }
@@ -515,6 +522,7 @@ export class GameScene implements Scene {
     if (!h) return;
     const w = this.world;
     if (h.kind === "build") {
+      this.drawer.scroller.release();
       // Pressed on letting go, so a scroll that starts on a button doesn't press it.
       if (!h.moved) this.drawer.press(p);
       return;
@@ -567,6 +575,7 @@ export class GameScene implements Scene {
 
   pointerCancel(): void {
     this.hold = null;
+    this.drawer.scroller.cancel();
     this.journal.pointerCancel();
     this.picker.pointerCancel();
   }
@@ -644,7 +653,7 @@ export class GameScene implements Scene {
     const s = this.lastScale;
     if (this.picker.open) this.picker.wheel(steps);
     else if (this.journal.open) this.journal.wheel(steps);
-    else if (this.drawer.contains({ x: cx / s, y: cy / s, dx: cx, dy: cy })) this.drawer.scrollBy(steps * 30);
+    else if (this.drawer.contains({ x: cx / s, y: cy / s, dx: cx, dy: cy })) this.drawer.scroller.wheel(steps);
     else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
   }
 
