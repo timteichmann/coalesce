@@ -405,6 +405,7 @@ export class GameScene implements Scene {
         return;
       }
       this.drawer.open = false;
+      const offered = this.plot;
       this.plot = null;
       if (h.kind === "item") {
         this.selected = this.same(this.selected, at) ? null : at;
@@ -413,7 +414,9 @@ export class GameScene implements Scene {
       this.selected = null;
       const px = Math.floor(at.x / PLOT);
       const py = Math.floor(at.y / PLOT);
-      if (!w.owned(at.x, at.y) && canBuyPlot(w, px, py)) this.plot = { px, py };
+      // Tapping the land on offer again closes the offer, like tapping a selected item.
+      const again = !!offered && offered.px === px && offered.py === py;
+      if (!again && !w.owned(at.x, at.y) && canBuyPlot(w, px, py)) this.plot = { px, py };
       return;
     }
     if (h.kind === "pan") return;

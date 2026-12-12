@@ -193,3 +193,27 @@ describe("a long press on a spawner", () => {
     expect(selected(s.scene)).toBeNull();
   });
 });
+
+describe("wild land", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("is offered on a tap and closed by tapping it again", () => {
+    const s = setup();
+    s.draw();
+    const plot = () => (s.scene as unknown as { plot: { px: number; py: number } | null }).plot;
+    const tap = (x: number, y: number) => {
+      const p = s.tile(x, y);
+      s.scene.pointerDown(p);
+      s.scene.pointerUp(p);
+    };
+    // The start land is tiles 60–67; the plot right of it starts at 68.
+    tap(69, 61);
+    expect(plot()).toEqual({ px: 17, py: 15 });
+    tap(70, 62); // another tile of the same plot
+    expect(plot()).toBeNull();
+    tap(69, 61);
+    expect(plot()).toEqual({ px: 17, py: 15 });
+    tap(69, 65); // the plot below it: moves the offer
+    expect(plot()).toEqual({ px: 17, py: 16 });
+  });
+});
