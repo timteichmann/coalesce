@@ -897,7 +897,7 @@ describe("workbenches", () => {
     expect(run(w, 1)).toMatchObject([{ kind: "made", item: id("rock:1"), to: at(0, 1) }]);
   });
 
-  it("run on their own beside a spawner, spilling what they can't use next to it", () => {
+  it("run on their own beside a spawner, taking only the drops they can use", () => {
     // The start pile drops rock:0 (3 in 4) and wood:0, and stands at (-1, -1).
     const w = world();
     w.currencies[0] = 100;
@@ -906,18 +906,26 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     const events = run(w, ticks(20));
     const pulled = events.filter((e) => e.kind === "pulled");
-    expect(pulled.length).toBeGreaterThan(0);
-    for (const e of pulled) {
-      expect(e.from).toEqual(at(-1, -1));
-      if (e.item === id("rock:0")) expect(e).toMatchObject({ machine: 0 });
-      else expect(e).toMatchObject({ item: id("wood:0"), machine: -1 });
-    }
-    const spilled = pulled.filter((e) => e.kind === "pulled" && e.machine < 0);
-    for (const e of spilled) expect(Math.max(Math.abs(e.to.x - (mid - 1)), Math.abs(e.to.y - (mid - 1)))).toBe(1);
+    expect(pulled.length).toBeGreaterThan(2);
+    for (const e of pulled) expect(e).toMatchObject({ from: at(-1, -1), item: id("rock:0"), machine: 0 });
     expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
   });
 
-  it("spill what they can't use from a spawner onto its corners when the tiles straight beside it are taken, never further", () => {
+  it("spill a drop a perk raised past what they use next to the spawner", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
+    build(w, bench, at(0, -1));
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.bonus.upgrade = 1000; // nearly every drop comes a level higher
+    const spilled = run(w, ticks(20)).filter((e) => e.kind === "pulled" && e.machine < 0);
+    // Once the tiles around it are full, the rest is thrown away (it stays "at" the spawner).
+    const landed = spilled.filter((e) => e.to.x !== e.from.x || e.to.y !== e.from.y);
+    expect(landed.length).toBeGreaterThan(0);
+    for (const e of landed) expect(Math.max(Math.abs(e.to.x - (mid - 1)), Math.abs(e.to.y - (mid - 1)))).toBe(1);
+  });
+
+  it("spill onto a spawner's corners when the tiles straight beside it are taken, never further", () => {
     const w = world();
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
@@ -925,6 +933,7 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     // Every tile straight beside the pile but the bench taken.
     for (const t of reach(w, at(-1, -1))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
+    w.bonus.upgrade = 1000;
     const spilled = run(w, ticks(60)).filter((e) => e.kind === "pulled" && e.machine < 0);
     const landed = spilled.filter((e) => e.kind === "pulled" && (e.to.x !== e.from.x || e.to.y !== e.from.y));
     expect(landed.length).toBeGreaterThan(0);
@@ -935,7 +944,7 @@ describe("workbenches", () => {
     expect(landed.length).toBeLessThanOrEqual(4);
   });
 
-  it("throw away what they can't use from a spawner only when there is no room at all, and keep working", () => {
+  it("throw away a spill only when there is no room at all, and keep working", () => {
     const w = world();
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
@@ -943,12 +952,13 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     // Every free tile taken but one right of the bench, for its output.
     for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y) && !(x === mid + 1 && y === mid - 1)) w.setItem(x, y, id("wood:3"));
+    w.bonus.upgrade = 1; // every other drop comes a level higher
     const events = run(w, ticks(20));
     const pulled = events.filter((e) => e.kind === "pulled");
     for (const e of pulled) {
       if (e.item === id("rock:0")) expect(e).toMatchObject({ machine: 0 });
       // The first spill may take the free tile before the bench's output does; after that, thrown away.
-      else if (e.kind === "pulled" && (e.to.x !== mid + 1 || e.to.y !== mid - 1)) expect(e).toMatchObject({ item: id("wood:0"), machine: -1, to: at(-1, -1), found: false });
+      else if (e.kind === "pulled" && (e.to.x !== mid + 1 || e.to.y !== mid - 1)) expect(e).toMatchObject({ item: id("rock:1"), machine: -1, to: at(-1, -1) });
     }
     expect(pulled.some((e) => e.machine < 0 && e.kind === "pulled" && e.to.x === e.from.x && e.to.y === e.from.y)).toBe(true);
   });

@@ -413,16 +413,19 @@ export function tap(w: World, at: At): GameEvent {
  * picked by weight. With research it may come out a level higher
  * (upgrade perk), or leave the stock as it was (free perk).
  */
-function takeFromSpawner(w: World, index: number): number {
+function takeFromSpawner(w: World, index: number, usable?: (item: number) => boolean): number {
   const s = w.spawners[index]!;
   const kind = w.cat.spawners[s.kind]!;
-  const r = random(w.random);
+  // At the drops' odds; with `usable`, among those it allows only (a machine takes only what it can use).
+  const odds = kind.cumulative.map((c, i) => (!usable || usable(kind.items[i]!) ? c - (i > 0 ? kind.cumulative[i - 1]! : 0) : 0));
+  let r = random(w.random) * odds.reduce((a, b) => a + b, 0);
   let pick = kind.items.length - 1;
-  for (let i = 0; i < kind.cumulative.length; i++) {
-    if (r < kind.cumulative[i]!) {
+  for (let i = 0; i < odds.length; i++) {
+    if (odds[i]! > 0 && r < odds[i]!) {
       pick = i;
       break;
     }
+    r -= odds[i]!;
   }
   let item = kind.items[pick]!;
   // Each perk draws only once researched, so a game without research runs as before.
@@ -1617,10 +1620,10 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
  * A machine with room for an input reaches for one, straight next to its
  * footprint (see edgeTile): an item lying there first, then a container
  * there holding one, else a spawner there that can drop one. Taking from
- * a spawner uses its stock like a tap, so a machine that wants only some
- * of a spawner's drops gets them at their chance; an item the machine
- * can't use spills as everything that comes out does (see outlet), and
- * with no room at all it is thrown away, so the machine keeps working. So a machine
+ * a spawner uses its stock like a tap, but the machine gets only drops it
+ * can use, at their odds among those. One a perk raised past what it uses
+ * spills as everything that comes out does (see outlet), and with no room
+ * at all it is thrown away, so the machine keeps working. So a machine
  * beside a spawner, or beside another machine's output, runs with no help
  * from the player.
  */
@@ -1641,7 +1644,7 @@ function pull(w: World, index: number): GameEvent | null {
     put(w, index, room(w, index, item), item);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
   }
-  const item = takeFromSpawner(w, src.index);
+  const item = takeFromSpawner(w, src.index, (d) => room(w, index, d) >= 0);
   const slot = room(w, index, item);
   if (slot >= 0) {
     put(w, index, slot, item);
