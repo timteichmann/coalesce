@@ -105,7 +105,8 @@ export const IRON: EraDef = {
   spawners: [
     { id: "pinewood", name: msg("Pinewood"), spawns: [{ item: "timber:0", weight: 75 }, { item: "amber:0", weight: 25 }], stock: 8, refill: 3 },
     { id: "cattle", name: msg("Cattle farm"), spawns: [{ item: "cheese:0", weight: 70 }, { item: "hide:0", weight: 30 }], stock: 8, refill: 3 },
-    { id: "orepit", name: msg("Ore pit"), spawns: [{ item: "iron:0", weight: 60 }, { item: "iron:1", weight: 40 }], stock: 8, refill: 3 },
+    // Ore with charcoal from the pit's fires: steel needs both.
+    { id: "orepit", name: msg("Ore pit"), spawns: [{ item: "iron:0", weight: 45 }, { item: "iron:1", weight: 25 }, { item: "ash:0", weight: 30 }], stock: 8, refill: 3 },
     { id: "pineforest", name: msg("Pine forest"), plan: msg("Pine forest plan"), spawns: [{ item: "timber:0", weight: 60 }, { item: "timber:1", weight: 40 }], stock: 10, refill: 2 },
     { id: "herd", name: msg("Herd"), plan: msg("Herd plan"), spawns: [{ item: "cheese:0", weight: 60 }, { item: "cheese:1", weight: 40 }], stock: 10, refill: 2 },
     { id: "ironmine", name: msg("Iron mine"), plan: msg("Iron mine plan"), spawns: [{ item: "iron:1", weight: 60 }, { item: "iron:2", weight: 40 }], stock: 10, refill: 2 },
