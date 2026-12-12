@@ -210,8 +210,7 @@ export function shoves(w: World, s: Structure, o: At): Shove[] | null {
 function room(w: World, index: number, item: number): number {
   const m = w.machines[index]!;
   // An energy store takes any fuel while it isn't full.
-  const cap = w.cat.machines[m.kind]!.store;
-  if (cap > 0) return w.cat.fuel[item]! > 0 && m.energy < cap ? 0 : -1;
+  if (w.cat.machines[m.kind]!.store > 0) return w.cat.fuel[item]! > 0 && m.energy < w.storeCap(m.kind) ? 0 : -1;
   const slot = m.inputs.indexOf(item);
   return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
 }
@@ -219,15 +218,14 @@ function room(w: World, index: number, item: number): number {
 /** Puts an item into a machine's input slot from room(); an energy store turns fuel into energy. */
 function put(w: World, index: number, slot: number, item: number): void {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.store > 0) m.energy += w.cat.fuel[item]!;
+  if (w.cat.machines[m.kind]!.store > 0) m.energy += w.fuelEnergy(item);
   else m.buffer[slot]!++;
 }
 
 /** Whether a machine reaches for inputs: it has room for some, or it is an energy store that isn't full. */
 function wantsInput(w: World, index: number): boolean {
   const m = w.machines[index]!;
-  const cap = w.cat.machines[m.kind]!.store;
-  if (cap > 0) return m.energy < cap;
+  if (w.cat.machines[m.kind]!.store > 0) return m.energy < w.storeCap(m.kind);
   return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
 }
 

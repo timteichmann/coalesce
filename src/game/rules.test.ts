@@ -1142,6 +1142,20 @@ describe("energy", () => {
     expect(w.itemAt(mid + 2, mid + 4)).toBe(-1);
   });
 
+  it("perks: fuel gives more energy, stores hold more", () => {
+    const w = setup(0);
+    w.bonus.fuel = 0.5;
+    w.bonus.store = 1;
+    expect(w.fuelEnergy(id("rock:2"))).toBe(6);
+    expect(w.storeCap(camp)).toBe(8);
+    w.setItem(mid, mid + 3, id("rock:2"));
+    drag(w, at(0, 3), at(2, 1));
+    expect(w.machines[1]!.energy).toBe(6);
+    // Below the old capacity of 4 it would be full; now it still takes fuel.
+    w.setItem(mid, mid + 3, id("rock:1"));
+    expect(drag(w, at(0, 3), at(2, 1))).toMatchObject({ kind: "fed" });
+  });
+
   it("survives a save", () => {
     const w = setup(3);
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));

@@ -36,8 +36,10 @@ export interface ChainDef {
  * - build: machines cost less
  * - capacity: containers hold more
  * - double: chance a machine run makes two items
+ * - fuel: fuel gives more energy
+ * - store: energy stores hold more
  */
-export type PerkKind = "refill" | "speed" | "stock" | "upgrade" | "free" | "sell" | "hints" | "land" | "buffer" | "build" | "capacity" | "double";
+export type PerkKind = "refill" | "speed" | "stock" | "upgrade" | "free" | "sell" | "hints" | "land" | "buffer" | "build" | "capacity" | "double" | "fuel" | "store";
 
 /**
  * A perk: each top item researched adds a step to its bonus, step k being

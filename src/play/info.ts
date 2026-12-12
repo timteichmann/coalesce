@@ -78,7 +78,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       const other = r.a === id ? r.b : r.a;
       lines.push(t("+ {other} → {out}", { other: seen(w, other), out: w.recipes.has(r.key) ? tr(cat.name[r.out.item]!) : "?" }));
     }
-    if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: cat.fuel[id]! }));
+    if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: w.fuelEnergy(id) }) + (w.bonus.fuel > 0 ? ` (${t("research")} ${percent(w.bonus.fuel)})` : ""));
     if (cat.material[id] && plan < 0) lines.push(t("Building material"));
     const chain = cat.chain[id]!;
     const perk = chain >= 0 ? cat.chains[chain]!.perk : null;
@@ -118,7 +118,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   if (s.type === "machine") {
     const k = cat.machines[s.kind]!;
     era(k.era);
-    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: k.store }));
+    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap(s.kind) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand"));
     else {
       const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");

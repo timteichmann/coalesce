@@ -169,7 +169,7 @@ export class World {
     this.refillTicks = cat.spawners.map((k) => k.refillTicks);
     this.maxStock = cat.spawners.map((k) => k.stock);
     this.workTicks = cat.machines.map((k) => k.workTicks);
-    this.bonus = { refill: 0, speed: 0, stock: 0, upgrade: 0, free: 0, sell: 0, hints: 0, land: 0, buffer: 0, build: 0, capacity: 0, double: 0 };
+    this.bonus = { refill: 0, speed: 0, stock: 0, upgrade: 0, free: 0, sell: 0, hints: 0, land: 0, buffer: 0, build: 0, capacity: 0, double: 0, fuel: 0, store: 0 };
     this.sellBonus = cat.eras.map(() => 0);
     this.applyResearch();
   }
@@ -430,6 +430,16 @@ export class World {
   capacity(index: number): number {
     const c = this.containers[index]!;
     return Math.round(this.cat.containers[c.kind]!.capacity * 2 ** c.level * (1 + this.bonus.capacity));
+  }
+
+  /** How much energy an energy store of a machine kind fills up to, with research. */
+  storeCap(kind: number): number {
+    return Math.round(this.cat.machines[kind]!.store * (1 + this.bonus.store));
+  }
+
+  /** Energy an item gives an energy store, with research; 0 if it isn't fuel. */
+  fuelEnergy(item: number): number {
+    return Math.round(this.cat.fuel[item]! * (1 + this.bonus.fuel));
   }
 
   /** Places an empty container. */

@@ -1586,7 +1586,7 @@ export class GameScene implements Scene {
     // An energy store's bar shows its energy; another machine's, the run in progress.
     // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
     const bar = machineBar(kind.size);
-    const filled = kind.store > 0 ? bar * Math.min(1, m.energy / kind.store) : m.progress < 0 ? 0 : barPixels(m.progress, w.workTicks[m.kind]!, bar);
+    const filled = kind.store > 0 ? bar * Math.min(1, m.energy / w.storeCap(m.kind)) : m.progress < 0 ? 0 : barPixels(m.progress, w.workTicks[m.kind]!, bar);
     this.drawBar(p, x + 2, y + span - 1, bar, filled, gauge(filled / bar, kind.store > 0 ? "full" : "stuck"));
     if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
   }
@@ -2024,7 +2024,7 @@ export class GameScene implements Scene {
     if (kind.store > 0) {
       // Each fuel chain's first item.
       const fuels = cat.chains.filter((c) => cat.fuel[c.first]! > 0).map((c) => slotPart(gfx, style, itemSprite(cat, c.first)));
-      const fill = m.energy / kind.store;
+      const fill = Math.min(1, m.energy / w.storeCap(m.kind));
       const energy = gaugePart(gfx, style, t("Energy {n}", { n: m.energy }), fill, gauge(fill, "full"));
       return { ...base, body: [{ kind: "row", parts: [...fuels, energy] }], actions: [] };
     }
