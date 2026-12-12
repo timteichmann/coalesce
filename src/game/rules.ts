@@ -40,7 +40,7 @@ export type GameEvent =
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
-  /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1). */
+  /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1), or was thrown away for want of room (machine -1, `to` equal to `from`). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   /** A machine finished an item: onto the free tile `to`, or into the container there (container ≥ 0). */
   | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly container: number; readonly found: boolean }
@@ -576,11 +576,13 @@ function outputTarget(w: World, m: Machine, size: number): { at: At; container: 
 /**
  * A machine with room for an input reaches for one, straight next to its
  * footprint (see edgeTile): an item lying there first, then a container
- * there holding one, else a spawner there that can drop one. Taking from a spawner uses its stock like a tap;
- * an item the machine can't use spills onto a free tile around the
- * spawner, and with no such tile the machine leaves the spawner alone
- * (back-pressure). So a machine beside a spawner, or beside another
- * machine's output, runs with no help from the player.
+ * there holding one, else a spawner there that can drop one. Taking from
+ * a spawner uses its stock like a tap, so a machine that wants only some
+ * of a spawner's drops gets them at their chance; an item the machine
+ * can't use spills onto a free tile around the spawner, and with no such
+ * tile it is thrown away, so the machine keeps working. So a machine
+ * beside a spawner, or beside another machine's output, runs with no help
+ * from the player.
  */
 function pull(w: World, index: number): GameEvent | null {
   const m = w.machines[index]!;
@@ -613,18 +615,16 @@ function pull(w: World, index: number): GameEvent | null {
     if (s < 0 || w.spawners[s]!.stock <= 0) continue;
     const drops = w.cat.spawners[w.spawners[s]!.kind]!.items;
     if (!drops.some((d) => room(w, index, d) >= 0)) continue;
-    const takesAll = drops.every((d) => room(w, index, d) >= 0);
-    const spill = takesAll ? null : nearestFree(w, t, 8);
-    if (!takesAll && !spill) continue;
     const item = takeFromSpawner(w, s);
-    const found = w.discover(item);
     const slot = room(w, index, item);
     if (slot >= 0) {
       m.buffer[slot]!++;
-      return { kind: "pulled", from: t, to: into, item, machine: index, found };
+      return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
     }
-    w.setItem(spill!.x, spill!.y, item);
-    return { kind: "pulled", from: t, to: spill!, item, machine: -1, found };
+    const spill = nearestFree(w, t, 8);
+    if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
+    w.setItem(spill.x, spill.y, item);
+    return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
   }
   return null;
 }

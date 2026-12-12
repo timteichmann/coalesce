@@ -498,7 +498,7 @@ describe("workbenches", () => {
     expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
   });
 
-  it("leave a spawner alone when what they can't use has nowhere to land", () => {
+  it("throw away what they can't use from a spawner when it has nowhere to land, and keep working", () => {
     const w = world();
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
@@ -506,9 +506,18 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     // Fill every tile around the pile except the bench with wood:3.
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (w.free(mid - 1 + dx, mid - 1 + dy)) w.setItem(mid - 1 + dx, mid - 1 + dy, id("wood:3"));
-    const stock = w.spawners[0]!.stock;
-    expect(run(w, ticks(5)).filter((e) => e.kind === "pulled")).toEqual([]);
-    expect(w.spawners[0]!.stock).toBe(stock);
+    const before = JSON.stringify(Array.from({ length: 9 }, (_, i) => w.itemAt(mid - 2 + (i % 3), mid - 2 + ((i / 3) | 0))));
+    const events = run(w, ticks(20));
+    const pulled = events.filter((e) => e.kind === "pulled");
+    for (const e of pulled) {
+      if (e.item === id("rock:0")) expect(e).toMatchObject({ machine: 0 });
+      else expect(e).toMatchObject({ item: id("wood:0"), machine: -1, to: at(-1, -1), found: false });
+    }
+    expect(pulled.some((e) => e.machine < 0)).toBe(true);
+    expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
+    // Nothing landed around the pile; the bench's output went right of it.
+    const after = JSON.stringify(Array.from({ length: 9 }, (_, i) => w.itemAt(mid - 2 + (i % 3), mid - 2 + ((i / 3) | 0))));
+    expect(after).toBe(before);
   });
 
   it("chain: one machine's output feeds the next", () => {

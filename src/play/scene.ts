@@ -593,7 +593,7 @@ export class GameScene implements Scene {
         // Quiet, like "made". From a spawner it squashes as if tapped.
         if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
         if (e.machine < 0) {
-          this.fx.fly(e.item, e.from, e.to);
+          if (!this.same(e.from, e.to)) this.fx.fly(e.item, e.from, e.to); // else thrown away
           break;
         }
         const m = this.world.machines[e.machine]!;
