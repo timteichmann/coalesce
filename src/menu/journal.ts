@@ -25,7 +25,7 @@ import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { clip, closeButton, percent, wrap, type Hit } from "../play/widgets.ts";
+import { clip, closeButton, hitAt, inside, percent, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -88,12 +88,12 @@ export class Journal implements Overlay {
   pointerDown(p: PointerAt): boolean {
     if (!this.open) return false;
     const c = this.closeBox;
-    if (p.x >= c.x && p.x < c.x + c.w && p.y >= c.y && p.y < c.y + c.h) {
+    if (inside(c, p)) {
       this.click();
       this.open = false;
       return true;
     }
-    const tb = this.tabBoxes.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
+    const tb = hitAt(this.tabBoxes, p);
     if (tb) {
       if (tb.tab !== this.tab) {
         this.click();
@@ -113,13 +113,13 @@ export class Journal implements Overlay {
 
   pointerUp(p: PointerAt): void {
     if (!this.list.up()) return;
-    const hb = this.hintBoxes.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
+    const hb = hitAt(this.hintBoxes, p);
     if (hb) {
       this.click();
       this.label = this.buyHint(hb.era) ? t("A new recipe is in the journal") : t("Not enough to buy a hint");
       return;
     }
-    const hit = this.entries.find((e) => p.x >= e.x && p.x < e.x + e.w && p.y >= e.y && p.y < e.y + e.h);
+    const hit = hitAt(this.entries, p);
     this.label = hit ? hit.label : null;
     if (hit) this.click();
   }

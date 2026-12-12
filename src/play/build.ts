@@ -20,7 +20,7 @@ import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, typ
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { BUTTON_H, CLOSE_SIZE, closeButton, hitAt, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, CLOSE_SIZE, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export type BuildEntry = Buyable;
@@ -94,7 +94,7 @@ export class BuildDrawer implements Overlay {
   }
 
   contains(p: PointerAt): boolean {
-    return this.open && p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h;
+    return this.open && inside(this, p);
   }
 
   /** A press on the drawer: a drag scrolls it; a tap presses a button there on letting go, so a scroll that starts on a button doesn't press it. */

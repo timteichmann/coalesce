@@ -17,7 +17,7 @@ import type { World } from "../game/world.ts";
 import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { CLOSE_SIZE, clip, closeButton, slot, type Hit } from "./widgets.ts";
+import { CLOSE_SIZE, clip, closeButton, inside, slot, type Hit } from "./widgets.ts";
 
 const ROW = 24;
 const HEADER = 26;
@@ -75,7 +75,7 @@ export class BenchPicker implements Overlay {
   pointerDown(p: PointerAt): boolean {
     if (!this.open) return false;
     const c = this.closeBox;
-    if (p.x >= c.x && p.x < c.x + c.w && p.y >= c.y && p.y < c.y + c.h) {
+    if (inside(c, p)) {
       this.click();
       this.machine = -1;
       return true;
@@ -91,7 +91,7 @@ export class BenchPicker implements Overlay {
   pointerUp(p: PointerAt): void {
     if (!this.list.up()) return;
     const b = this.box;
-    if (p.x < b.x || p.x >= b.x + b.w || p.y < b.y || p.y >= b.y + b.h) return;
+    if (!inside(b, p)) return;
     const hit = this.rows.find((r) => p.y >= r.y && p.y < r.y + ROW);
     if (!hit) return;
     this.click();

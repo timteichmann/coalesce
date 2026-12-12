@@ -332,7 +332,6 @@ function takeFromSpawner(w: World, index: number): number {
   return item;
 }
 
-/** The player sells the item on a tile for its era's currency. */
 /** What an item sells for now: its price, raised by its era's sell perk. */
 export function salePrice(w: World, item: number): number {
   const era = w.cat.era[item]!;
@@ -340,6 +339,7 @@ export function salePrice(w: World, item: number): number {
   return bonus > 0 ? Math.round(w.cat.price[item]! * (1 + bonus)) : w.cat.price[item]!;
 }
 
+/** The player sells the item on a tile for its era's currency. */
 export function sell(w: World, at: At): GameEvent {
   const item = w.itemAt(at.x, at.y);
   if (item < 0) return NONE;

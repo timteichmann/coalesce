@@ -17,7 +17,8 @@
 // panel's picture) can't be lifted: dragging it pans the map instead.
 // A drag that starts on an empty tile just beside an item or structure
 // lifts that instead of panning, so a finger that lands a little off its
-// target still gets it; a tap there stays a tap on the empty tile. Tapping an item selects it (to sell it); tapping wild land next to yours
+// target still gets it; a tap there stays a tap on the empty tile.
+// Tapping an item selects it (to sell it); tapping wild land next to yours
 // offers it for sale. Around the land lies the wild (ground.ts), with
 // animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
@@ -90,7 +91,7 @@ import { Effects } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { barPixels, clip, gauge, iconButton, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
+import { barPixels, clip, gauge, hitAt, iconButton, inside, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
 import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
@@ -113,6 +114,19 @@ const HELD_SCALE = 1.15;
 function midPivot(scale: number): number {
   return (TILE / 2) * (1 - scale);
 }
+/**
+ * How strongly the map marks what happens on a tile, the same for every
+ * event of a weight: a small change (a move, a drop, an item fed or given
+ * back) just bumps it; a merge pops and sparkles; a big moment (anything
+ * bought, built, upgraded or researched, a spawner made, a new era's
+ * spawners) pops and sparkles more. `pop` is seconds.
+ */
+const MARKS = {
+  small: { pop: 0.12, sparks: "", count: 0 },
+  merge: { pop: 0.18, sparks: "AB*6", count: 8 },
+  big: { pop: 0.3, sparks: "AB*6zO", count: 16 },
+} as const;
+
 /** Seconds the drag grid takes to fade in or out. */
 const GRID_FADE = 0.15;
 const TICK = 1 / TICKS_PER_SECOND;
@@ -298,6 +312,8 @@ export class GameScene implements Scene {
       }
     }
     if (this.eraChange) this.updateEraChange(dt);
+    // Nothing left to build, or an era change under way before its flash: the drawer shuts.
+    if (this.drawer.open && ((this.eraChange && !this.eraChange.switched) || BuildDrawer.entries(this.world).length === 0)) this.drawer.open = false;
     this.checkLongPress();
     this.updateNudge(dt);
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
@@ -401,8 +417,7 @@ export class GameScene implements Scene {
     }
     while (ec.shown < ec.spawners.length && !ec.hidden(ec.shown)) {
       const at = ec.spawners[ec.shown++]!;
-      this.fx.pop(at, 0.3);
-      this.fx.sparkle(at, "AB*6zO", 12);
+      this.mark(at, "big");
       audio.play("spawn");
     }
     if (ec.done) this.eraChange = null;
@@ -475,15 +490,13 @@ export class GameScene implements Scene {
     this.nudge = 0;
     this.pressed = this.overlays.find((o) => o.open && o.pointerDown(p)) ?? null;
     if (this.pressed) return true;
-    for (const b of this.buttons) {
-      if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
-        audio.play("button");
-        b.run();
-        return true;
-      }
+    const b = hitAt(this.buttons, p);
+    if (b) {
+      audio.play("button");
+      b.run();
+      return true;
     }
-    const pb = this.panelBox;
-    if (pb && p.x >= pb.x && p.x < pb.x + pb.w && p.y >= pb.y && p.y < pb.y + pb.h) return true;
+    if (this.panelBox && inside(this.panelBox, p)) return true;
     const at = this.tileAt(p);
     const w = this.world;
     this.ambient.touch(this.clock());
@@ -692,8 +705,7 @@ export class GameScene implements Scene {
     if (!s) return false;
     const c = this.heldCentre(p);
     const scale = this.lastScale;
-    const inside = (x: number, y: number) => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;
-    return inside(p.x, p.y) || inside(this.cam.toScreenX(c.x) / scale, this.cam.toScreenY(c.y) / scale);
+    return inside(s, p) || inside(s, { x: this.cam.toScreenX(c.x) / scale, y: this.cam.toScreenY(c.y) / scale });
   }
 
   /**
@@ -802,8 +814,7 @@ export class GameScene implements Scene {
         break;
       case "merge":
       case "spawner-made":
-        this.fx.pop(e.to, e.kind === "merge" ? 0.18 : 0.3);
-        this.fx.sparkle(e.to, e.kind === "merge" ? "AB*6" : "AB*6zO", e.kind === "merge" ? 8 : 16);
+        this.mark(e.to, e.kind === "merge" ? "merge" : "big");
         if (e.kind === "merge") {
           // Higher levels ring higher, up the pentatonic.
           audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
@@ -815,7 +826,7 @@ export class GameScene implements Scene {
         audio.play(e.kind === "move" ? "drop" : "swap");
         if (e.kind === "swap") {
           this.fx.slide(this.world.itemAt(e.from.x, e.from.y), e.to, e.from);
-        } else this.fx.pop(e.to, 0.12);
+        } else this.mark(e.to, "small");
         this.followItem(e.from, e.to, e.kind === "swap");
         break;
       case "spawn":
@@ -829,8 +840,7 @@ export class GameScene implements Scene {
         return;
       case "researched":
         audio.play("buy");
-        this.fx.pop(e.at, 0.3);
-        this.fx.sparkle(e.at, "AB*6zO", 16);
+        this.mark(e.at, "big");
         this.say(t("{perk}: {p}", { perk: tr(this.world.cat.chains[e.chain]!.perk!.text), p: percent(perkBonus(this.world.cat.chains[e.chain]!.perk!.step, e.count)) }));
         break;
       case "sold": {
@@ -853,14 +863,14 @@ export class GameScene implements Scene {
       }
       case "dismantled": {
         audio.play("sell");
-        for (const to of e.items) this.fx.pop(to, 0.18);
+        for (const to of e.items) this.mark(to, "small");
         this.payout(e.money, [{ x: (e.at.x + e.size / 2) * TILE, y: (e.at.y + e.size / 2) * TILE }], 4);
         break;
       }
       case "stored":
         audio.play("drop");
         this.fx.feed(e.item, e.from, e.to, this.released);
-        this.fx.pop(e.to, 0.12);
+        this.mark(e.to, "small");
         break;
       case "taken":
         audio.play("spawn");
@@ -869,14 +879,13 @@ export class GameScene implements Scene {
         break;
       case "placed":
         audio.play("buy");
-        this.fx.pop(e.at, 0.3);
+        this.mark(e.at, "big");
         this.selected = e.at;
         break;
       case "upgraded": {
         audio.play("buy");
         const c = this.world.containers[e.container]!;
-        this.fx.pop({ x: c.x, y: c.y }, 0.3);
-        this.fx.sparkle({ x: c.x, y: c.y }, "AB*6", 10);
+        this.mark({ x: c.x, y: c.y }, "big");
         break;
       }
       case "hint":
@@ -884,13 +893,15 @@ export class GameScene implements Scene {
         break;
       case "plot":
         audio.play("buy");
+        // Sparkles over the middle of the new land.
+        this.fx.sparkle({ x: (e.px + 0.5) * PLOT - 0.5, y: (e.py + 0.5) * PLOT - 0.5 }, MARKS.big.sparks, MARKS.big.count);
         this.plot = null;
         this.landChanged(e.px, e.py);
         break;
       case "fed":
         audio.play("drop");
         this.fx.feed(e.item, e.from, this.machineMiddle(e.machine), this.released);
-        this.fx.pop(e.to, 0.12);
+        this.mark(e.to, "small");
         break;
       case "pulled": {
         // Quiet, like "made". From a spawner it squashes as if tapped.
@@ -911,7 +922,7 @@ export class GameScene implements Scene {
       }
       case "built":
         audio.play("buy");
-        this.fx.pop(e.at, 0.3);
+        this.mark(e.at, "big");
         this.selected = e.at;
         break;
       case "bench": {
@@ -955,6 +966,13 @@ export class GameScene implements Scene {
     if (s?.kind !== "item") return;
     if (this.same(s.at, from)) s.at = to;
     else if (swap && this.same(s.at, to)) s.at = from;
+  }
+
+  /** Marks something happening on a tile: it pops, and sparkles for more than a small change (see MARKS). */
+  private mark(at: At, strength: keyof typeof MARKS): void {
+    const m = MARKS[strength];
+    this.fx.pop(at, m.pop);
+    if (m.count > 0) this.fx.sparkle(at, m.sparks, m.count);
   }
 
   /** Repaints the ground around a bought plot: mist and edges change beyond it too. */
@@ -1108,7 +1126,7 @@ export class GameScene implements Scene {
       const foot = c > 0 ? TILE - (TILE - itemFoot(cat, c - 1)) * HELD_SCALE : TILE;
       for (let i = 0; i < size; i++) p.shadow(SHADOW, wx + i * TILE + 1, wy + (size - 1) * TILE + foot + 3, 14, 6, 0.22);
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
-      else this.drawStructure(p, w.structure(held.from.x, held.from.y)!, wx / TILE, wy / TILE, 1.1);
+      else this.drawStructure(p, w.structure(held.from.x, held.from.y)!, wx / TILE, wy / TILE, HELD_SCALE);
     }
 
     measure("moving", since);
@@ -1245,7 +1263,6 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Lights up the tile a lifted item would land on: gold for a merge, pale for a move or swap. */
   /** Marks the visible items in `partners` (see knownPartners), except the one at `from` itself. */
   private drawPartners(p: WorldPainter, from: At, partners: Uint8Array, x0: number, y0: number, x1: number, y1: number): void {
     const w = this.world;
@@ -1265,6 +1282,7 @@ export class GameScene implements Scene {
     }
   }
 
+  /** Lights up the tile a lifted item would land on: gold for a merge, pale for a move or swap. */
   private drawTarget(p: WorldPainter, from: At, to: At): void {
     const kind = dropKind(this.world, from, to);
     if (kind === "none") return;
@@ -1414,7 +1432,6 @@ export class GameScene implements Scene {
     // ---- Bottom: the build drawer, or the info panel for a selection, and the hammer button. ----
     const hidden = !!this.eraChange && !this.eraChange.switched;
     this.drawer.layout(w, W, H, TOP);
-    if (!this.drawer.any || hidden) this.drawer.open = false;
     // The info panel: a bar along the bottom, or on a wide screen a column down the left edge.
     const column = W > H;
     let bottom = H;
@@ -1427,8 +1444,6 @@ export class GameScene implements Scene {
       buy: (e: BuildEntry) => this.buy(e),
     };
     if (this.drawer.open) {
-      this.selected = null;
-      this.plot = null;
       this.drawer.draw(gfx, style, w, drawerActions);
       bottom = this.drawer.vertical ? H : this.drawer.y;
     } else {
