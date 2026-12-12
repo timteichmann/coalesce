@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The palette: nine ramps of seven tones, dark to light, plus pure white.
+// The palette: ten ramps of seven tones, dark to light, plus pure white.
 // Ramps shift hue along their length (cool, saturated shadows; warm, softer
 // highlights), which is what makes shading look painted rather than tinted.
 // Every colour has a one-character key so sprites can be written as text;
@@ -25,6 +25,10 @@ const RAMP_DEFS: readonly (readonly [string, string, readonly string[]])[] = [
   ["teal", "JKLMNOP", ["#001d24", "#003c44", "#006066", "#008888", "#43afaa", "#8cd4cc", "#cef0ea"]],
   ["blue", "QRSTUVW", ["#07103b", "#0d2a6b", "#164b9d", "#2d74c9", "#57a0ea", "#8ecbff", "#ccedff"]],
   ["violet", "XYZ789#", ["#27022c", "#491058", "#6d2d89", "#9154b9", "#b182e0", "#d0b4fe", "#ebe1ff"]],
+  // Softer living greens for the ground and the wild, from blue-green
+  // shade to sunlit yellow-green, so the land looks lit by a warm sun and
+  // the saturated "green" ramp stays free for items to stand out.
+  ["moss", ",;:-=+~", ["#0e241d", "#173a29", "#215231", "#336b35", "#4f8639", "#79a244", "#a9bf5c"]],
 ];
 
 export const RAMPS: readonly Ramp[] = RAMP_DEFS.map(([name, keys, colours]) => ({ name, keys, colours }));

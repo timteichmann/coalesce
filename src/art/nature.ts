@@ -10,9 +10,9 @@ import { shadeMask, type Material } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import { WOOD } from "./materials.ts";
 
-const LEAF: Material = { tones: "DEFGH", rim: "N" };
-const NEEDLE: Material = { tones: "CDEFG", rim: "M" };
-const BUSH: Material = { tones: "CDEFG", rim: "L" };
+const LEAF: Material = { tones: ";:-=+", rim: "N" };
+const NEEDLE: Material = { tones: ",;:-=", rim: "M" };
+const BUSH: Material = { tones: ";:-=+", rim: "M" };
 const MOSSY: Material = { tones: "01223", rim: "L" };
 const BARK: Material = WOOD;
 
@@ -30,12 +30,12 @@ export const OAK = shaded("oak", [LEAF, BARK], [
   ".%%%%%%%%%%%%%%.",
   ".%%%%%%%%%%%%%%.",
   "%%%%%%%%%%%%%%%%",
-  "%%%%D%%%%%%%%%%%",
-  "%%%DD%%%%%%%D%%%",
-  "%%%%%%%%%%%DD%%.",
+  "%%%%;%%%%%%%%%%%",
+  "%%%;;%%%%%%%;%%%",
+  "%%%%%%%%%%%;;%%.",
   ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%DD%%%%..",
-  "..%%%%%DD%%%%%..",
+  ".%%%%%%%;;%%%%..",
+  "..%%%%%;;%%%%%..",
   "...%%%%%%%%%%...",
   ".....%%&&%%.....",
   "......&&&&......",
@@ -54,15 +54,15 @@ export const PINE = shaded("pine", [NEEDLE, BARK], [
   "......%%%.......",
   ".....%%%%%......",
   "....%%%%%%%.....",
-  "......CCCC......",
+  "......,,,,......",
   ".....%%%%%%.....",
   "....%%%%%%%%....",
   "...%%%%%%%%%%...",
-  ".....CCCCCCC....",
+  ".....,,,,,,,....",
   "....%%%%%%%%%...",
   "...%%%%%%%%%%%..",
   "..%%%%%%%%%%%%%.",
-  "....CCCCCCCCC...",
+  "....,,,,,,,,,...",
   "...%%%%%%%%%%%..",
   "..%%%%%%%%%%%%%.",
   ".%%%%%%%%%%%%%%%",
@@ -124,9 +124,9 @@ export const BOULDER = shaded("boulder", [MOSSY], [
   "................",
   "................",
   "................",
-  ".....GFFG.......",
-  "...GF%%%FG%.....",
-  "..F%%%%%%%%%....",
+  ".....+==+.......",
+  "...+=%%%=+%.....",
+  "..=%%%%%%%%%....",
   "..%%%%%%%%%%%%..",
   ".%%%%%%%%%%%%%..",
   ".%%%%%%%%%%%%%%.",
@@ -153,12 +153,12 @@ export const MUSHROOMS = new Sprite("mushrooms", [
 ]);
 
 export const TALL_GRASS = new Sprite("tall-grass", [
-  "..G....G..",
-  "..G.G..F.H",
-  ".GF.F.GF.G",
-  ".FE.FGFE.F",
-  "GFEGEFEEFE",
-  "EEDEDEDDED",
+  "..+....+..",
+  "..+.+..=.~",
+  ".+=.=.+=.+",
+  ".=-.=+=-.=",
+  "+=-+-=--=-",
+  "--;-;-;;-;",
 ]);
 
 /** Flower clusters: one per colour family. */
@@ -174,12 +174,12 @@ export const FLOWERS = ([
       name,
       [
         ".P.......",
-        "PHP...P..",
-        "SPF..PHP.",
-        "..F..SPF.",
-        "..FP..F..",
-        "..PHP.F..",
-        "..SPFFE..",
+        "P~P...P..",
+        "SP=..P~P.",
+        "..=..SP=.",
+        "..=P..=..",
+        "..P~P.=..",
+        "..SP==-..",
       ].map((r) => r.replaceAll("P", petal).replaceAll("S", shade).replaceAll("H", heart)),
     ),
 );

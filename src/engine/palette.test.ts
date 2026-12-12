@@ -5,16 +5,16 @@ import { describe, expect, it } from "vitest";
 import { CLEAR, PALETTE, RAMPS, WHITE, colour, darker, lighter, rgba } from "./palette.ts";
 
 describe("palette", () => {
-  it("has 64 unique colours with unique one-character keys", () => {
+  it("has 71 unique colours with unique one-character keys", () => {
     const keys = Object.keys(PALETTE);
-    expect(keys).toHaveLength(64);
-    expect(new Set(keys).size).toBe(64);
+    expect(keys).toHaveLength(71);
+    expect(new Set(keys).size).toBe(71);
     for (const k of keys) {
       expect(k).toHaveLength(1);
       expect(k).not.toBe(CLEAR);
       expect(PALETTE[k]).toMatch(/^#[0-9a-f]{6}$/);
     }
-    expect(new Set(Object.values(PALETTE)).size).toBe(64);
+    expect(new Set(Object.values(PALETTE)).size).toBe(71);
   });
 
   it("runs every ramp from dark to light", () => {

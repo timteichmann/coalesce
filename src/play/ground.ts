@@ -32,31 +32,78 @@ export const TILE = 16;
 export const CHUNK = 16;
 
 /**
- * A calm grass tile: an even base with a few small tufts (a lit blade over
- * a shaded one) and the odd darker patch, so items stand out on it.
+ * A grass tile: an even base with small tufts (a lit blade over a shaded
+ * one), the odd darker patch and, on some, a few lit specks, so a field of
+ * them reads as grass without stealing the eye from items.
  * keys: base, shade, light.
  */
-function grassTile(name: string, seed: number, keys: string): Sprite {
+function grassTile(name: string, seed: number, keys: string, tufts = 2): Sprite {
+  return new Sprite(name, grassRows(seed, keys, tufts));
+}
+
+function grassRows(seed: number, keys: string, tufts: number): string[] {
   const g: string[][] = Array.from({ length: TILE }, () => Array<string>(TILE).fill(keys[0]!));
-  const tufts = 2 + Math.floor(hash2(seed, 99) * 3);
-  for (let i = 0; i < tufts; i++) {
+  const n = tufts + Math.floor(hash2(seed, 99) * 3);
+  for (let i = 0; i < n; i++) {
     const x = 1 + Math.floor(hash2(seed * 13 + i, 7) * (TILE - 3));
     const y = 2 + Math.floor(hash2(seed * 29 + i, 11) * (TILE - 3));
     g[y]![x] = keys[2]!;
     g[y - 1]![x] = keys[2]!;
     g[y]![x + 1] = keys[1]!;
+    if (hash2(seed, i + 40) < 0.5) g[y]![x - 1] = keys[1]!;
   }
   if (hash2(seed, 5) < 0.5) {
     const x = Math.floor(hash2(seed, 6) * (TILE - 4));
     const y = Math.floor(hash2(seed, 8) * (TILE - 2));
-    for (let dx = 0; dx < 4; dx++) g[y + 1]![x + dx] = keys[1]!;
-    for (let dx = 1; dx < 3; dx++) g[y]![x + dx] = keys[1]!;
+    for (let dx = 0; dx < 4; dx++) if (g[y + 1]![x + dx] === keys[0]) g[y + 1]![x + dx] = keys[1]!;
+    for (let dx = 1; dx < 3; dx++) if (g[y]![x + dx] === keys[0]) g[y]![x + dx] = keys[1]!;
   }
-  return new Sprite(name, g.map((r) => r.join("")));
+  for (let i = 0; i < 3; i++) {
+    if (hash2(seed, i + 60) < 0.55) continue;
+    const x = Math.floor(hash2(seed * 3 + i, 61) * TILE);
+    const y = Math.floor(hash2(seed * 5 + i, 62) * TILE);
+    if (g[y]![x] === keys[0]) g[y]![x] = keys[2]!;
+  }
+  return g.map((r) => r.join(""));
 }
 
-const OWNED = Array.from({ length: 8 }, (_, i) => grassTile(`grass${i}`, i + 1, "FEG"));
-const WILD = Array.from({ length: 8 }, (_, i) => grassTile(`wild${i}`, i + 21, "EDF"));
+/** Tended grass on owned land: the lightest, warmest ground on the map. */
+const OWNED = Array.from({ length: 8 }, (_, i) => grassTile(`grass${i}`, i + 1, "=-+"));
+/**
+ * Wild grass in three moods (shade, plain, sunny), from slow noise. A
+ * mood is decided at tile corners, and each pixel takes the mood its
+ * corners blend to, with a little jitter, so patches have frayed, organic
+ * borders instead of tile steps. Tiles are cached per corner combination
+ * and variant: at most 3^4 × 4.
+ */
+const MOODS = [";;:", "::-", "--="];
+const wildTiles = new Map<number, Sprite>();
+function wildTile(c00: number, c10: number, c01: number, c11: number, variant: number): Sprite {
+  const id = (((c00 * 3 + c10) * 3 + c01) * 3 + c11) * 4 + variant;
+  let tile = wildTiles.get(id);
+  if (tile) return tile;
+  const seed = 21 + variant;
+  const moodAt = (px: number, py: number) => {
+    const u = (px + 0.5) / TILE;
+    const v = (py + 0.5) / TILE;
+    const m = (c00 * (1 - u) + c10 * u) * (1 - v) + (c01 * (1 - u) + c11 * u) * v;
+    // Jitter in short horizontal dashes (two pixels wide), not checkerboard dither.
+    return Math.max(0, Math.min(2, Math.round(m + (hash2(seed * 7 + (px >> 1), py * 13 + id) - 0.5) * 0.7)));
+  };
+  // Tones as indices into the mood's keys: 0 base, 1 shade, 2 light.
+  const plain = grassRows(seed, "012", 3);
+  const rows = plain.map((r, py) => [...r].map((ch, px) => MOODS[moodAt(px, py)]![Number(ch)]!).join(""));
+  tile = new Sprite(`wild${id}`, rows);
+  wildTiles.set(id, tile);
+  return tile;
+}
+
+/** Where owned land ends: the face of the raised land on the tile below it, and blades hanging over. */
+const LIP = new Sprite("lip", ["-=-=--=-==-=-=-=", "dccdcdccdccdcdcc", "cbcccbcbccbccbcc", "bbabbbabbabbbabb", "aabaaaabaaabaaba"]);
+const LIP_BLADES = Array.from({ length: 4 }, (_, v) => {
+  const row = Array.from({ length: TILE }, (_, i) => (hash2(i * 31 + v * 977, 5) < 0.3 ? "-" : "."));
+  return new Sprite(`lip-blades${v}`, [row.join("")]);
+});
 
 /**
  * Wild grass over an edge of owned land, per side (0 top, 1 bottom,
@@ -70,7 +117,7 @@ const FRINGE = [0, 1, 2, 3].map((side) =>
     for (let i = 0; i < TILE; i++) {
       const h = hash2(i * 31 + v * 977, side * 17 + i * 3);
       const len = h < 0.35 ? 1 : h < 0.75 ? 2 : h < 0.92 ? 3 : 0;
-      for (let j = 0; j < len; j++) top[j]![i] = j === len - 1 && len > 1 ? "D" : "E";
+      for (let j = 0; j < len; j++) top[j]![i] = j === len - 1 && len > 1 ? ";" : ":";
     }
     let rows = top.map((r) => r.join(""));
     if (side === 1) rows = rows.reverse();
@@ -196,7 +243,13 @@ export class Terrain {
 
   baseTile(x: number, y: number): Sprite {
     if (this.world.owned(x, y)) return OWNED[Math.floor(hash2(x, y) * OWNED.length)]!;
-    return WILD[Math.floor(hash2(x, y) * WILD.length)]!;
+    return wildTile(this.mood(x, y), this.mood(x + 1, y), this.mood(x, y + 1), this.mood(x + 1, y + 1), Math.floor(hash2(x, y) * 4));
+  }
+
+  /** Mood of the wild grass at a tile corner: 0 shade, 1 plain, 2 sunny. */
+  private mood(x: number, y: number): number {
+    const m = noise(x, y, 6, 4);
+    return m < 0.36 ? 0 : m > 0.62 ? 2 : 1;
   }
 
   private forest(x: number, y: number): number {
@@ -260,15 +313,16 @@ export class Terrain {
   }
 
   /**
-   * Paints tiles x0..x1, y0..y1 (inclusive) in layers: ground, the wild
-   * grass over the land's edge, then growth (one row further down too,
+   * Paints tiles x0..x1, y0..y1 (inclusive) in layers: ground, the rim
+   * of owned land, then growth (one row further down too,
    * since trees reach up into the tile above). The mist goes on top, from
    * fogImage().
    */
   paint(pen: GroundPen, x0: number, y0: number, x1: number, y1: number): void {
     const w = this.world;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen.sprite(this.baseTile(x, y), x * TILE, y * TILE);
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (w.owned(x, y)) this.paintEdge(pen, x, y);
+    // From one row and column early: a rim reaches into the tiles below and right of the land.
+    for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) if (w.owned(x, y)) this.paintEdge(pen, x, y);
     for (let y = y0; y <= y1 + 1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dec = this.decorAt(x, y);
@@ -280,28 +334,43 @@ export class Terrain {
     }
   }
 
-  /** Wild grass hanging over the sides of an owned tile that border the wild. */
+  /**
+   * The rim of owned land, which stands a little above the wild: a lit
+   * edge on the sides facing the light (top, left), wild grass growing
+   * over the top and side edges, and below the land the earth face of the
+   * step with blades hanging over it and a shadow falling onto the wild.
+   * A faint checker on the land helps the eye find tiles.
+   */
   private paintEdge(pen: GroundPen, x: number, y: number): void {
     const w = this.world;
     const wx = x * TILE;
     const wy = y * TILE;
+    if ((x + y) % 2 === 0) pen.rect(wx, wy, TILE, TILE, "~", 0.07);
     const v = (side: number) => FRINGE[side]![Math.floor(hash2(x * 7 + side, y * 13) * 4)]!;
-    // A soft shade along the edge, then the blades.
-    if (!w.owned(x, y - 1)) {
-      pen.rect(wx, wy, TILE, 2, "E", 0.35);
+    const up = w.owned(x, y - 1);
+    const down = w.owned(x, y + 1);
+    const left = w.owned(x - 1, y);
+    const right = w.owned(x + 1, y);
+    if (!up) {
+      pen.rect(wx, wy, TILE, 1, "~", 0.45);
       pen.sprite(v(0), wx, wy);
     }
-    if (!w.owned(x, y + 1)) {
-      pen.rect(wx, wy + TILE - 2, TILE, 2, "E", 0.35);
-      pen.sprite(v(1), wx, wy + TILE - 3);
-    }
-    if (!w.owned(x - 1, y)) {
-      pen.rect(wx, wy, 2, TILE, "E", 0.35);
+    if (!left) {
+      pen.rect(wx, wy, 1, TILE, "~", 0.3);
       pen.sprite(v(2), wx, wy);
     }
-    if (!w.owned(x + 1, y)) {
-      pen.rect(wx + TILE - 2, wy, 2, TILE, "E", 0.35);
+    if (!right) {
+      pen.rect(wx + TILE - 2, wy, 2, TILE, ",", 0.18);
       pen.sprite(v(3), wx + TILE - 3, wy);
+      // Shadow of the step on the wild to the right.
+      pen.rect(wx + TILE, wy + 2, 2, TILE, "0", 0.22);
+    }
+    if (!down) {
+      pen.rect(wx, wy + TILE - 2, TILE, 2, ",", 0.18);
+      pen.sprite(LIP, wx, wy + TILE);
+      pen.sprite(LIP_BLADES[Math.floor(hash2(x * 3, y * 11) * 4)]!, wx, wy + TILE);
+      pen.rect(wx + (left ? 0 : 1), wy + TILE + 5, TILE + (right ? 0 : 1), 2, "0", 0.3);
+      pen.rect(wx + (left ? 0 : 1), wy + TILE + 7, TILE + (right ? 0 : 1), 2, "0", 0.14);
     }
   }
 
