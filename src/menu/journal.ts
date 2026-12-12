@@ -21,7 +21,7 @@ import { Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
 import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
-import { hintPrice, nextHint } from "../game/rules.ts";
+import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import { clip, closeButton, wrap, type Hit } from "../play/widgets.ts";
@@ -269,13 +269,14 @@ export class Journal {
       // Recipes found, in as many columns as fit.
       y += 4;
       g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent });
-      if (nextHint(world, era)) {
+      const hint = hintCost(world, era);
+      if (hint) {
         // A hint button at the right of the heading, with its price.
         const label = t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) });
         const bw = g.measureText(label) + 12;
         const bx = left + innerW - bw - 1;
         const by = top + y - this.scroll - 3;
-        const afford = world.currencies[era]! >= hintPrice(world, era);
+        const afford = canPay(world, hint);
         if (by > top - 14 && by < top + viewH) {
           buttonPanel(g, style, bx, by, bw, 13);
           g.text(label, bx + bw / 2, by + 3, { ...text, align: "center", alpha: afford ? 1 : 0.6 });

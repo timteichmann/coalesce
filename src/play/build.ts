@@ -16,7 +16,7 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
-import { containerItems, containerPrice, containerUnlocked, itemsHeld, machineItems, machinePrice, machineUnlocked, missingItem } from "../game/rules.ts";
+import { canPay, containerCost, containerUnlocked, itemsHeld, machineCost, machineUnlocked, type Cost } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import { BUTTON_H, CLOSE_SIZE, closeButton, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
@@ -25,6 +25,11 @@ import { BUTTON_H, CLOSE_SIZE, closeButton, fitSprite, itemCost, labelButton, la
 export interface BuildEntry {
   readonly type: "machine" | "container";
   readonly kind: number;
+}
+
+/** What the next one of a drawer entry costs. */
+export function entryCost(w: World, e: BuildEntry): Cost {
+  return e.type === "machine" ? machineCost(w, e.kind) : containerCost(w, e.kind);
 }
 
 /** What the drawer's buttons do; the scene supplies them. */
@@ -167,9 +172,11 @@ export class BuildDrawer {
   private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
     const cat = w.cat;
     const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
-    const cost = machine ? machinePrice(w, e.kind) : containerPrice(w, e.kind);
-    const items = machine ? machineItems(w, e.kind) : containerItems(w, e.kind);
-    const afford = w.currencies[this.era(w, e)]! >= cost && !missingItem(w, items);
+    const c = entryCost(w, e);
+    const era = this.era(w, e);
+    const cost = c.money[era]!;
+    const items = c.items;
+    const afford = canPay(w, c);
     const name = tr(machine ? machine.name : cat.containers[e.kind]!.name);
     g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
     const sx = x + Math.floor((CARD_W - 36) / 2);
@@ -180,7 +187,7 @@ export class BuildDrawer {
     if (machine && machine.output >= 0) g.sprite(itemSprite(cat, machine.output), sx + 19, y + 21, { alpha: afford ? 1 : 0.6 });
     const lines = wrap(g, name, CARD_W - 6);
     lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
-    price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[this.era(w, e)]! >= cost, undefined, "center");
+    price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[era]! >= cost, undefined, "center");
     if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + 74, "center");
     // Buy: dimmed when it can't be paid for, but it still reacts, to say why.
     const label = t("Buy");

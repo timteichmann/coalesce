@@ -401,10 +401,44 @@ export function sellAllLike(w: World, item: number): GameEvent {
 
 const NO_ITEMS: readonly ItemCost[] = [];
 
-/** What selling something pays: an amount of each era's currency (by era index), and items given back. */
-export interface Refund {
+/**
+ * What something costs, or what selling something pays: an amount of each
+ * era's currency (by era index), and items. Every price in the game has
+ * this one shape, so paying, checking and showing a price work the same
+ * for machines, containers, upgrades, land and hints.
+ */
+export interface Cost {
   readonly money: readonly number[];
   readonly items: readonly ItemCost[];
+}
+
+/** What selling something pays (see refund). */
+export type Refund = Cost;
+
+/** A cost of `amount` in one era's currency, plus `items`. */
+export function costIn(w: World, era: number, amount: number, items: readonly ItemCost[] = NO_ITEMS): Cost {
+  const money = w.cat.eras.map(() => 0);
+  money[era] = amount;
+  return { money, items };
+}
+
+/** The first thing a cost needs that the player lacks: an item, else an era's currency (by index); null when they can pay it all. */
+export function shortOf(w: World, cost: Cost): { readonly item: ItemCost } | { readonly era: number } | null {
+  const item = missingItem(w, cost.items);
+  if (item) return { item };
+  const era = cost.money.findIndex((m, e) => w.currencies[e]! < m);
+  return era >= 0 ? { era } : null;
+}
+
+/** Whether the player can pay a cost. */
+export function canPay(w: World, cost: Cost): boolean {
+  return shortOf(w, cost) === null;
+}
+
+/** Pays a cost the player can pay (check with canPay first): the currencies, then the items (see payItems). */
+function pay(w: World, cost: Cost): void {
+  cost.money.forEach((m, e) => (w.currencies[e]! -= m));
+  payItems(w, cost.items);
 }
 
 /** Share of what a spawner, machine or container cost that selling it pays back. */
@@ -617,6 +651,11 @@ function containerPriceAfter(w: World, kind: number, built: number): number {
   return Math.round(w.cat.containers[kind]!.price * MACHINE_PRICE_GROWTH ** built);
 }
 
+/** What the next container of a kind costs: its price in its era's currency, and items (none for the first). */
+export function containerCost(w: World, kind: number): Cost {
+  return costIn(w, w.cat.containers[kind]!.era, containerPrice(w, kind), containerItems(w, kind));
+}
+
 export function canPlaceContainer(w: World, kind: number, at: At): boolean {
   return containerUnlocked(w, kind) && w.free(at.x, at.y);
 }
@@ -624,14 +663,11 @@ export function canPlaceContainer(w: World, kind: number, at: At): boolean {
 /** The player buys a container and places it on a free tile. */
 export function buildContainer(w: World, kind: number, at: At): GameEvent {
   if (!canPlaceContainer(w, kind, at)) return NONE;
-  const cost = containerPrice(w, kind);
-  const era = w.cat.containers[kind]!.era;
-  const items = containerItems(w, kind);
-  if (w.currencies[era]! < cost || missingItem(w, items)) return NONE;
-  w.currencies[era]! -= cost;
-  payItems(w, items);
+  const cost = containerCost(w, kind);
+  if (!canPay(w, cost)) return NONE;
+  pay(w, cost);
   const container = w.addContainer(kind, at.x, at.y);
-  return { kind: "placed", at, container, cost };
+  return { kind: "placed", at, container, cost: cost.money[w.cat.containers[kind]!.era]! };
 }
 
 /** Price of a container's next upgrade, or 0 when it has them all. */
@@ -641,18 +677,20 @@ export function upgradePrice(w: World, index: number): number {
   return c.level >= k.upgrades ? 0 : k.upgradePrice * 2 ** c.level;
 }
 
+/** What a container's next upgrade costs, or null when it has them all. */
+export function upgradeCost(w: World, index: number): Cost | null {
+  const price = upgradePrice(w, index);
+  return price > 0 ? costIn(w, w.cat.containers[w.containers[index]!.kind]!.era, price, upgradeItems(w, index)) : null;
+}
+
 /** The player upgrades a container: it holds twice as much. */
 export function upgradeContainer(w: World, index: number): GameEvent {
   const c = w.containers[index];
-  if (!c) return NONE;
-  const cost = upgradePrice(w, index);
-  const era = w.cat.containers[c.kind]!.era;
-  const items = upgradeItems(w, index);
-  if (cost <= 0 || w.currencies[era]! < cost || missingItem(w, items)) return NONE;
-  w.currencies[era]! -= cost;
-  payItems(w, items);
+  const cost = c ? upgradeCost(w, index) : null;
+  if (!c || !cost || !canPay(w, cost)) return NONE;
+  pay(w, cost);
   c.level++;
-  return { kind: "upgraded", container: index, cost };
+  return { kind: "upgraded", container: index, cost: cost.money[w.cat.containers[c.kind]!.era]! };
 }
 
 /** Plots owned at the start of a game; land beyond them gets dearer. */
@@ -671,15 +709,18 @@ export function canBuyPlot(w: World, px: number, py: number): boolean {
   return near(px - 1, py) || near(px + 1, py) || near(px, py - 1) || near(px, py + 1);
 }
 
+/** What the next plot costs: its price in the current era's currency, and items once the free ones are bought. */
+export function plotCost(w: World): Cost {
+  return costIn(w, w.era, plotPrice(w), plotItems(w));
+}
+
 export function buyPlot(w: World, px: number, py: number): GameEvent {
   if (!canBuyPlot(w, px, py)) return NONE;
-  const cost = plotPrice(w);
-  const items = plotItems(w);
-  if (w.currencies[w.era]! < cost || missingItem(w, items)) return NONE;
-  w.currencies[w.era]! -= cost;
-  payItems(w, items);
+  const cost = plotCost(w);
+  if (!canPay(w, cost)) return NONE;
+  pay(w, cost);
   w.plots[py * PLOTS + px] = 1;
-  return { kind: "plot", px, py, cost };
+  return { kind: "plot", px, py, cost: cost.money[w.era]! };
 }
 
 /**
@@ -717,15 +758,19 @@ export function nextHint(w: World, era: number): RecipeInfo | null {
   return null;
 }
 
+/** What the next hint for an era costs, or null when there is none to buy. */
+export function hintCost(w: World, era: number): Cost | null {
+  return nextHint(w, era) ? costIn(w, era, hintPrice(w, era)) : null;
+}
+
 /** Buys a hint for an era: reveals the two ingredients of nextHint() in the journal. */
 export function buyHint(w: World, era: number): GameEvent {
   const r = nextHint(w, era);
-  if (!r) return NONE;
-  const cost = hintPrice(w, era);
-  if (w.currencies[era]! < cost) return NONE;
-  w.currencies[era]! -= cost;
+  const cost = hintCost(w, era);
+  if (!r || !cost || !canPay(w, cost)) return NONE;
+  pay(w, cost);
   w.hints.add(r.key);
-  return { kind: "hint", recipe: r.key, era, cost };
+  return { kind: "hint", recipe: r.key, era, cost: cost.money[era]! };
 }
 
 /** Whether an item can be researched with: a chain's top item, whose chain has a perk. */
@@ -773,17 +818,19 @@ export function canBuild(w: World, kind: number, at: At): boolean {
   return machineUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.machines[kind]!.size);
 }
 
+/** What the next machine of a kind costs: its price in its era's currency, and items (none for the first). */
+export function machineCost(w: World, kind: number): Cost {
+  return costIn(w, w.cat.machines[kind]!.era, machinePrice(w, kind), machineItems(w, kind));
+}
+
 /** The player buys a machine and places it with its top-left tile at `at`. */
 export function build(w: World, kind: number, at: At): GameEvent {
   if (!canBuild(w, kind, at)) return NONE;
-  const cost = machinePrice(w, kind);
-  const era = w.cat.machines[kind]!.era;
-  const items = machineItems(w, kind);
-  if (w.currencies[era]! < cost || missingItem(w, items)) return NONE;
-  w.currencies[era]! -= cost;
-  payItems(w, items);
+  const cost = machineCost(w, kind);
+  if (!canPay(w, cost)) return NONE;
+  pay(w, cost);
   const machine = w.addMachine(kind, at.x, at.y);
-  return { kind: "built", at, machine, cost };
+  return { kind: "built", at, machine, cost: cost.money[w.cat.machines[kind]!.era]! };
 }
 
 /**

@@ -38,28 +38,25 @@ import type { Frame, Scene } from "../engine/scene.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
-import { TICKS_PER_SECOND, type ItemCost } from "../game/catalog.ts";
+import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import {
   build,
   buildContainer,
   buyHint,
   buyPlot,
+  canPay,
+  plotCost,
+  shortOf,
+  upgradeCost,
+  type Cost,
   canBuyPlot,
-  containerPrice,
   drag,
-  containerItems,
   dropKind,
   freeSpot,
   knownPartners,
   edgeTiles,
   footprint,
-  machineItems,
-  missingItem,
-  plotItems,
-  upgradeItems,
-  machinePrice,
   machineStatus,
-  plotPrice,
   research,
   researchable,
   salePrice,
@@ -79,7 +76,6 @@ import {
   step,
   tap,
   upgradeContainer,
-  upgradePrice,
   type At,
   type GameEvent,
 } from "../game/rules.ts";
@@ -91,7 +87,7 @@ import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
-import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
+import { BuildDrawer, costItems, entryCost, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
@@ -690,12 +686,10 @@ export class GameScene implements Scene {
   private buy(entry: BuildEntry): void {
     const w = this.world;
     const machine = entry.type === "machine";
-    const era = machine ? w.cat.machines[entry.kind]!.era : w.cat.containers[entry.kind]!.era;
-    const cost = machine ? machinePrice(w, entry.kind) : containerPrice(w, entry.kind);
-    const items = machine ? machineItems(w, entry.kind) : containerItems(w, entry.kind);
-    if (w.currencies[era]! < cost || missingItem(w, items)) {
+    const cost = entryCost(w, entry);
+    if (!canPay(w, cost)) {
       audio.play("error");
-      return this.cantPay(era, items);
+      return this.cantPay(cost);
     }
     const spot = freeSpot(w, this.entrySize(entry), { x: this.cam.x / TILE, y: this.cam.y / TILE });
     if (!spot) {
@@ -706,14 +700,15 @@ export class GameScene implements Scene {
     this.apply(machine ? build(w, entry.kind, spot) : buildContainer(w, entry.kind, spot));
   }
 
-  /** Says why a purchase failed: an item missing, else not enough of the era's currency. */
-  private cantPay(era: number, items: readonly ItemCost[]): void {
+  /** Says why a cost can't be paid: an item missing, else not enough of a currency. */
+  private cantPay(cost: Cost): void {
     const w = this.world;
-    const miss = missingItem(w, items);
-    if (miss) {
-      const name = tr(w.cat.name[miss.item]!);
-      this.say(t("Needs {item}", { item: miss.count > 1 ? `${miss.count}x ${name}` : name }));
-    } else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[era]!.currency) }));
+    const short = shortOf(w, cost);
+    if (!short) return;
+    if ("item" in short) {
+      const name = tr(w.cat.name[short.item.item]!);
+      this.say(t("Needs {item}", { item: short.item.count > 1 ? `${short.item.count}x ${name}` : name }));
+    } else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[short.era]!.currency) }));
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
@@ -1668,12 +1663,13 @@ export class GameScene implements Scene {
     // Wild land on offer.
     const plot = this.plot!;
     const era = cat.eras[w.era]!;
-    const cost = plotPrice(w);
-    const items = plotItems(w);
+    const c = plotCost(w);
+    const cost = c.money[w.era]!;
+    const items = c.items;
     gfx.sprite(HAMMER, 4 + Math.floor((36 - HAMMER.width) / 2), py + 6 + Math.floor((36 - HAMMER.height) / 2));
     const left = labelButton(gfx, style, t("Buy {n}", { n: cost }), right, py + 16, this.buttons, () => this.buyOffered(plot), {
       icon: coinIcon(era.id),
-      dim: w.currencies[w.era]! < cost || !!missingItem(w, items),
+      dim: !canPay(w, c),
     });
     gfx.text(clip(gfx, t("Wild land"), left - tx - 4), tx, py + 10, text);
     // What it costs in items, if anything, else how big it is.
@@ -1826,18 +1822,19 @@ export class GameScene implements Scene {
     }
     const tx = 45;
     // Actions, stacked on the right: sell all, upgrade.
-    const up = upgradePrice(w, index);
-    const upItems = upgradeItems(w, index);
+    const upCost = upgradeCost(w, index);
+    const up = upCost ? upCost.money[kind.era]! : 0;
+    const upItems = upCost?.items ?? [];
     let upLeft =
-      up > 0
+      upCost
         ? labelButton(gfx, style, String(up), right, py + 5, this.buttons, () => this.upgradeBox(index), {
             icon: UP,
-            dim: w.currencies[kind.era]! < up || !!missingItem(w, upItems),
+            dim: !canPay(w, upCost),
           })
         : right - gfx.measureText(t("Max")) - 6;
     // The items the upgrade costs too, left of its button.
-    if (up > 0 && upItems.length > 0) upLeft -= itemCost(gfx, style, costItems(w, upItems), upLeft - 2, py + 5, "right") + 2;
-    if (up <= 0) gfx.text(t("Max"), right - 3, py + 9, { ...text, key: style.accent, align: "right" });
+    if (upCost && upItems.length > 0) upLeft -= itemCost(gfx, style, costItems(w, upItems), upLeft - 2, py + 5, "right") + 2;
+    if (!upCost) gfx.text(t("Max"), right - 3, py + 9, { ...text, key: style.accent, align: "right" });
     const worth = c.count > 0 ? salePrice(w, c.item) * c.count : 0;
     const sellLeft =
       c.count > 0
@@ -1864,7 +1861,7 @@ export class GameScene implements Scene {
     const e = buyPlot(w, plot.px, plot.py);
     if (e.kind !== "none") return this.apply(e);
     audio.play("error");
-    this.cantPay(w.era, plotItems(w));
+    this.cantPay(plotCost(w));
   }
 
   /** Sells a spawner from its panel, unless it is locked in place. */
@@ -1881,7 +1878,8 @@ export class GameScene implements Scene {
     const e = upgradeContainer(w, index);
     if (e.kind !== "none") return this.apply(e);
     audio.play("error");
-    this.cantPay(w.cat.containers[w.containers[index]!.kind]!.era, upgradeItems(w, index));
+    const cost = upgradeCost(w, index);
+    if (cost) this.cantPay(cost);
   }
 
   /**
@@ -1933,12 +1931,13 @@ export class GameScene implements Scene {
     }
     // Wild land on offer: its price, and what it costs in items if anything, else how big it is.
     const plot = this.plot!;
-    const cost = plotPrice(w);
-    const items = plotItems(w);
+    const c = plotCost(w);
+    const cost = c.money[w.era]!;
+    const items = c.items;
     gfx.sprite(HAMMER, sx + Math.floor((36 - HAMMER.width) / 2), sy + Math.floor((36 - HAMMER.height) / 2));
     s.button(t("Buy {n}", { n: cost }), () => this.buyOffered(plot), {
       icon: coinIcon(cat.eras[w.era]!.id),
-      dim: w.currencies[w.era]! < cost || !!missingItem(w, items),
+      dim: !canPay(w, c),
     });
     s.text(t("Wild land"), false, 2);
     s.gap(2);
@@ -2014,10 +2013,10 @@ export class GameScene implements Scene {
     if (c.count > 0) {
       s.button(String(salePrice(w, c.item) * c.count), () => this.apply(sellContainer(w, index)), { icon: coinIcon(cat.eras[cat.era[c.item]!]!.id) });
     }
-    const up = upgradePrice(w, index);
-    const upItems = upgradeItems(w, index);
-    if (up > 0) {
-      s.button(String(up), () => this.upgradeBox(index), { icon: UP, dim: w.currencies[kind.era]! < up || !!missingItem(w, upItems) });
+    const upCost = upgradeCost(w, index);
+    const upItems = upCost?.items ?? [];
+    if (upCost) {
+      s.button(String(upCost.money[kind.era]!), () => this.upgradeBox(index), { icon: UP, dim: !canPay(w, upCost) });
       // The items the upgrade costs too, over its button.
       if (upItems.length > 0) s.above(16, (y) => itemCost(gfx, style, costItems(w, upItems), s.cx, y, "center"));
     } else s.above(8, (y) => gfx.text(t("Max"), s.cx, y, { key: style.accent, shadow: style.shadow, align: "center" }));

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -128,6 +128,28 @@ describe("dropKind", () => {
       const kind = dropKind(w, from, to);
       expect(drag(w, from, to).kind).toBe(kind);
     }
+  });
+});
+
+describe("costs", () => {
+  it("are paid in currencies and items alike, and say what is short, items first", () => {
+    const w = world();
+    const rock = id("rock:1");
+    const cost = costIn(w, 0, 5, [{ item: rock, count: 1 }]);
+    expect(cost.money[0]).toBe(5);
+    expect(shortOf(w, cost)).toEqual({ item: { item: rock, count: 1 } });
+    w.setItem(mid + 1, mid + 1, rock);
+    expect(shortOf(w, cost)).toEqual({ era: 0 });
+    w.currencies[0] = 5;
+    expect(shortOf(w, cost)).toBeNull();
+    expect(canPay(w, cost)).toBe(true);
+  });
+
+  it("describe what buying a machine or land would take", () => {
+    const w = world();
+    const digger = cat.machineId("digger")!;
+    expect(machineCost(w, digger).money[cat.machines[digger]!.era]).toBe(machinePrice(w, digger));
+    expect(plotCost(w).money[w.era]).toBe(plotPrice(w));
   });
 });
 
