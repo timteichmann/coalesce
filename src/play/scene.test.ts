@@ -194,6 +194,46 @@ describe("a long press on a spawner", () => {
   });
 });
 
+describe("a long press on a jar or machine", () => {
+  beforeAll(() => installFakeCanvas());
+
+  function longPress(place: (s: ReturnType<typeof setup>) => void) {
+    let now = 0;
+    const s = setup(() => now);
+    place(s);
+    s.draw();
+    const p = s.tile(64, 62);
+    const press = () => {
+      s.scene.pointerDown(p);
+      now += 0.5;
+      s.scene.update(0.5);
+      s.scene.pointerUp(p);
+    };
+    return { ...s, press };
+  }
+  const selected = (scene: GameScene) => (scene as unknown as { selected: unknown }).selected;
+
+  it("opens a jar's panel without taking an item out", () => {
+    let jar = -1;
+    const s = longPress((s) => {
+      jar = s.world.addContainer(0, 64, 62);
+      s.world.containers[jar]!.item = s.world.cat.itemId("clay:2")!;
+      s.world.containers[jar]!.count = 3;
+    });
+    s.press();
+    expect(s.world.containers[jar]!.count).toBe(3);
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+  });
+
+  it("opens a machine's panel, and keeps it open when pressed again", () => {
+    const s = longPress((s) => s.world.addMachine(0, 64, 62));
+    s.press();
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    s.press();
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+  });
+});
+
 describe("locking a structure", () => {
   beforeAll(() => installFakeCanvas());
 

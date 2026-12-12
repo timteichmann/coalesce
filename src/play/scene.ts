@@ -106,7 +106,7 @@ export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInpu
 /** `since` is the clock time the finger went down. */
 type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  /** `long`: a long press on a spawner opened its panel, so letting go doesn't tap it. */
+  /** `long`: a long press opened the structure's panel, so letting go doesn't tap it. */
   | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
   | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   /** A press in the build drawer: scrolls it, or drags `entry` out to place it. */
@@ -245,11 +245,13 @@ export class GameScene implements Scene {
     return w.spawners.some((s) => s.stock < w.maxStock[s.kind]!);
   }
 
-  /** A finger resting on a spawner long enough selects it, showing its panel. */
+  /** A finger resting on a structure (spawner, container or machine) long enough selects it, showing its panel. */
   private checkLongPress(): void {
     const h = this.hold;
     if (!h || h.kind !== "structure" || h.moved || h.long || this.clock() - h.since < LONG_PRESS) return;
-    if (this.world.spawnerAt(h.from.x, h.from.y) < 0) return;
+    const w = this.world;
+    const { x, y } = h.from;
+    if (w.spawnerAt(x, y) < 0 && w.containerAt(x, y) < 0 && w.machineAt(x, y) < 0) return;
     h.long = true;
     this.drawer.open = false;
     this.plot = null;
@@ -395,7 +397,7 @@ export class GameScene implements Scene {
       const at = this.tileAt(p);
       if (h.kind === "structure") {
         this.drawer.open = false;
-        // A long press already opened the spawner's panel.
+        // A long press already opened the structure's panel.
         if (h.long) return;
         // A container: take one out, and show it.
         if (w.containerAt(h.from.x, h.from.y) >= 0) {
