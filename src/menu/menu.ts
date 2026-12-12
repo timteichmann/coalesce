@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The in-game menu: sound and music on or off, saves (export, import,
-// reset progress), play stats and About; also the list of every reached
+// reset progress), play stats, the power log and About; also the list of every reached
 // era's currency, opened from the counter in the top bar. It is an overlay drawn over the
 // map in the current era's style; while open it takes all input.
 
 import { t } from "../engine/i18n.ts";
 import type { Gfx } from "../engine/gfx.ts";
+import type { PowerSummary } from "../core/power.ts";
 import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { musicSetting, soundSetting } from "../engine/setting.ts";
+import { musicSetting, powerLogSetting, soundSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
@@ -29,6 +30,9 @@ export interface MenuActions {
   /** Key numbers of the current run, or null without stats. */
   stats(): Summary | null;
   exportStats(): void;
+  /** Key figures of the power log (this session), or null while there are none. */
+  power?(): PowerSummary | null;
+  exportPower?(): void;
   /** Plays the button sound. */
   click(): void;
   /** Tells the player how something went (a toast). */
@@ -42,7 +46,7 @@ export interface Resource {
   amount: number;
 }
 
-export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "about" | "resources" | "declutter";
+export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "power" | "about" | "resources" | "declutter";
 
 /** What Declutter would sell: how many items, what they pay per currency, and how many building materials it keeps. */
 export interface DeclutterPreview {
@@ -75,7 +79,7 @@ const BUTTON_H = 18;
 const GAP = 4;
 
 /** The page each page's Back button leads to; pages without one close. */
-const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "saves", saves: "main", stats: "main", about: "main" };
+const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "saves", saves: "main", stats: "main", power: "main", about: "main" };
 
 /** How far (logical pixels) a menu slides up as it comes in. */
 export const MENU_SLIDE = 14;
@@ -168,7 +172,7 @@ export class Menu implements Overlay {
   private drawPanel(g: Gfx, style: EraStyle): void {
     const items = this.items();
     const lines = this.lines();
-    const rows = this.page === "stats" ? this.statRows() : this.page === "resources" ? this.resourceRows() : this.page === "declutter" ? this.declutterRows() : [];
+    const rows = this.page === "stats" ? this.statRows() : this.page === "power" ? this.powerRows() : this.page === "resources" ? this.resourceRows() : this.page === "declutter" ? this.declutterRows() : [];
     const texts = lines.length + rows.length;
     const h = 24 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + 6;
     const rowW = Math.max(0, ...rows.map(([l, v, coin]) => g.measureText(l) + g.measureText(v) + 12 + (coin ? coin.width + 3 : 0)));
@@ -218,6 +222,8 @@ export class Menu implements Overlay {
         return t("Reset progress");
       case "stats":
         return t("Play stats");
+      case "power":
+        return t("Power log");
       case "resources":
         return t("Resources");
       case "declutter":
@@ -229,6 +235,7 @@ export class Menu implements Overlay {
 
   private lines(): string[] {
     if (this.page === "declutter") return [t("Sells loose items on your land."), t("Jars and machines keep theirs.")];
+    if (this.page === "power") return [t("Finds what drains the battery"), t("and what makes the game lag.")];
     if (this.page === "import") return [t("This replaces your game.")];
     if (this.page === "reset") return [t("This deletes your game"), t("and starts over from zero.")];
     if (this.page === "about") {
@@ -275,6 +282,22 @@ export class Menu implements Overlay {
     return rows;
   }
 
+  /** This session's power figures: how much the game kept the phone busy, and what for. */
+  private powerRows(): Row[] {
+    const p = this.actions.power?.() ?? null;
+    if (!p || p.seconds < 1) return [[powerLogSetting.get() ? t("Nothing logged yet") : t("Logging is off"), ""]];
+    const rows: Row[] = [
+      [t("Logged this session"), clock(p.seconds * 1000)],
+      [t("Awake"), t("{n}%", { n: Math.round(p.awake * 100) })],
+      [t("Frames per second"), p.fps.toFixed(0)],
+      [t("Work per frame"), t("{n} ms", { n: p.work.toFixed(1) })],
+      [t("Slow frames"), t("{n}/min", { n: p.janks.toFixed(1) })],
+    ];
+    if (p.awakeFor) rows.push([t("Awake most for"), p.awakeFor]);
+    if (p.busiest) rows.push([t("Most work in"), p.busiest]);
+    return rows;
+  }
+
   private items(): { label: string; run: () => void }[] {
     const back = (page: MenuPage) => ({ label: t("Back"), run: () => this.go(page) });
     switch (this.page) {
@@ -316,6 +339,18 @@ export class Menu implements Overlay {
           },
           back("main"),
         ];
+      case "power":
+        return [
+          { label: powerLogSetting.get() ? t("Logging: on") : t("Logging: off"), run: () => void powerLogSetting.toggle() },
+          {
+            label: t("Export log as CSV"),
+            run: () => {
+              this.actions.exportPower?.();
+              this.actions.say(t("Saved to your downloads"));
+            },
+          },
+          back("main"),
+        ];
       case "about":
         return [{ label: t("Source code"), run: () => this.actions.openSource() }, back("main")];
       case "resources":
@@ -345,6 +380,7 @@ export class Menu implements Overlay {
           { label: musicSetting.get() ? t("Music: on") : t("Music: off"), run: () => void musicSetting.toggle() },
           { label: t("Saves"), run: () => this.go("saves") },
           { label: t("Play stats"), run: () => this.go("stats") },
+          { label: t("Power log"), run: () => this.go("power") },
           { label: t("About"), run: () => this.go("about") },
           { label: t("Close"), run: () => this.close() },
         ];

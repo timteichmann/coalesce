@@ -53,3 +53,5 @@ export const soundSetting = toggleSetting("sound", true);
 export const musicSetting = toggleSetting("music", true);
 /** Map view locked: no panning or zooming, so taps and drags only touch items. */
 export const viewLockSetting = toggleSetting("viewLock", false);
+/** The power log (what drains the battery and causes lag) on or off; on by default. */
+export const powerLogSetting = toggleSetting("powerLog", true);

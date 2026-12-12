@@ -12,6 +12,7 @@ import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { tap } from "../src/game/rules.ts";
 import { World } from "../src/game/world.ts";
+import type { PowerSummary } from "../src/core/power.ts";
 import type { Summary } from "../src/core/stats.ts";
 import type { Menu, MenuPage } from "../src/menu/menu.ts";
 import { TitleScene } from "../src/menu/title.ts";
@@ -38,12 +39,15 @@ const SAMPLE_STATS: Summary = {
   eras: [1_712_000],
 };
 
+/** Power figures as after a quarter hour of play, for the power log page. */
+const SAMPLE_POWER: PowerSummary = { seconds: 912, awake: 0.38, fps: 60, work: 2.4, janks: 1.3, busiest: "tiles", awakeFor: "input" };
+
 /** A fresh game with a few items tapped out of the start spawners, optionally with a menu page open. */
 function startedGame(page?: MenuPage): () => Scene {
   return () => {
     const world = World.fromSave(gameCatalog(), newState(7));
     for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
-    const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} };
+    const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {}, power: () => SAMPLE_POWER };
     // A fixed clock keeps the animals in the same places on every run.
     const scene = new GameScene(world, () => {}, actions, () => 0);
     if (page) (scene as unknown as { menu: Menu }).menu.show(page);
@@ -322,6 +326,7 @@ export const SCENES: Record<string, () => Scene> = {
   "journal-research": journalResearch,
   "journal-full": journalFull,
   "menu-stats": startedGame("stats"),
+  "menu-power": startedGame("power"),
   "menu-reset": startedGame("reset"),
   "menu-about": startedGame("about"),
 };

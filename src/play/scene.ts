@@ -463,16 +463,27 @@ export class GameScene implements Scene {
   }
 
   animating(): boolean {
+    return this.busyReason() !== null;
+  }
+
+  /** What keeps the loop awake (for the power log), or null when it may sleep. */
+  busyReason(): string | null {
     // Still catching up after a sleep.
-    if (this.acc >= TICK) return true;
+    if (this.acc >= TICK) return "catch_up";
     // A list gliding after a flick, or a menu or the drawer coming in or going out.
     // Toasts show over everything, a modal overlay too.
-    if (this.overlays.some((o) => o.busy) || this.toast || this.toastReveal.busy) return true;
-    if (this.modal()) return false;
-    const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
-    if (this.ambient.busy(this.clock()) || this.eraChange || this.twinkleState(this.clock()).busy) return true;
+    if (this.overlays.some((o) => o.busy)) return "menus";
+    if (this.toast || this.toastReveal.busy) return "toast";
+    if (this.modal()) return null;
+    if (this.ambient.busy(this.clock())) return "animals";
+    if (this.eraChange) return "era_change";
+    if (this.twinkleState(this.clock()).busy) return "twinkle";
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
-    return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy || this.fx.busy || this.coins.length > 0 || this.gains.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
+    if (this.hold) return "finger";
+    if (this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy) return "ui_motion";
+    if (this.fx.busy || this.coins.length > 0 || this.gains.length > 0 || this.counterFlash > 0) return "effects";
+    if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE && this.ground.busy()) return "ground_bake";
+    return null;
   }
 
   /** Ends every menu's coming in or going out at once (for tests and screenshots, which draw without time passing). */
@@ -1473,6 +1484,7 @@ export class GameScene implements Scene {
     for (const c of w.cells) if (c > 0) items++;
     const fx = this.fx;
     return {
+      era: w.era,
       zoom: this.cam.zoom,
       items,
       spawners: w.spawners.length,

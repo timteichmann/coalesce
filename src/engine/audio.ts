@@ -252,6 +252,8 @@ class AudioEngine {
   private ambience: AudioBufferSourceNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   disabled = false;
+  /** Running counts for the power log: effects played, music chunks rendered and the ms their rendering took. */
+  readonly stats = { sfx: 0, musicChunks: 0, musicMs: 0 };
 
   constructor() {
     soundSetting.onChange((on) => this.fade(this.sfxBus, on ? 1 : 0));
@@ -288,6 +290,11 @@ class AudioEngine {
     if (musicSetting.get()) this.startMusic();
   }
 
+  /** Whether the audio output is running (it keeps the audio hardware busy even when silent). */
+  get running(): boolean {
+    return this.ctx?.state === "running";
+  }
+
   /** Sets the music theme (e.g. per era); takes effect from the next chunk. */
   setTheme(theme: Theme): void {
     if (this.theme === theme) return;
@@ -308,6 +315,7 @@ class AudioEngine {
     src.playbackRate.value = 2 ** (semitones / 12);
     src.connect(this.sfxBus);
     src.start();
+    this.stats.sfx++;
   }
 
   private fade(bus: GainNode | null, to: number): void {
@@ -374,7 +382,10 @@ class AudioEngine {
       dry.connect(off.destination);
       wet.connect(wetGain).connect(off.destination);
       for (let b = 0; b < CHUNK_BARS; b++) renderEvents(off, dry, wet, compose(this.composer, theme), b * barSeconds, beat);
+      const began = performance.now();
       const buf = await off.startRendering();
+      this.stats.musicMs += performance.now() - began;
+      this.stats.musicChunks++;
       if (!this.timer || !this.musicBus) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;

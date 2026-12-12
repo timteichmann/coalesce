@@ -16,6 +16,7 @@
 
 import type { ProbeSink } from "./debug.ts";
 import { downloadText } from "./files.ts";
+import { numberCsv } from "./power.ts";
 
 export interface Counters {
   /** Frames the loop ran (update + draw). */
@@ -161,26 +162,8 @@ export class PerfLog {
 
   /** CSV with `#` comment lines first; columns in first-seen order, empty where a row lacks one. */
   csv(comments: readonly string[] = []): string {
-    const cols: string[] = [];
-    const seen = new Set<string>();
-    for (const r of this.rows) {
-      for (const k of Object.keys(r)) {
-        if (!seen.has(k)) {
-          seen.add(k);
-          cols.push(k);
-        }
-      }
-    }
-    const lines = comments.map((c) => `# ${c.replace(/\n/g, " ")}`);
-    if (this.dropped > 0) lines.push(`# ${this.dropped} oldest rows dropped`);
-    lines.push(cols.join(","));
-    for (const r of this.rows) lines.push(cols.map((c) => (r[c] === undefined ? "" : round(r[c]!))).join(","));
-    return lines.join("\n") + "\n";
+    return numberCsv(this.rows, this.dropped > 0 ? [...comments, `${this.dropped} oldest rows dropped`] : comments);
   }
-}
-
-function round(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(3).replace(/\.?0+$/, "");
 }
 
 /** A window's figures as one log row. */

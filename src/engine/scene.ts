@@ -28,6 +28,8 @@ export interface Scene extends InputHandler {
   draw(frame: Frame): void;
   /** True while something moves on its own, so the loop must not sleep. */
   animating?(): boolean;
+  /** What keeps it animating, a short name for the power log (null: nothing); defaults to "scene" while animating(). */
+  busyReason?(): string | null;
   /** Seconds until something will move on its own again (Infinity: never). */
   wakeIn?(): number;
   /** The loop slept this many seconds that update() didn't see; a clock that must not lose time catches up. */
@@ -105,6 +107,15 @@ export class SceneManager implements InputHandler {
 
   animating(): boolean {
     return this.fading || (this.current?.animating?.() ?? false);
+  }
+
+  /** What keeps the loop awake, for the power log; null when it may sleep. */
+  busyReason(): string | null {
+    if (this.fading) return "scene_fade";
+    const c = this.current;
+    if (!c) return null;
+    if (c.busyReason) return c.busyReason();
+    return c.animating?.() ? "scene" : null;
   }
 
   wakeIn(): number {
