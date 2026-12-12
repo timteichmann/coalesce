@@ -783,6 +783,26 @@ describe("energy", () => {
     expect(w.machines[1]!.energy).toBe(1);
   });
 
+  it("reaches two machines touching each other from a 2 × 2 store, fed from one side", () => {
+    // A 1 × 1 store never touches two machines that touch each other: its four neighbours are all one colour of the chessboard.
+    const big = compile(TEST_ERAS.map((e) => ({ ...e, machines: e.machines?.map((m) => (m.id === "camp" ? { ...m, size: 2 } : m)) })));
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 100;
+    w.discover(big.itemId("wood:0")!);
+    w.setItem(mid - 3, mid - 3, big.itemId("rock:1")!); // the second eater's item cost
+    w.setItem(mid - 3, mid - 2, big.itemId("rock:1")!);
+    const kind = big.machineId("eater")!;
+    build(w, kind, at(1, 1));
+    build(w, kind, at(2, 1));
+    build(w, big.machineId("camp")!, at(1, 2)); // covers (1..2, 2..3), below both eaters
+    w.setItem(mid + 1, mid + 4, big.itemId("rock:2")!); // 2 energy, below the camp
+    w.setItem(mid + 2, mid + 4, big.itemId("rock:2")!);
+    const made = run(w, TICKS_PER_SECOND + PULL_TICKS * 2).filter((e) => e.kind === "made");
+    expect(new Set(made.map((e) => (e.kind === "made" ? e.machine : -1)))).toEqual(new Set([0, 1]));
+    expect(w.itemAt(mid + 1, mid + 4)).toBe(-1);
+    expect(w.itemAt(mid + 2, mid + 4)).toBe(-1);
+  });
+
   it("survives a save", () => {
     const w = setup(3);
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
