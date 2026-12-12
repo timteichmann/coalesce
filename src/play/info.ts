@@ -118,6 +118,14 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   if (s.type === "machine") {
     const k = cat.machines[s.kind]!;
     era(k.era);
+    if (k.cart > 0) {
+      lines.push(t("Takes one item at a time from the container behind it"), t("Brings it to the first structure up to {n} tiles ahead", { n: k.cart }));
+      const speed = listedBonus(w, "machine", s.kind);
+      lines.push(t("{s} s a tile", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
+      if (k.energy > 0) lines.push(t("Uses {n} energy a trip", { n: k.energy }));
+      lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
+      return { title: tr(k.name), lines };
+    }
     if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap(s.kind) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand"));
     else {
@@ -140,6 +148,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
   if (k.upgrades > 0) lines.push(t("{n} upgrades, each doubling it", { n: k.upgrades }));
   lines.push(t("Machines next to it fill it and take from it"));
+  if (k.size > 1) lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
 }
