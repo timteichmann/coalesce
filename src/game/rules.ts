@@ -356,11 +356,12 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
 /**
  * Price of the next hint for an era's recipes: what its two ingredients sell
  * for, in that era's currency, so easy recipes are cheap and deep ones dear;
- * it doesn't grow with hints bought. 0 if there is no hint to buy.
+ * at least 1, as level-0 ingredients sell for nothing. It doesn't grow with
+ * hints bought. 0 if there is no hint to buy.
  */
 export function hintPrice(w: World, era: number): number {
   const r = nextHint(w, era);
-  return r ? w.cat.price[r.a]! + w.cat.price[r.b]! : 0;
+  return r ? Math.max(1, w.cat.price[r.a]! + w.cat.price[r.b]!) : 0;
 }
 
 /**

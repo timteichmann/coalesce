@@ -103,6 +103,17 @@ export interface Catalog {
 /** Simulation ticks per second (see rules.ts). */
 export const TICKS_PER_SECOND = 20;
 
+/**
+ * Growth of an item's sale price per level. Above 2, so a merge is worth more
+ * than the two items that went into it.
+ */
+export const PRICE_GROWTH = 3;
+
+/** Sale price of a chain's item at a level: nothing at level 0, then the base value growing by PRICE_GROWTH. */
+export function itemPrice(baseValue: number, value: number, level: number): number {
+  return level === 0 ? 0 : Math.round(baseValue * value * PRICE_GROWTH ** (level - 1));
+}
+
 export function compile(eras: readonly EraDef[]): Catalog {
   const key: string[] = [];
   const name: Msg[] = [];
@@ -126,7 +137,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         name.push(c.names[l]!);
         era.push(ei);
         level.push(l);
-        price.push(Math.round(e.baseValue * (c.value ?? 1) * 2 ** l));
+        price.push(itemPrice(e.baseValue, c.value ?? 1, l));
       }
     }
   });

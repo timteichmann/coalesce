@@ -184,10 +184,13 @@ describe("spawners", () => {
 
 describe("selling and land", () => {
   it("sells items for their era's currency", () => {
-    const w = withItems([[0, 0, "rock:3"], [1, 0, "clay:0"]]);
-    expect(sell(w, at(0, 0))).toMatchObject({ kind: "sold", amount: 8 });
+    const w = withItems([[0, 0, "rock:3"], [1, 0, "clay:1"], [2, 0, "rock:0"]]);
+    expect(sell(w, at(0, 0))).toMatchObject({ kind: "sold", amount: 9 });
     sell(w, at(1, 0));
-    expect(w.currencies).toEqual([8, 10]);
+    expect(w.currencies).toEqual([9, 10]);
+    // Level-0 items clear the tile but pay nothing.
+    expect(sell(w, at(2, 0))).toMatchObject({ kind: "sold", amount: 0 });
+    expect(w.itemAt(mid + 2, mid)).toBe(-1);
     expect(w.itemAt(mid, mid)).toBe(-1);
   });
 

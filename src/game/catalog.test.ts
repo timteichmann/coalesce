@@ -13,11 +13,21 @@ describe("compile", () => {
 
   it("numbers items and prices them by level, era and chain value", () => {
     expect(cat.key[id("wood:2")]).toBe("wood:2");
-    expect(cat.price[id("rock:0")]).toBe(1);
-    expect(cat.price[id("rock:6")]).toBe(64);
-    expect(cat.price[id("tool:1")]).toBe(3);
-    expect(cat.price[id("clay:0")]).toBe(10);
+    expect(cat.price[id("rock:0")]).toBe(0);
+    expect(cat.price[id("rock:1")]).toBe(1);
+    expect(cat.price[id("rock:6")]).toBe(243);
+    expect(cat.price[id("tool:1")]).toBe(2);
+    expect(cat.price[id("tool:2")]).toBe(5);
+    expect(cat.price[id("clay:0")]).toBe(0);
+    expect(cat.price[id("clay:1")]).toBe(10);
     expect(cat.era[id("clay:3")]).toBe(1);
+  });
+
+  it("pays more for a merged item than for the two that went into it", () => {
+    for (let i = 0; i < cat.key.length; i++) {
+      const up = cat.merge(i, i);
+      if (up && "item" in up) expect(cat.price[up.item]!).toBeGreaterThan(2 * cat.price[i]!);
+    }
   });
 
   it("merges same items up one level, up to level 6", () => {

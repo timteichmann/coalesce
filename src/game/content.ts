@@ -107,6 +107,6 @@ export interface EraDef {
   readonly fromGoal?: string;
   /** Merging this item opens the next era. */
   readonly goal?: string;
-  /** Shells (or this era's currency) for one level-0 item. */
+  /** Shells (or this era's currency) for one level-1 item; level-0 items sell for nothing. */
   readonly baseValue: number;
 }
