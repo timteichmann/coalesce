@@ -6,6 +6,8 @@
 // forest, meadow and scree, with trees, bushes, rocks and flowers. Wild
 // grass grows over the edge of owned land, and a mist thickens with the
 // distance from it, so the land reads as a clearing in the wilderness.
+// Past the land the current era opens for sale the mist turns solid, and
+// it fills everything off the map, so the player sees where the land ends.
 // Everything comes from fixed hashes of the position, so the ground never
 // flickers and stays the same between visits; only buying land changes it.
 
@@ -13,7 +15,7 @@ import { bake, type Baked, type Paint2D } from "../engine/bake.ts";
 import { colour } from "../engine/palette.ts";
 import { hash2 } from "../engine/rng.ts";
 import { Sprite } from "../engine/sprites.ts";
-import { MAP, type World } from "../game/world.ts";
+import { MAP, PLOT, plotRing, type World } from "../game/world.ts";
 import {
   BOULDER,
   BUSH_BERRY,
@@ -28,8 +30,8 @@ import {
 } from "../art/nature.ts";
 
 export const TILE = 16;
-/** Chunk size in tiles. */
-export const CHUNK = 16;
+/** Chunk size in tiles: the map is 4 × 4 chunks. */
+export const CHUNK = 15;
 
 /**
  * A grass tile: an even base with small tufts (a lit blade over a shaded
@@ -227,9 +229,13 @@ type Decor = { sprite: Sprite; dx: number; dy: number; tall: boolean } | null;
 const FOG_NEAR = 3;
 const FOG_FAR = 14;
 const FOG_MAX = 0.82;
+/** Tiles past the edge of the open land over which the mist turns solid. */
+const WALL_NEAR = 0.5;
+const WALL_FAR = 3;
 /** Mist cells per tile side: the mist is drawn in pixel-art steps, not smoothly. */
 const FOG_CELLS = 8;
-const FOG_LEVELS = 14;
+/** Opacity steps from clear to solid. */
+const FOG_LEVELS = 17;
 
 /** Where things are drawn: a baked chunk or the live screen. */
 export interface GroundPen {
@@ -251,6 +257,8 @@ export class Terrain {
   private readonly world: World;
   /** Distance in tiles from each tile's centre to owned land (0 on it). */
   private readonly dist = new Float32Array(MAP * MAP);
+  /** Distance in tiles from each tile's centre to land open in this era, owned or for sale (0 on it). */
+  private readonly open = new Float32Array(MAP * MAP);
   private readonly decor = new Map<number, Decor>();
   private readonly fog = new Map<number, Baked | null>();
 
@@ -263,26 +271,19 @@ export class Terrain {
     this.update();
   }
 
-  /** Re-reads owned land (after a purchase) and the mist colour. */
+  /** Re-reads owned land (after a purchase), the open land (after an era change) and the mist colour. */
   update(): void {
-    const d = this.dist;
     const w = this.world;
-    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) d[y * MAP + x] = w.owned(x, y) ? 0 : 1e6;
-    // Two-pass chamfer distance, close enough to round for soft mist.
-    const D = Math.SQRT2;
-    const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < MAP && y < MAP ? d[y * MAP + x]! : 1e6);
+    const openRing = w.era + 1;
     for (let y = 0; y < MAP; y++) {
       for (let x = 0; x < MAP; x++) {
         const i = y * MAP + x;
-        d[i] = Math.min(d[i]!, at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + D, at(x + 1, y - 1) + D);
+        this.dist[i] = w.owned(x, y) ? 0 : 1e6;
+        this.open[i] = plotRing(Math.floor(x / PLOT), Math.floor(y / PLOT)) <= openRing ? 0 : 1e6;
       }
     }
-    for (let y = MAP - 1; y >= 0; y--) {
-      for (let x = MAP - 1; x >= 0; x--) {
-        const i = y * MAP + x;
-        d[i] = Math.min(d[i]!, at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + D, at(x - 1, y + 1) + D);
-      }
-    }
+    chamfer(this.dist);
+    chamfer(this.open);
     this.decor.clear();
     this.fog.clear();
   }
@@ -293,9 +294,15 @@ export class Terrain {
     return this.dist[y * MAP + x]!;
   }
 
-  /** Mist opacity at a tile, 0 to FOG_MAX. */
+  /** Tiles from land open in this era (0 on it; very large off the map). */
+  openDistance(x: number, y: number): number {
+    if (x < 0 || y < 0 || x >= MAP || y >= MAP) return 1e6;
+    return this.open[y * MAP + x]!;
+  }
+
+  /** Mist opacity at a tile, 0 (clear) to 1 (solid). */
   fogAt(x: number, y: number): number {
-    return fogAlpha(this.distance(x, y));
+    return fogAlpha(this.distance(x, y), this.openDistance(x, y));
   }
 
   /** How far around a purchase the ground changes (mist, edges), in tiles. */
@@ -304,7 +311,7 @@ export class Terrain {
   /** A tile animals may walk on: wild, near the land, and clear of tall growth. */
   walkable(x: number, y: number): boolean {
     const d = this.distance(x, y);
-    if (d < 1 || d > FOG_NEAR + 3) return false;
+    if (d < 1 || d > FOG_NEAR + 3 || this.openDistance(x, y) > 1) return false;
     const here = this.decorAt(x, y);
     const below = this.decorAt(x, y + 1);
     return !(here?.tall || below?.tall);
@@ -487,13 +494,17 @@ export class Terrain {
         const c10 = this.corner(x + 1, y);
         const c01 = this.corner(x, y + 1);
         const c11 = this.corner(x + 1, y + 1);
+        const o00 = this.openCorner(x, y);
+        const o10 = this.openCorner(x + 1, y);
+        const o01 = this.openCorner(x, y + 1);
+        const o11 = this.openCorner(x + 1, y + 1);
         for (let j = 0; j < FOG_CELLS; j++) {
           const v = (j + 0.5) / FOG_CELLS;
           for (let i = 0; i < FOG_CELLS; i++) {
             const u = (i + 0.5) / FOG_CELLS;
-            const top = c00 + (c10 - c00) * u;
-            const bottom = c01 + (c11 - c01) * u;
-            const a = level(fogAlpha(top + (bottom - top) * v));
+            const d = lerp2(c00, c10, c01, c11, u, v);
+            const o = lerp2(o00, o10, o01, o11, u, v);
+            const a = level(fogAlpha(d, o));
             if (a > 0) any = true;
             alpha[(ty * FOG_CELLS + j) * n + tx * FOG_CELLS + i] = a;
           }
@@ -522,16 +533,52 @@ export class Terrain {
     const d = (a: number, b: number) => Math.min(this.distance(a, b), FOG_FAR + 4);
     return (d(x - 1, y - 1) + d(x, y - 1) + d(x - 1, y) + d(x, y)) / 4;
   }
+
+  /** Distance to the open land at a tile corner, like corner(). */
+  private openCorner(x: number, y: number): number {
+    const d = (a: number, b: number) => Math.min(this.openDistance(a, b), WALL_FAR + 4);
+    return (d(x - 1, y - 1) + d(x, y - 1) + d(x - 1, y) + d(x, y)) / 4;
+  }
 }
 
-function fogAlpha(d: number): number {
-  const t = Math.max(0, Math.min(1, (d - FOG_NEAR) / (FOG_FAR - FOG_NEAR)));
-  return smooth(t) * FOG_MAX;
+/** Two-pass chamfer distance in place (0 on the land, large elsewhere), close enough to round for soft mist. */
+function chamfer(d: Float32Array): void {
+  const D = Math.SQRT2;
+  const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < MAP && y < MAP ? d[y * MAP + x]! : 1e6);
+  for (let y = 0; y < MAP; y++) {
+    for (let x = 0; x < MAP; x++) {
+      const i = y * MAP + x;
+      d[i] = Math.min(d[i]!, at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + D, at(x + 1, y - 1) + D);
+    }
+  }
+  for (let y = MAP - 1; y >= 0; y--) {
+    for (let x = MAP - 1; x >= 0; x--) {
+      const i = y * MAP + x;
+      d[i] = Math.min(d[i]!, at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + D, at(x - 1, y + 1) + D);
+    }
+  }
+}
+
+function lerp2(a00: number, a10: number, a01: number, a11: number, u: number, v: number): number {
+  const top = a00 + (a10 - a00) * u;
+  const bottom = a01 + (a11 - a01) * u;
+  return top + (bottom - top) * v;
+}
+
+/**
+ * Mist opacity from the distances to owned land (d) and to open land (o):
+ * a light mist over the wild that thickens up to FOG_MAX, and over it a
+ * solid wall past the open land.
+ */
+function fogAlpha(d: number, o: number): number {
+  const mist = smooth(Math.max(0, Math.min(1, (d - FOG_NEAR) / (FOG_FAR - FOG_NEAR)))) * FOG_MAX;
+  const wall = smooth(Math.max(0, Math.min(1, (o - WALL_NEAR) / (WALL_FAR - WALL_NEAR))));
+  return 1 - (1 - mist) * (1 - wall);
 }
 
 /** Opacity rounded to one of FOG_LEVELS steps. */
 function level(a: number): number {
-  return Math.round((a / FOG_MAX) * FOG_LEVELS) * (FOG_MAX / FOG_LEVELS);
+  return Math.round(a * FOG_LEVELS) / FOG_LEVELS;
 }
 
 /**

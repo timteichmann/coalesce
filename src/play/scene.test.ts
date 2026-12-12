@@ -106,11 +106,11 @@ describe("the build drawer", () => {
 
   it("takes one item out of a tapped container, without selecting it, like a spawner", () => {
     const { scene, world, draw, tile } = setup();
-    const jar = world.addContainer(0, 64, 62);
+    const jar = world.addContainer(0, 30, 28);
     world.containers[jar]!.item = world.cat.itemId("clay:2")!;
     world.containers[jar]!.count = 3;
     draw();
-    const p = tile(64, 62);
+    const p = tile(30, 28);
     scene.pointerDown(p);
     scene.pointerUp(p);
     expect(world.containers[jar]!.count).toBe(2);
@@ -158,16 +158,16 @@ describe("the info panel", () => {
 
   it("keeps a press on its background off the map under it", () => {
     const { scene, world, f, draw, at, tile } = setup();
-    world.setItem(64, 62, world.cat.itemId("clay:2")!);
+    world.setItem(30, 28, world.cat.itemId("clay:2")!);
     draw();
-    scene.pointerDown(tile(64, 62));
-    scene.pointerUp(tile(64, 62));
+    scene.pointerDown(tile(30, 28));
+    scene.pointerUp(tile(30, 28));
     draw();
     // Below the panel's buttons, in the middle.
     const p = at(Math.floor(f.width / 2), f.height - 3);
     scene.pointerDown(p);
     scene.pointerUp(p);
-    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 64, y: 62 });
+    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 30, y: 28 });
   });
 
   describe("on a wide screen", () => {
@@ -177,10 +177,10 @@ describe("the info panel", () => {
 
     it("is a column down the left edge, with selling at the bottom", () => {
       const s = setup(() => 0, true);
-      s.world.setItem(64, 62, s.world.cat.itemId("clay:1")!);
+      s.world.setItem(30, 28, s.world.cat.itemId("clay:1")!);
       s.draw();
-      s.scene.pointerDown(s.tile(64, 62));
-      s.scene.pointerUp(s.tile(64, 62));
+      s.scene.pointerDown(s.tile(30, 28));
+      s.scene.pointerUp(s.tile(30, 28));
       s.draw();
       // In the column (below the top bar), the one button is sell, in its bottom half.
       const sell = buttons(s.scene).filter((b) => b.x < 100 && b.y >= 20);
@@ -191,7 +191,7 @@ describe("the info panel", () => {
       const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
       s.scene.pointerDown(b);
       s.scene.pointerUp(b);
-      expect(s.world.itemAt(64, 62)).toBe(-1);
+      expect(s.world.itemAt(30, 28)).toBe(-1);
       expect(s.world.currencies[1]).toBeGreaterThan(before);
     });
 
@@ -200,11 +200,11 @@ describe("the info panel", () => {
       // The leftmost whole tile on screen: the column will cover it.
       let tx = 0;
       while (cam(s.scene).toScreenX(tx * 16) < 0) tx++;
-      s.world.setItem(tx, 64, s.world.cat.itemId("clay:1")!);
+      s.world.setItem(tx, 30, s.world.cat.itemId("clay:1")!);
       s.draw();
-      s.scene.pointerDown(s.tile(tx, 64));
-      s.scene.pointerUp(s.tile(tx, 64));
-      expect((s.scene as unknown as { selected: unknown }).selected).toEqual({ x: tx, y: 64 });
+      s.scene.pointerDown(s.tile(tx, 30));
+      s.scene.pointerUp(s.tile(tx, 30));
+      expect((s.scene as unknown as { selected: unknown }).selected).toEqual({ x: tx, y: 30 });
       for (let i = 0; i < 60; i++) s.scene.update(1 / 60);
       expect(cam(s.scene).toScreenX(tx * 16)).toBeGreaterThanOrEqual(100 * s.f.scale);
       expect(s.scene.animating()).toBe(false);
@@ -212,13 +212,13 @@ describe("the info panel", () => {
 
     it("leaves the camera alone for a selection already in view", () => {
       const s = setup(() => 0, true);
-      s.world.setItem(64, 62, s.world.cat.itemId("clay:1")!);
+      s.world.setItem(30, 28, s.world.cat.itemId("clay:1")!);
       s.draw();
-      const x = cam(s.scene).toScreenX(64 * 16);
-      s.scene.pointerDown(s.tile(64, 62));
-      s.scene.pointerUp(s.tile(64, 62));
+      const x = cam(s.scene).toScreenX(30 * 16);
+      s.scene.pointerDown(s.tile(30, 28));
+      s.scene.pointerUp(s.tile(30, 28));
       s.scene.update(0.5);
-      expect(cam(s.scene).toScreenX(64 * 16)).toBe(x);
+      expect(cam(s.scene).toScreenX(30 * 16)).toBe(x);
     });
   });
 });
@@ -248,15 +248,15 @@ describe("the currency counter", () => {
     draw();
     // A Stone Age item sold in Fire & Clay pays shells, not the tokens the counter shows.
     const stone = world.cat.itemId("stone:2")!;
-    world.setItem(64, 62, stone);
-    inner.apply(sell(world, { x: 64, y: 62 }));
+    world.setItem(30, 28, stone);
+    inner.apply(sell(world, { x: 30, y: 28 }));
     expect(inner.coins.length).toBeGreaterThan(0);
     expect(inner.coins.every((c) => c.era === 0)).toBe(true);
     for (let i = 0; i < 60; i++) scene.update(1 / 60);
     expect(inner.counterFlash).toBe(0);
     // A Fire & Clay item pays tokens: the counter lights up.
-    world.setItem(64, 62, world.cat.itemId("clay:2")!);
-    inner.apply(sell(world, { x: 64, y: 62 }));
+    world.setItem(30, 28, world.cat.itemId("clay:2")!);
+    inner.apply(sell(world, { x: 30, y: 28 }));
     expect(inner.coins.every((c) => c.era === 1)).toBe(true);
     let lit = false;
     for (let i = 0; i < 60; i++) {
@@ -320,11 +320,11 @@ describe("the sell spot", () => {
   it("sells a made spawner dropped on it, and frees its tile", () => {
     const s = setup();
     const quarry = s.world.cat.spawnerId("quarry")!;
-    s.world.addSpawner(quarry, 64, 62, 1, 0);
+    s.world.addSpawner(quarry, 30, 28, 1, 0);
     const before = s.world.currencies[0]!;
-    dropOnSellSpot(s, 64, 62);
-    expect(s.world.spawnerAt(64, 62)).toBe(-1);
-    expect(s.world.free(64, 62)).toBe(true);
+    dropOnSellSpot(s, 30, 28);
+    expect(s.world.spawnerAt(30, 28)).toBe(-1);
+    expect(s.world.free(30, 28)).toBe(true);
     expect(s.world.currencies[0]).toBeGreaterThan(before);
   });
 
@@ -346,7 +346,7 @@ describe("a long press on a spawner", () => {
   function withQuarry() {
     let now = 0;
     const s = setup(() => now);
-    const quarry = s.world.addSpawner(s.world.cat.spawnerId("quarry")!, 64, 62, 3, 0);
+    const quarry = s.world.addSpawner(s.world.cat.spawnerId("quarry")!, 30, 28, 3, 0);
     s.draw();
     return { ...s, quarry, wait: (secs: number) => ((now += secs), s.scene.update(secs)) };
   }
@@ -354,10 +354,10 @@ describe("a long press on a spawner", () => {
 
   it("opens its panel instead of dropping an item, and the panel sells it", () => {
     const s = withQuarry();
-    const p = s.tile(64, 62);
+    const p = s.tile(30, 28);
     s.scene.pointerDown(p);
     s.wait(0.5);
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
     s.scene.pointerUp(p);
     expect(s.world.spawners[s.quarry]!.stock).toBe(3); // no tap
     s.draw();
@@ -369,7 +369,7 @@ describe("a long press on a spawner", () => {
     const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
     s.scene.pointerDown(b);
     s.scene.pointerUp(b);
-    expect(s.world.spawnerAt(64, 62)).toBe(-1);
+    expect(s.world.spawnerAt(30, 28)).toBe(-1);
     expect(s.world.currencies[0]).toBeGreaterThan(before);
     expect(selected(s.scene)).toBeNull();
   });
@@ -389,7 +389,7 @@ describe("a long press on a spawner", () => {
 
   it("is still a tap when short", () => {
     const s = withQuarry();
-    const p = s.tile(64, 62);
+    const p = s.tile(30, 28);
     s.scene.pointerDown(p);
     s.wait(0.1);
     s.scene.pointerUp(p);
@@ -406,7 +406,7 @@ describe("a long press on a jar or machine", () => {
     const s = setup(() => now);
     place(s);
     s.draw();
-    const p = s.tile(64, 62);
+    const p = s.tile(30, 28);
     const press = () => {
       s.scene.pointerDown(p);
       now += 0.5;
@@ -420,21 +420,21 @@ describe("a long press on a jar or machine", () => {
   it("opens a jar's panel without taking an item out", () => {
     let jar = -1;
     const s = longPress((s) => {
-      jar = s.world.addContainer(0, 64, 62);
+      jar = s.world.addContainer(0, 30, 28);
       s.world.containers[jar]!.item = s.world.cat.itemId("clay:2")!;
       s.world.containers[jar]!.count = 3;
     });
     s.press();
     expect(s.world.containers[jar]!.count).toBe(3);
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
   });
 
   it("opens a machine's panel, and keeps it open when pressed again", () => {
-    const s = longPress((s) => s.world.addMachine(0, 64, 62));
+    const s = longPress((s) => s.world.addMachine(0, 30, 28));
     s.press();
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
     s.press();
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
   });
 });
 
@@ -447,9 +447,9 @@ describe("locking a structure", () => {
   function withQuarryPanel() {
     let now = 0;
     const s = setup(() => now);
-    s.world.addSpawner(s.world.cat.spawnerId("quarry")!, 64, 62, 3, 0);
+    s.world.addSpawner(s.world.cat.spawnerId("quarry")!, 30, 28, 3, 0);
     s.draw();
-    const p = s.tile(64, 62);
+    const p = s.tile(30, 28);
     s.scene.pointerDown(p);
     now += 0.5;
     s.scene.update(0.5);
@@ -470,17 +470,17 @@ describe("locking a structure", () => {
     const lock = s.buttons().find((b) => b.x === 4)!;
     expect(lock).toBeDefined();
     s.press(lock);
-    expect(s.world.lockedAt(64, 62)).toBe(true);
+    expect(s.world.lockedAt(30, 28)).toBe(true);
     // The sell button refuses while it is locked.
     const before = s.world.currencies[0]!;
     s.press(s.buttons().find((b) => b.x > 40)!);
-    expect(s.world.spawnerAt(64, 62)).toBe(s.world.spawners.length - 1);
+    expect(s.world.spawnerAt(30, 28)).toBe(s.world.spawners.length - 1);
     expect(s.world.currencies[0]).toBe(before);
     // A finger dragging it does nothing (two fingers pan); a mouse dragging it pans. The quarry stays.
     const cam = (s.scene as unknown as { cam: { x: number } }).cam;
     const camX = cam.x;
     for (const mouse of [false, true]) {
-      const from = { ...s.tile(64, 62), mouse };
+      const from = { ...s.tile(30, 28), mouse };
       s.scene.pointerDown(from);
       const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
       s.scene.pointerMove(to);
@@ -488,15 +488,15 @@ describe("locking a structure", () => {
       if (mouse) expect(cam.x).toBeGreaterThan(camX);
       else expect(cam.x).toBe(camX);
     }
-    expect(s.world.spawnerAt(64, 62)).toBeGreaterThanOrEqual(0);
+    expect(s.world.spawnerAt(30, 28)).toBeGreaterThanOrEqual(0);
     // Unlocked again, it moves.
     s.press(s.buttons().find((b) => b.x === 4)!);
-    expect(s.world.lockedAt(64, 62)).toBe(false);
+    expect(s.world.lockedAt(30, 28)).toBe(false);
     s.draw();
-    s.scene.pointerDown(s.tile(64, 62));
-    s.scene.pointerMove(s.tile(66, 62));
-    s.scene.pointerUp(s.tile(66, 62));
-    expect(s.world.spawnerAt(66, 62)).toBeGreaterThanOrEqual(0);
+    s.scene.pointerDown(s.tile(30, 28));
+    s.scene.pointerMove(s.tile(32, 28));
+    s.scene.pointerUp(s.tile(32, 28));
+    expect(s.world.spawnerAt(32, 28)).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -512,15 +512,15 @@ describe("wild land", () => {
       s.scene.pointerDown(p);
       s.scene.pointerUp(p);
     };
-    // The start land is tiles 60–67; the plot right of it is tiles 68–69.
-    tap(69, 61);
-    expect(plot()).toEqual({ px: 34, py: 30 });
-    tap(68, 60); // another tile of the same plot
+    // The start land is tiles 26–33; the plot right of it is tiles 34–35.
+    tap(35, 27);
+    expect(plot()).toEqual({ px: 17, py: 13 });
+    tap(34, 26); // another tile of the same plot
     expect(plot()).toBeNull();
-    tap(69, 61);
-    expect(plot()).toEqual({ px: 34, py: 30 });
-    tap(69, 62); // the plot below it: moves the offer
-    expect(plot()).toEqual({ px: 34, py: 31 });
+    tap(35, 27);
+    expect(plot()).toEqual({ px: 17, py: 13 });
+    tap(35, 28); // the plot below it: moves the offer
+    expect(plot()).toEqual({ px: 17, py: 14 });
   });
 
   it("says when land beyond the open rings opens", () => {
@@ -535,8 +535,8 @@ describe("wild land", () => {
       s.scene.pointerUp(p);
     };
     // Own ring 1's plot right of the start land, then tap the ring 2 plot beyond it.
-    s.world.plots[30 * 64 + 34] = 1;
-    tap(70, 60);
+    s.world.plots[13 * 30 + 17] = 1;
+    tap(36, 26);
     expect(inner.plot).toBeNull();
     expect(inner.toast?.text).toBe("This land opens in the next era");
   });
@@ -556,8 +556,8 @@ describe("a back press", () => {
   it("shuts what is open, topmost first, a menu page at a time", () => {
     const { scene, world } = setup();
     const s = scene as unknown as Inner;
-    world.setItem(64, 62, 0);
-    s.selected = { x: 64, y: 62 };
+    world.setItem(30, 28, 0);
+    s.selected = { x: 30, y: 28 };
     s.drawer.open = true;
     s.journal.open = true;
     s.menu.show("reset");
@@ -704,28 +704,28 @@ describe("a selection", () => {
   it("stays when two other items are merged", () => {
     const s = setup();
     const w = s.world;
-    w.setItem(64, 62, w.cat.itemId("clay:2")!);
-    w.setItem(60, 66, 0);
-    w.setItem(61, 66, 0);
+    w.setItem(30, 28, w.cat.itemId("clay:2")!);
+    w.setItem(26, 32, 0);
+    w.setItem(27, 32, 0);
     s.draw();
-    s.scene.pointerDown(s.tile(64, 62));
-    s.scene.pointerUp(s.tile(64, 62));
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
-    s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(61, 66));
-    s.scene.pointerUp(s.tile(61, 66));
-    expect(w.itemAt(61, 66)).toBe(1);
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    s.scene.pointerDown(s.tile(30, 28));
+    s.scene.pointerUp(s.tile(30, 28));
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
+    s.scene.pointerDown(s.tile(26, 32));
+    s.scene.pointerMove(s.tile(27, 32));
+    s.scene.pointerUp(s.tile(27, 32));
+    expect(w.itemAt(27, 32)).toBe(1);
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
   });
 
   it("ends when its item is gone, even if another lands on its tile", () => {
     const s = setup();
     const w = s.world;
-    w.setItem(64, 62, w.cat.itemId("clay:2")!);
+    w.setItem(30, 28, w.cat.itemId("clay:2")!);
     s.draw();
-    s.scene.pointerDown(s.tile(64, 62));
-    s.scene.pointerUp(s.tile(64, 62));
-    w.setItem(64, 62, w.cat.itemId("clay:1")!);
+    s.scene.pointerDown(s.tile(30, 28));
+    s.scene.pointerUp(s.tile(30, 28));
+    w.setItem(30, 28, w.cat.itemId("clay:1")!);
     expect(selected(s.scene)).toBeNull();
   });
 });
@@ -739,28 +739,28 @@ describe("a tap and a long press", () => {
     let now = 0;
     const s = setup(() => now);
     const w = s.world;
-    w.setItem(60, 66, w.cat.itemId("clay:2")!);
-    w.addMachine(w.cat.machineId("kiln")!, 64, 62);
+    w.setItem(26, 32, w.cat.itemId("clay:2")!);
+    w.addMachine(w.cat.machineId("kiln")!, 30, 28);
     s.draw();
     const tap = (x: number, y: number) => {
       s.scene.pointerDown(s.tile(x, y));
       s.scene.pointerUp(s.tile(x, y));
     };
-    tap(65, 63);
-    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
-    tap(64, 62); // another tile of the same machine
+    tap(31, 29);
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
+    tap(30, 28); // another tile of the same machine
     expect(selected(s.scene)).toBeNull();
-    tap(60, 66);
-    expect(selected(s.scene)).toEqual({ x: 60, y: 66 });
-    tap(60, 66);
+    tap(26, 32);
+    expect(selected(s.scene)).toEqual({ x: 26, y: 32 });
+    tap(26, 32);
     expect(selected(s.scene)).toBeNull();
     // A long press selects it while the finger is still down, and letting go keeps it selected.
-    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerDown(s.tile(26, 32));
     now += 0.5;
     s.scene.update(0.5);
-    expect(selected(s.scene)).toEqual({ x: 60, y: 66 });
-    s.scene.pointerUp(s.tile(60, 66));
-    expect(selected(s.scene)).toEqual({ x: 60, y: 66 });
+    expect(selected(s.scene)).toEqual({ x: 26, y: 32 });
+    s.scene.pointerUp(s.tile(26, 32));
+    expect(selected(s.scene)).toEqual({ x: 26, y: 32 });
   });
 });
 
@@ -770,16 +770,16 @@ describe("every structure's panel", () => {
   type Button = { x: number; y: number; w: number; h: number };
 
   it("sells it with its lowest button, a machine and a jar alike", () => {
-    for (const place of [(w: World) => w.addMachine(w.cat.machineId("kiln")!, 64, 62), (w: World) => w.addContainer(0, 64, 62)]) {
+    for (const place of [(w: World) => w.addMachine(w.cat.machineId("kiln")!, 30, 28), (w: World) => w.addContainer(0, 30, 28)]) {
       let now = 0;
       const s = setup(() => now);
       place(s.world);
       s.world.currencies[1] = 500;
       s.draw();
-      s.scene.pointerDown(s.tile(64, 62));
+      s.scene.pointerDown(s.tile(30, 28));
       now += 0.5;
       s.scene.update(0.5);
-      s.scene.pointerUp(s.tile(64, 62));
+      s.scene.pointerUp(s.tile(30, 28));
       s.draw();
       const panel = (s.scene as unknown as { buttons: Button[]; panelBox: Button }).panelBox;
       const buttons = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= panel.y && b.x > 40);
@@ -788,7 +788,7 @@ describe("every structure's panel", () => {
       const p = s.at(lowest.x + 2, lowest.y + 2);
       s.scene.pointerDown(p);
       s.scene.pointerUp(p);
-      expect(s.world.structure(64, 62)).toBeNull();
+      expect(s.world.structure(30, 28)).toBeNull();
       expect(s.world.currencies[1]).toBeGreaterThan(before);
     }
   });
@@ -802,21 +802,21 @@ describe("a button", () => {
   it("fires on letting go, and not at all when the finger slides off first", () => {
     const s = setup();
     const w = s.world;
-    w.setItem(64, 62, w.cat.itemId("clay:2")!);
+    w.setItem(30, 28, w.cat.itemId("clay:2")!);
     s.draw();
-    s.scene.pointerDown(s.tile(64, 62));
-    s.scene.pointerUp(s.tile(64, 62));
+    s.scene.pointerDown(s.tile(30, 28));
+    s.scene.pointerUp(s.tile(30, 28));
     s.draw();
     const sell = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= s.f.height - 48 && b.x > 40).at(-1)!;
     const on = s.at(sell.x + 2, sell.y + 2);
     s.scene.pointerDown(on);
-    expect(w.itemAt(64, 62)).toBeGreaterThanOrEqual(0); // not yet
+    expect(w.itemAt(30, 28)).toBeGreaterThanOrEqual(0); // not yet
     s.scene.pointerMove(s.at(sell.x - 30, sell.y - 30));
     s.scene.pointerUp(s.at(sell.x - 30, sell.y - 30));
-    expect(w.itemAt(64, 62)).toBeGreaterThanOrEqual(0); // slid off: kept
+    expect(w.itemAt(30, 28)).toBeGreaterThanOrEqual(0); // slid off: kept
     s.scene.pointerDown(on);
     s.scene.pointerUp(on);
-    expect(w.itemAt(64, 62)).toBe(-1);
+    expect(w.itemAt(30, 28)).toBe(-1);
   });
 
   it("in a menu fires on letting go too", () => {
@@ -843,37 +843,37 @@ describe("an item dropped into something", () => {
     const s = setup();
     const w = s.world;
     const clay = w.cat.itemId("clay:2")!;
-    w.setItem(60, 66, clay);
-    w.addContainer(0, 64, 62);
+    w.setItem(26, 32, clay);
+    w.addContainer(0, 30, 28);
     s.draw();
-    s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(64, 62));
-    s.scene.pointerUp(s.tile(64, 62));
+    s.scene.pointerDown(s.tile(26, 32));
+    s.scene.pointerMove(s.tile(30, 28));
+    s.scene.pointerUp(s.tile(30, 28));
     expect(w.containers[0]!.count).toBe(1);
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
-    expect(Math.abs(f[0]!.fx - 64 * 16)).toBeLessThan(2);
-    expect(Math.abs(f[0]!.fy - 62 * 16)).toBeLessThan(2);
+    expect(Math.abs(f[0]!.fx - 30 * 16)).toBeLessThan(2);
+    expect(Math.abs(f[0]!.fy - 28 * 16)).toBeLessThan(2);
   });
 
   it("flies into the middle of a machine it feeds", () => {
     const s = setup();
     const w = s.world;
     const kiln = w.cat.machineId("kiln")!;
-    const m = w.addMachine(kiln, 64, 62);
+    const m = w.addMachine(kiln, 30, 28);
     const input = w.machines[m]!.inputs[0]!;
-    w.setItem(60, 66, input);
+    w.setItem(26, 32, input);
     s.draw();
-    s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(65, 63));
-    s.scene.pointerUp(s.tile(65, 63));
+    s.scene.pointerDown(s.tile(26, 32));
+    s.scene.pointerMove(s.tile(31, 29));
+    s.scene.pointerUp(s.tile(31, 29));
     expect(w.machines[m]!.buffer[0]).toBe(1);
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
     expect(f[0]!.into).toBe(true);
     const half = (w.cat.machines[kiln]!.size - 1) / 2;
-    expect(f[0]!.to).toEqual({ x: 64 + half, y: 62 + half });
-    expect(Math.abs(f[0]!.fx - 65 * 16)).toBeLessThan(2);
+    expect(f[0]!.to).toEqual({ x: 30 + half, y: 28 + half });
+    expect(Math.abs(f[0]!.fx - 31 * 16)).toBeLessThan(2);
   });
 });
 
@@ -896,8 +896,8 @@ describe("the info panel and toasts", () => {
   it("slides the panel away showing what it was about, taking no presses on the way", () => {
     const { scene, world, f, draw } = setup();
     const s = scene as unknown as Inner;
-    world.setItem(64, 62, 0);
-    s.selected = { x: 64, y: 62 };
+    world.setItem(30, 28, 0);
+    s.selected = { x: 30, y: 28 };
     draw();
     expect(s.panelBox).not.toBeNull();
     expect(scene.back()).toBe(true);
@@ -914,10 +914,10 @@ describe("the info panel and toasts", () => {
   it("drops the panel at once when what it was about is gone", () => {
     const { scene, world, f, draw } = setup();
     const s = scene as unknown as Inner;
-    world.setItem(64, 62, 0);
-    s.selected = { x: 64, y: 62 };
+    world.setItem(30, 28, 0);
+    s.selected = { x: 30, y: 28 };
     draw();
-    world.setItem(64, 62, -1);
+    world.setItem(30, 28, -1);
     scene.update(0.02);
     drawNow(scene, f);
     expect(s.panelReveal.visible).toBe(false);
@@ -947,18 +947,18 @@ describe("a drop that can't be", () => {
     const s = setup();
     const w = s.world;
     const clay = w.cat.itemId("clay:2")!;
-    w.setItem(60, 66, clay);
+    w.setItem(26, 32, clay);
     // Off the owned land: it can't go there.
-    const far = { x: 60, y: 30 };
+    const far = { x: 26, y: 18 };
     expect(w.owned(far.x, far.y)).toBe(false);
     s.draw();
-    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerDown(s.tile(26, 32));
     s.scene.pointerMove(s.tile(far.x, far.y));
     s.scene.pointerUp(s.tile(far.x, far.y));
-    expect(w.itemAt(60, 66)).toBe(clay);
+    expect(w.itemAt(26, 32)).toBe(clay);
     expect(slides(s.scene)).toHaveLength(1);
     const sl = slides(s.scene)[0]!;
-    expect(sl).toMatchObject({ item: clay, to: { x: 60, y: 66 }, size: 1 });
+    expect(sl).toMatchObject({ item: clay, to: { x: 26, y: 32 }, size: 1 });
     expect(Math.abs(sl.from.x - far.x)).toBeLessThan(0.2);
     expect(Math.abs(sl.from.y - far.y)).toBeLessThan(0.2);
   });
@@ -966,25 +966,25 @@ describe("a drop that can't be", () => {
   it("slides a structure back home whole", () => {
     const s = setup();
     const w = s.world;
-    const m = w.addMachine(w.cat.machineId("kiln")!, 64, 62);
+    const m = w.addMachine(w.cat.machineId("kiln")!, 30, 28);
     const size = w.cat.machines[w.machines[m]!.kind]!.size;
     s.draw();
-    s.scene.pointerDown(s.tile(65, 63));
-    s.scene.pointerMove(s.tile(65, 30));
-    s.scene.pointerUp(s.tile(65, 30));
-    expect(w.machineAt(64, 62)).toBe(m);
-    expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 64, y: 62 }, size })]);
+    s.scene.pointerDown(s.tile(31, 29));
+    s.scene.pointerMove(s.tile(31, 18));
+    s.scene.pointerUp(s.tile(31, 18));
+    expect(w.machineAt(30, 28)).toBe(m);
+    expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 30, y: 28 }, size })]);
   });
 
   it("doesn't slide anything when let go over its own place", () => {
     const s = setup();
     const w = s.world;
-    w.setItem(60, 66, w.cat.itemId("clay:2")!);
+    w.setItem(26, 32, w.cat.itemId("clay:2")!);
     s.draw();
-    s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(62, 66));
-    s.scene.pointerMove(s.tile(60, 66));
-    s.scene.pointerUp(s.tile(60, 66));
+    s.scene.pointerDown(s.tile(26, 32));
+    s.scene.pointerMove(s.tile(28, 32));
+    s.scene.pointerMove(s.tile(26, 32));
+    s.scene.pointerUp(s.tile(26, 32));
     expect(slides(s.scene)).toHaveLength(0);
   });
 });
@@ -1085,8 +1085,8 @@ describe("the info card", () => {
 
   it("opens from the selection panel's badge", () => {
     const s = setup();
-    s.world.setItem(64, 62, 0);
-    (s.scene as unknown as { selected: unknown }).selected = { x: 64, y: 62 };
+    s.world.setItem(30, 28, 0);
+    (s.scene as unknown as { selected: unknown }).selected = { x: 30, y: 28 };
     s.draw();
     const hits = (s.scene as unknown as { buttons: Hit[] }).buttons;
     // The badge sits on the picture's top-right corner, in the panel at the bottom (the top bar's buttons are as big).

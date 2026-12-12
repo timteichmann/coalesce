@@ -85,7 +85,7 @@ describe("world layers", () => {
 
   it("repaint the items when one changes", () => {
     // A tile by the start land, in view at this zoom, that has an item in the scene.
-    const at = { x: 60, y: 60 };
+    const at = { x: 26, y: 26 };
     const swap = (w: World) => w.setItem(at.x, at.y, w.cat.itemId("stone:3")!);
     const { cam, world, frame, itemBuilds } = stage("fire-clay");
     cam.zoom = 5.6;

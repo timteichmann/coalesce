@@ -12,12 +12,17 @@ import { STATE_VERSION, locked, type GameState } from "../core/state.ts";
 import { recipeKey, type Catalog } from "./catalog.ts";
 import type { PerkKind } from "./content.ts";
 
-/** The map is MAP × MAP tiles, bought in PLOT × PLOT plots. */
-export const MAP = 128;
-export const PLOT = 2;
-export const PLOTS = MAP / PLOT;
 /** Side of the land a game starts with, in plots: the middle START × START. */
 export const START = 4;
+/** Eras planned, from the Stone Age to the singularity: each opens one more ring of plots. */
+export const ERAS = 13;
+/**
+ * The map is MAP × MAP tiles, bought in PLOT × PLOT plots: the start land
+ * and one ring per era around it, so in the last era all of it is open.
+ */
+export const PLOT = 2;
+export const PLOTS = START + 2 * ERAS;
+export const MAP = PLOTS * PLOT;
 
 /**
  * Which ring around the start land a plot lies in: 0 for the start land,

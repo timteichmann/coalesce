@@ -1365,7 +1365,8 @@ export class GameScene implements Scene {
     const w = this.world;
     const cat = w.cat;
     p.begin(this.cam);
-    p.clear("0");
+    // Off the map is solid mist, like the land not yet open around it.
+    p.clear(this.terrain.fogKey);
     const v = this.cam.visible();
     const x0 = Math.max(0, Math.floor(v.x / TILE) - 1);
     const y0 = Math.max(0, Math.floor(v.y / TILE) - 1);

@@ -11,7 +11,7 @@ import { SceneManager, type Scene } from "../src/engine/scene.ts";
 import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { tap } from "../src/game/rules.ts";
-import { World } from "../src/game/world.ts";
+import { MAP, World } from "../src/game/world.ts";
 import type { PowerSummary } from "../src/core/power.ts";
 import type { Summary } from "../src/core/stats.ts";
 import type { Menu, MenuPage } from "../src/menu/menu.ts";
@@ -107,7 +107,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   world.currencies[1] = 120;
   // Made so far: enough to open a few machines and workbench merges.
   for (const k of ["stone:1", "stone:2", "wood:1", "clay:0", "clay:1", "clay:2", "grain:1", "bread:0", "bread:1", "pottery:0", "pottery:1"]) world.discover(cat.itemId(k)!);
-  const mid = 64;
+  const mid = MAP / 2;
   const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
   // The start spawners sit at (-1, -1) and (0, -1).
   spawner("hearth", 1, -1);
@@ -197,7 +197,7 @@ function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "
     world.currencies[1] = 40;
     world.currencies[2] = 260;
     for (const k of ["copper:1", "copper:2", "tin:1", "bronze:2", "wheel:3", "olive:0", "honey:0"]) world.discover(cat.itemId(k)!);
-    const mid = 64;
+    const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
     spawner("smelter", 1, -1);
     spawner("tinstream", 2, -1);
@@ -248,7 +248,7 @@ function iron(open?: "belt" | "drawer" | "laying" | "warehouse"): () => Scene {
     world.currencies[2] = 30;
     world.currencies[3] = 340;
     for (const k of ["steel:3", "ironware:3", "timber:3", "leather:2", "rollers:3", "cutstone:3", "runes:4", "cheese:4", "amber:1", "iron:3"]) world.discover(cat.itemId(k)!);
-    const mid = 64;
+    const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
     spawner("pinewood", -3, -1);
     spawner("cattle", -1, -1);
