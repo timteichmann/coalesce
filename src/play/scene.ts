@@ -604,11 +604,16 @@ export class GameScene implements Scene {
         if (this.selected && this.same(this.selected, e.from)) this.selected = null;
         break;
       }
-      case "made":
+      case "made": {
         // Quiet: many machines would drown out the player's own merges.
-        if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
+        if (e.into >= 0) {
+          const m = this.world.machines[e.into]!;
+          const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
+          this.fx.feed(e.item, e.from, { x: m.x + half, y: m.y + half });
+        } else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
         else this.fx.fly(e.item, e.from, e.to);
         break;
+      }
       case "built":
         audio.play("buy");
         this.fx.pop(e.at, 0.3);

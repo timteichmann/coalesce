@@ -42,8 +42,8 @@ export type GameEvent =
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1), or was thrown away for want of room (machine -1, `to` equal to `from`). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
-  /** A machine finished an item: onto the free tile `to`, or into the container there (container ≥ 0). */
-  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly container: number; readonly found: boolean }
+  /** A machine finished an item: straight into the machine covering `to` (into ≥ 0), into the container there (container ≥ 0), or onto the free tile `to`. */
+  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly into: number; readonly container: number; readonly found: boolean }
   /** The player put an item into a container. */
   | { readonly kind: "stored"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
   /** The player took an item out of a container onto a free tile. */
@@ -520,13 +520,14 @@ function work(w: World, index: number): GameEvent | null {
   }
   if (m.progress < kind.workTicks) m.progress++;
   if (m.progress < kind.workTicks) return null;
-  const out = outputTarget(w, m, kind.size);
+  const out = outputTarget(w, index, kind.size);
   if (!out) return null;
   m.progress = -1;
   const found = w.discover(m.output);
-  if (out.container >= 0) store(w, out.container, m.output);
+  if (out.into >= 0) w.machines[out.into]!.buffer[room(w, out.into, m.output)]!++;
+  else if (out.container >= 0) store(w, out.container, m.output);
   else w.setItem(out.at.x, out.at.y, m.output);
-  return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, container: out.container, found };
+  return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found };
 }
 
 /**
@@ -550,12 +551,20 @@ function edgeTile(m: Machine, size: number, i: number): At {
 
 /**
  * Where a machine's output goes, straight next to its footprint (see
- * edgeTile): into a container there that holds its output or is empty, the
- * first with room. Such a container claims the output: when all of them
- * are full the machine waits rather than drop it on the ground. With no
- * such container, onto the first free tile.
+ * edgeTile): straight into a machine there that uses it and has room, so
+ * machines placed side by side work as a chain. Else into a container
+ * there that holds its output or is empty, the first with room. Such a
+ * container claims the output: when all of them are full the machine
+ * waits rather than drop it on the ground. With no such container, onto
+ * the first free tile.
  */
-function outputTarget(w: World, m: Machine, size: number): { at: At; container: number } | null {
+function outputTarget(w: World, index: number, size: number): { at: At; into: number; container: number } | null {
+  const m = w.machines[index]!;
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    const next = w.machineAt(t.x, t.y);
+    if (next >= 0 && next !== index && room(w, next, m.output) >= 0) return { at: t, into: next, container: -1 };
+  }
   let claimed = false;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
@@ -564,12 +573,12 @@ function outputTarget(w: World, m: Machine, size: number): { at: At; container: 
     const c = w.containers[box]!;
     if (c.count > 0 && c.item !== m.output) continue;
     claimed = true;
-    if (accepts(w, box, m.output)) return { at: t, container: box };
+    if (accepts(w, box, m.output)) return { at: t, into: -1, container: box };
   }
   if (claimed) return null;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
-    if (w.free(t.x, t.y)) return { at: t, container: -1 };
+    if (w.free(t.x, t.y)) return { at: t, into: -1, container: -1 };
   }
   return null;
 }

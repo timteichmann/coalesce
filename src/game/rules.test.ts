@@ -535,6 +535,26 @@ describe("workbenches", () => {
     expect(made[0]).toMatchObject({ item: id("rock:1") });
   });
 
+  it("chain: a machine hands its output straight to a machine beside it that uses it", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
+    build(w, cat.machineId("digger")!, at(1, 1));
+    build(w, bench, at(1, 2)); // right below the digger, where its output would land
+    setBench(w, 1, id("rock:0"), id("rock:0"));
+    // The digger makes one rock:0 a second: the first two go straight into the bench.
+    const first = run(w, ticks(2)).filter((e) => e.kind === "made");
+    expect(first).toMatchObject([
+      { machine: 0, item: id("rock:0"), into: 1, container: -1, to: at(1, 2) },
+      { machine: 0, item: id("rock:0"), into: 1, container: -1, to: at(1, 2) },
+    ]);
+    expect(w.itemAt(mid + 2, mid + 1)).toBe(-1); // nothing on the ground beside the digger
+    // The bench (4 s) takes in one more run while it works; after that the digger's output lands beside it.
+    expect(run(w, ticks(2)).filter((e) => e.kind === "made")).toMatchObject([{ machine: 0, into: 1 }, { machine: 0, into: 1 }]);
+    expect(run(w, ticks(1)).filter((e) => e.kind === "made")).toMatchObject([{ machine: 0, into: -1, container: -1 }]);
+    expect(run(w, ticks(4)).some((e) => e.kind === "made" && e.machine === 1 && e.item === id("rock:1"))).toBe(true);
+  });
+
   it("change their merge only while empty", () => {
     const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
     setBench(w, 0, id("rock:0"), id("rock:0"));
