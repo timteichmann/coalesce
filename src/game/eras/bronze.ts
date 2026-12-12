@@ -21,26 +21,31 @@ export const BRONZE: EraDef = {
   chains: [
     {
       id: "copper",
+      line: "metal",
       names: [msg("copper bead"), msg("copper nugget"), msg("copper lump"), msg("copper bar"), msg("oxhide ingot"), msg("ingot stack"), msg("copper hoard")],
       perk: { kind: "refill", spawners: ["smelter", "coppermine"], text: msg("Smelter and Copper mine refill faster") },
     },
     {
       id: "tin",
+      line: "metal",
       names: [msg("tin sand"), msg("tin pebble"), msg("cassiterite"), msg("tin lump"), msg("tin bar"), msg("tin ingots"), msg("tin trove")],
       perk: { kind: "refill", spawners: ["tinstream", "tinmine"], text: msg("Tin stream and Tin mine refill faster") },
     },
     {
       id: "oak",
+      line: "wood",
       names: [msg("acorn"), msg("oak twig"), msg("oak bough"), msg("oak plank"), msg("oak beam"), msg("beam stack"), msg("sacred oak")],
       perk: { kind: "refill", spawners: ["oakwood", "oakgrove"], text: msg("Oak wood and Oak grove refill faster") },
     },
     {
       id: "flax",
+      line: "textile",
       names: [msg("flax"), msg("flax bundle"), msg("flax sheaf"), msg("linen thread"), msg("linen"), msg("linen bolt"), msg("sail")],
       perk: { kind: "refill", spawners: ["flaxfield", "terrace", "hives"], text: msg("Flax field, Olive terrace and Beehives refill faster") },
     },
     {
       id: "olive",
+      line: "food",
       names: [msg("olive"), msg("olive sprig"), msg("olive bowl"), msg("oil flask"), msg("oil jar"), msg("oil store"), msg("olive grove")],
       perk: { kind: "fuel", text: msg("Fuel gives more energy") },
     },
@@ -56,30 +61,35 @@ export const BRONZE: EraDef = {
     },
     {
       id: "bronze",
+      line: "metal",
       value: 1.5,
       names: [msg("bronze drop"), msg("bronze bead"), msg("bronze bar"), msg("bronze ingot"), msg("bronze sheet"), msg("bronze bell"), msg("great bell")],
       perk: { kind: "speed", machines: ["furnace", "caster"], text: msg("Furnace and Caster work faster") },
     },
     {
       id: "arms",
+      line: "parts",
       value: 1.5,
       names: [msg("awl"), msg("sickle"), msg("hammer"), msg("axe"), msg("sword"), msg("shield"), msg("panoply")],
       perk: { kind: "speed", machines: ["copperminer", "forester", "tinwasher"], text: msg("Copper miner, Forester and Tin washer work faster") },
     },
     {
       id: "wheel",
+      line: "transport",
       value: 1.5,
       names: [msg("wheel disc"), msg("spoked wheel"), msg("axle"), msg("handcart"), msg("cart"), msg("wagon"), msg("caravan")],
       perk: { kind: "speed", machines: ["cart"], text: msg("Carts drive faster") },
     },
     {
       id: "tablets",
+      line: "knowledge",
       value: 1.5,
       names: [msg("clay tablet"), msg("sealed tablet"), msg("tablet stack"), msg("ledger"), msg("archive shelf"), msg("archive"), msg("great library")],
       perk: { kind: "store", text: msg("Camps hold more energy") },
     },
     {
       id: "iron",
+      line: "metal",
       value: 1.5,
       names: [msg("bog ore"), msg("rust lump"), msg("roasted ore"), msg("ore cake"), msg("bloom"), msg("wrought bloom"), msg("First Iron")],
       perk: { kind: "refill", spawners: ["bog"], text: msg("Bog refills faster") },
@@ -93,6 +103,8 @@ export const BRONZE: EraDef = {
     { a: "oak:3", b: "arms:0", out: "wheel:0" },
     { a: "wheel:2", b: "reed:3", out: "wheel:3" },
     { a: "clay:2", b: "reed:0", out: "tablets:0" },
+    // Clay tokens came before writing: a painted figure and a reed stylus make a tablet too.
+    { a: "figures:1", b: "reed:0", out: "tablets:0" },
     { a: "olive:2", b: "pottery:2", out: "olive:3" },
     { a: "honey:2", b: "pottery:1", out: "honey:3" },
     { a: "iron:1", b: "ash:2", out: "iron:2" },
@@ -194,7 +206,7 @@ export const BRONZE: EraDef = {
     {
       id: "loom",
       name: msg("Loom"),
-      inputs: [{ item: "flax:3", count: 2 }],
+      inputs: [{ item: "flax:3", count: 2 }, { item: "wool:2", count: 1 }],
       output: "flax:4",
       time: 3,
       energy: 3,
@@ -226,7 +238,7 @@ export const BRONZE: EraDef = {
       items: [{ item: "wheel:3", count: 1 }],
     },
   ],
-  // Food for camps: olives and honey join berries, herbs and bread.
+  // Food for camps: olives and honey join berries and bread.
   fuel: [
     { chain: "olive", energy: 10 },
     { chain: "honey", energy: 12 },

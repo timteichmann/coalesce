@@ -12,8 +12,17 @@ import type { Msg } from "../engine/i18n.ts";
 /** Levels per chain: 0 (base) to 6, six merge steps. */
 export const LEVELS = 7;
 
+/**
+ * A line: chains of different eras that follow one another, each made from
+ * the one before (machine inputs, recipes, building costs, fuel), so a
+ * chain stays useful after its era. See docs on lines in the design.
+ */
+export type Line = "building" | "wood" | "fuel" | "metal" | "textile" | "food" | "ceramics" | "parts" | "knowledge" | "water" | "transport";
+
 export interface ChainDef {
   readonly id: string;
+  /** The line it belongs to; none for an era-only chain, which may end with its era. */
+  readonly line?: Line;
   /** One name per level, 0 to 6. */
   readonly names: readonly Msg[];
   /** Sale value multiplier; > 1 for chains that start from recipes. */

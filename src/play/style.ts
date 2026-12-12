@@ -15,8 +15,6 @@ export interface EraStyle {
   readonly shadow: string;
   /** Accent for highlights and buttons. */
   readonly accent: string;
-  /** Item whose sprite stands for the era's currency. */
-  readonly coin: string;
   /** Colour of the mist over the wild beyond the land (a palette key). */
   readonly fog: string;
   /** Details that dress panels, buttons and dividers in the era's materials. */
@@ -24,14 +22,14 @@ export interface EraStyle {
 }
 
 const STYLES: Readonly<Record<string, EraStyle>> = {
-  stone: { panel: "c", text: "g", shadow: "a", accent: "l", coin: "shell:0", fog: "5", skin: STONE_SKIN },
+  stone: { panel: "c", text: "g", shadow: "a", accent: "l", fog: "5", skin: STONE_SKIN },
   // Fired clay and brick; a warm grey wood smoke over the wild.
-  fire: { panel: "j", text: "n", shadow: "h", accent: "z", coin: "clay:2", fog: "4", skin: CLAY_SKIN },
+  fire: { panel: "j", text: "n", shadow: "h", accent: "z", fog: "4", skin: CLAY_SKIN },
   // Oak boards bound in bronze, a patina-green accent; a warm haze from the furnaces over the wild.
-  bronze: { panel: "i", text: "B", shadow: "h", accent: "M", coin: "bronze:1", fog: "e", skin: BRONZE_SKIN },
+  bronze: { panel: "i", text: "B", shadow: "h", accent: "M", fog: "e", skin: BRONZE_SKIN },
 };
 
-const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", coin: "shell:0", fog: "5", skin: PLAIN_SKIN };
+const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", fog: "5", skin: PLAIN_SKIN };
 
 export function eraStyle(eraId: string): EraStyle {
   return STYLES[eraId] ?? FALLBACK;

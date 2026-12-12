@@ -7,7 +7,7 @@
 // spawner fails at once with a clear message instead of in play.
 
 import type { Msg } from "../engine/i18n.ts";
-import { LEVELS, type EraDef, type PerkKind } from "./content.ts";
+import { LEVELS, type EraDef, type Line, type PerkKind } from "./content.ts";
 
 /** Items something costs: how many of which item. */
 export interface ItemCost {
@@ -92,6 +92,8 @@ export interface RecipeInfo {
 
 export interface ChainInfo {
   readonly era: number;
+  /** Its line, or null for an era-only chain. */
+  readonly line: Line | null;
   /** Item id of level 0; the chain's levels follow in order. */
   readonly first: number;
   /** What researching with its top item improves, or null. */
@@ -174,14 +176,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
   const price: number[] = [];
   const ids = new Map<string, number>();
   const chainIds = new Set<string>();
-  const chains: { era: number; first: number; perk: PerkInfo | null }[] = [];
+  const chains: { era: number; line: Line | null; first: number; perk: PerkInfo | null }[] = [];
   const chain: number[] = [];
 
   eras.forEach((e, ei) => {
     for (const c of e.chains) {
       if (chainIds.has(c.id)) throw new Error(`chain "${c.id}" defined twice`);
       chainIds.add(c.id);
-      chains.push({ era: ei, first: key.length, perk: null });
+      chains.push({ era: ei, line: c.line ?? null, first: key.length, perk: null });
       if (c.names.length !== LEVELS) throw new Error(`chain "${c.id}" has ${c.names.length} levels, expected ${LEVELS}`);
       for (let l = 0; l < LEVELS; l++) {
         const k = `${c.id}:${l}`;

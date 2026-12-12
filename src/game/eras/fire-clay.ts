@@ -25,16 +25,19 @@ export const FIRE_CLAY: EraDef = {
   chains: [
     {
       id: "clay",
+      line: "ceramics",
       names: [msg("mud"), msg("clay lump"), msg("clay ball"), msg("clay coil"), msg("clay slab"), msg("clay heap"), msg("clay bed")],
       perk: { kind: "speed", machines: ["dryingrack", "clayworker"], text: msg("Drying rack and Clay pit worker work faster") },
     },
     {
       id: "water",
+      line: "water",
       names: [msg("drop"), msg("splash"), msg("puddle"), msg("pool"), msg("pond"), msg("spring"), msg("sacred spring")],
       perk: { kind: "refill", spawners: ["riverbank", "well"], text: msg("Riverbank and Well refill faster") },
     },
     {
       id: "ash",
+      line: "fuel",
       names: [msg("ash"), msg("cinder"), msg("charcoal"), msg("charcoal heap"), msg("charcoal mound"), msg("charcoal stack"), msg("ever-ember")],
       perk: { kind: "speed", machines: ["clamp", "oven", "kiln"], text: msg("Charcoal clamp, Oven and Kiln work faster") },
     },
@@ -45,18 +48,15 @@ export const FIRE_CLAY: EraDef = {
     },
     {
       id: "grain",
+      line: "food",
       names: [msg("seed"), msg("ear"), msg("sheaf"), msg("stook"), msg("field"), msg("terraces"), msg("golden valley")],
       perk: { kind: "refill", spawners: ["wildgrass", "field"], text: msg("Wild grass and Field refill faster") },
     },
     {
       id: "wool",
+      line: "textile",
       names: [msg("wool tuft"), msg("fleece"), msg("yarn"), msg("thread spool"), msg("cloth"), msg("rug"), msg("tapestry")],
       perk: { kind: "build", text: msg("Machines cost less") },
-    },
-    {
-      id: "herbs",
-      names: [msg("herb leaf"), msg("sprig"), msg("herb bunch"), msg("herb garland"), msg("herb pouch"), msg("remedy"), msg("healer's chest")],
-      perk: { kind: "refill", spawners: ["pasture", "saltflat", "greenhill"], text: msg("Pasture, Salt flat and Green hill refill faster") },
     },
     {
       id: "salt",
@@ -65,30 +65,35 @@ export const FIRE_CLAY: EraDef = {
     },
     {
       id: "pottery",
+      line: "ceramics",
       value: 1.5,
       names: [msg("pinch pot"), msg("bowl"), msg("jug"), msg("jar"), msg("amphora"), msg("jar row"), msg("great urn")],
       perk: { kind: "capacity", text: msg("Containers hold more") },
     },
     {
       id: "brick",
+      line: "building",
       value: 1.5,
       names: [msg("mud brick"), msg("brick"), msg("brick row"), msg("wall"), msg("house"), msg("courtyard"), msg("walled town")],
       perk: { kind: "speed", machines: ["brickmould", "wheel", "crusher"], text: msg("Brick mould, Potter's wheel and Ore crusher work faster") },
     },
     {
       id: "bread",
+      line: "food",
       value: 1.5,
       names: [msg("flour"), msg("dough"), msg("flatbread"), msg("loaf"), msg("bread basket"), msg("oven batch"), msg("feast bread")],
       perk: { kind: "speed", machines: ["pebblepile", "twigpile", "ropewalk", "quern"], text: msg("Pebble pile, Twig pile, Rope walk and Quern work faster") },
     },
     {
       id: "figures",
+      line: "knowledge",
       value: 1.5,
       names: [msg("clay figure"), msg("painted figure"), msg("idol"), msg("shrine"), msg("altar"), msg("temple"), msg("ziggurat")],
       perk: { kind: "double", text: msg("Machines may make two items") },
     },
     {
       id: "ore",
+      line: "metal",
       value: 1.5,
       names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
       perk: { kind: "refill", spawners: ["greenhill"], text: msg("Green hill refills faster") },
@@ -103,7 +108,6 @@ export const FIRE_CLAY: EraDef = {
     { a: "clay:1", b: "ochre:1", out: "figures:0" },
     { a: "figures:0", b: "ochre:2", out: "figures:1" },
     { a: "wool:1", b: "wood:1", out: "wool:2" },
-    { a: "herbs:2", b: "pottery:1", out: "herbs:4" },
     { a: "ore:2", b: "ash:2", out: "ore:4" },
     { a: "ore:4", b: "pottery:3", out: "ore:5" },
     { a: "water:2", b: "salt:1", out: "salt:2" },
@@ -137,7 +141,7 @@ export const FIRE_CLAY: EraDef = {
       id: "pasture",
       name: msg("Pasture"),
       plan: msg("Pasture plan"),
-      spawns: [{ item: "wool:0", weight: 60 }, { item: "herbs:0", weight: 40 }],
+      spawns: [{ item: "wool:0", weight: 60 }, { item: "wool:1", weight: 40 }],
       stock: 8,
       refill: 3,
     },
@@ -278,7 +282,6 @@ export const FIRE_CLAY: EraDef = {
   // Fuel: food for camps, energy of level 0, doubling per level. [proposal: numbers]
   fuel: [
     { chain: "berries", energy: 4 },
-    { chain: "herbs", energy: 6 },
     { chain: "bread", energy: 8 },
   ],
   // Machines put what they make into a jar next to them and stop when it is full. [proposal: numbers]

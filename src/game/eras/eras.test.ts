@@ -21,6 +21,31 @@ describe("eras", () => {
     expect(cat.machines.some((m) => m.store > 0)).toBe(true);
   });
 
+  it("keep era-only chains (no line) to three per era at most", () => {
+    const eraOnly = cat.eras.map((_, e) => cat.chains.filter((c) => c.era === e && !c.line).length);
+    expect(eraOnly.every((n) => n <= 3)).toBe(true);
+  });
+
+  it("use every chain of a line in a later era (but the last era's, for now)", () => {
+    // Where each chain's items are used, by the era of the use.
+    const later = cat.chains.map(() => false);
+    const use = (item: number, era: number) => {
+      const c = cat.chain[item]!;
+      if (c >= 0 && era > cat.chains[c]!.era) later[c] = true;
+    };
+    for (const r of cat.recipes) for (const i of [r.a, r.b]) use(i, r.era);
+    for (const m of cat.machines) for (const i of [...m.inputs, ...m.items.map((c) => c.item)]) use(i, m.era);
+    for (const k of cat.containers) for (const c of [...k.items, ...k.upgradeItems.flat()]) use(c.item, k.era);
+    cat.foundation.forEach((f, e) => f >= 0 && use(f, e));
+    cat.chains.forEach((c, i) => {
+      // Fuel burns in every later era; an era's goal turns into the next one's spawner.
+      if (cat.fuel[c.first]! > 0 || cat.chain[cat.goal[c.era]!] === i) later[i] = true;
+    });
+    const last = cat.eras.length - 1;
+    const dead = cat.chains.flatMap((c, i) => (c.line && c.era < last && !later[i] ? [cat.key[c.first]!] : []));
+    expect(dead).toEqual([]);
+  });
+
   it("give every chain a perk for researching with its top item", () => {
     expect(cat.chains.filter((c) => !c.perk).map((c) => cat.key[c.first])).toEqual([]);
   });

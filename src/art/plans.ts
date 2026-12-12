@@ -145,17 +145,6 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "..1.1..1..",
     "..1.1..1..",
   ]),
-  // A shell above waves.
-  "plan:tidepool": hide([
-    "...rrr....",
-    "..r.r.r...",
-    "..rrrrr...",
-    "...r.r....",
-    "..........",
-    "1..1..1..1",
-    ".11.11.11.",
-    "..........",
-  ]),
   // A stepped cliff with bands of ochre.
   "plan:redcliff": hide([
     "1111......",
