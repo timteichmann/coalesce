@@ -13,6 +13,7 @@ import { coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
+import { Reveal } from "../engine/reveal.ts";
 import { Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
 import { containerItems, containerPrice, containerUnlocked, itemsHeld, machineItems, machinePrice, machineUnlocked, missingItem } from "../game/rules.ts";
@@ -42,6 +43,8 @@ const MAX_SHARE = 0.62;
 export class BuildDrawer {
   open = false;
   readonly scroller = new Scroller();
+  /** Sliding in and out. */
+  readonly reveal = new Reveal();
   vertical = false;
   /** Where the drawer is on screen, set by layout(). */
   x = 0;
@@ -104,6 +107,17 @@ export class BuildDrawer {
     return false;
   }
 
+  /** Moves a glide and the sliding in or out on. */
+  update(dt: number): void {
+    this.scroller.update(dt);
+    this.reveal.follow(this.open, dt);
+  }
+
+  /** Whether the cards glide or the drawer slides. */
+  get busy(): boolean {
+    return this.scroller.busy || this.reveal.busy;
+  }
+
   /** How far the cards are scrolled, in whole pixels. */
   get scroll(): number {
     return Math.round(this.scroller.pos);
@@ -117,7 +131,15 @@ export class BuildDrawer {
 
   draw(g: Gfx, style: EraStyle, w: World, actions: DrawerActions): void {
     this.hits = [];
-    if (!this.open) return;
+    const r = this.reveal;
+    if (!r.visible) return;
+    // Slides out from the bottom edge (the right edge in landscape), and back in as it shuts.
+    const away = 1 - r.amount();
+    g.layer(this.vertical ? away * this.w : 0, this.vertical ? 0 : away * this.h, 1, () => this.drawCards(g, style, w, actions));
+    if (!this.open) this.hits = [];
+  }
+
+  private drawCards(g: Gfx, style: EraStyle, w: World, actions: DrawerActions): void {
     const text = { key: style.text, shadow: style.shadow };
     framePanel(g, style, this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1);
     g.text(t("Build"), this.x + 7, this.y + 7, text);

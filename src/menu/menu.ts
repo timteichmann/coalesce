@@ -12,6 +12,7 @@ import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { musicSetting, soundSetting } from "../engine/setting.ts";
+import { Reveal } from "../engine/reveal.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 
 export const SOURCE_URL = "https://github.com/timteichmann/coalesce";
@@ -72,8 +73,13 @@ const GAP = 4;
 /** The page each page's Back button leads to; pages without one close. */
 const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "saves", saves: "main", stats: "main", about: "main" };
 
+/** How far (logical pixels) a menu slides up as it comes in. */
+export const MENU_SLIDE = 14;
+
 export class Menu {
   open = false;
+  /** Coming in and going out. */
+  readonly reveal = new Reveal();
   private page: MenuPage = "main";
   private buttons: Button[] = [];
   private message: string | null = null;
@@ -101,6 +107,11 @@ export class Menu {
     this.open = false;
   }
 
+  /** Moves the coming in or going out on. */
+  update(dt: number): void {
+    this.reveal.follow(this.open, dt);
+  }
+
   /** A back press: up one page, as its Back button would, or shut from the top page. Returns whether it was open. */
   back(): boolean {
     if (!this.open) return false;
@@ -125,8 +136,14 @@ export class Menu {
 
   draw(g: Gfx, style: EraStyle): void {
     this.buttons = [];
-    if (!this.open) return;
-    g.rect(0, 0, g.width, g.height, "0", 0.55);
+    const r = this.reveal;
+    if (!r.visible) return;
+    g.rect(0, 0, g.width, g.height, "0", 0.55 * r.t);
+    // The panel springs up into place, and drops away as it shuts.
+    g.layer(0, (1 - r.amount(true)) * MENU_SLIDE, r.alpha, () => this.drawPanel(g, style));
+  }
+
+  private drawPanel(g: Gfx, style: EraStyle): void {
     const items = this.items();
     const lines = this.lines();
     const rows = this.page === "stats" ? this.statRows() : this.page === "resources" ? this.resourceRows() : this.page === "declutter" ? this.declutterRows() : [];

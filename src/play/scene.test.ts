@@ -25,7 +25,10 @@ function setup(clock: () => number = () => 0, landscape = false): { scene: GameS
   scene.enter(f);
   const canvas = new FakeCanvas(f.deviceW, f.deviceH);
   const ctx = canvas.getContext("2d") as unknown as Draw2D;
-  const draw = () => scene.draw({ ctx, gfx: new Gfx(ctx), fit: f });
+  const draw = () => {
+    scene.settle();
+    scene.draw({ ctx, gfx: new Gfx(ctx), fit: f });
+  };
   const at = (x: number, y: number): PointerAt => ({ x, y, dx: x * f.scale, dy: y * f.scale });
   const cam = (scene as unknown as { cam: { toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
   // A pointer on a tile's centre; for a drag, `lift` world pixels below, so the lifted thing lands on it.
@@ -68,6 +71,24 @@ describe("the build drawer", () => {
     expect(world.currencies[1]).toBe(500 - world.cat.containers[0]!.price);
     expect(drawer.open).toBe(false);
     expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: jar.x, y: jar.y });
+  });
+
+  it("keeps the loop awake while it slides in and out, and takes no taps once shut", () => {
+    const { scene, f, draw, at } = setup();
+    const drawer = openDrawer(scene, f, draw, at);
+    const close = drawer.hits[0]!;
+    const p = at(close.x + close.w / 2, close.y + close.h / 2);
+    scene.pointerDown(p);
+    scene.pointerUp(p);
+    expect(drawer.open).toBe(false);
+    scene.update(0.02);
+    expect(scene.animating()).toBe(true);
+    // Still drawn while it slides away, but nothing in it can be pressed.
+    const ctx = new FakeCanvas(f.deviceW, f.deviceH).getContext("2d") as unknown as Draw2D;
+    scene.draw({ ctx, gfx: new Gfx(ctx), fit: f });
+    expect(drawer.hits).toHaveLength(0);
+    for (let i = 0; i < 30; i++) scene.update(1 / 60);
+    expect((scene as unknown as { drawer: { busy: boolean } }).drawer.busy).toBe(false);
   });
 
   it("scrolls, without buying, when a drag starts on a Buy button", () => {

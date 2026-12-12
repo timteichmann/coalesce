@@ -9,7 +9,9 @@ import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
+import { Reveal } from "../engine/reveal.ts";
 import { Scroller } from "../engine/scroller.ts";
+import { MENU_SLIDE } from "../menu/menu.ts";
 import { benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { ARROW } from "../art/icons.ts";
@@ -30,6 +32,10 @@ export class BenchPicker {
   /** The workbench being set, or -1 when closed. */
   machine = -1;
   private readonly scroller = new Scroller();
+  /** Coming in and going out. */
+  readonly reveal = new Reveal();
+  /** The workbench last shown, drawn while the picker goes out. */
+  private last = -1;
   private contentH = 0;
   private viewH = 0;
   private rows: Row[] = [];
@@ -56,6 +62,7 @@ export class BenchPicker {
 
   show(machine: number): void {
     this.machine = machine;
+    this.last = machine;
     this.scroller.reset();
   }
 
@@ -102,14 +109,15 @@ export class BenchPicker {
     this.scroller.wheel(steps);
   }
 
-  /** Moves a glide on. */
+  /** Moves a glide and the coming in or going out on. */
   update(dt: number): void {
     this.scroller.update(dt);
+    this.reveal.follow(this.open, dt);
   }
 
-  /** Whether the list is gliding. */
+  /** Whether the list glides or the picker comes in or goes out. */
   get busy(): boolean {
-    return this.scroller.busy;
+    return this.scroller.busy || this.reveal.busy;
   }
 
   /** How far the list is scrolled, in whole pixels. */
@@ -119,9 +127,17 @@ export class BenchPicker {
 
   draw(g: Gfx, style: EraStyle, w: World): void {
     this.rows = [];
-    if (!this.open) return;
+    const r = this.reveal;
+    const current = w.machines[this.open ? this.machine : this.last];
+    if (!r.visible || !current) return;
+    g.rect(0, 0, g.width, g.height, "0", 0.55 * r.t);
+    // Springs up into place like the menu, and drops away as it shuts.
+    g.layer(0, (1 - r.amount(true)) * MENU_SLIDE, r.alpha, () => this.drawList(g, style, w, current));
+    if (!this.open) this.rows = [];
+  }
+
+  private drawList(g: Gfx, style: EraStyle, w: World, current: World["machines"][number]): void {
     const text = { key: style.text, shadow: style.shadow };
-    g.rect(0, 0, g.width, g.height, "0", 0.55);
     const merges: [number, number][] = [[-1, -1], ...benchMerges(w)];
     const pw = Math.min(g.width - 8, 190);
     const px = Math.floor((g.width - pw) / 2);
@@ -140,7 +156,6 @@ export class BenchPicker {
     this.contentH = merges.length * ROW;
     this.scroller.setRange(this.contentH, this.viewH);
     this.box = { x: px + 5, y: top, w: pw - 10, h: this.viewH };
-    const current = w.machines[this.machine]!;
     g.clip(px + 5, top, pw - 10, this.viewH, () => {
       merges.forEach(([a, b], i) => {
         const y = top + i * ROW - this.scroll;

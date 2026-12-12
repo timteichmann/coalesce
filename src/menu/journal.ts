@@ -16,6 +16,7 @@ import type { Gfx } from "../engine/gfx.ts";
 import { REGULAR } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
+import { Reveal } from "../engine/reveal.ts";
 import { Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
@@ -35,6 +36,8 @@ const TAB_H = 13;
 /** Height of a chain's row on the research tab: perk and progress. */
 const PERK_H = 22;
 const FOOTER = 16;
+/** How far (logical pixels) the journal rises as it comes in. */
+const JOURNAL_SLIDE = 24;
 /** Logical pixels a press may move and still be a tap. */
 const SLOP = 3;
 
@@ -60,6 +63,8 @@ export class Journal {
   /** Something new was found since the journal was last opened. */
   unseen = false;
   private readonly scroller = new Scroller();
+  /** Coming in and going out. */
+  readonly reveal = new Reveal();
   private contentH = 0;
   private entries: Entry[] = [];
   /** The tab shown; kept between openings. */
@@ -140,14 +145,15 @@ export class Journal {
     this.scroller.wheel(steps);
   }
 
-  /** Moves a glide on. */
+  /** Moves a glide and the coming in or going out on. */
   update(dt: number): void {
     this.scroller.update(dt);
+    this.reveal.follow(this.open, dt);
   }
 
-  /** Whether the list is gliding. */
+  /** Whether the list glides or the journal comes in or goes out. */
   get busy(): boolean {
-    return this.scroller.busy;
+    return this.scroller.busy || this.reveal.busy;
   }
 
   /** How far the list is scrolled, in whole pixels. */
@@ -158,7 +164,17 @@ export class Journal {
   draw(g: Gfx, style: EraStyle, world: World): void {
     this.entries = [];
     this.hintBoxes = [];
-    if (!this.open) return;
+    const r = this.reveal;
+    if (!r.visible) return;
+    // The book rises into place, and sinks away as it shuts.
+    g.layer(0, (1 - r.amount(true)) * JOURNAL_SLIDE, r.alpha, () => this.drawBook(g, style, world));
+    if (!this.open) {
+      this.entries = [];
+      this.hintBoxes = [];
+    }
+  }
+
+  private drawBook(g: Gfx, style: EraStyle, world: World): void {
     const text = { key: style.text, shadow: style.shadow };
     const px = 3;
     const py = 16;

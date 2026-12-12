@@ -215,9 +215,12 @@ describe.runIf(process.env["SHOTS"])("shots", () => {
         const canvas = new FakeCanvas(f.deviceW, f.deviceH);
         const ctx = canvas.getContext("2d") as unknown as Draw2D;
         const scenes = new SceneManager(f);
-        scenes.go(make());
+        const scene = make();
+        scenes.go(scene);
         // Enough frames for the chunk layer to bake what it shows.
         for (let i = 0; i < 3; i++) scenes.update(1 / 60);
+        // Menus shown fully in, not part way through coming in.
+        if (scene instanceof GameScene) scene.settle();
         scenes.draw({ ctx, gfx: new Gfx(ctx), fit: f });
         const file = `shots/${name}-${screen.name}.png`;
         writeFileSync(file, encodePng(canvas.width, canvas.height, canvas.data));

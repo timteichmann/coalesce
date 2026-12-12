@@ -264,7 +264,8 @@ export class GameScene implements Scene {
     this.fx.update(dt);
     this.journal.update(dt);
     this.picker.update(dt);
-    this.drawer.scroller.update(dt);
+    this.drawer.update(dt);
+    this.menu.update(dt);
     const animals = mark();
     this.ambient.view = this.cam.visible();
     this.ambient.update(this.clock());
@@ -317,13 +318,21 @@ export class GameScene implements Scene {
   animating(): boolean {
     // Still catching up after a sleep.
     if (this.acc >= TICK) return true;
-    // A list gliding after a flick.
-    if (this.journal.busy || this.picker.busy || this.drawer.scroller.busy) return true;
+    // A list gliding after a flick, or a menu or the drawer coming in or going out.
+    if (this.journal.busy || this.picker.busy || this.drawer.busy || this.menu.reveal.busy) return true;
     if (this.menu.open || this.journal.open || this.picker.open) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock()) || this.eraChange) return true;
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
     return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || !!this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
+  }
+
+  /** Ends every menu's coming in or going out at once (for tests and screenshots, which draw without time passing). */
+  settle(): void {
+    this.menu.reveal.settle(this.menu.open);
+    this.journal.reveal.settle(this.journal.open);
+    this.picker.reveal.settle(this.picker.open);
+    this.drawer.reveal.settle(this.drawer.open);
   }
 
   /** A finger resting on a structure (spawner, container or machine) long enough selects it, showing its panel. */
@@ -1369,16 +1378,17 @@ export class GameScene implements Scene {
     const py = H - PANEL_H;
     let bottom = H;
     this.panelBox = null;
+    const drawerActions = {
+      close: () => {
+        audio.play("button");
+        this.drawer.open = false;
+      },
+      buy: (e: BuildEntry) => this.buy(e),
+    };
     if (this.drawer.open) {
       this.selected = null;
       this.plot = null;
-      this.drawer.draw(gfx, style, w, {
-        close: () => {
-          audio.play("button");
-          this.drawer.open = false;
-        },
-        buy: (e) => this.buy(e),
-      });
+      this.drawer.draw(gfx, style, w, drawerActions);
       bottom = this.drawer.vertical ? H : this.drawer.y;
     } else if (this.selected || this.plot) {
       if (column) {
@@ -1388,6 +1398,8 @@ export class GameScene implements Scene {
         this.panelBox = { x: 0, y: py, w: W, h: PANEL_H };
       }
     }
+    // A shut drawer still slides away over what is beneath.
+    if (!this.drawer.open) this.drawer.draw(gfx, style, w, drawerActions);
     const lifted = this.lifted();
     // The bottom corners' buttons stand on this line.
     const fy = Math.min(bottom, H) - FAB - 4;
