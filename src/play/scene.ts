@@ -148,6 +148,8 @@ export class GameScene implements Scene {
   private gridFade = 0;
   /** Where a lifted thing is dropped to sell it, in logical pixels; null while nothing is lifted. */
   private sellSpot: { x: number; y: number; w: number; h: number } | null = null;
+  /** Where the info panel is on screen while it shows (logical pixels): presses there stay off the map. */
+  private panelBox: { x: number; y: number; w: number; h: number } | null = null;
 
   private readonly menu: Menu;
   private readonly record: (input: StatInput) => void;
@@ -332,6 +334,8 @@ export class GameScene implements Scene {
         return true;
       }
     }
+    const pb = this.panelBox;
+    if (pb && p.x >= pb.x && p.x < pb.x + pb.w && p.y >= pb.y && p.y < pb.y + pb.h) return true;
     if (this.drawer.contains(p)) {
       if (this.drawer.press(p)) return true;
       this.hold = { kind: "build", entry: this.drawer.entryAt(p), start: p, at: p, moved: false, since: this.clock(), placing: false };
@@ -1202,13 +1206,17 @@ export class GameScene implements Scene {
     const panelW = W > H ? Math.min(PANEL_MAX_W, W - FAB - 10) : W;
     const py = H - PANEL_H;
     let bottom = H;
+    this.panelBox = null;
     if (this.drawer.open) {
       this.selected = null;
       this.plot = null;
       this.drawer.draw(gfx, style, w, () => (this.drawer.open = false), () => audio.play("button"));
       bottom = this.drawer.vertical ? H : this.drawer.y;
     } else if (this.selected || this.plot) {
-      if (this.drawPanel(gfx, style, panelW, py)) bottom = W > H ? H : py;
+      if (this.drawPanel(gfx, style, panelW, py)) {
+        bottom = W > H ? H : py;
+        this.panelBox = { x: 0, y: py, w: panelW, h: PANEL_H };
+      }
     }
     const lifted = this.lifted();
     this.sellSpot = null;

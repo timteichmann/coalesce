@@ -78,6 +78,26 @@ describe("the build drawer", () => {
   });
 });
 
+describe("the info panel", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("keeps a press on its background off the map under it", () => {
+    const { scene, world, f, draw, at, tile } = setup();
+    const jar = world.addContainer(0, 64, 62);
+    world.containers[jar]!.item = world.cat.itemId("clay:2")!;
+    world.containers[jar]!.count = 3;
+    draw();
+    scene.pointerDown(tile(64, 62));
+    scene.pointerUp(tile(64, 62));
+    draw();
+    // Below the panel's buttons, in the middle.
+    const p = at(Math.floor(f.width / 2), f.height - 3);
+    scene.pointerDown(p);
+    scene.pointerUp(p);
+    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 64, y: 62 });
+  });
+});
+
 describe("the currency counter", () => {
   beforeAll(() => installFakeCanvas());
 
