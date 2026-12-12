@@ -8,12 +8,12 @@ import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
-import { PLAN_BASE, PLAN_HIDE, planRows } from "./plans.ts";
+import { PLAN_ART } from "./plans.ts";
 import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
 import { STONE_AGE_ART, type ItemArt } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt): Sprite {
   return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);
@@ -67,8 +67,7 @@ export function itemSprite(cat: Catalog, id: number): Sprite {
   let s = items.get(id);
   if (!s) {
     const key = cat.key[id]!;
-    const kind = cat.plan[id]!;
-    const art = kind >= 0 ? planArt(cat, kind) : ITEM_ART[key];
+    const art = ITEM_ART[key];
     if (!art) throw new Error(`no art for item "${key}"`);
     const rows = centred(art.rows);
     let foot = rows.length;
@@ -78,14 +77,6 @@ export function itemSprite(cat: Catalog, id: number): Sprite {
     feet.set(id, foot);
   }
   return s;
-}
-
-/** A plan's art: the shared hide with its spawner's art (or, lacking that, its first item) shaded and drawn small on it. */
-function planArt(cat: Catalog, kind: number): ItemArt {
-  const sp = cat.spawners[kind]!;
-  const own = SPAWNER_ART[sp.key] ?? ITEM_ART[cat.key[sp.items[0]!]!]!;
-  const picture = own.mats.length > 0 ? shadeMask(own.rows, own.mats) : own.rows;
-  return { mats: [], rows: planRows(shadeMask(PLAN_BASE, [PLAN_HIDE]), centred(picture)) };
 }
 
 /** A spawner's own sprite, or null when it uses the platform with its item on top. */
