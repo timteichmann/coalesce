@@ -7,7 +7,8 @@
 // A player who is stuck can buy a hint per era: it shows the two
 // ingredients of a recipe they could make now, the result stays hidden.
 // A second tab shows research: per chain, how many top items went into its
-// perk and what the perk gives now.
+// perk and what the perk gives now; a perk stays hidden until its top item
+// is found.
 // Drag to scroll, tap an entry to read its name.
 
 import { itemSprite, spawnerSprite } from "../art/index.ts";
@@ -289,7 +290,8 @@ export class Journal {
         const tx = left + CELL + 4;
         const tw = left + innerW - 2 - tx;
         // The perk's text on up to two lines, then how far it has grown.
-        const lines = wrap(g, tr(perk.text), tw, REGULAR, 2);
+        // Until its top item is found, the perk stays a secret like the item.
+        const lines = wrap(g, found ? tr(perk.text) : "?", tw, REGULAR, 2);
         const h = PERK_H + (lines.length - 1) * 10;
         if (ry > top - h && ry < top + viewH) {
           this.cell(g, style, itemSprite(cat, id), found, left, ry + Math.floor((h - CELL) / 2));
@@ -299,9 +301,8 @@ export class Journal {
           g.text(done, tx, sy, { ...text, key: style.accent });
           if (n > 0) g.text(percent(perkBonus(perk.step, n)), tx + g.measureText(done) + 6, sy, text);
         }
-        const item = found ? tr(cat.name[id]!) : t("Not found yet");
         const next = t("next {p}", { p: percent(perk.step / (n + 1)) });
-        this.entries.push({ x: left, y: ry, w: innerW, h, label: `${item}: ${next}` });
+        this.entries.push({ x: left, y: ry, w: innerW, h, label: found ? `${tr(cat.name[id]!)}: ${next}` : t("Not found yet") });
         y += h;
       }
       y += 6;
