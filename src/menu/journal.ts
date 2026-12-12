@@ -6,25 +6,41 @@
 // recipes (merges of two different items) appear once they have been made.
 // A player who is stuck can buy a hint per era: it shows the two
 // ingredients of a recipe they could make now, the result stays hidden.
+// A second tab shows research: per chain, how many top items went into its
+// perk and what the perk gives now.
 // Drag to scroll, tap an entry to read its name.
 
 import { itemSprite, spawnerSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
+import { REGULAR } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
 import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
 import { hintPrice, nextHint } from "../game/rules.ts";
-import type { World } from "../game/world.ts";
+import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
+import { clip, wrap } from "../play/widgets.ts";
 
 const CELL = 18;
 const RECIPE_W = 78;
 const HEADER = 19;
+const TAB_H = 13;
+/** Height of a chain's row on the research tab: perk and progress. */
+const PERK_H = 22;
 const FOOTER = 16;
 /** Logical pixels a press may move and still be a tap. */
 const SLOP = 3;
+
+export type JournalTab = "chains" | "research";
+
+const TABS: readonly JournalTab[] = ["chains", "research"];
+
+/** A bonus as a percentage with at most one decimal, e.g. "+18.3 %". */
+function percent(b: number): string {
+  return `+${Math.round(b * 1000) / 10} %`;
+}
 
 interface Entry {
   x: number;
@@ -42,7 +58,10 @@ export class Journal {
   private contentH = 0;
   private viewH = 0;
   private entries: Entry[] = [];
+  /** The tab shown; kept between openings. */
+  tab: JournalTab = "chains";
   private closeBox = { x: 0, y: 0, w: 0, h: 0 };
+  private tabBoxes: { x: number; y: number; w: number; h: number; tab: JournalTab }[] = [];
   /** Hint buttons drawn this frame, by era. */
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
   private press: { y: number; scroll: number; moved: boolean; start: PointerAt } | null = null;
@@ -68,6 +87,16 @@ export class Journal {
     if (p.x >= c.x && p.x < c.x + c.w && p.y >= c.y && p.y < c.y + c.h) {
       this.click();
       this.open = false;
+      return true;
+    }
+    const tb = this.tabBoxes.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
+    if (tb) {
+      if (tb.tab !== this.tab) {
+        this.click();
+        this.tab = tb.tab;
+        this.scroll = 0;
+        this.label = null;
+      }
       return true;
     }
     this.press = { y: p.y, scroll: this.scroll, moved: false, start: p };
@@ -112,7 +141,6 @@ export class Journal {
     this.entries = [];
     this.hintBoxes = [];
     if (!this.open) return;
-    const cat = world.cat;
     const text = { key: style.text, shadow: style.shadow };
     const px = 3;
     const py = 16;
@@ -127,77 +155,28 @@ export class Journal {
     buttonPanel(g, style, cb.x, cb.y, cb.w, cb.h);
     g.text("×", cb.x + cb.w / 2, cb.y + 3, { ...text, align: "center" });
 
-    const top = py + HEADER;
-    const viewH = ph - HEADER - FOOTER - 2;
+    // Tabs: the chosen one raised, the others sunk in.
+    this.tabBoxes = [];
+    let tx = px + 6;
+    const ty = py + HEADER;
+    for (const tab of TABS) {
+      const label = tab === "chains" ? t("Chains") : t("Research");
+      const tw = g.measureText(label) + 12;
+      if (tab === this.tab) buttonPanel(g, style, tx, ty, tw, TAB_H);
+      else g.panel(tx, ty, tw, TAB_H, style.panel, "inset");
+      g.text(label, tx + tw / 2, ty + 3, { ...text, align: "center", alpha: tab === this.tab ? 1 : 0.7 });
+      this.tabBoxes.push({ x: tx, y: ty, w: tw, h: TAB_H, tab });
+      tx += tw + 3;
+    }
+
+    const top = ty + TAB_H + 4;
+    const viewH = py + ph - FOOTER - 2 - top;
     this.viewH = viewH;
     const left = px + 6;
     const innerW = pw - 14;
     let y = 0;
     g.clip(left, top, innerW, viewH, () => {
-      for (let era = 0; era <= world.era; era++) {
-        const chains = cat.chains.filter((c) => c.era === era);
-        const recipes = cat.recipes.filter((r) => r.era === era);
-        let found = 0;
-        for (const c of chains) for (let l = 0; l < LEVELS; l++) found += world.discovered[c.first + l]!;
-        const made = recipes.filter((r) => world.recipes.has(r.key));
-        const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
-
-        // Era header with progress.
-        const sy = top + y - this.scroll;
-        g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent });
-        g.text(`${found}/${chains.length * LEVELS}`, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
-        y += 13;
-
-        // Chains: seven levels per row.
-        const rowW = LEVELS * CELL;
-        const cx = left + Math.floor((innerW - rowW) / 2);
-        for (const c of chains) {
-          const ry = top + y - this.scroll;
-          for (let l = 0; l < LEVELS; l++) {
-            const id = c.first + l;
-            const x = cx + l * CELL;
-            if (ry > top - CELL && ry < top + viewH) this.cell(g, style, itemSprite(cat, id), world.discovered[id] === 1, x, ry);
-            this.entries.push({
-              x,
-              y: ry,
-              w: CELL,
-              h: CELL,
-              label: world.discovered[id] ? `${tr(cat.name[id]!)}, ${t("level {n}", { n: l })}` : t("Not found yet"),
-            });
-          }
-          y += CELL;
-        }
-
-        // Recipes found, in as many columns as fit.
-        y += 4;
-        g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent });
-        if (nextHint(world, era)) {
-          // A hint button at the right of the heading, with its price.
-          const label = t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) });
-          const bw = g.measureText(label) + 12;
-          const bx = left + innerW - bw - 1;
-          const by = top + y - this.scroll - 3;
-          const afford = world.currencies[era]! >= hintPrice(world, era);
-          if (by > top - 14 && by < top + viewH) {
-            buttonPanel(g, style, bx, by, bw, 13);
-            g.text(label, bx + bw / 2, by + 3, { ...text, align: "center", alpha: afford ? 1 : 0.6 });
-            if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
-          }
-        }
-        y += 12;
-        const cols = Math.max(1, Math.floor(innerW / RECIPE_W));
-        const colX = left + Math.floor((innerW - cols * RECIPE_W) / 2);
-        // Made recipes first, then hinted ones with their result hidden.
-        const shown = [...made, ...hinted];
-        shown.forEach((r, i) => {
-          const known = i < made.length;
-          const rx = colX + (i % cols) * RECIPE_W;
-          const ry = top + y + Math.floor(i / cols) * CELL - this.scroll;
-          if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry, known);
-          this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known) });
-        });
-        y += Math.ceil(shown.length / cols) * CELL + 8;
-      }
+      y = this.tab === "chains" ? this.drawChains(g, style, world, left, top, innerW, viewH) : this.drawResearch(g, style, world, left, top, innerW, viewH);
     });
     this.contentH = y;
     this.setScroll(this.scroll);
@@ -213,7 +192,121 @@ export class Journal {
     // Footer: the tapped entry.
     const fy = py + ph - FOOTER;
     g.rect(px + 5, fy - 1, pw - 10, 1, style.shadow, 0.5);
-    g.text(this.label ?? t("Tap an entry to read it"), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
+    g.text(clip(g, this.label ?? t("Tap an entry to read it"), pw - 12), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
+  }
+
+  /** The discovery tab: per era its chains, then its recipes. Returns the content's height. */
+  private drawChains(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
+    const cat = world.cat;
+    const text = { key: style.text, shadow: style.shadow };
+    let y = 0;
+    for (let era = 0; era <= world.era; era++) {
+      const chains = cat.chains.filter((c) => c.era === era);
+      const recipes = cat.recipes.filter((r) => r.era === era);
+      let found = 0;
+      for (const c of chains) for (let l = 0; l < LEVELS; l++) found += world.discovered[c.first + l]!;
+      const made = recipes.filter((r) => world.recipes.has(r.key));
+      const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
+
+      // Era header with progress.
+      const sy = top + y - this.scroll;
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent });
+      g.text(`${found}/${chains.length * LEVELS}`, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      y += 13;
+
+      // Chains: seven levels per row.
+      const rowW = LEVELS * CELL;
+      const cx = left + Math.floor((innerW - rowW) / 2);
+      for (const c of chains) {
+        const ry = top + y - this.scroll;
+        for (let l = 0; l < LEVELS; l++) {
+          const id = c.first + l;
+          const x = cx + l * CELL;
+          if (ry > top - CELL && ry < top + viewH) this.cell(g, style, itemSprite(cat, id), world.discovered[id] === 1, x, ry);
+          this.entries.push({
+            x,
+            y: ry,
+            w: CELL,
+            h: CELL,
+            label: world.discovered[id] ? `${tr(cat.name[id]!)}, ${t("level {n}", { n: l })}` : t("Not found yet"),
+          });
+        }
+        y += CELL;
+      }
+
+      // Recipes found, in as many columns as fit.
+      y += 4;
+      g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent });
+      if (nextHint(world, era)) {
+        // A hint button at the right of the heading, with its price.
+        const label = t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) });
+        const bw = g.measureText(label) + 12;
+        const bx = left + innerW - bw - 1;
+        const by = top + y - this.scroll - 3;
+        const afford = world.currencies[era]! >= hintPrice(world, era);
+        if (by > top - 14 && by < top + viewH) {
+          buttonPanel(g, style, bx, by, bw, 13);
+          g.text(label, bx + bw / 2, by + 3, { ...text, align: "center", alpha: afford ? 1 : 0.6 });
+          if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
+        }
+      }
+      y += 12;
+      const cols = Math.max(1, Math.floor(innerW / RECIPE_W));
+      const colX = left + Math.floor((innerW - cols * RECIPE_W) / 2);
+      // Made recipes first, then hinted ones with their result hidden.
+      const shown = [...made, ...hinted];
+      shown.forEach((r, i) => {
+        const known = i < made.length;
+        const rx = colX + (i % cols) * RECIPE_W;
+        const ry = top + y + Math.floor(i / cols) * CELL - this.scroll;
+        if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry, known);
+        this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known) });
+      });
+      y += Math.ceil(shown.length / cols) * CELL + 8;
+    }
+    return y;
+  }
+
+  /** The research tab: per era each chain with a perk, its top item, what the perk does and how far it has grown. Returns the content's height. */
+  private drawResearch(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
+    const cat = world.cat;
+    const text = { key: style.text, shadow: style.shadow };
+    let y = 0;
+    for (let era = 0; era <= world.era; era++) {
+      const chains = cat.chains.map((c, i) => ({ c, i })).filter(({ c }) => c.era === era && c.perk !== null);
+      if (chains.length === 0) continue;
+      const given = chains.reduce((n, { i }) => n + world.research[i]!, 0);
+      const sy = top + y - this.scroll;
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent });
+      g.text(t("{n} researched", { n: given }), left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      y += 13;
+      for (const { c, i } of chains) {
+        const perk = c.perk!;
+        const id = c.first + LEVELS - 1;
+        const found = world.discovered[id] === 1;
+        const n = world.research[i]!;
+        const ry = top + y - this.scroll;
+        const tx = left + CELL + 4;
+        const tw = left + innerW - 2 - tx;
+        // The perk's text on up to two lines, then how far it has grown.
+        const lines = wrap(g, tr(perk.text), tw, REGULAR, 2);
+        const h = PERK_H + (lines.length - 1) * 10;
+        if (ry > top - h && ry < top + viewH) {
+          this.cell(g, style, itemSprite(cat, id), found, left, ry + Math.floor((h - CELL) / 2));
+          lines.forEach((line, k) => g.text(line, tx, ry + 2 + k * 10, { ...text, alpha: n > 0 ? 1 : 0.7 }));
+          const sy = ry + 2 + lines.length * 10;
+          const done = n > 0 ? t("{n} researched", { n }) : t("None yet");
+          g.text(done, tx, sy, { ...text, key: style.accent });
+          if (n > 0) g.text(percent(perkBonus(perk.step, n)), tx + g.measureText(done) + 6, sy, text);
+        }
+        const item = found ? tr(cat.name[id]!) : t("Not found yet");
+        const next = t("next {p}", { p: percent(perk.step / (n + 1)) });
+        this.entries.push({ x: left, y: ry, w: innerW, h, label: `${item}: ${next}` });
+        y += h;
+      }
+      y += 6;
+    }
+    return y;
   }
 
   private cell(g: Gfx, style: EraStyle, s: Sprite, known: boolean, x: number, y: number): void {

@@ -66,6 +66,24 @@ function journalHint(): Scene {
   return scene;
 }
 
+/** The journal's research tab: a few top items researched, some chains' top items not found yet. */
+function journalResearch(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const cat = world.cat;
+  const top = (chain: string) => cat.chains.findIndex((c) => cat.key[c.first]!.startsWith(`${chain}:`));
+  for (const [chain, n] of [["stone", 3], ["wood", 1], ["tools", 2]] as const) {
+    const i = top(chain);
+    world.discover(cat.chains[i]!.first + 6);
+    for (let k = 0; k < n; k++) world.researchChain(i);
+  }
+  world.discover(cat.chains[top("flint")]!.first + 6);
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  const journal = (scene as unknown as { journal: { show(): void; tab: string } }).journal;
+  journal.show();
+  journal.tab = "research";
+  return scene;
+}
+
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
 function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | MenuPage): () => Scene {
   return () => {
@@ -160,6 +178,7 @@ const SCENES: Record<string, () => Scene> = {
   title: () => new TitleScene(),
   game: startedGame(),
   "journal-hint": journalHint,
+  "journal-research": journalResearch,
   "menu-stats": startedGame("stats"),
   "menu-reset": startedGame("reset"),
   "menu-about": startedGame("about"),
