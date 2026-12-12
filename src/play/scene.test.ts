@@ -447,3 +447,57 @@ describe("a back press", () => {
     expect((scene as unknown as Inner).toast?.text).toBe("Back again to leave");
   });
 });
+
+describe("a drag that starts just beside something", () => {
+  beforeAll(() => installFakeCanvas());
+
+  /** Three free tiles in a row on owned land, with an item put on the first. */
+  function withItem() {
+    const s = setup();
+    const w = s.world;
+    let x = 0;
+    let y = 0;
+    search: for (y = 0; y < 128; y++) for (x = 0; x < 126; x++) if (w.free(x, y) && w.free(x + 1, y) && w.free(x + 2, y)) break search;
+    w.setItem(x, y, 0);
+    s.draw();
+    const cam = (s.scene as unknown as { cam: { x: number; toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
+    /** A pointer on world pixel (wx, wy). */
+    const point = (wx: number, wy: number): PointerAt => {
+      const dx = cam.toScreenX(wx);
+      const dy = cam.toScreenY(wy);
+      return { x: dx / s.f.scale, y: dy / s.f.scale, dx, dy };
+    };
+    return { ...s, x, y, cam, point };
+  }
+
+  it("lifts the item when the press lands on the empty tile just past its edge", () => {
+    const s = withItem();
+    // 2 world pixels into the empty tile right of the item.
+    s.scene.pointerDown(s.point((s.x + 1) * 16 + 2, s.y * 16 + 8));
+    s.scene.pointerMove(s.tile(s.x + 2, s.y, 10));
+    s.scene.pointerUp(s.tile(s.x + 2, s.y, 10));
+    expect(s.world.itemAt(s.x, s.y)).toBe(-1);
+    expect(s.world.itemAt(s.x + 2, s.y)).toBe(0);
+  });
+
+  it("pans when the press lands in the middle of the empty tile", () => {
+    const s = withItem();
+    const camX = s.cam.x;
+    const from = s.tile(s.x + 1, s.y);
+    s.scene.pointerDown(from);
+    const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
+    s.scene.pointerMove(to);
+    s.scene.pointerUp(to);
+    expect(s.cam.x).toBeGreaterThan(camX);
+    expect(s.world.itemAt(s.x, s.y)).toBe(0);
+  });
+
+  it("stays a tap on the empty tile when it doesn't move", () => {
+    const s = withItem();
+    const p = s.point((s.x + 1) * 16 + 2, s.y * 16 + 8);
+    s.scene.pointerDown(p);
+    s.scene.pointerUp(p);
+    expect((s.scene as unknown as { selected: unknown }).selected).toBeNull();
+    expect(s.world.itemAt(s.x, s.y)).toBe(0);
+  });
+});

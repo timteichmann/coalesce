@@ -14,7 +14,10 @@
 // Dragging anything (an item, spawner, machine or container) onto the sell
 // spot, which stands in for the hammer button while something is lifted,
 // sells it. A structure the player locked in place (with the padlock in its
-// panel's picture) can't be lifted: dragging it pans the map instead. Tapping an item selects it (to sell it); tapping wild land next to yours
+// panel's picture) can't be lifted: dragging it pans the map instead.
+// A drag that starts on an empty tile just beside an item or structure
+// lifts that instead of panning, so a finger that lands a little off its
+// target still gets it; a tap there stays a tap on the empty tile. Tapping an item selects it (to sell it); tapping wild land next to yours
 // offers it for sale. Around the land lies the wild (ground.ts), with
 // animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
@@ -93,6 +96,10 @@ const COIN_TIME = 0.45;
 const LONG_PRESS = 0.4;
 /** Device pixels a press may move and still count as a tap. */
 const TAP_SLOP = 12;
+/** Device pixels a drag may start beside an item or structure and still lift it (about a fingertip's miss). */
+const GRAB_SLOP = 28;
+/** The most world pixels a drag may start beside its target, so the middle of an empty tile always pans. */
+const GRAB_MAX = 4;
 /** World pixels the centre of a lifted item floats above the finger. */
 const LIFT = 10;
 /** Size of a lifted item. */
@@ -109,7 +116,8 @@ type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   /** `long`: a long press opened the structure's panel, so letting go doesn't tap it. */
   | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
-  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number }
+  /** `near`: an item or structure just beside the press, which a drag lifts instead of panning. */
+  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number; near?: At }
   /** A press in the build drawer: a drag scrolls it, a tap presses a button there. */
   | { kind: "build"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
 
@@ -360,8 +368,38 @@ export class GameScene implements Scene {
     const since = this.clock();
     if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false, since };
     else if (w.cell(at.x, at.y) < 0) this.hold = { kind: "structure", from: at, start: p, at: p, moved: false, since };
-    else this.hold = { kind: "pan", start: p, at: p, moved: false, since };
+    else this.hold = { kind: "pan", start: p, at: p, moved: false, since, near: this.nearTarget(p) ?? undefined };
     return true;
+  }
+
+  /**
+   * The item or structure on a tile next to the press, if the press is
+   * within reach of that tile's edge: the nearest one, or null.
+   */
+  private nearTarget(p: PointerAt): At | null {
+    const w = this.world;
+    const wx = this.cam.toWorldX(p.dx);
+    const wy = this.cam.toWorldY(p.dy);
+    const reach = Math.min(GRAB_SLOP / this.cam.zoom, GRAB_MAX);
+    const at = this.tileAt(p);
+    let best: At | null = null;
+    let bestD = reach;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = at.x + dx;
+        const y = at.y + dy;
+        if ((dx === 0 && dy === 0) || w.cell(x, y) === 0) continue;
+        // Distance from the press to the tile's square.
+        const ox = Math.max(x * TILE - wx, 0, wx - (x + 1) * TILE);
+        const oy = Math.max(y * TILE - wy, 0, wy - (y + 1) * TILE);
+        const d = Math.hypot(ox, oy);
+        if (d <= bestD) {
+          bestD = d;
+          best = { x, y };
+        }
+      }
+    }
+    return best;
   }
 
   pointerMove(p: PointerAt): void {
@@ -377,6 +415,15 @@ export class GameScene implements Scene {
     }
     if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) {
       h.moved = true;
+      // A drag from just beside an item or structure lifts it.
+      if (h.kind === "pan" && h.near) {
+        // Looked at again: it may have changed since the press (merged by a machine, say).
+        const from = h.near;
+        const cell = this.world.cell(from.x, from.y);
+        const rest = { from, start: h.start, at: h.at, moved: true, since: h.since };
+        if (cell > 0) h = this.hold = { kind: "item", ...rest };
+        else if (cell < 0) h = this.hold = { kind: "structure", ...rest };
+      }
       // A structure locked in place stays put: the drag pans the map, as on the ground.
       if (h.kind === "structure" && this.world.lockedAt(h.from.x, h.from.y)) h = this.hold = { kind: "pan", start: h.start, at: h.at, moved: true, since: h.since };
       else if (h.kind !== "pan") audio.play("pick");
