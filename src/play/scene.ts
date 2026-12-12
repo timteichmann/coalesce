@@ -231,6 +231,7 @@ export class GameScene implements Scene {
   private readonly journal = new Journal(
     () => audio.play("button"),
     (era) => this.apply(buyHint(this.world, era)),
+    (item) => this.info.show({ type: "item", kind: item }),
   );
   private readonly drawer = new BuildDrawer();
   /** The info card, over everything else. */

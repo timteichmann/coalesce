@@ -979,3 +979,47 @@ describe("the world while the loop sleeps", () => {
     expect(rects).toContain(Math.floor((12 * 50) / world.workTicks[world.machines[0]!.kind]!));
   });
 });
+
+describe("the info card", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Hit = { x: number; y: number; w: number; h: number; item?: number };
+  type Inner = {
+    journal: { show(): void; entries: Hit[]; head: Hit[] };
+    info: { open: boolean; subject: { type: string; kind: number } | null };
+  };
+  const press = (s: ReturnType<typeof setup>, b: Hit) => {
+    const p = s.at(b.x + b.w / 2, b.y + b.h / 2);
+    s.scene.pointerDown(p);
+    s.scene.pointerUp(p);
+  };
+
+  it("opens from the journal's footer for a tapped item, over the journal, and a back press shuts it first", () => {
+    const s = setup();
+    const inner = s.scene as unknown as Inner;
+    const item = 0;
+    s.world.discover(item);
+    inner.journal.show();
+    s.draw();
+    press(s, inner.journal.entries.find((e) => e.item === item)!);
+    s.draw();
+    // The badge is the last thing in the head: drawn in the footer after the close button and tabs.
+    press(s, inner.journal.head[inner.journal.head.length - 1]!);
+    expect(inner.info.subject).toEqual({ type: "item", kind: item });
+    expect(s.scene.back()).toBe(true);
+    expect(inner.info.open).toBe(false);
+    expect((s.scene as unknown as { journal: { open: boolean } }).journal.open).toBe(true);
+  });
+
+  it("opens from the selection panel's badge", () => {
+    const s = setup();
+    s.world.setItem(64, 62, 0);
+    (s.scene as unknown as { selected: unknown }).selected = { x: 64, y: 62 };
+    s.draw();
+    const hits = (s.scene as unknown as { buttons: Hit[] }).buttons;
+    // The badge sits on the picture's top-right corner, in the panel at the bottom (the top bar's buttons are as big).
+    const badge = hits.find((b) => b.w === 17 && b.h === 17 && b.y > s.f.height / 2)!;
+    press(s, badge);
+    expect((s.scene as unknown as Inner).info.subject).toEqual({ type: "item", kind: 0 });
+  });
+});

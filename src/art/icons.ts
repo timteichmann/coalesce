@@ -22,6 +22,21 @@ export const BOOK = sprite("icon:book", [
   ".0000000000.",
 ]);
 
+/** Info: the common round blue badge with a white "i" (a dot over a plain stem), lit from the top left. */
+export const INFO = sprite("icon:info", [
+  "...00000...",
+  ".00UUUUT00.",
+  ".0UUU*TTT0.",
+  "0UUUUTTTTT0",
+  "0UUTT*TTTT0",
+  "0UTTT*TTTS0",
+  "0TTTT*TTTS0",
+  "0TTTT*TTSS0",
+  ".0TTT*TSS0.",
+  ".00TSSSS00.",
+  "...00000...",
+]);
+
 /** A lock, shut (the view, or a structure locked in place): brass body, steel shackle. */
 export const LOCK_SHUT = sprite("icon:lock-shut", [
   "..........",

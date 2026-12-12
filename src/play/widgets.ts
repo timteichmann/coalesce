@@ -11,7 +11,7 @@ import { REGULAR, SMALL } from "../engine/font.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { darker } from "../engine/palette.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { CLOSE } from "../art/icons.ts";
+import { CLOSE, INFO } from "../art/icons.ts";
 import { buttonPanel, type EraStyle } from "./style.ts";
 
 export interface Hit {
@@ -137,10 +137,9 @@ export function tickBox(g: Gfx, style: EraStyle, label: string, ticked: boolean,
 /** Side of the small "i" button that opens an info card. */
 export const INFO_SIZE = 11;
 
-/** The small "i" button at (x, y) that opens an info card; it reacts a little beyond its edges, so it is easy to hit. */
-export function infoButton(g: Gfx, style: EraStyle, x: number, y: number, hits: Hit[], run: () => void): void {
-  buttonPanel(g, style, x, y, INFO_SIZE, INFO_SIZE);
-  g.text("i", x + Math.ceil(INFO_SIZE / 2), y + 2, { key: style.text, shadow: style.shadow, align: "center" });
+/** The info badge (a round blue "i") at (x, y) that opens an info card; it reacts a little beyond its edges, so it is easy to hit. */
+export function infoButton(g: Gfx, _style: EraStyle, x: number, y: number, hits: Hit[], run: () => void): void {
+  g.sprite(INFO, x, y);
   const pad = 3;
   hits.push({ x: x - pad, y: y - pad, w: INFO_SIZE + 2 * pad, h: INFO_SIZE + 2 * pad, run });
 }

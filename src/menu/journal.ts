@@ -25,7 +25,7 @@ import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { ButtonPress, TAB_H, clip, closeButton, hitAt, percent, tabs, wrap, type Hit } from "../play/widgets.ts";
+import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, percent, tabs, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -49,6 +49,8 @@ interface Entry {
   w: number;
   h: number;
   label: string;
+  /** The found item it shows, whose info card the footer's badge opens; -1 for none. */
+  item: number;
 }
 
 export class Journal implements Overlay {
@@ -70,19 +72,24 @@ export class Journal implements Overlay {
   /** Hint buttons drawn this frame, by era. */
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
   private label: string | null = null;
+  /** The found item of the tapped entry, or -1. */
+  private item = -1;
   private readonly click: () => void;
   private readonly buyHint: (era: number) => void;
+  private readonly info: (item: number) => void;
 
-  /** `buyHint` buys a hint for an era (the caller tells the player how that went). */
-  constructor(click: () => void, buyHint: (era: number) => void = () => {}) {
+  /** `buyHint` buys a hint for an era (the caller tells the player how that went); `info` opens an item's info card. */
+  constructor(click: () => void, buyHint: (era: number) => void = () => {}, info: (item: number) => void = () => {}) {
     this.click = click;
     this.buyHint = buyHint;
+    this.info = info;
   }
 
   show(): void {
     this.open = true;
     this.unseen = false;
     this.label = null;
+    this.item = -1;
   }
 
   pointerDown(p: PointerAt): boolean {
@@ -97,6 +104,7 @@ export class Journal implements Overlay {
     this.tab = tab;
     this.scroller.reset();
     this.label = null;
+    this.item = -1;
   }
 
   pointerMove(p: PointerAt): void {
@@ -121,6 +129,7 @@ export class Journal implements Overlay {
     }
     const hit = hitAt(this.entries, p);
     this.label = hit ? hit.label : null;
+    this.item = hit ? hit.item : -1;
     if (hit) this.click();
   }
 
@@ -206,10 +215,13 @@ export class Journal implements Overlay {
       const barY = top + ((viewH - barH) * this.scroll) / (this.contentH - viewH);
       g.rect(px + pw - 7, barY, 2, barH, style.accent);
     }
-    // Footer: the tapped entry.
+    // Footer: the tapped entry, with the info badge for a found item.
     const fy = py + ph - FOOTER;
     g.rect(px + 5, fy - 1, pw - 10, 1, style.shadow, 0.5);
-    g.text(clip(g, this.label ?? t("Tap an entry to read it"), pw - 12), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
+    const badge = this.item >= 0 ? INFO_SIZE + 4 : 0;
+    g.text(clip(g, this.label ?? t("Tap an entry to read it"), pw - 12 - 2 * badge), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
+    const item = this.item;
+    if (item >= 0) infoButton(g, style, px + pw - 6 - INFO_SIZE, fy + 1, this.head, () => this.info(item));
   }
 
   /** The discovery tab: per era its chains, then its recipes. Returns the content's height. */
@@ -246,6 +258,7 @@ export class Journal implements Overlay {
             w: CELL,
             h: CELL,
             label: world.discovered[id] ? `${tr(cat.name[id]!)}, ${t("level {n}", { n: l })}` : t("Not found yet"),
+            item: world.discovered[id] ? id : -1,
           });
         }
         y += CELL;
@@ -285,7 +298,7 @@ export class Journal implements Overlay {
         const rx = colX + (i % cols) * pitch;
         const ry = top + y + Math.floor(i / cols) * CELL - this.scroll;
         if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry, known);
-        this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known) });
+        this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known), item: known ? r.out.item : -1 });
       });
       y += Math.ceil(shown.length / cols) * CELL + 8;
     }
@@ -326,7 +339,7 @@ export class Journal implements Overlay {
           if (n > 0) g.text(percent(perkBonus(perk.step, n)), tx + g.measureText(done) + 6, sy, text);
         }
         const next = t("next {p}", { p: percent(perk.step / (n + 1)) });
-        this.entries.push({ x: left, y: ry, w: innerW, h, label: found ? `${tr(cat.name[id]!)}: ${next}` : t("Not found yet") });
+        this.entries.push({ x: left, y: ry, w: innerW, h, label: found ? `${tr(cat.name[id]!)}: ${next}` : t("Not found yet"), item: found ? id : -1 });
         y += h;
       }
       y += 6;
