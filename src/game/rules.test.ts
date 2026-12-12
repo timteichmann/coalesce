@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1659,5 +1659,149 @@ describe("skipping quiet ticks", () => {
     expect(quietTicks(w)).toBe(Infinity);
     w.spawners[0]!.stock = 0;
     expect(quietTicks(w)).toBe(w.refillTicks[w.spawners[0]!.kind]! - w.spawners[0]!.timer);
+  });
+});
+
+describe("carts", () => {
+  // Era one with a cart: 2 tiles a second (10 ticks a tile), 3 tiles ahead, 1 energy a trip.
+  const big = compile(
+    TEST_ERAS.map((e, i) =>
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "cart", name: e.name, inputs: [], cart: { range: 3 }, time: 0.5, energy: 1, price: 1 }] },
+    ),
+  );
+  const cart = big.machineId("cart")!;
+  const box = big.containerId("box")!;
+  const camp = big.machineId("camp")!;
+  const rock = (l: number) => big.itemId(`rock:${l}`)!;
+  const run = (w: World, n: number) => {
+    const out: GameEvent[] = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+  /**
+   * A box at (2, -3) holding two rock:0, a cart below it at (2, -2) facing
+   * down, a camp with energy to its left at (1, -2), and a second box
+   * `dist` tiles ahead of the cart.
+   */
+  function setup(dist = 3): World {
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    buildContainer(w, box, at(2, -3));
+    w.containers[0]!.item = rock(0);
+    w.containers[0]!.count = 2;
+    build(w, cart, at(2, -2));
+    build(w, camp, at(1, -2));
+    w.machines[1]!.energy = 4;
+    buildContainer(w, box, at(2, -2 + dist));
+    return w;
+  }
+
+  it("bring one item at a time from the container behind to a structure ahead, and drive back", () => {
+    const w = setup();
+    const events = run(w, PULL_TICKS);
+    expect(events).toContainEqual(expect.objectContaining({ kind: "pulled", item: rock(0), machine: 0 }));
+    expect(w.machines[0]).toMatchObject({ load: rock(0), dist: 3 });
+    expect(w.machines[1]!.energy).toBe(3);
+    expect(machineStatus(w, 0)).toBe("working");
+    // 3 tiles at 10 ticks: there after 30 ticks.
+    const made = run(w, 30).filter((e) => e.kind === "made");
+    expect(made).toEqual([expect.objectContaining({ item: rock(0), container: 1, to: at(2, 1) })]);
+    expect(w.containers[1]).toMatchObject({ item: rock(0), count: 1 });
+    // And back again before the next trip.
+    run(w, 30);
+    expect(w.machines[0]!.progress).toBe(-1);
+    run(w, PULL_TICKS + 60);
+    expect(w.containers[1]!.count).toBe(2);
+    expect(w.containers[0]!.count).toBe(0);
+    expect(machineStatus(w, 0)).toBe("waiting");
+  });
+
+  it("only set off when the end of the way takes the item, and with energy", () => {
+    const w = setup();
+    w.containers[1]!.item = rock(1);
+    w.containers[1]!.count = 1;
+    run(w, PULL_TICKS * 2);
+    expect(w.machines[0]!.progress).toBe(-1);
+    expect(w.containers[0]!.count).toBe(2);
+    w.containers[1]!.count = 0;
+    w.machines[1]!.energy = 0;
+    run(w, PULL_TICKS * 2);
+    expect(machineStatus(w, 0)).toBe("noEnergy");
+    w.machines[1]!.energy = 1;
+    run(w, PULL_TICKS);
+    expect(w.machines[0]!.load).toBe(rock(0));
+  });
+
+  it("feed a machine ahead and wait at the end until it has room", () => {
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    w.discover(rock(1));
+    w.discover(big.itemId("tool:1")!);
+    buildContainer(w, box, at(2, -3));
+    w.containers[0]!.item = rock(1);
+    w.containers[0]!.count = 2;
+    build(w, cart, at(2, -2));
+    build(w, camp, at(1, -2));
+    w.machines[1]!.energy = 9;
+    build(w, big.machineId("press")!, at(2, 0)); // takes 2 rock:1 + 1 wood:1 a run, holds 2 runs
+    const press = w.machines[2]!;
+    press.buffer[0] = 3;
+    run(w, PULL_TICKS + 20);
+    expect(press.buffer[0]).toBe(4);
+    // Full: it stays home until there is room.
+    run(w, PULL_TICKS + 40);
+    expect(w.machines[0]!.progress).toBe(-1);
+    press.buffer[0] = 3;
+    run(w, PULL_TICKS);
+    expect(w.machines[0]!.load).toBe(rock(1));
+    // Full again while it is on its way: it waits at the end.
+    press.buffer[0] = 4;
+    run(w, 20);
+    expect(machineStatus(w, 0)).toBe("blocked");
+    expect(quietTicks(w)).toBe(Infinity);
+    press.buffer[0] = 0;
+    run(w, 1);
+    expect(press.buffer[0]).toBe(1);
+  });
+
+  it("ignore items lying in the way, but not land the player doesn't own", () => {
+    const w = setup();
+    w.setItem(mid + 2, mid - 1, rock(3));
+    run(w, PULL_TICKS);
+    expect(w.machines[0]!.dist).toBe(3);
+    const far = setup(4); // beyond its range
+    run(far, PULL_TICKS * 3);
+    expect(far.machines[0]!.progress).toBe(-1);
+  });
+
+  it("turn a quarter clockwise, only while home, and show their way as reach", () => {
+    const w = setup();
+    expect(reach(w, at(2, -2))).toEqual(expect.arrayContaining([at(2, 0), at(2, 1)]));
+    expect(turnCart(w, at(2, -2))).toMatchObject({ kind: "turned", dir: 2 });
+    expect(turnCart(w, at(2, -2))).toMatchObject({ dir: 3 });
+    expect(turnCart(w, at(2, -2))).toMatchObject({ dir: 1 });
+    expect(turnCart(w, at(2, -2))).toMatchObject({ dir: 0 });
+    run(w, PULL_TICKS);
+    expect(turnCart(w, at(2, -2))).toMatchObject({ kind: "refused", reason: { why: "busy" } });
+  });
+
+  it("skip quiet ticks to the same world as stepping, and survive a save mid-trip", () => {
+    const a = setup();
+    const b = setup();
+    for (let i = 0; i < 200; i++) {
+      const q = quietTicks(b);
+      if (q > 1 && q < Infinity) {
+        skip(b, q - 1);
+        run(a, q - 1);
+      }
+      step(a);
+      step(b);
+    }
+    expect(b.toSave()).toEqual(a.toSave());
+    const w = setup();
+    run(w, PULL_TICKS + 12);
+    const again = World.fromSave(big, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.machines[0]).toMatchObject({ load: rock(0), dist: 3, progress: w.machines[0]!.progress, dir: 0 });
+    expect(refund(again, at(2, -2))!.money[0]).toBeGreaterThanOrEqual(salePrice(again, rock(0)));
   });
 });

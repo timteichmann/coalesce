@@ -57,6 +57,8 @@ export interface MachineKind {
   readonly energy: number;
   /** For an energy store: the energy it fills up to; 0 for any other machine. */
   readonly store: number;
+  /** For a cart: how many tiles ahead it drives (its workTicks are per tile); 0 for any other machine. */
+  readonly cart: number;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
 }
@@ -303,6 +305,11 @@ export function compile(eras: readonly EraDef[]): Catalog {
         if (!(store > 0)) throw new Error(`${where}: an energy store needs capacity > 0`);
         if (m.workbench || m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: an energy store has no inputs, output or energy use`);
       } else if (!(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
+      const cart = m.cart?.range ?? 0;
+      if (m.cart) {
+        if (!Number.isInteger(cart) || cart < 1) throw new Error(`${where}: a cart needs a range ≥ 1`);
+        if (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0 || (m.size ?? 1) !== 1) throw new Error(`${where}: a cart is 1 × 1 with no inputs or output`);
+      }
       if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
       if (!Number.isInteger(energy) || energy < 0) throw new Error(`${where}: energy must be a whole number ≥ 0`);
@@ -316,7 +323,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       });
       const workbench = m.workbench === true;
       if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
-      if (!workbench && !m.store && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (!workbench && !m.store && !m.cart && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.output === undefined ? -1 : item(m.output, where);
       // The frontier rule: by default a machine opens once the level above its output has been made.
       let unlock = -1;
@@ -337,6 +344,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         size,
         energy,
         store,
+        cart,
         items: costs(m.items, where),
       });
     }

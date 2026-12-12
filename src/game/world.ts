@@ -70,6 +70,12 @@ export interface Machine {
   extra: boolean;
   /** An energy store's stored energy, given to the machines touching it; 0 for other machines. */
   energy: number;
+  /** A cart's heading: 0 down, 1 right, 2 left, 3 up (see CART_DX); 0 for other machines. */
+  dir: number;
+  /** The item a cart carries, or -1. */
+  load: number;
+  /** How many tiles ahead a cart's trip ends (its progress counts ticks there and back); 0 while it is home. */
+  dist: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
 }
@@ -244,6 +250,15 @@ export class World {
       machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.workTicks[kind]!);
       // An energy store may hold more than it fills up to: the last fuel taken in may overshoot.
       machine.energy = k.store > 0 ? m.energy : 0;
+      if (k.cart > 0) {
+        machine.dir = m.dir ?? 0;
+        const load = m.load ? cat.itemId(m.load) : undefined;
+        machine.load = load ?? -1;
+        machine.dist = Math.min(m.dist ?? 0, k.cart);
+        // A trip needs where it ends; without, the cart is home (what it carried stays loaded).
+        machine.progress = machine.dist > 0 ? Math.min(m.progress, 2 * machine.dist * w.workTicks[kind]!) : -1;
+        if (machine.progress < 0) machine.dist = 0;
+      }
       machine.locked = m.locked === true;
     }
     for (const c of s.containers) {
@@ -303,6 +318,9 @@ export class World {
         buffer: [...m.buffer],
         progress: m.progress,
         energy: m.energy,
+        ...(m.dir ? { dir: m.dir } : {}),
+        ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
+        ...(m.dist > 0 ? { dist: m.dist } : {}),
         ...locked(m),
       })),
       containers: this.containers.map((c) => ({
@@ -505,6 +523,9 @@ export class World {
       progress: -1,
       extra: false,
       energy: 0,
+      dir: 0,
+      load: -1,
+      dist: 0,
       locked: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);

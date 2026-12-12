@@ -118,6 +118,8 @@ export interface MachineDef {
   readonly energy?: number;
   /** Makes it an energy store: it takes in fuel from next to it and holds its energy for the machines touching it. */
   readonly store?: StoreDef;
+  /** Makes it a cart (see CartDef); its time is then seconds per tile driven, its energy per trip. */
+  readonly cart?: CartDef;
   /** Price of the first one, in its era's currency. */
   readonly price: number;
   /** Item the player must have made to buy it; by default the level above its output (the frontier rule), none for a workbench. */
@@ -132,6 +134,17 @@ export interface MachineDef {
 export interface StoreDef {
   /** It takes in fuel until it holds this much energy. */
   readonly capacity: number;
+}
+
+/**
+ * A cart: it faces one way, takes one item at a time out of the container
+ * straight behind it and drives it ahead to the first structure in its way,
+ * up to `range` tiles off, that takes it (a machine that uses it, an energy
+ * store it fuels, a container with room for it), then drives back.
+ */
+export interface CartDef {
+  /** How far ahead it drives, in tiles. */
+  readonly range: number;
 }
 
 /** A chain whose items are fuel (food, later e.g. coal): level 0 gives `energy`, each level up twice as much. */

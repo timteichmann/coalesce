@@ -772,6 +772,8 @@ export class GameScene implements Scene {
         return t("Already on your land");
       case "noRoom":
         return r.size > 1 ? t("No free land of its size") : t("No free tile left");
+      case "busy":
+        return t("Wait until it is back");
       case "short": {
         const s = r.short;
         if ("era" in s) return t("Not enough {currency}", { currency: tr(w.cat.eras[s.era]!.currency) });
