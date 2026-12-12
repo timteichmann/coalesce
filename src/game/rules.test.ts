@@ -772,15 +772,44 @@ describe("workbenches", () => {
     expect(run(w, ticks(4)).some((e) => e.kind === "made" && e.machine === 1 && e.item === id("rock:1"))).toBe(true);
   });
 
-  it("change their merge only while empty", () => {
+  it("change their merge any time, putting what they held on the free tiles beside them", () => {
     const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
     setBench(w, 0, id("rock:0"), id("rock:0"));
     w.setItem(mid - 2, mid, id("rock:0"));
     drag(w, at(-2, 0), at(0, 0));
-    expect(setBench(w, 0, id("rock:1"), id("rock:1")).kind).toBe("none");
-    w.machines[0]!.buffer[0] = 0;
-    expect(setBench(w, 0, id("rock:1"), id("rock:1")).kind).toBe("bench");
-    expect(setBench(w, 0, -1, -1)).toMatchObject({ kind: "bench", output: -1 });
+    expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ kind: "bench", output: id("rock:2"), items: [id("rock:0")], to: [at(0, 1)], lost: 0 });
+    expect(w.itemAt(mid, mid + 1)).toBe(id("rock:0"));
+    expect(w.machines[0]!.buffer).toEqual([0]);
+    expect(setBench(w, 0, -1, -1)).toMatchObject({ kind: "bench", output: -1, items: [] });
+  });
+
+  it("give back the inputs of a run in progress, and a finished run's output", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.machines[0]!.buffer[0] = 2;
+    run(w, 1);
+    expect(w.machines[0]!.progress).toBeGreaterThanOrEqual(0);
+    expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ items: [id("rock:0"), id("rock:0")], lost: 0 });
+    expect(w.machines[0]!.progress).toBe(-1);
+    w.machines[0]!.progress = w.workTicks[w.machines[0]!.kind]!;
+    expect(setBench(w, 0, -1, -1)).toMatchObject({ items: [id("rock:2")], lost: 0 });
+  });
+
+  it("throw away what they held when no tile beside them is free", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    for (const t of reach(w, at(0, 0))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
+    w.machines[0]!.buffer[0] = 2;
+    expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ kind: "bench", items: [], lost: 2 });
+    expect(w.machines[0]!.buffer).toEqual([0]);
+  });
+
+  it("keep what they hold when set to the merge they already make", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2");
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.machines[0]!.buffer[0] = 1;
+    expect(setBench(w, 0, id("rock:0"), id("rock:0"))).toMatchObject({ kind: "bench", items: [], lost: 0 });
+    expect(w.machines[0]!.buffer).toEqual([1]);
   });
 
   it("keep their merge through a save", () => {

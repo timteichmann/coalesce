@@ -57,7 +57,8 @@ export type GameEvent =
   /** The player locked (or unlocked) the structure on `at` in place. */
   | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
-  | { readonly kind: "bench"; readonly machine: number; readonly output: number }
+  /** A workbench set to a new merge; what it held went onto the free tiles `to` beside it (`items`, in order), and `lost` more found no room. */
+  | { readonly kind: "bench"; readonly machine: number; readonly output: number; readonly items: readonly number[]; readonly to: readonly At[]; readonly lost: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
   /** The player researched with a top item: its chain's perk grew a step (now `count` items in). */
   | { readonly kind: "researched"; readonly at: At; readonly item: number; readonly chain: number; readonly count: number };
@@ -840,15 +841,43 @@ export function benchMerges(w: World): [number, number][] {
   return out;
 }
 
-/** The player sets a workbench to a merge (or unsets it with -1); only while it is empty and idle. */
+/**
+ * The player sets a workbench to a merge (or unsets it with -1). What it
+ * holds comes out: its inputs, those a run in progress took (its energy
+ * stays spent), and a finished run's output. Each lands on a free tile
+ * straight next to it (see edgeTile); those that find no room are thrown
+ * away. Choosing the merge it is already set to changes nothing.
+ */
 export function setBench(w: World, index: number, a: number, b: number): GameEvent {
   const m = w.machines[index];
   if (!m || !w.cat.machines[m.kind]!.workbench) return NONE;
-  if (m.progress >= 0 || m.buffer.some((n) => n > 0)) return NONE;
   if (a >= 0 && !canMergeOnBench(w, a, b)) return NONE;
+  const keep = a < 0 ? m.a < 0 : (m.a === a && m.b === b) || (m.a === b && m.b === a);
+  if (keep) return { kind: "bench", machine: index, output: m.output, items: NO_IDS, to: NO_TILES, lost: 0 };
+  const held: number[] = [];
+  m.inputs.forEach((id, i) => {
+    for (let n = 0; n < m.buffer[i]!; n++) held.push(id);
+  });
+  if (m.progress >= w.workTicks[m.kind]!) held.push(...(m.extra ? [m.output, m.output] : [m.output]));
+  else if (m.progress >= 0) m.inputs.forEach((id, i) => {
+    for (let n = 0; n < m.counts[i]!; n++) held.push(id);
+  });
   w.setMerge(index, a, b);
-  return { kind: "bench", machine: index, output: m.output };
+  const size = w.cat.machines[m.kind]!.size;
+  const items: number[] = [];
+  const to: At[] = [];
+  for (let i = 0; i < 4 * size && items.length < held.length; i++) {
+    const t = edgeTile(m, size, i);
+    if (!w.free(t.x, t.y)) continue;
+    w.setItem(t.x, t.y, held[items.length]!);
+    items.push(held[items.length]!);
+    to.push(t);
+  }
+  return { kind: "bench", machine: index, output: m.output, items, to, lost: held.length - items.length };
 }
+
+const NO_IDS: readonly number[] = [];
+const NO_TILES: readonly At[] = [];
 
 /** What a machine is doing: unset (a workbench, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store touching it with enough), working, or done with no free tile for its output. */
 export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "blocked";

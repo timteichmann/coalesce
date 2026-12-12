@@ -904,9 +904,13 @@ export class GameScene implements Scene {
         this.fx.pop(e.at, 0.3);
         this.selected = e.at;
         break;
-      case "bench":
-        this.selected = { x: this.world.machines[e.machine]!.x, y: this.world.machines[e.machine]!.y };
+      case "bench": {
+        const m = this.world.machines[e.machine]!;
+        this.selected = { x: m.x, y: m.y };
+        // What it held comes out onto the tiles beside it.
+        e.items.forEach((item, i) => this.fx.fly(item, this.selected!, e.to[i]!));
         break;
+      }
     }
     this.changed();
   }
