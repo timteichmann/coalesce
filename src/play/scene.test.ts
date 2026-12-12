@@ -816,6 +816,66 @@ describe("an item dropped into something", () => {
   });
 });
 
+describe("the info panel and toasts", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Inner = {
+    selected: { x: number; y: number } | null;
+    panelBox: unknown;
+    panelReveal: { visible: boolean; busy: boolean };
+    toast: { text: string } | null;
+    menu: { open: boolean; show(page?: string): void };
+    say(text: string): void;
+  };
+  const drawNow = (scene: GameScene, f: Fit) => {
+    const ctx = new FakeCanvas(f.deviceW, f.deviceH).getContext("2d") as unknown as Draw2D;
+    scene.draw({ ctx, gfx: new Gfx(ctx), fit: f });
+  };
+
+  it("slides the panel away showing what it was about, taking no presses on the way", () => {
+    const { scene, world, f, draw } = setup();
+    const s = scene as unknown as Inner;
+    world.setItem(64, 62, 0);
+    s.selected = { x: 64, y: 62 };
+    draw();
+    expect(s.panelBox).not.toBeNull();
+    expect(scene.back()).toBe(true);
+    scene.update(0.02);
+    expect(scene.animating()).toBe(true);
+    drawNow(scene, f);
+    expect(s.panelReveal.visible).toBe(true);
+    expect(s.panelBox).toBeNull();
+    for (let i = 0; i < 30; i++) scene.update(1 / 60);
+    expect(s.panelReveal.busy).toBe(false);
+    expect(s.panelReveal.visible).toBe(false);
+  });
+
+  it("drops the panel at once when what it was about is gone", () => {
+    const { scene, world, f, draw } = setup();
+    const s = scene as unknown as Inner;
+    world.setItem(64, 62, 0);
+    s.selected = { x: 64, y: 62 };
+    draw();
+    world.setItem(64, 62, -1);
+    scene.update(0.02);
+    drawNow(scene, f);
+    expect(s.panelReveal.visible).toBe(false);
+  });
+
+  it("shows a toast over a modal menu, keeping the loop awake until it has gone", () => {
+    const { scene } = setup();
+    const s = scene as unknown as Inner;
+    s.menu.show("saves");
+    scene.update(1);
+    s.say("Saved to your downloads");
+    scene.update(0.02);
+    expect(scene.animating()).toBe(true);
+    for (let i = 0; i < 120; i++) scene.update(1 / 60);
+    expect(s.toast).toBeNull();
+    expect(scene.animating()).toBe(false);
+  });
+});
+
 describe("a drop that can't be", () => {
   beforeAll(() => installFakeCanvas());
 

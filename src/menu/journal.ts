@@ -72,10 +72,10 @@ export class Journal implements Overlay {
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
   private label: string | null = null;
   private readonly click: () => void;
-  private readonly buyHint: (era: number) => boolean;
+  private readonly buyHint: (era: number) => void;
 
-  /** `buyHint` buys a hint for an era and says whether it could. */
-  constructor(click: () => void, buyHint: (era: number) => boolean = () => false) {
+  /** `buyHint` buys a hint for an era (the caller tells the player how that went). */
+  constructor(click: () => void, buyHint: (era: number) => void = () => {}) {
     this.click = click;
     this.buyHint = buyHint;
   }
@@ -117,7 +117,7 @@ export class Journal implements Overlay {
     const hb = hitAt(this.hintBoxes, p);
     if (hb) {
       this.click();
-      this.label = this.buyHint(hb.era) ? t("A new recipe is in the journal") : t("Not enough to buy a hint");
+      this.buyHint(hb.era);
       return;
     }
     const hit = hitAt(this.entries, p);

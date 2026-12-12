@@ -39,6 +39,7 @@ import type { Fit } from "../engine/display.ts";
 import { SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import { beyondTap, type PointerAt } from "../engine/input.ts";
+import { Reveal } from "../engine/reveal.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { viewLockSetting } from "../engine/setting.ts";
@@ -149,7 +150,7 @@ const TICK = 1 / TICKS_PER_SECOND;
 const CATCH_UP = 200;
 
 /** What the game asks of its host: the menu's actions, and where to report play stats. */
-export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInput): void };
+export type GameActions = Omit<MenuActions, "click" | "say"> & { record?(input: StatInput): void };
 
 /** `since` is the clock time the finger went down. */
 type Hold =
@@ -163,6 +164,8 @@ type Hold =
  * or an item on a tile for as long as that item lies there.
  */
 type Selection = { readonly kind: "item"; at: At; readonly item: number } | { readonly kind: "structure"; readonly thing: Spawner | Machine | Container };
+/** What the info panel is about: the selection, or wild land on offer. */
+type PanelSubject = { readonly kind: "selection"; readonly sel: Selection } | { readonly kind: "plot"; readonly px: number; readonly py: number };
 
 /** Height of the top bar, in logical pixels. */
 const TOP = 20;
@@ -194,7 +197,14 @@ export class GameScene implements Scene {
   private buttons: Hit[] = [];
   /** A press on one of `buttons`, which fires on letting go. */
   private readonly button = new ButtonPress<Hit>();
+  /** A short message over the bottom of the screen, above everything; it stays `time` more seconds, then slides away. */
   private toast: { text: string; time: number } | null = null;
+  private readonly toastReveal = new Reveal();
+  /** What the info panel was last about, so it can slide away showing it; and its sliding. */
+  private panelFor: PanelSubject | null = null;
+  private readonly panelReveal = new Reveal();
+  /** Height of the info bar last drawn, how far it slides to leave. */
+  private panelH = 0;
   private readonly fx = new Effects();
   /** Currency icons flying from a sale to the counter, in logical pixels, each in the currency (era index) it brings. */
   private coins: { x: number; y: number; t: number; era: number }[] = [];
@@ -220,11 +230,7 @@ export class GameScene implements Scene {
   private readonly record: (input: StatInput) => void;
   private readonly journal = new Journal(
     () => audio.play("button"),
-    (era) => {
-      const e = buyHint(this.world, era);
-      this.apply(e);
-      return e.kind === "hint";
-    },
+    (era) => this.apply(buyHint(this.world, era)),
   );
   private readonly drawer = new BuildDrawer();
   /** Everything that lies over the map, topmost first (see overlay.ts). */
@@ -250,7 +256,7 @@ export class GameScene implements Scene {
         .map((e, i) => ({ coin: coinIcon(e.id), name: tr(e.currency), amount: amounts[i]!, reached: i <= this.world.era }))
         .filter((r) => r.reached && (all || r.amount > 0))
         .map(({ coin, name, amount }) => ({ coin, name, amount }));
-    this.menu = new Menu({ ...actions, click: () => audio.play("button") }, () => money(this.world.currencies, true), {
+    this.menu = new Menu({ ...actions, click: () => audio.play("button"), say: (text) => this.say(text) }, () => money(this.world.currencies, true), {
       max: DECLUTTER_MAX,
       preview: (level, keep) => {
         const p = declutterPlan(this.world, level, keep);
@@ -279,12 +285,23 @@ export class GameScene implements Scene {
   private get selected(): At | null {
     const s = this.sel;
     if (!s) return null;
+    const at = this.whereIs(s);
+    if (!at) this.sel = null;
+    return at;
+  }
+
+  /** Where a selection's thing is now, or null when it is gone. */
+  private whereIs(s: Selection): At | null {
     const w = this.world;
-    if (s.kind === "item" ? w.itemAt(s.at.x, s.at.y) === s.item : w.structureAt(s.thing.x, s.thing.y) === s.thing) {
-      return s.kind === "item" ? s.at : { x: s.thing.x, y: s.thing.y };
-    }
-    this.sel = null;
-    return null;
+    if (s.kind === "item") return w.itemAt(s.at.x, s.at.y) === s.item ? s.at : null;
+    return w.structureAt(s.thing.x, s.thing.y) === s.thing ? { x: s.thing.x, y: s.thing.y } : null;
+  }
+
+  /** What the info panel shows now: the selection, else the land on offer; nothing while the build drawer is open. */
+  private panelSubject(): PanelSubject | null {
+    if (this.drawer.open) return null;
+    if (this.sel && this.selected) return { kind: "selection", sel: this.sel };
+    return this.plot ? { kind: "plot", ...this.plot } : null;
   }
 
   /** Selects what is on a tile (nothing for an empty one), or clears the selection with null. */
@@ -332,7 +349,12 @@ export class GameScene implements Scene {
     if (this.drawer.open && ((this.eraChange && !this.eraChange.switched) || BuildDrawer.entries(this.world).length === 0)) this.drawer.open = false;
     this.checkLongPress();
     this.updateNudge(dt);
-    if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
+    if (this.toast) this.toast.time -= dt;
+    this.toastReveal.follow(!!this.toast && this.toast.time > 0, dt);
+    if (this.toast && !this.toastReveal.visible) this.toast = null;
+    const subject = this.panelSubject();
+    if (subject) this.panelFor = subject;
+    this.panelReveal.follow(!!subject, dt);
     this.fx.update(dt);
     for (const o of this.overlays) o.update(dt);
     const animals = mark();
@@ -389,17 +411,22 @@ export class GameScene implements Scene {
     // Still catching up after a sleep.
     if (this.acc >= TICK) return true;
     // A list gliding after a flick, or a menu or the drawer coming in or going out.
-    if (this.overlays.some((o) => o.busy)) return true;
+    // Toasts show over everything, a modal overlay too.
+    if (this.overlays.some((o) => o.busy) || this.toast || this.toastReveal.busy) return true;
     if (this.modal()) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock()) || this.eraChange) return true;
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
-    return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || !!this.toast || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
+    return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
   }
 
   /** Ends every menu's coming in or going out at once (for tests and screenshots, which draw without time passing). */
   settle(): void {
     for (const o of this.overlays) o.reveal.settle(o.open);
+    this.toastReveal.settle(!!this.toast && this.toast.time > 0);
+    const subject = this.panelSubject();
+    if (subject) this.panelFor = subject;
+    this.panelReveal.settle(!!subject);
   }
 
   /** A finger resting on anything (an item or a structure) long enough selects it, showing its panel, whatever a tap on it would do. */
@@ -920,6 +947,7 @@ export class GameScene implements Scene {
       }
       case "hint":
         audio.play("buy");
+        this.say(t("A new recipe is in the journal"));
         break;
       case "plot":
         audio.play("buy");
@@ -1509,18 +1537,15 @@ export class GameScene implements Scene {
       },
       buy: (e: BuildEntry) => this.buy(e),
     };
+    // The info panel's right edge in the column, for the view lock beside it.
+    let panelRight = 0;
     if (this.drawer.open) {
       this.drawer.draw(gfx, style, w, drawerActions);
       bottom = this.drawer.vertical ? H : this.drawer.y;
     } else {
-      const spec = this.panelSpec(gfx, style);
-      if (spec && column) {
-        panelColumn(gfx, style, spec, this.buttons, TOP, H - TOP);
-        this.panelBox = { x: 0, y: TOP, w: COLUMN_W, h: H - TOP };
-      } else if (spec) {
-        bottom = panelBar(gfx, style, spec, this.buttons, W, H);
-        this.panelBox = { x: 0, y: bottom, w: W, h: H - bottom };
-      }
+      const shown = this.drawPanel(gfx, style, W, H, column);
+      if (column) panelRight = shown;
+      else bottom = shown;
     }
     // A shut drawer still slides away over what is beneath.
     if (!this.drawer.open) this.drawer.draw(gfx, style, w, drawerActions);
@@ -1542,7 +1567,7 @@ export class GameScene implements Scene {
     }
     if (!hidden) {
       // The view lock in the bottom left, beside the info column if it shows: arrows while the map pans, a padlock while it doesn't.
-      const lx = (this.panelBox && column ? this.panelBox.w : 0) + 4;
+      const lx = panelRight + 4;
       const locked = viewLockSetting.get();
       iconButton(gfx, style, lx, fy, FAB, locked ? LOCK_SHUT : PAN, this.buttons, () =>
         this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
@@ -1565,17 +1590,55 @@ export class GameScene implements Scene {
     this.journal.draw(gfx, style, w);
     this.picker.draw(gfx, style, w);
     this.menu.draw(gfx, style);
-    if (this.modal()) return;
 
-    if (this.toast) {
-      // Centred in the room the info column leaves, if it shows.
-      const left = this.panelBox && column ? this.panelBox.w : 0;
+    // A toast, over everything: centred in the room the info column leaves (if it shows), above the bottom's buttons
+    // (or, over a modal overlay, the bottom edge). It rises and fades in, and sinks away.
+    const r = this.toastReveal;
+    if (this.toast && r.visible) {
+      const toast = this.toast.text;
+      const left = this.modal() ? 0 : panelRight;
       const room = W - left;
-      const tw = Math.min(room - 8, gfx.measureText(this.toast.text) + 14);
-      const ty = bottom - 22;
-      framePanel(gfx, style, left + Math.floor((room - tw) / 2), ty, tw, 17);
-      gfx.text(clip(gfx, this.toast.text, tw - 10), left + Math.floor(room / 2), ty + 5, { ...text, align: "center" });
+      const tw = Math.min(room - 8, gfx.measureText(toast) + 14);
+      const ty = (this.modal() ? H : bottom) - 22;
+      gfx.layer(0, (1 - r.amount()) * 8, r.alpha, () => {
+        framePanel(gfx, style, left + Math.floor((room - tw) / 2), ty, tw, 17);
+        gfx.text(clip(gfx, toast, tw - 10), left + Math.floor(room / 2), ty + 5, { ...text, align: "center" });
+      });
     }
+  }
+
+  /**
+   * The info panel (see panel.ts), sliding in from the bottom edge (the
+   * left edge in the column) and out again, showing what it was about while
+   * it leaves (unless that is gone). Only one fully in takes presses.
+   * Returns where the bar's top is (H with none), or in the column its
+   * right edge (0 with none), as they are drawn.
+   */
+  private drawPanel(gfx: Frame["gfx"], style: EraStyle, W: number, H: number, column: boolean): number {
+    const r = this.panelReveal;
+    const subject = this.panelSubject();
+    const about = subject ?? this.panelFor;
+    const spec = r.visible && about ? this.panelSpec(gfx, style, about) : null;
+    if (!spec) {
+      r.settle(false);
+      this.panelFor = null;
+      return column ? 0 : H;
+    }
+    const away = 1 - r.amount();
+    // A panel on its way out takes no presses.
+    const hits = subject ? this.buttons : [];
+    if (column) {
+      const dx = -Math.round(away * (COLUMN_W + 1));
+      gfx.layer(dx, 0, 1, () => panelColumn(gfx, style, spec, hits, TOP, H - TOP));
+      if (subject) this.panelBox = { x: 0, y: TOP, w: COLUMN_W, h: H - TOP };
+      return COLUMN_W + dx;
+    }
+    const dy = Math.round(away * this.panelH);
+    let top = H;
+    gfx.layer(0, dy, 1, () => (top = panelBar(gfx, style, spec, hits, W, H)));
+    this.panelH = H - top;
+    if (subject) this.panelBox = { x: 0, y: top, w: W, h: H - top };
+    return top + dy;
   }
 
   /**
@@ -1643,17 +1706,17 @@ export class GameScene implements Scene {
   }
 
   /**
-   * What the info panel shows (see panel.ts): the selected item or
-   * structure, else the land on offer; null for nothing.
+   * What the info panel shows (see panel.ts) about a selected item or
+   * structure, or land on offer; null when that is gone (or the land is
+   * bought).
    */
-  private panelSpec(gfx: Frame["gfx"], style: EraStyle): PanelSpec | null {
+  private panelSpec(gfx: Frame["gfx"], style: EraStyle, about: PanelSubject): PanelSpec | null {
     const w = this.world;
-    const sel = this.selected;
-    if (sel) {
-      const s = w.structure(sel.x, sel.y);
-      return s ? this.structureSpec(gfx, style, s) : this.itemSpec(w.itemAt(sel.x, sel.y), sel);
-    }
-    return this.plot ? this.plotSpec(gfx, style, this.plot) : null;
+    if (about.kind === "plot") return w.owned(about.px * PLOT, about.py * PLOT) ? null : this.plotSpec(gfx, style, about);
+    const sel = this.whereIs(about.sel);
+    if (!sel) return null;
+    const s = w.structure(sel.x, sel.y);
+    return s ? this.structureSpec(gfx, style, s) : this.itemSpec(w.itemAt(sel.x, sel.y), sel);
   }
 
   /** An item: its level and selling it (every loose copy too); a top item can be researched with instead, for its chain's perk. */

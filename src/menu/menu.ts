@@ -31,6 +31,8 @@ export interface MenuActions {
   exportStats(): void;
   /** Plays the button sound. */
   click(): void;
+  /** Tells the player how something went (a toast). */
+  say(text: string): void;
 }
 
 /** One era's currency on the resources page. */
@@ -86,7 +88,6 @@ export class Menu implements Overlay {
   private page: MenuPage = "main";
   private buttons: Button[] = [];
   private readonly button = new ButtonPress<Button>();
-  private message: string | null = null;
   private readonly actions: MenuActions;
 
   private readonly resources: () => Resource[];
@@ -104,7 +105,6 @@ export class Menu implements Overlay {
   show(page: MenuPage = "main"): void {
     this.open = true;
     this.page = page;
-    this.message = null;
   }
 
   close(): void {
@@ -170,7 +170,7 @@ export class Menu implements Overlay {
     const lines = this.lines();
     const rows = this.page === "stats" ? this.statRows() : this.page === "resources" ? this.resourceRows() : this.page === "declutter" ? this.declutterRows() : [];
     const texts = lines.length + rows.length;
-    const h = 24 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
+    const h = 24 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + 6;
     const rowW = Math.max(0, ...rows.map(([l, v, coin]) => g.measureText(l) + g.measureText(v) + 12 + (coin ? coin.width + 3 : 0)));
     const lineW = Math.max(0, ...lines.map((l) => g.measureText(l) + 4));
     const w = Math.min(g.width - 4, Math.max(BUTTON_W, rowW, lineW) + 20);
@@ -203,7 +203,6 @@ export class Menu implements Overlay {
       this.buttons.push({ x: bx, y, w: BUTTON_W, h: BUTTON_H, run: it.run });
       y += BUTTON_H + GAP;
     }
-    if (this.message) g.text(this.message, x + w / 2, y + 1, { ...text, key: style.accent });
   }
 
   private title(): string {
@@ -284,7 +283,7 @@ export class Menu implements Overlay {
             label: t("Choose file"),
             run: () => {
               void this.actions.importSave().then((err) => {
-                this.message = err;
+                if (err) this.actions.say(err);
               });
             },
           },
@@ -298,7 +297,7 @@ export class Menu implements Overlay {
             label: t("Export save"),
             run: () => {
               this.actions.exportSave();
-              this.message = t("Saved to your downloads");
+              this.actions.say(t("Saved to your downloads"));
             },
           },
           { label: t("Import save"), run: () => this.go("import") },
@@ -311,7 +310,7 @@ export class Menu implements Overlay {
             label: t("Export stats as CSV"),
             run: () => {
               this.actions.exportStats();
-              this.message = t("Saved to your downloads");
+              this.actions.say(t("Saved to your downloads"));
             },
           },
           back("main"),
@@ -353,7 +352,6 @@ export class Menu implements Overlay {
 
   private go(page: MenuPage): void {
     this.page = page;
-    this.message = null;
   }
 }
 
