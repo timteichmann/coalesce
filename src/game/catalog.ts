@@ -9,6 +9,12 @@
 import type { Msg } from "../engine/i18n.ts";
 import { LEVELS, type EraDef, type PerkKind } from "./content.ts";
 
+/** Items something costs: how many of which item. */
+export interface ItemCost {
+  readonly item: number;
+  readonly count: number;
+}
+
 /** What a merge of two items gives. */
 export type MergeResult = { readonly item: number } | { readonly spawner: number };
 
@@ -43,6 +49,8 @@ export interface MachineKind {
   readonly energy: number;
   /** For a camp: the energy it fills up to; 0 for any other machine. */
   readonly camp: number;
+  /** Items it costs besides its price, from the second one of its kind on. */
+  readonly items: readonly ItemCost[];
 }
 
 export interface ContainerKind {
@@ -53,6 +61,10 @@ export interface ContainerKind {
   readonly capacity: number;
   readonly upgrades: number;
   readonly upgradePrice: number;
+  /** Items it costs besides its price, from the second one on. */
+  readonly items: readonly ItemCost[];
+  /** Items each upgrade costs, by the level it upgrades from. */
+  readonly upgradeItems: readonly (readonly ItemCost[])[];
 }
 
 export interface RecipeInfo {
@@ -117,6 +129,8 @@ export interface Catalog {
   readonly fromGoal: readonly number[];
   /** Per era: the item id that opens the next era, or -1. */
   readonly goal: readonly number[];
+  /** Per era: level 0 of the chain land plots cost items of, or -1 (the last era before with one applies). */
+  readonly land: readonly number[];
 }
 
 /** Simulation ticks per second (see rules.ts). */
@@ -168,6 +182,12 @@ export function compile(eras: readonly EraDef[]): Catalog {
     if (id === undefined) throw new Error(`${where}: unknown item "${k}"`);
     return id;
   };
+
+  const costs = (list: readonly { item: string; count: number }[] | undefined, where: string): ItemCost[] =>
+    (list ?? []).map((c) => {
+      if (!Number.isInteger(c.count) || c.count < 1) throw new Error(`${where}: count of "${c.item}" must be ≥ 1`);
+      return { item: item(c.item, where), count: c.count };
+    });
 
   const food = key.map(() => 0);
   for (const e of eras) {
@@ -273,6 +293,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         size,
         energy,
         camp,
+        items: costs(m.items, where),
       });
     }
   });
@@ -287,7 +308,18 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (!Number.isInteger(c.upgrades) || c.upgrades < 0) throw new Error(`${where}: upgrades must be ≥ 0`);
       if (!(c.price >= 0) || !(c.upgradePrice >= 0)) throw new Error(`${where}: prices must be ≥ 0`);
       containerIds.set(c.id, containers.length);
-      containers.push({ key: c.id, name: c.name, era: ei, price: c.price, capacity: c.capacity, upgrades: c.upgrades, upgradePrice: c.upgradePrice });
+      if (c.upgradeItems && c.upgradeItems.length !== c.upgrades) throw new Error(`${where}: one upgradeItems list per upgrade`);
+      containers.push({
+        key: c.id,
+        name: c.name,
+        era: ei,
+        price: c.price,
+        capacity: c.capacity,
+        upgrades: c.upgrades,
+        upgradePrice: c.upgradePrice,
+        items: costs(c.items, where),
+        upgradeItems: (c.upgradeItems ?? []).map((u) => costs(u, where)),
+      });
     }
   });
 
@@ -325,6 +357,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     return spawnerRef(e.fromGoal, `era "${e.id}" fromGoal`);
   });
   const goal = eras.map((e) => (e.goal ? item(e.goal, `era "${e.id}" goal`) : -1));
+  const land = eras.map((e) => (e.land ? item(`${e.land}:0`, `era "${e.id}" land`) : -1));
 
   return {
     eras,
@@ -344,6 +377,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     starts,
     fromGoal,
     goal,
+    land,
     itemId: (k) => ids.get(k),
     spawnerId: (k) => spawnerIds.get(k),
     machineId: (k) => machineIds.get(k),

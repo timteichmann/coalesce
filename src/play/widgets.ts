@@ -80,6 +80,37 @@ export function price(g: Gfx, style: EraStyle, coin: Sprite, amount: number, x: 
   return w;
 }
 
+/** One item of a cost: its picture, how many, and whether the player has them. */
+export interface CostItem {
+  readonly sprite: Sprite;
+  readonly count: number;
+  readonly ok: boolean;
+}
+
+/** Width of an item cost drawn by itemCost(). */
+export function itemCostWidth(g: Gfx, items: readonly CostItem[]): number {
+  let w = 0;
+  for (const it of items) w += it.sprite.width + (it.count > 1 ? 1 + g.measureText(`x${it.count}`, SMALL) : 0) + 2;
+  return Math.max(0, w - 2);
+}
+
+/** Items something costs, in a row: each picture (dimmed if the player lacks it) with "xN" when more than one. Returns its width. */
+export function itemCost(g: Gfx, style: EraStyle, items: readonly CostItem[], x: number, y: number, align: "left" | "center" | "right" = "left"): number {
+  const w = itemCostWidth(g, items);
+  let cx = align === "center" ? x - Math.floor(w / 2) : align === "right" ? x - w : x;
+  for (const it of items) {
+    g.sprite(it.sprite, cx, y, { alpha: it.ok ? 1 : 0.6 });
+    cx += it.sprite.width;
+    if (it.count > 1) {
+      const label = `x${it.count}`;
+      g.text(label, cx + 1, y + it.sprite.height - 6, { key: it.ok ? style.text : "s", shadow: style.shadow, font: SMALL });
+      cx += 1 + g.measureText(label, SMALL);
+    }
+    cx += 2;
+  }
+  return w;
+}
+
 /** A thin progress bar with an ink frame; `key` colours the filled part. */
 export function meter(g: Gfx, x: number, y: number, w: number, h: number, fill: number, key: string): void {
   g.rect(x, y, w, h, "0");

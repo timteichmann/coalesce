@@ -13,10 +13,11 @@ import { CLOSE, coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
-import { containerPrice, containerUnlocked, machinePrice, machineUnlocked } from "../game/rules.ts";
+import type { ItemCost } from "../game/catalog.ts";
+import { containerItems, containerPrice, containerUnlocked, itemsHeld, machineItems, machinePrice, machineUnlocked, missingItem } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { fitSprite, iconButton, price, slot, wrap, type Hit } from "./widgets.ts";
+import { fitSprite, iconButton, itemCost, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export interface BuildEntry {
@@ -25,7 +26,7 @@ export interface BuildEntry {
 }
 
 const CARD_W = 54;
-const CARD_H = 78;
+const CARD_H = 94;
 const GAP = 3;
 const HEADER = 22;
 /** Share of the screen the drawer may cover in portrait. */
@@ -151,7 +152,8 @@ export class BuildDrawer {
     const cat = w.cat;
     const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
     const cost = machine ? machinePrice(w, e.kind) : containerPrice(w, e.kind);
-    const afford = w.currencies[this.era(w, e)]! >= cost;
+    const items = machine ? machineItems(w, e.kind) : containerItems(w, e.kind);
+    const afford = w.currencies[this.era(w, e)]! >= cost && !missingItem(w, items);
     const name = tr(machine ? machine.name : cat.containers[e.kind]!.name);
     g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
     const sx = x + Math.floor((CARD_W - 36) / 2);
@@ -162,6 +164,12 @@ export class BuildDrawer {
     if (machine && machine.output >= 0) g.sprite(itemSprite(cat, machine.output), sx + 19, y + 21, { alpha: afford ? 1 : 0.6 });
     const lines = wrap(g, name, CARD_W - 6);
     lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
-    price(g, style, coin, cost, x + CARD_W / 2, y + CARD_H - 12, afford, undefined, "center");
+    price(g, style, coin, cost, x + CARD_W / 2, y + CARD_H - 30, w.currencies[this.era(w, e)]! >= cost, undefined, "center");
+    if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + CARD_H - 19, "center");
   }
+}
+
+/** An item cost as pictures for itemCost(), each marked by whether the player has enough. */
+export function costItems(w: World, cost: readonly ItemCost[]): CostItem[] {
+  return cost.map((c) => ({ sprite: itemSprite(w.cat, c.item), count: c.count, ok: itemsHeld(w, c.item) >= c.count }));
 }

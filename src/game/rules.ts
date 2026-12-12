@@ -8,7 +8,7 @@
 // same world always give the same result.
 
 import { random } from "../engine/rng.ts";
-import { recipeKey, type RecipeInfo } from "./catalog.ts";
+import { recipeKey, type ItemCost, type RecipeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
 import { MAP, PLOTS, bonusChance, type Machine, type World } from "./world.ts";
 
@@ -343,6 +343,81 @@ export function sellContainer(w: World, index: number): GameEvent {
   return { kind: "sold", at: { x: c.x, y: c.y }, item, amount, count };
 }
 
+const NO_ITEMS: readonly ItemCost[] = [];
+
+/** How many of an item the player has: lying on their land and in containers. */
+export function itemsHeld(w: World, item: number): number {
+  let n = 0;
+  for (const c of w.containers) if (c.item === item) n += c.count;
+  const cell = item + 1;
+  for (let i = 0; i < w.cells.length; i++) if (w.cells[i] === cell) n++;
+  return n;
+}
+
+/** The first item of a cost the player hasn't enough of, or null when they have it all. */
+export function missingItem(w: World, cost: readonly ItemCost[]): ItemCost | null {
+  for (const c of cost) if (itemsHeld(w, c.item) < c.count) return c;
+  return null;
+}
+
+/** Takes the items of a cost the player has (check with missingItem first): out of containers first, then off the land in reading order. */
+function payItems(w: World, cost: readonly ItemCost[]): void {
+  for (const c of cost) {
+    let left = c.count;
+    for (let i = 0; i < w.containers.length && left > 0; i++) {
+      const box = w.containers[i]!;
+      if (box.item !== c.item) continue;
+      const take = Math.min(left, box.count);
+      left -= take;
+      box.count -= take;
+      if (box.count === 0) box.item = -1;
+    }
+    const cell = c.item + 1;
+    for (let i = 0; i < w.cells.length && left > 0; i++) {
+      if (w.cells[i] !== cell) continue;
+      w.cells[i] = 0;
+      left--;
+    }
+  }
+}
+
+/** Items the next machine of a kind costs: none for the first of its kind. */
+export function machineItems(w: World, kind: number): readonly ItemCost[] {
+  return w.machines.some((m) => m.kind === kind) ? w.cat.machines[kind]!.items : NO_ITEMS;
+}
+
+/** Items the next container of a kind costs: none for the first of its kind. */
+export function containerItems(w: World, kind: number): readonly ItemCost[] {
+  return w.containers.some((c) => c.kind === kind) ? w.cat.containers[kind]!.items : NO_ITEMS;
+}
+
+/** Items a container's next upgrade costs. */
+export function upgradeItems(w: World, index: number): readonly ItemCost[] {
+  const c = w.containers[index]!;
+  return w.cat.containers[c.kind]!.upgradeItems[c.level] ?? NO_ITEMS;
+}
+
+/** Plots that can be bought before land costs items too. */
+export const FREE_PLOTS = 4;
+/** After the free ones, land costs an item a level higher every this many plots. */
+export const PLOTS_PER_LEVEL = 4;
+
+/**
+ * Items the next plot costs: none for the first FREE_PLOTS bought; then one
+ * item of the current era's land chain (shelter in the Stone Age, brick
+ * later), level 2 for the next PLOTS_PER_LEVEL plots and a level higher for
+ * each PLOTS_PER_LEVEL after, up to the top level.
+ */
+export function plotItems(w: World): readonly ItemCost[] {
+  const bought = w.ownedPlots() - START_PLOTS;
+  if (bought < FREE_PLOTS) return NO_ITEMS;
+  let first = -1;
+  for (let e = w.era; e >= 0 && first < 0; e--) first = w.cat.land[e]!;
+  if (first < 0) return NO_ITEMS;
+  const level = Math.min(LEVELS - 1, 2 + Math.floor((bought - FREE_PLOTS) / PLOTS_PER_LEVEL));
+  return [{ item: first + level, count: 1 }];
+}
+
 /** Whether the player may buy a container kind yet: its era has been reached. */
 export function containerUnlocked(w: World, kind: number): boolean {
   return w.cat.containers[kind]!.era <= w.era;
@@ -364,8 +439,10 @@ export function buildContainer(w: World, kind: number, at: At): GameEvent {
   if (!canPlaceContainer(w, kind, at)) return NONE;
   const cost = containerPrice(w, kind);
   const era = w.cat.containers[kind]!.era;
-  if (w.currencies[era]! < cost) return NONE;
+  const items = containerItems(w, kind);
+  if (w.currencies[era]! < cost || missingItem(w, items)) return NONE;
   w.currencies[era]! -= cost;
+  payItems(w, items);
   const container = w.addContainer(kind, at.x, at.y);
   return { kind: "placed", at, container, cost };
 }
@@ -383,8 +460,10 @@ export function upgradeContainer(w: World, index: number): GameEvent {
   if (!c) return NONE;
   const cost = upgradePrice(w, index);
   const era = w.cat.containers[c.kind]!.era;
-  if (cost <= 0 || w.currencies[era]! < cost) return NONE;
+  const items = upgradeItems(w, index);
+  if (cost <= 0 || w.currencies[era]! < cost || missingItem(w, items)) return NONE;
   w.currencies[era]! -= cost;
+  payItems(w, items);
   c.level++;
   return { kind: "upgraded", container: index, cost };
 }
@@ -408,8 +487,10 @@ export function canBuyPlot(w: World, px: number, py: number): boolean {
 export function buyPlot(w: World, px: number, py: number): GameEvent {
   if (!canBuyPlot(w, px, py)) return NONE;
   const cost = plotPrice(w);
-  if (w.currencies[w.era]! < cost) return NONE;
+  const items = plotItems(w);
+  if (w.currencies[w.era]! < cost || missingItem(w, items)) return NONE;
   w.currencies[w.era]! -= cost;
+  payItems(w, items);
   w.plots[py * PLOTS + px] = 1;
   return { kind: "plot", px, py, cost };
 }
@@ -501,8 +582,10 @@ export function build(w: World, kind: number, at: At): GameEvent {
   if (!canBuild(w, kind, at)) return NONE;
   const cost = machinePrice(w, kind);
   const era = w.cat.machines[kind]!.era;
-  if (w.currencies[era]! < cost) return NONE;
+  const items = machineItems(w, kind);
+  if (w.currencies[era]! < cost || missingItem(w, items)) return NONE;
   w.currencies[era]! -= cost;
+  payItems(w, items);
   const machine = w.addMachine(kind, at.x, at.y);
   return { kind: "built", at, machine, cost };
 }

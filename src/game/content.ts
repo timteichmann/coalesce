@@ -112,6 +112,8 @@ export interface MachineDef {
   readonly unlock?: string;
   /** Side of its square footprint in tiles; 1 by default. */
   readonly size?: number;
+  /** Items it costs besides its price, from the second one of its kind on. */
+  readonly items?: readonly IngredientDef[];
 }
 
 /** A camp: workers fed with food, giving energy to the machines touching it. */
@@ -142,6 +144,10 @@ export interface ContainerDef {
   readonly upgrades: number;
   /** Price of the first upgrade; each further one costs twice the last. */
   readonly upgradePrice: number;
+  /** Items it costs besides its price, from the second one on. */
+  readonly items?: readonly IngredientDef[];
+  /** Items each upgrade costs besides its price, one list per upgrade. */
+  readonly upgradeItems?: readonly (readonly IngredientDef[])[];
 }
 
 export interface EraDef {
@@ -159,6 +165,8 @@ export interface EraDef {
   readonly fromGoal?: string;
   /** Merging this item opens the next era. */
   readonly goal?: string;
+  /** Chain whose items land plots cost from this era on (see rules.ts plotItems). */
+  readonly land?: string;
   /** Chains whose items feed camps. */
   readonly food?: readonly FoodDef[];
   /** Shells (or this era's currency) for one level-1 item; level-0 items sell for nothing. */

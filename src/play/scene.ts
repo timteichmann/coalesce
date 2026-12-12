@@ -30,7 +30,7 @@ import type { Frame, Scene } from "../engine/scene.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
-import { TICKS_PER_SECOND } from "../game/catalog.ts";
+import { TICKS_PER_SECOND, type ItemCost } from "../game/catalog.ts";
 import {
   build,
   buildContainer,
@@ -41,8 +41,13 @@ import {
   canPlaceContainer,
   containerPrice,
   drag,
+  containerItems,
   dropKind,
   knownPartners,
+  machineItems,
+  missingItem,
+  plotItems,
+  upgradeItems,
   machinePrice,
   machineStatus,
   plotPrice,
@@ -67,11 +72,11 @@ import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
-import { BuildDrawer, type BuildEntry } from "./build.ts";
+import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, clip, fitSprite, iconButton, labelButton, meter, slot, wrap, type Hit } from "./widgets.ts";
+import { BUTTON_H, clip, fitSprite, iconButton, itemCost, labelButton, meter, slot, wrap, type Hit } from "./widgets.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -417,9 +422,11 @@ export class GameScene implements Scene {
   private canPlace(e: BuildEntry, at: At): { fits: boolean; afford: boolean } {
     const w = this.world;
     if (e.type === "machine") {
-      return { fits: canBuild(w, e.kind, at), afford: w.currencies[w.cat.machines[e.kind]!.era]! >= machinePrice(w, e.kind) };
+      const afford = w.currencies[w.cat.machines[e.kind]!.era]! >= machinePrice(w, e.kind) && !missingItem(w, machineItems(w, e.kind));
+      return { fits: canBuild(w, e.kind, at), afford };
     }
-    return { fits: canPlaceContainer(w, e.kind, at), afford: w.currencies[w.cat.containers[e.kind]!.era]! >= containerPrice(w, e.kind) };
+    const afford = w.currencies[w.cat.containers[e.kind]!.era]! >= containerPrice(w, e.kind) && !missingItem(w, containerItems(w, e.kind));
+    return { fits: canPlaceContainer(w, e.kind, at), afford };
   }
 
   /** Buys and places a structure dragged out of the build drawer. */
@@ -431,7 +438,17 @@ export class GameScene implements Scene {
     audio.play("error");
     const era = entry.type === "machine" ? w.cat.machines[entry.kind]!.era : w.cat.containers[entry.kind]!.era;
     if (!this.canPlace(entry, at).fits) this.say(entry.type === "machine" ? t("It needs free land of its size") : t("It needs a free tile"));
-    else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[era]!.currency) }));
+    else this.cantPay(era, entry.type === "machine" ? machineItems(w, entry.kind) : containerItems(w, entry.kind));
+  }
+
+  /** Says why a purchase failed: an item missing, else not enough of the era's currency. */
+  private cantPay(era: number, items: readonly ItemCost[]): void {
+    const w = this.world;
+    const miss = missingItem(w, items);
+    if (miss) {
+      const name = tr(w.cat.name[miss.item]!);
+      this.say(t("Needs {item}", { item: miss.count > 1 ? `${miss.count}x ${name}` : name }));
+    } else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[era]!.currency) }));
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
@@ -1157,16 +1174,19 @@ export class GameScene implements Scene {
     const plot = this.plot!;
     const era = cat.eras[w.era]!;
     const cost = plotPrice(w);
+    const items = plotItems(w);
     gfx.sprite(HAMMER, 4 + Math.floor((36 - HAMMER.width) / 2), py + 6 + Math.floor((36 - HAMMER.height) / 2));
     const left = labelButton(gfx, style, t("Buy {n}", { n: cost }), right, py + 16, this.buttons, () => {
       const e = buyPlot(w, plot.px, plot.py);
       if (e.kind === "none") {
         audio.play("error");
-        this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+        this.cantPay(w.era, items);
       } else this.apply(e);
-    }, { icon: coinIcon(era.id), dim: w.currencies[w.era]! < cost });
+    }, { icon: coinIcon(era.id), dim: w.currencies[w.era]! < cost || !!missingItem(w, items) });
     gfx.text(clip(gfx, t("Wild land"), left - tx - 4), tx, py + 10, text);
-    gfx.text(t("{n} tiles", { n: PLOT * PLOT }), tx, py + 25, sub);
+    // What it costs in items, if anything, else how big it is.
+    if (items.length > 0) itemCost(gfx, style, costItems(w, items), tx, py + 21);
+    else gfx.text(t("{n} tiles", { n: PLOT * PLOT }), tx, py + 25, sub);
     return true;
   }
 
@@ -1243,7 +1263,6 @@ export class GameScene implements Scene {
     const cat = w.cat;
     const c = w.containers[index]!;
     const kind = cat.containers[c.kind]!;
-    const era = cat.eras[kind.era]!;
     const text = { key: style.text, shadow: style.shadow };
     fitSprite(gfx, containerSprite(cat, c.kind), 6, py + 8, 32, 32);
     // Upgrades as pips along the bottom of the slot: lit for each one bought.
@@ -1255,16 +1274,19 @@ export class GameScene implements Scene {
     const tx = 45;
     // Actions, stacked on the right: sell all, upgrade.
     const up = upgradePrice(w, index);
-    const upLeft =
+    const upItems = upgradeItems(w, index);
+    let upLeft =
       up > 0
         ? labelButton(gfx, style, String(up), right, py + 5, this.buttons, () => {
             const e = upgradeContainer(w, index);
             if (e.kind === "none") {
               audio.play("error");
-              this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+              this.cantPay(kind.era, upItems);
             } else this.apply(e);
-          }, { icon: UP, dim: w.currencies[kind.era]! < up })
+          }, { icon: UP, dim: w.currencies[kind.era]! < up || !!missingItem(w, upItems) })
         : right - gfx.measureText(t("Max")) - 6;
+    // The items the upgrade costs too, left of its button.
+    if (up > 0 && upItems.length > 0) upLeft -= itemCost(gfx, style, costItems(w, upItems), upLeft - 2, py + 5, "right") + 2;
     if (up <= 0) gfx.text(t("Max"), right - 3, py + 9, { ...text, key: style.accent, align: "right" });
     const worth = c.count > 0 ? salePrice(w, c.item) * c.count : 0;
     const sellLeft =

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -787,6 +787,65 @@ describe("energy", () => {
     const w = setup(3);
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
     expect(again.machines[1]!.energy).toBe(3);
+  });
+});
+
+describe("item costs", () => {
+  const eater = cat.machineId("eater")!;
+
+  it("make the first machine of a kind free of items, the next cost them", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    w.discover(id("wood:0"));
+    expect(machineItems(w, eater)).toEqual([]);
+    expect(build(w, eater, at(1, 1)).kind).toBe("built");
+    expect(machineItems(w, eater)).toEqual([{ item: id("rock:1"), count: 2 }]);
+    expect(build(w, eater, at(2, 2)).kind).toBe("none");
+    w.setItem(mid - 3, mid + 3, id("rock:1"));
+    expect(missingItem(w, machineItems(w, eater))).toEqual({ item: id("rock:1"), count: 2 });
+    expect(build(w, eater, at(2, 2)).kind).toBe("none");
+    expect(w.itemAt(mid - 3, mid + 3)).toBe(id("rock:1")); // nothing taken when it can't be bought
+  });
+
+  it("take items out of containers first, then off the land", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    w.discover(id("wood:0"));
+    build(w, eater, at(1, 1));
+    buildContainer(w, cat.containerId("box")!, at(-3, 3));
+    w.containers[0]!.item = id("rock:1");
+    w.containers[0]!.count = 1;
+    w.setItem(mid - 4, mid - 4, id("rock:1"));
+    w.setItem(mid + 3, mid + 3, id("rock:1"));
+    expect(itemsHeld(w, id("rock:1"))).toBe(3);
+    const before = w.currencies[0]!;
+    const price = machinePrice(w, eater);
+    expect(build(w, eater, at(2, 2)).kind).toBe("built");
+    expect(w.currencies[0]).toBe(before - price);
+    expect(w.containers[0]).toMatchObject({ count: 0, item: -1 });
+    expect(w.itemAt(mid - 4, mid - 4)).toBe(-1); // first in reading order
+    expect(w.itemAt(mid + 3, mid + 3)).toBe(id("rock:1"));
+  });
+
+  it("make land cost an item of the land chain after the free plots, a level up every few", () => {
+    const w = world();
+    w.currencies[0] = 1e6;
+    const row = [2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const buy = (i: number) => buyPlot(w, PLOTS / 2 - 1 + row[i]!, PLOTS / 2 - 1);
+    for (let i = 0; i < 4; i++) {
+      expect(plotItems(w)).toEqual([]);
+      expect(buy(i).kind).toBe("plot");
+    }
+    expect(plotItems(w)).toEqual([{ item: id("wood:2"), count: 1 }]);
+    expect(buy(4).kind).toBe("none");
+    w.setItem(mid, mid, id("wood:2"));
+    expect(buy(4).kind).toBe("plot");
+    expect(w.itemAt(mid, mid)).toBe(-1);
+    for (let i = 5; i < 8; i++) {
+      w.setItem(mid, mid, id("wood:2"));
+      buy(i);
+    }
+    expect(plotItems(w)).toEqual([{ item: id("wood:3"), count: 1 }]);
   });
 });
 
