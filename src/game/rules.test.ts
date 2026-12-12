@@ -918,7 +918,7 @@ describe("workbenches", () => {
     build(w, bench, at(0, -1));
     setBench(w, 0, id("rock:0"), id("rock:0"));
     w.bonus.upgrade = 1000; // nearly every drop comes a level higher
-    const spilled = run(w, ticks(20)).filter((e) => e.kind === "pulled" && e.machine < 0);
+    const spilled = run(w, ticks(20)).flatMap((e) => (e.kind === "pulled" && e.machine < 0 ? [e] : []));
     // Once the tiles around it are full, the rest is thrown away (it stays "at" the spawner).
     const landed = spilled.filter((e) => e.to.x !== e.from.x || e.to.y !== e.from.y);
     expect(landed.length).toBeGreaterThan(0);
