@@ -36,6 +36,14 @@ export interface InputHandler {
   wheel?(cx: number, cy: number, steps: number): void;
 }
 
+/** Device pixels a press may move and still count as a tap, everywhere: on the map and in lists alike. */
+export const TAP_SLOP = 12;
+
+/** Whether a press from `start` has moved past TAP_SLOP to `p`. */
+export function beyondTap(start: PointerAt, p: PointerAt): boolean {
+  return Math.hypot(p.dx - start.dx, p.dy - start.dy) > TAP_SLOP;
+}
+
 type Mode = "idle" | "press" | "pinch" | "drain";
 
 /** How far the finger spread must change (as a fraction) before a pinch starts zooming. */

@@ -6,6 +6,8 @@
 // it a step, and a press during a glide stops it. Positions are logical
 // pixels; draw at round(pos) so everything in the list moves together.
 
+import { beyondTap, type PointerAt } from "./input.ts";
+
 /** How fast a glide slows: its speed falls by e every 1/FRICTION seconds. */
 export const FRICTION = 4;
 /** A flick glides on a little faster than the finger moved. */
@@ -112,5 +114,43 @@ export class Scroller {
       this.pos = this.max;
       if (this.vel > 0) this.vel = 0;
     }
+  }
+}
+
+/**
+ * A press in a scrolling list, the same in every list: a drag scrolls it
+ * (after moving past the tap slop), a press that stops a glide only stops
+ * it, and anything else is a tap.
+ */
+export class ListPress {
+  readonly scroller: Scroller;
+  private press: { start: PointerAt; moved: boolean } | null = null;
+
+  constructor(scroller: Scroller) {
+    this.scroller = scroller;
+  }
+
+  down(p: PointerAt): void {
+    this.press = { start: p, moved: this.scroller.grab(p.y) };
+  }
+
+  move(p: PointerAt): void {
+    const pr = this.press;
+    if (!pr) return;
+    if (!pr.moved && beyondTap(pr.start, p)) pr.moved = true;
+    if (pr.moved) this.scroller.drag(p.y);
+  }
+
+  /** The finger lifts: a flick glides on. Returns whether the press was a tap. */
+  up(): boolean {
+    const pr = this.press;
+    this.press = null;
+    this.scroller.release();
+    return !!pr && !pr.moved;
+  }
+
+  cancel(): void {
+    this.press = null;
+    this.scroller.cancel();
   }
 }

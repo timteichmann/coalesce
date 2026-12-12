@@ -10,17 +10,17 @@ import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
-import { Scroller } from "../engine/scroller.ts";
+import { ListPress, Scroller } from "../engine/scroller.ts";
 import { MENU_SLIDE } from "../menu/menu.ts";
 import { benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
+import type { Overlay } from "./overlay.ts";
 import { CLOSE_SIZE, clip, closeButton, slot, type Hit } from "./widgets.ts";
 
 const ROW = 24;
 const HEADER = 26;
-const SLOP = 3;
 
 interface Row {
   a: number;
@@ -28,10 +28,12 @@ interface Row {
   y: number;
 }
 
-export class BenchPicker {
+export class BenchPicker implements Overlay {
+  readonly modal = true;
   /** The workbench being set, or -1 when closed. */
   machine = -1;
   private readonly scroller = new Scroller();
+  private readonly list = new ListPress(this.scroller);
   /** Coming in and going out. */
   readonly reveal = new Reveal();
   /** The workbench last shown, drawn while the picker goes out. */
@@ -41,7 +43,6 @@ export class BenchPicker {
   private rows: Row[] = [];
   private box = { x: 0, y: 0, w: 0, h: 0 };
   private closeBox = { x: 0, y: 0, w: 0, h: 0 };
-  private press: { moved: boolean; start: PointerAt } | null = null;
   private readonly pick: (machine: number, a: number, b: number) => void;
   private readonly click: () => void;
 
@@ -56,8 +57,13 @@ export class BenchPicker {
 
   close(): void {
     this.machine = -1;
-    this.press = null;
-    this.scroller.cancel();
+    this.list.cancel();
+  }
+
+  back(): boolean {
+    if (!this.open) return false;
+    this.close();
+    return true;
   }
 
   show(machine: number): void {
@@ -74,23 +80,16 @@ export class BenchPicker {
       this.machine = -1;
       return true;
     }
-    // A press that stops a glide only stops it.
-    this.press = { moved: this.scroller.grab(p.y), start: p };
+    this.list.down(p);
     return true;
   }
 
   pointerMove(p: PointerAt): void {
-    const pr = this.press;
-    if (!pr) return;
-    if (Math.abs(p.y - pr.start.y) > SLOP || Math.abs(p.x - pr.start.x) > SLOP) pr.moved = true;
-    if (pr.moved) this.scroller.drag(p.y);
+    this.list.move(p);
   }
 
   pointerUp(p: PointerAt): void {
-    const pr = this.press;
-    this.press = null;
-    this.scroller.release();
-    if (!pr || pr.moved) return;
+    if (!this.list.up()) return;
     const b = this.box;
     if (p.x < b.x || p.x >= b.x + b.w || p.y < b.y || p.y >= b.y + b.h) return;
     const hit = this.rows.find((r) => p.y >= r.y && p.y < r.y + ROW);
@@ -101,12 +100,13 @@ export class BenchPicker {
   }
 
   pointerCancel(): void {
-    this.press = null;
-    this.scroller.cancel();
+    this.list.cancel();
   }
 
-  wheel(steps: number): void {
+  wheel(_x: number, _y: number, steps: number): boolean {
+    if (!this.open) return false;
     this.scroller.wheel(steps);
+    return true;
   }
 
   /** Moves a glide and the coming in or going out on. */

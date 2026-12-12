@@ -14,12 +14,13 @@ import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
-import { Scroller } from "../engine/scroller.ts";
+import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
 import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, type Buyable } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, CLOSE_SIZE, closeButton, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import type { Overlay } from "./overlay.ts";
+import { BUTTON_H, CLOSE_SIZE, closeButton, hitAt, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export type BuildEntry = Buyable;
@@ -37,9 +38,12 @@ const HEADER = 24;
 /** Share of the screen the drawer may cover in portrait. */
 const MAX_SHARE = 0.62;
 
-export class BuildDrawer {
+export class BuildDrawer implements Overlay {
   open = false;
+  /** The map beside it stays in play. */
+  readonly modal = false;
   readonly scroller = new Scroller();
+  private readonly list = new ListPress(this.scroller);
   /** Sliding in and out. */
   readonly reveal = new Reveal();
   vertical = false;
@@ -93,15 +97,35 @@ export class BuildDrawer {
     return this.open && p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h;
   }
 
-  /** The button (close or a card's Buy) under a point: runs it and returns true. */
-  press(p: PointerAt): boolean {
-    for (const b of this.hits) {
-      if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
-        b.run();
-        return true;
-      }
-    }
-    return false;
+  /** A press on the drawer: a drag scrolls it; a tap presses a button there on letting go, so a scroll that starts on a button doesn't press it. */
+  pointerDown(p: PointerAt): boolean {
+    if (!this.contains(p)) return false;
+    this.list.down(p);
+    return true;
+  }
+
+  pointerMove(p: PointerAt): void {
+    this.list.move(p);
+  }
+
+  pointerUp(p: PointerAt): void {
+    if (this.list.up()) hitAt(this.hits, p)?.run();
+  }
+
+  pointerCancel(): void {
+    this.list.cancel();
+  }
+
+  wheel(x: number, y: number, steps: number): boolean {
+    if (!this.contains({ x, y, dx: 0, dy: 0 })) return false;
+    this.scroller.wheel(steps);
+    return true;
+  }
+
+  back(): boolean {
+    if (!this.open) return false;
+    this.open = false;
+    return true;
   }
 
   /** Moves a glide and the sliding in or out on. */

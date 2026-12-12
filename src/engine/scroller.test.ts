@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { FRICTION, Scroller, WHEEL_STEP } from "./scroller.ts";
+import { TAP_SLOP } from "./input.ts";
+import { FRICTION, ListPress, Scroller, WHEEL_STEP } from "./scroller.ts";
 
 function setup(content = 1000, view = 100) {
   const clock = { t: 0 };
@@ -81,5 +82,36 @@ describe("Scroller", () => {
     s.update(1);
     expect(s.pos).toBe(0);
     expect(s.busy).toBe(false);
+  });
+});
+
+describe("ListPress", () => {
+  const at = (y: number) => ({ x: 10, y, dx: 10, dy: y });
+
+  it("is a tap while the finger stays within the tap slop", () => {
+    const { s } = setup();
+    const l = new ListPress(s);
+    l.down(at(50));
+    l.move(at(50 + TAP_SLOP));
+    expect(l.up()).toBe(true);
+    expect(s.pos).toBe(0);
+  });
+
+  it("scrolls, and is no tap, once the finger moves further", () => {
+    const { s } = setup();
+    const l = new ListPress(s);
+    l.down(at(50));
+    l.move(at(20));
+    expect(s.pos).toBe(30);
+    expect(l.up()).toBe(false);
+  });
+
+  it("only stops a glide when pressed during one", () => {
+    const { s } = setup();
+    s.wheel(3);
+    const l = new ListPress(s);
+    l.down(at(50));
+    expect(s.busy).toBe(false);
+    expect(l.up()).toBe(false);
   });
 });

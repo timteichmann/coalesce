@@ -22,6 +22,15 @@ export interface Hit {
   run: () => void;
 }
 
+/** The last of `hits` under a point (drawn last, so on top), or null. */
+export function hitAt<T extends { x: number; y: number; w: number; h: number }>(hits: readonly T[], p: { x: number; y: number }): T | null {
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const b = hits[i]!;
+    if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) return b;
+  }
+  return null;
+}
+
 /** Height of a label button. */
 export const BUTTON_H = 16;
 

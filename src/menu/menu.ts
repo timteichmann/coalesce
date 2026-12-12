@@ -14,6 +14,7 @@ import type { Sprite } from "../engine/sprites.ts";
 import { musicSetting, soundSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
+import type { Overlay } from "../play/overlay.ts";
 
 export const SOURCE_URL = "https://github.com/timteichmann/coalesce";
 
@@ -76,8 +77,9 @@ const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "
 /** How far (logical pixels) a menu slides up as it comes in. */
 export const MENU_SLIDE = 14;
 
-export class Menu {
+export class Menu implements Overlay {
   open = false;
+  readonly modal = true;
   /** Coming in and going out. */
   readonly reveal = new Reveal();
   private page: MenuPage = "main";
@@ -110,6 +112,19 @@ export class Menu {
   /** Moves the coming in or going out on. */
   update(dt: number): void {
     this.reveal.follow(this.open, dt);
+  }
+
+  get busy(): boolean {
+    return this.reveal.busy;
+  }
+
+  pointerMove(): void {}
+  pointerUp(): void {}
+  pointerCancel(): void {}
+
+  /** The menu doesn't scroll; the wheel just stays off the map. */
+  wheel(): boolean {
+    return this.open;
   }
 
   /** A back press: up one page, as its Back button would, or shut from the top page. Returns whether it was open. */

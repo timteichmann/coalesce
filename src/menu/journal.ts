@@ -17,13 +17,14 @@ import { REGULAR } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
-import { Scroller } from "../engine/scroller.ts";
+import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
 import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
 import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
+import type { Overlay } from "../play/overlay.ts";
 import { clip, closeButton, percent, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
@@ -38,8 +39,6 @@ const PERK_H = 22;
 const FOOTER = 16;
 /** How far (logical pixels) the journal rises as it comes in. */
 const JOURNAL_SLIDE = 24;
-/** Logical pixels a press may move and still be a tap. */
-const SLOP = 3;
 
 export type JournalTab = "chains" | "research";
 
@@ -53,11 +52,13 @@ interface Entry {
   label: string;
 }
 
-export class Journal {
+export class Journal implements Overlay {
   open = false;
+  readonly modal = true;
   /** Something new was found since the journal was last opened. */
   unseen = false;
   private readonly scroller = new Scroller();
+  private readonly list = new ListPress(this.scroller);
   /** Coming in and going out. */
   readonly reveal = new Reveal();
   private contentH = 0;
@@ -68,7 +69,6 @@ export class Journal {
   private tabBoxes: { x: number; y: number; w: number; h: number; tab: JournalTab }[] = [];
   /** Hint buttons drawn this frame, by era. */
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
-  private press: { moved: boolean; start: PointerAt } | null = null;
   private label: string | null = null;
   private readonly click: () => void;
   private readonly buyHint: (era: number) => boolean;
@@ -103,23 +103,16 @@ export class Journal {
       }
       return true;
     }
-    // A press that stops a glide only stops it.
-    this.press = { moved: this.scroller.grab(p.y), start: p };
+    this.list.down(p);
     return true;
   }
 
   pointerMove(p: PointerAt): void {
-    const pr = this.press;
-    if (!pr) return;
-    if (Math.abs(p.y - pr.start.y) > SLOP || Math.abs(p.x - pr.start.x) > SLOP) pr.moved = true;
-    if (pr.moved) this.scroller.drag(p.y);
+    this.list.move(p);
   }
 
   pointerUp(p: PointerAt): void {
-    const pr = this.press;
-    this.press = null;
-    this.scroller.release();
-    if (!pr || pr.moved) return;
+    if (!this.list.up()) return;
     const hb = this.hintBoxes.find((b) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h);
     if (hb) {
       this.click();
@@ -132,12 +125,20 @@ export class Journal {
   }
 
   pointerCancel(): void {
-    this.press = null;
-    this.scroller.cancel();
+    this.list.cancel();
   }
 
-  wheel(steps: number): void {
+  wheel(_x: number, _y: number, steps: number): boolean {
+    if (!this.open) return false;
     this.scroller.wheel(steps);
+    return true;
+  }
+
+  back(): boolean {
+    if (!this.open) return false;
+    this.open = false;
+    this.list.cancel();
+    return true;
   }
 
   /** Moves a glide and the coming in or going out on. */

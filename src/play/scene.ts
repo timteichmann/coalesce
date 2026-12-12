@@ -33,7 +33,7 @@ import { ChunkLayer, scaleFor } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
 import { SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
-import type { PointerAt } from "../engine/input.ts";
+import { beyondTap, type PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { viewLockSetting } from "../engine/setting.ts";
@@ -87,6 +87,7 @@ import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
+import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
 import { barPixels, clip, gauge, iconButton, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
@@ -96,8 +97,6 @@ import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotP
 const COIN_TIME = 0.45;
 /** Seconds a finger rests on a spawner before it opens the spawner's panel instead of tapping it. */
 const LONG_PRESS = 0.4;
-/** Device pixels a press may move and still count as a tap. */
-const TAP_SLOP = 12;
 /** Device pixels a drag may start beside an item or structure and still lift it (about a fingertip's miss). */
 const GRAB_SLOP = 28;
 /** The most world pixels a drag may start beside its target, so the middle of an empty tile always pans. */
@@ -129,9 +128,7 @@ type Hold =
   /** `long`: a long press opened the structure's panel, so letting go doesn't tap it. */
   | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
   /** `near`: an item or structure just beside the press, which a drag lifts instead of panning. */
-  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number; near?: At }
-  /** A press in the build drawer: a drag scrolls it, a tap presses a button there. */
-  | { kind: "build"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
+  | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number; near?: At };
 
 /**
  * A selection is a thing, not a tile: a structure (wherever it is moved),
@@ -200,6 +197,10 @@ export class GameScene implements Scene {
     },
   );
   private readonly drawer = new BuildDrawer();
+  /** Everything that lies over the map, topmost first (see overlay.ts). */
+  private readonly overlays: readonly Overlay[];
+  /** The overlay that took the press in progress, which gets the rest of it. */
+  private pressed: Overlay | null = null;
   /** A new era opening, while its animation runs. */
   private eraChange: EraChange | null = null;
   private readonly picker = new BenchPicker(
@@ -237,6 +238,7 @@ export class GameScene implements Scene {
     this.cam.x = (MAP / 2) * TILE;
     this.cam.y = (MAP / 2) * TILE;
     this.cam.minZoom = 0.5;
+    this.overlays = [this.menu, this.picker, this.journal, this.drawer];
   }
 
   /**
@@ -300,10 +302,7 @@ export class GameScene implements Scene {
     this.updateNudge(dt);
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
     this.fx.update(dt);
-    this.journal.update(dt);
-    this.picker.update(dt);
-    this.drawer.update(dt);
-    this.menu.update(dt);
+    for (const o of this.overlays) o.update(dt);
     const animals = mark();
     this.ambient.view = this.cam.visible();
     this.ambient.update(this.clock());
@@ -358,8 +357,8 @@ export class GameScene implements Scene {
     // Still catching up after a sleep.
     if (this.acc >= TICK) return true;
     // A list gliding after a flick, or a menu or the drawer coming in or going out.
-    if (this.journal.busy || this.picker.busy || this.drawer.busy || this.menu.reveal.busy) return true;
-    if (this.menu.open || this.journal.open || this.picker.open) return false;
+    if (this.overlays.some((o) => o.busy)) return true;
+    if (this.modal()) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
     if (this.ambient.busy(this.clock()) || this.eraChange) return true;
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
@@ -368,10 +367,7 @@ export class GameScene implements Scene {
 
   /** Ends every menu's coming in or going out at once (for tests and screenshots, which draw without time passing). */
   settle(): void {
-    this.menu.reveal.settle(this.menu.open);
-    this.journal.reveal.settle(this.journal.open);
-    this.picker.reveal.settle(this.picker.open);
-    this.drawer.reveal.settle(this.drawer.open);
+    for (const o of this.overlays) o.reveal.settle(o.open);
   }
 
   /** A finger resting on a structure (spawner, container or machine) long enough selects it, showing its panel. */
@@ -423,7 +419,7 @@ export class GameScene implements Scene {
   /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
   wakeIn(): number {
     const sim = Math.max(0, this.simWake() * TICK - this.acc);
-    if (this.menu.open || this.journal.open || this.picker.open) return sim;
+    if (this.modal()) return sim;
     return Math.min(sim, this.ambient.nextIn(this.clock()));
   }
 
@@ -469,12 +465,16 @@ export class GameScene implements Scene {
     return h && (h.kind === "item" || h.kind === "structure") && h.moved ? h : null;
   }
 
+  /** Whether a modal overlay is open, so the map takes no input. */
+  private modal(): boolean {
+    return this.overlays.some((o) => o.open && o.modal);
+  }
+
   pointerDown(p: PointerAt): boolean {
     // A finger on the screen takes the camera over from a slide in progress.
     this.nudge = 0;
-    if (this.menu.pointerDown(p)) return true;
-    if (this.journal.pointerDown(p)) return true;
-    if (this.picker.pointerDown(p)) return true;
+    this.pressed = this.overlays.find((o) => o.open && o.pointerDown(p)) ?? null;
+    if (this.pressed) return true;
     for (const b of this.buttons) {
       if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
         audio.play("button");
@@ -484,12 +484,6 @@ export class GameScene implements Scene {
     }
     const pb = this.panelBox;
     if (pb && p.x >= pb.x && p.x < pb.x + pb.w && p.y >= pb.y && p.y < pb.y + pb.h) return true;
-    if (this.drawer.contains(p)) {
-      // A press that stops a glide only stops it, like a drag.
-      const stopped = this.drawer.scroller.grab(p.y);
-      this.hold = { kind: "build", start: p, at: p, moved: stopped, since: this.clock() };
-      return true;
-    }
     const at = this.tileAt(p);
     const w = this.world;
     this.ambient.touch(this.clock());
@@ -532,17 +526,10 @@ export class GameScene implements Scene {
   }
 
   pointerMove(p: PointerAt): void {
-    if (this.journal.open) return this.journal.pointerMove(p);
-    if (this.picker.open) return this.picker.pointerMove(p);
+    if (this.pressed) return this.pressed.pointerMove(p);
     let h = this.hold;
     if (!h) return;
-    if (h.kind === "build") {
-      if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
-      if (h.moved) this.drawer.scroller.drag(p.y);
-      h.at = p;
-      return;
-    }
-    if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) {
+    if (!h.moved && beyondTap(h.start, p)) {
       h.moved = true;
       // A drag from just beside an item or structure lifts it.
       if (h.kind === "pan" && h.near) {
@@ -562,18 +549,13 @@ export class GameScene implements Scene {
   }
 
   pointerUp(p: PointerAt): void {
-    if (this.journal.open) return this.journal.pointerUp(p);
-    if (this.picker.open) return this.picker.pointerUp(p);
+    const pressed = this.pressed;
+    this.pressed = null;
+    if (pressed) return pressed.pointerUp(p);
     const h = this.hold;
     this.hold = null;
     if (!h) return;
     const w = this.world;
-    if (h.kind === "build") {
-      this.drawer.scroller.release();
-      // Pressed on letting go, so a scroll that starts on a button doesn't press it.
-      if (!h.moved) this.drawer.press(p);
-      return;
-    }
     const held = Math.round((this.clock() - h.since) * 1000);
     if (!h.moved) {
       // A tap.
@@ -633,9 +615,8 @@ export class GameScene implements Scene {
 
   pointerCancel(): void {
     this.hold = null;
-    this.drawer.scroller.cancel();
-    this.journal.pointerCancel();
-    this.picker.pointerCancel();
+    this.pressed?.pointerCancel();
+    this.pressed = null;
   }
 
   /**
@@ -645,14 +626,11 @@ export class GameScene implements Scene {
    */
   back(): boolean {
     this.hold = null;
-    if (this.menu.back()) {
-      // The menu shut or went up a page.
-    } else if (this.journal.open) {
-      this.journal.open = false;
-      this.journal.pointerCancel();
-    } else if (this.picker.open) this.picker.close();
-    else if (this.drawer.open) this.drawer.open = false;
-    else if (this.selected || this.plot) {
+    this.pressed?.pointerCancel();
+    this.pressed = null;
+    if (this.overlays.some((o) => o.back())) {
+      // The topmost open one shut, or went up a page.
+    } else if (this.selected || this.plot) {
       this.selected = null;
       this.plot = null;
     } else {
@@ -699,16 +677,13 @@ export class GameScene implements Scene {
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.ambient.touch(this.clock());
-    if (!this.menu.open && !this.journal.open && !this.picker.open) this.cam.pinch(cx, cy, ratio, panX, panY);
+    if (!this.modal()) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
     this.ambient.touch(this.clock());
     const s = this.lastScale;
-    if (this.picker.open) this.picker.wheel(steps);
-    else if (this.journal.open) this.journal.wheel(steps);
-    else if (this.drawer.contains({ x: cx / s, y: cy / s, dx: cx, dy: cy })) this.drawer.scroller.wheel(steps);
-    else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
+    if (!this.overlays.some((o) => o.open && o.wheel(cx / s, cy / s, steps))) this.cam.wheel(cx, cy, steps);
   }
 
   /** Whether a lifted thing at pointer `p` is over the sell spot: the finger or the lifted thing itself. */
@@ -1509,7 +1484,7 @@ export class GameScene implements Scene {
     this.journal.draw(gfx, style, w);
     this.picker.draw(gfx, style, w);
     this.menu.draw(gfx, style);
-    if (this.menu.open || this.journal.open || this.picker.open) return;
+    if (this.modal()) return;
 
     if (this.toast) {
       // Centred in the room the info column leaves, if it shows.
