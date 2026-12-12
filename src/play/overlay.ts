@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// What lies over the map and takes input while it is open: the menu, the
-// journal, the workbench picker and the build drawer. The scene keeps them
+// What lies over the map and takes input while it is open: the info card,
+// the menu, the journal, the workbench picker and the build drawer. The scene keeps them
 // in one stack, topmost first, and treats them all alike: a press goes to
 // the topmost open one that takes it, a back press shuts the topmost, and
 // a modal one keeps the map from zooming and its press from reaching the

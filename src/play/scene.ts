@@ -96,6 +96,7 @@ import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
+import { InfoCard, type InfoSubject } from "./info.ts";
 import { Effects } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
@@ -232,6 +233,8 @@ export class GameScene implements Scene {
     (era) => this.apply(buyHint(this.world, era)),
   );
   private readonly drawer = new BuildDrawer();
+  /** The info card, over everything else. */
+  private readonly info = new InfoCard();
   /** Everything that lies over the map, topmost first (see overlay.ts). */
   private readonly overlays: readonly Overlay[];
   /** The overlay that took the press in progress, which gets the rest of it. */
@@ -273,7 +276,7 @@ export class GameScene implements Scene {
     this.cam.x = (MAP / 2) * TILE;
     this.cam.y = (MAP / 2) * TILE;
     this.cam.minZoom = 0.5;
-    this.overlays = [this.menu, this.picker, this.journal, this.drawer];
+    this.overlays = [this.info, this.menu, this.picker, this.journal, this.drawer];
   }
 
   /**
@@ -1540,6 +1543,10 @@ export class GameScene implements Scene {
         this.drawer.open = false;
       },
       buy: (e: BuildEntry) => this.buy(e),
+      info: (e: BuildEntry) => {
+        audio.play("button");
+        this.info.show(e);
+      },
     };
     // The info panel's right edge in the column, for the view lock beside it.
     let panelRight = 0;
@@ -1594,6 +1601,7 @@ export class GameScene implements Scene {
     this.journal.draw(gfx, style, w);
     this.picker.draw(gfx, style, w);
     this.menu.draw(gfx, style);
+    this.info.draw(gfx, style, w);
 
     // A toast, over everything: centred in the room the info column leaves (if it shows), above the bottom's buttons
     // (or, over a modal overlay, the bottom edge). It rises and fades in, and sinks away.
@@ -1730,7 +1738,7 @@ export class GameScene implements Scene {
     const w = this.world;
     const cat = w.cat;
     const sale: Action = { label: String(salePrice(w, item)), icon: coinIcon(cat.eras[cat.era[item]!]!.id), run: () => this.apply(sell(w, at)) };
-    const base = { picture: itemSprite(cat, item), title: tr(cat.name[item]!) };
+    const base = { picture: itemSprite(cat, item), title: tr(cat.name[item]!), info: () => this.showInfo({ type: "item", kind: item }) };
     if (researchable(w, item)) {
       const chain = cat.chain[item]!;
       const perk = cat.chains[chain]!.perk!;
@@ -1740,7 +1748,9 @@ export class GameScene implements Scene {
     }
     const copies = looseCount(w, item);
     const all: Action[] = copies > 1 ? [{ label: t("Sell all {n}", { n: copies }), run: () => this.apply(sellAllLike(w, item)) }] : [];
-    return { ...base, body: [{ kind: "text", text: t("Level {n}", { n: cat.level[item]! }) }], actions: [...all, sale] };
+    const plan = cat.plan[item]!;
+    const about = plan >= 0 ? t("Buy the {spawner} with it in the build menu", { spawner: tr(cat.spawners[plan]!.name) }) : t("Level {n}", { n: cat.level[item]! });
+    return { ...base, body: [{ kind: "text", text: about, lines: 2 }], actions: [...all, sale] };
   }
 
   /** Wild land on offer: how big it is, and buying it (its price and the items it costs). */
@@ -1777,6 +1787,7 @@ export class GameScene implements Scene {
         gfx.sprite(lock, x + 36 - lock.width - 1, y + 36 - lock.height - 1);
       },
       onPicture: () => this.apply(setLocked(w, at, !locked)),
+      info: () => this.showInfo({ type: s.type, kind: s.thing.kind }),
       body: sale ? own.body : [...own.body, { kind: "text", text: t("Can't be sold") }],
       actions: sale ? [...own.actions, sale] : own.actions,
     };
@@ -1800,6 +1811,12 @@ export class GameScene implements Scene {
     const run = () => this.apply(sellAt(w, at));
     if (paid.length <= 1 && items.length === 0) return { label: String(paid[0]?.amount ?? 0), icon: paid[0]?.coin ?? coinIcon(cat.eras[w.era]!.id), dim, run };
     return { label: t("Sell"), dim, run, extra: pricePart(gfx, style, paid, items) };
+  }
+
+  /** Opens the info card about an item or a kind of structure, with a click. */
+  private showInfo(s: InfoSubject): void {
+    audio.play("button");
+    this.info.show(s);
   }
 
   /** Whether a start spawner covers a tile: it comes off for nothing and goes back from the build drawer for free. */

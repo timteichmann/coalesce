@@ -13,7 +13,7 @@ import type { Gfx } from "../engine/gfx.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, Stack, clip, fitSprite, itemCost, itemCostWidth, labelButton, labelWidth, meter, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, INFO_SIZE, Stack, infoButton, clip, fitSprite, itemCost, itemCostWidth, labelButton, labelWidth, meter, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Least height of the bar, in logical pixels. */
 export const PANEL_H = 48;
@@ -58,6 +58,8 @@ export interface PanelSpec {
   readonly overlay?: (x: number, y: number) => void;
   /** What tapping the picture slot does, if anything. */
   readonly onPicture?: () => void;
+  /** Opens the info card about it: an "i" button in the picture's top-right corner. */
+  readonly info?: () => void;
   readonly title: string;
   readonly body: readonly Block[];
   /** In order of importance; selling, where there is one, last. */
@@ -183,6 +185,7 @@ function picture(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], x: numbe
   fitSprite(g, spec.picture, x + 2, y + 2, PICTURE - 4, PICTURE - 4, spec.pictureMax ?? 2);
   spec.overlay?.(x, y);
   if (spec.onPicture) hits.push({ x, y, w: PICTURE, h: PICTURE, run: spec.onPicture });
+  if (spec.info) infoButton(g, style, x + PICTURE - INFO_SIZE + 3, y - 3, hits, spec.info);
 }
 
 /** An action right-aligned at `right`: a button, or its note. Returns its left edge. */

@@ -97,7 +97,7 @@ function journalResearch(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | MenuPage): () => Scene {
+function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -133,7 +133,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   world.machines[quern]!.buffer = [3];
   world.machines[quern]!.progress = 30;
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-  const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean } };
+  const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean }; info: { show(s: { type: "spawner"; kind: number }): void } };
   if (open === "panel") inner.selected = { x: mid, y: mid + 2 };
   if (open === "jar") inner.selected = { x: mid + 3, y: mid + 3 };
   if (open === "item") inner.selected = { x: mid - 4, y: mid - 4 };
@@ -146,6 +146,10 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     inner.selected = { x: mid + 3, y: mid - 3 };
   }
   if (open === "drawer") inner.drawer.open = true;
+  if (open === "info") {
+    inner.drawer.open = true;
+    inner.info.show({ type: "spawner", kind: cat.spawnerId("riverbank")! });
+  }
   // A made spawner paid back in two currencies, or a start spawner, opened by a long press.
   if (open === "spawner") {
     spawner("greenhill", 3, -1);
@@ -174,7 +178,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     (scene as unknown as { hold: unknown }).hold = { kind: "structure", from: { x: mid + 3, y: mid + 3 }, start: finger, at: finger, moved: true, since: 0 };
   }
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked") (scene as unknown as { menu: Menu }).menu.show(open);
+  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked" && open !== "info") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -192,6 +196,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-spawner": fireClay("spawner"),
   "fire-clay-start": fireClay("start"),
   "fire-clay-locked": fireClay("locked"),
+  "fire-clay-info": fireClay("info"),
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
   "fire-clay-declutter": fireClay("declutter"),

@@ -1,0 +1,250 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The info card: everything worth knowing about an item, or a kind of
+// spawner, machine or container, opened with the small "i" button on build
+// drawer cards and in the info panel's picture. What it says comes from
+// infoText(), plain lines worked out from the rules, so it is tested
+// without drawing. It shows only what the player has found: items not yet
+// seen are "?", and recipes only once made or hinted.
+
+import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import type { Gfx } from "../engine/gfx.ts";
+import { t, tr } from "../engine/i18n.ts";
+import type { PointerAt } from "../engine/input.ts";
+import { Reveal } from "../engine/reveal.ts";
+import { ListPress, Scroller } from "../engine/scroller.ts";
+import type { Sprite } from "../engine/sprites.ts";
+import { TICKS_PER_SECOND } from "../game/catalog.ts";
+import { LEVELS } from "../game/content.ts";
+import { salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
+import { perkBonus, type World } from "../game/world.ts";
+import type { Overlay } from "./overlay.ts";
+import { framePanel, type EraStyle } from "./style.ts";
+import { closeButton, hitAt, inside, percent, slot, fitSprite, wrap, type Hit } from "./widgets.ts";
+
+/** What a card is about: an item, or a kind of structure. */
+export interface InfoSubject {
+  readonly type: "item" | "spawner" | "machine" | "container";
+  /** Item id, or the structure's kind. */
+  readonly kind: number;
+}
+
+export interface InfoText {
+  readonly title: string;
+  readonly lines: readonly string[];
+}
+
+/** Seconds, to one decimal. */
+function secs(ticks: number): number {
+  return Math.round((ticks / TICKS_PER_SECOND) * 10) / 10;
+}
+
+/** The summed research bonus of every perk that lists a spawner (refill) or machine (speed) kind. */
+function listedBonus(w: World, type: "spawner" | "machine", kind: number): number {
+  let b = 0;
+  w.cat.chains.forEach((c, i) => {
+    const p = c.perk;
+    if (!p || w.research[i] === 0) return;
+    if ((type === "spawner" ? p.spawners : p.machines).includes(kind)) b += perkBonus(p.step, w.research[i]!);
+  });
+  return b;
+}
+
+/** An item's name once seen, else "?". */
+function seen(w: World, item: number): string {
+  return w.discovered[item] === 1 ? tr(w.cat.name[item]!) : "?";
+}
+
+/** What the info card says about a subject. */
+export function infoText(w: World, s: InfoSubject): InfoText {
+  const cat = w.cat;
+  const lines: string[] = [];
+  const era = (e: number) => lines.push(t("Era: {era}", { era: tr(cat.eras[e]!.name) }));
+  if (s.type === "item") {
+    const id = s.kind;
+    era(cat.era[id]!);
+    const plan = cat.plan[id]!;
+    if (plan >= 0) {
+      lines.push(t("A plan: buy the {spawner} with it from the build menu", { spawner: tr(cat.spawners[plan]!.name) }));
+    } else {
+      const level = cat.level[id]!;
+      lines.push(t("Level {n} of {top}", { n: level, top: LEVELS - 1 }));
+      if (level < LEVELS - 1) lines.push(t("Two make: {item}", { item: seen(w, id + 1) }));
+    }
+    lines.push(t("Sells for {n}", { n: salePrice(w, id) }));
+    for (const r of cat.recipes) {
+      if ((r.a !== id && r.b !== id) || (!w.recipes.has(r.key) && !w.hints.has(r.key))) continue;
+      const other = r.a === id ? r.b : r.a;
+      lines.push(t("With {other}: {out}", { other: seen(w, other), out: w.recipes.has(r.key) ? tr(cat.name[r.out.item]!) : "?" }));
+    }
+    if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: cat.fuel[id]! }));
+    if (cat.material[id] && plan < 0) lines.push(t("Needed for building"));
+    const chain = cat.chain[id]!;
+    const perk = chain >= 0 ? cat.chains[chain]!.perk : null;
+    if (perk && cat.level[id] === LEVELS - 1) {
+      lines.push(t("Research: {perk}", { perk: tr(perk.text) }));
+      lines.push(t("Researched {n}: {p} so far", { n: w.research[chain]!, p: percent(perkBonus(perk.step, w.research[chain]!)) }));
+    }
+    cat.spawners.forEach((k, kind) => {
+      const at = k.items.indexOf(id);
+      if (at < 0 || !spawnerUnlocked(w, kind)) return;
+      const chance = Math.round((k.cumulative[at]! - (k.cumulative[at - 1] ?? 0)) * 100);
+      lines.push(t("Dropped by {spawner} ({p}%)", { spawner: tr(k.name), p: chance }));
+    });
+    cat.machines.forEach((k, kind) => {
+      if (k.output === id && machineUnlocked(w, kind)) lines.push(t("Made by {machine}", { machine: tr(k.name) }));
+    });
+    return { title: tr(cat.name[id]!), lines };
+  }
+  if (s.type === "spawner") {
+    const k = cat.spawners[s.kind]!;
+    era(k.era);
+    k.items.forEach((item, i) => {
+      const chance = Math.round((k.cumulative[i]! - (k.cumulative[i - 1] ?? 0)) * 100);
+      lines.push(t("Drops {item}: {p}%", { item: seen(w, item), p: chance }));
+    });
+    lines.push(t("Holds {n}", { n: w.maxStock[s.kind]! }) + (w.bonus.stock > 0 ? ` (${t("research")} ${percent(w.bonus.stock)})` : ""));
+    const refill = listedBonus(w, "spawner", s.kind);
+    lines.push(t("+1 every {s} s", { s: secs(w.refillTicks[s.kind]!) }) + (refill > 0 ? ` (${t("research")} ${percent(refill)})` : ""));
+    if (w.bonus.upgrade > 0) lines.push(t("Chance of a drop a level higher: {p}", { p: percent(w.bonus.upgrade) }));
+    if (w.bonus.free > 0) lines.push(t("Chance a drop uses no stock: {p}", { p: percent(w.bonus.free) }));
+    lines.push(t("Drops only onto the 8 tiles around it"));
+    if (k.start) lines.push(t("Given with its era: remove it any time and put it back for free, one at most"));
+    else lines.push(t("Bought with its plan; on the map: {n}", { n: w.spawners.filter((sp) => sp.kind === s.kind).length }));
+    return { title: tr(k.name), lines };
+  }
+  if (s.type === "machine") {
+    const k = cat.machines[s.kind]!;
+    era(k.era);
+    if (k.store > 0) lines.push(t("Stores energy for the machines touching it, up to {n}", { n: k.store }));
+    else if (k.workbench) lines.push(t("Set it to any merge you have made by hand"));
+    else {
+      const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");
+      lines.push(k.inputs.length > 0 ? t("Makes {out} from {ins}", { out: seen(w, k.output), ins }) : t("Makes {out} on its own", { out: seen(w, k.output) }));
+    }
+    if (k.store === 0) {
+      const speed = listedBonus(w, "machine", s.kind);
+      lines.push(t("{s} s a run", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
+    }
+    if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }));
+    if (w.bonus.double > 0) lines.push(t("Chance a run makes two: {p}", { p: percent(w.bonus.double) }));
+    lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
+    lines.push(t("Takes from and gives to the tiles straight next to it"));
+    lines.push(t("On the map: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
+    return { title: tr(k.name), lines };
+  }
+  const k = cat.containers[s.kind]!;
+  era(k.era);
+  lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
+  if (k.upgrades > 0) lines.push(t("{n} upgrades, each doubling it", { n: k.upgrades }));
+  lines.push(t("Machines next to it fill it and take from it"));
+  lines.push(t("On the map: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
+  return { title: tr(k.name), lines };
+}
+
+/** The picture of a subject. */
+export function infoSprite(w: World, s: InfoSubject): Sprite {
+  const cat = w.cat;
+  if (s.type === "item") return itemSprite(cat, s.kind);
+  if (s.type === "spawner") return spawnerSprite(cat, s.kind) ?? platformSprite();
+  if (s.type === "machine") return machineSprite(cat, s.kind) ?? platformSprite();
+  return containerSprite(cat, s.kind);
+}
+
+const PICTURE = 36;
+const LINE = 10;
+const PAD = 7;
+
+export class InfoCard implements Overlay {
+  /** What it shows; null while shut. */
+  subject: InfoSubject | null = null;
+  readonly modal = true;
+  readonly reveal = new Reveal();
+  readonly scroller = new Scroller();
+  private readonly list = new ListPress(this.scroller);
+  private hits: Hit[] = [];
+  private box = { x: 0, y: 0, w: 0, h: 0 };
+
+  get open(): boolean {
+    return this.subject !== null;
+  }
+
+  show(s: InfoSubject): void {
+    this.subject = s;
+    this.scroller.reset();
+  }
+
+  get busy(): boolean {
+    return this.scroller.busy || this.reveal.busy;
+  }
+
+  /** A press: on the card it scrolls or presses a button on letting go; off it, the card shuts. */
+  pointerDown(p: PointerAt): boolean {
+    if (!this.open) return false;
+    this.list.down(p);
+    return true;
+  }
+
+  pointerMove(p: PointerAt): void {
+    this.list.move(p);
+  }
+
+  pointerUp(p: PointerAt): void {
+    if (!this.list.up()) return;
+    const hit = hitAt(this.hits, p);
+    if (hit) hit.run();
+    else if (!inside(this.box, p)) this.subject = null;
+  }
+
+  pointerCancel(): void {
+    this.list.cancel();
+  }
+
+  wheel(_x: number, _y: number, steps: number): boolean {
+    if (!this.open) return false;
+    this.scroller.wheel(steps);
+    return true;
+  }
+
+  back(): boolean {
+    if (!this.open) return false;
+    this.subject = null;
+    return true;
+  }
+
+  update(dt: number): void {
+    this.scroller.update(dt);
+    this.reveal.follow(this.open, dt);
+  }
+
+  draw(g: Gfx, style: EraStyle, w: World): void {
+    this.hits = [];
+    const s = this.subject;
+    if (!s) return;
+    const info = infoText(w, s);
+    const cw = Math.min(g.width - 16, 220);
+    const textW = cw - 2 * PAD;
+    const lines = info.lines.flatMap((l) => wrap(g, l, textW, undefined, 4));
+    const head = PAD + PICTURE + 6;
+    const want = head + lines.length * LINE + PAD;
+    const ch = Math.min(want, g.height - 32);
+    const x = Math.floor((g.width - cw) / 2);
+    const y = Math.max(20, Math.floor((g.height - ch) / 2));
+    this.box = { x, y, w: cw, h: ch };
+    g.rect(0, 0, g.width, g.height, style.shadow, 0.35);
+    framePanel(g, style, x, y, cw, ch);
+    slot(g, style, x + PAD, y + PAD, PICTURE, PICTURE);
+    fitSprite(g, infoSprite(w, s), x + PAD + 2, y + PAD + 2, PICTURE - 4, PICTURE - 4, 2);
+    const title = wrap(g, info.title, cw - PAD * 2 - PICTURE - 30, undefined, 2);
+    title.forEach((l, i) => g.text(l, x + PAD + PICTURE + 6, y + PAD + 4 + i * LINE, { key: style.text, shadow: style.shadow }));
+    closeButton(g, style, x + cw - 4, y + 4, this.hits, () => (this.subject = null));
+    const top = y + head;
+    const viewH = y + ch - PAD - top;
+    this.scroller.setRange(lines.length * LINE, viewH);
+    const scroll = Math.round(this.scroller.pos);
+    g.clip(x + 2, top, cw - 4, viewH, () => {
+      lines.forEach((l, i) => g.text(l, x + PAD, top + i * LINE - scroll, { key: style.accent, shadow: style.shadow }));
+    });
+  }
+}

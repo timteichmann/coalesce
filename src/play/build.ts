@@ -20,7 +20,7 @@ import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, spa
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { BUTTON_H, CLOSE_SIZE, TAB_H, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, tabs, tickBox, tickBoxWidth, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TAB_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, tabs, tickBox, tickBoxWidth, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export type BuildEntry = Buyable;
@@ -32,6 +32,8 @@ export const SECTIONS: readonly BuildEntry["type"][] = ["spawner", "machine", "c
 export interface DrawerActions {
   close(): void;
   buy(entry: BuildEntry): void;
+  /** Opens the info card about an entry's kind. */
+  info(entry: BuildEntry): void;
 }
 
 const CARD_W = 54;
@@ -269,6 +271,10 @@ export class BuildDrawer implements Overlay {
     fitSprite(g, sprite, sx + 2, y + 5, 32, 32, 2, afford ? 1 : 0.5);
     // What a machine makes, in the slot's corner.
     if (machine && machine.output >= 0) g.sprite(itemSprite(cat, machine.output), sx + 19, y + 21, { alpha: afford ? 1 : 0.6 });
+    // More about it, in the card's top-right corner.
+    const info: Hit[] = [];
+    infoButton(g, style, x + CARD_W - INFO_SIZE - 2, y + 2, info, () => actions.info(e));
+    if (y + 2 >= top && y + 2 + INFO_SIZE <= bottom) this.hits.push(...info);
     const lines = wrap(g, name, CARD_W - 6);
     lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
     if (spawner?.start) g.text(placed ? t("On the map") : t("Free"), x + CARD_W / 2, y + 64, { key: style.text, shadow: style.shadow, align: "center" });

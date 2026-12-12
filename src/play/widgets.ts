@@ -134,6 +134,17 @@ export function tickBox(g: Gfx, style: EraStyle, label: string, ticked: boolean,
   hits.push({ x: x - 2, y: y - 2, w: tickBoxWidth(g, label) + 4, h: TAB_H + 4, run: toggle });
 }
 
+/** Side of the small "i" button that opens an info card. */
+export const INFO_SIZE = 11;
+
+/** The small "i" button at (x, y) that opens an info card; it reacts a little beyond its edges, so it is easy to hit. */
+export function infoButton(g: Gfx, style: EraStyle, x: number, y: number, hits: Hit[], run: () => void): void {
+  buttonPanel(g, style, x, y, INFO_SIZE, INFO_SIZE);
+  g.text("i", x + Math.ceil(INFO_SIZE / 2), y + 2, { key: style.text, shadow: style.shadow, align: "center" });
+  const pad = 3;
+  hits.push({ x: x - pad, y: y - pad, w: INFO_SIZE + 2 * pad, h: INFO_SIZE + 2 * pad, run });
+}
+
 /** Size of the close button of menus and drawers. */
 export const CLOSE_SIZE = 20;
 
