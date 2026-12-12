@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -362,6 +362,68 @@ describe("selling and land", () => {
     expect(w.owned(mid + 4, mid)).toBe(true);
     w.currencies[0] = 0;
     expect(buyPlot(w, c + 2, c).kind).toBe("none");
+  });
+});
+
+describe("declutter", () => {
+  /** Loose items, from level 0 up; rock (fuel), wood from level 2 (land) and tool:2 (era goal) are materials. */
+  function cluttered(): World {
+    return withItems([
+      [0, 0, "rock:0"],
+      [1, 0, "wood:0"],
+      [2, 0, "wood:1"],
+      [3, 0, "wood:2"],
+      [4, 0, "tool:0"],
+      [5, 0, "clay:1"],
+      [6, 0, "clay:2"],
+      [7, 0, "tool:6"],
+    ]);
+  }
+
+  it("sells every loose item up to a level for each era's currency, keeping materials", () => {
+    const w = cluttered();
+    const plan = declutterPlan(w, 1, true);
+    expect(plan.tiles).toEqual([at(1, 0), at(2, 0), at(4, 0), at(5, 0)]);
+    expect(plan.kept).toBe(1);
+    const money = [cat.price[id("wood:1")]! + cat.price[id("tool:0")]!, cat.price[id("clay:1")]!];
+    expect(plan.money).toEqual(money);
+    expect(declutter(w, 1, true)).toMatchObject({ kind: "cleared", tiles: plan.tiles, money });
+    expect(w.currencies).toEqual(money);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((dx) => w.itemAt(mid + dx, mid) >= 0)).toEqual([true, false, false, true, false, false, true, true]);
+  });
+
+  it("sells materials too when told not to keep them", () => {
+    const w = cluttered();
+    expect(declutterPlan(w, 2, false)).toMatchObject({ kept: 0 });
+    declutter(w, 2, false);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((dx) => w.itemAt(mid + dx, mid) >= 0)).toEqual([false, false, false, false, false, false, false, true]);
+  });
+
+  it("never sells top items, and leaves containers alone", () => {
+    const w = cluttered();
+    w.currencies[0] = 100;
+    expect(buildContainer(w, 0, at(-2, 0)).kind).toBe("placed");
+    w.containers[0]!.item = id("wood:0");
+    w.containers[0]!.count = 2;
+    declutter(w, 99, false);
+    expect(w.itemAt(mid + 7, mid)).toBe(id("tool:6"));
+    expect(w.containers[0]!.count).toBe(2);
+    expect(DECLUTTER_MAX).toBe(5);
+  });
+
+  it("does nothing when there is nothing to sell", () => {
+    const w = withItems([[0, 0, "rock:0"]]);
+    expect(declutter(w, 3, true).kind).toBe("none");
+    expect(w.itemAt(mid, mid)).toBe(id("rock:0"));
+  });
+
+  it("sells every loose copy of one item, materials included", () => {
+    const w = withItems([[0, 0, "rock:2"], [3, 1, "rock:2"], [1, 0, "rock:1"]]);
+    expect(looseCount(w, id("rock:2"))).toBe(2);
+    expect(sellAllLike(w, id("rock:2"))).toMatchObject({ kind: "cleared", items: [id("rock:2"), id("rock:2")] });
+    expect(w.currencies[0]).toBe(2 * cat.price[id("rock:2")]!);
+    expect(looseCount(w, id("rock:2"))).toBe(0);
+    expect(w.itemAt(mid + 1, mid)).toBe(id("rock:1"));
   });
 });
 

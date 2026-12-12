@@ -38,6 +38,8 @@ export type GameEvent =
   | { readonly kind: "full"; readonly at: At }
   /** `count` items sold together (more than one from a container). */
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
+  /** Loose items sold off the land in one go (Declutter, or every copy of one item): `money` per era index. */
+  | { readonly kind: "cleared"; readonly tiles: readonly At[]; readonly items: readonly number[]; readonly money: readonly number[] }
   /** A spawner, machine or container sold off: `at` its top-left tile, `key` its catalog key, `items` where given-back items landed. */
   | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly size: number; readonly money: readonly number[]; readonly items: readonly At[] }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
@@ -346,6 +348,67 @@ export function sellContainer(w: World, index: number): GameEvent {
   c.count = 0;
   c.item = -1;
   return { kind: "sold", at: { x: c.x, y: c.y }, item, amount, count };
+}
+
+/** The highest level Declutter may sell up to: below the top, so top items stay for research. */
+export const DECLUTTER_MAX = LEVELS - 2;
+
+/** What a bulk sale of loose items would do: the tiles it clears, what it pays per era index, and how many building materials it keeps. */
+export interface ClearPlan {
+  readonly tiles: readonly At[];
+  readonly money: readonly number[];
+  readonly kept: number;
+}
+
+/** Plans a sale of the loose items on the land that `pick` chooses; with `keep`, building materials (see Catalog.material) stay and are counted. */
+function planClear(w: World, pick: (item: number) => boolean, keep: boolean): ClearPlan {
+  const tiles: At[] = [];
+  const money = w.cat.eras.map(() => 0);
+  let kept = 0;
+  for (let i = 0; i < w.cells.length; i++) {
+    const item = w.cells[i]! - 1;
+    if (item < 0 || !pick(item)) continue;
+    if (keep && w.cat.material[item]) {
+      kept++;
+      continue;
+    }
+    tiles.push({ x: i % MAP, y: Math.floor(i / MAP) });
+    money[w.cat.era[item]!]! += salePrice(w, item);
+  }
+  return { tiles, money, kept };
+}
+
+/** Declutter's plan: every loose item up to `level` (at most DECLUTTER_MAX), keeping building materials if `keep`. */
+export function declutterPlan(w: World, level: number, keep: boolean): ClearPlan {
+  const top = Math.min(level, DECLUTTER_MAX);
+  return planClear(w, (item) => w.cat.level[item]! <= top, keep);
+}
+
+/** Sells what a plan clears, as planned now. */
+function clear(w: World, plan: ClearPlan): GameEvent {
+  if (plan.tiles.length === 0) return NONE;
+  const items = plan.tiles.map((at) => w.itemAt(at.x, at.y));
+  plan.tiles.forEach((at) => w.setItem(at.x, at.y, -1));
+  plan.money.forEach((m, e) => (w.currencies[e]! += m));
+  return { kind: "cleared", tiles: plan.tiles, items, money: plan.money };
+}
+
+/** The player sells every loose item up to `level` in one go (Declutter), keeping building materials if `keep`. */
+export function declutter(w: World, level: number, keep: boolean): GameEvent {
+  return clear(w, declutterPlan(w, level, keep));
+}
+
+/** How many loose copies of an item lie on the land. */
+export function looseCount(w: World, item: number): number {
+  const cell = item + 1;
+  let n = 0;
+  for (let i = 0; i < w.cells.length; i++) if (w.cells[i] === cell) n++;
+  return n;
+}
+
+/** The player sells every loose copy of an item. */
+export function sellAllLike(w: World, item: number): GameEvent {
+  return clear(w, planClear(w, (id) => id === item, false));
 }
 
 const NO_ITEMS: readonly ItemCost[] = [];

@@ -115,6 +115,8 @@ export interface Catalog {
   readonly chain: readonly number[];
   /** Per item id: energy it gives an energy store, or 0 if it isn't fuel. */
   readonly fuel: readonly number[];
+  /** Per item id: whether something needs it besides merging: a building, upgrade or plot cost, energy, or an era goal. */
+  readonly material: readonly boolean[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
   machineId(key: string): number | undefined;
@@ -358,6 +360,16 @@ export function compile(eras: readonly EraDef[]): Catalog {
   });
   const goal = eras.map((e) => (e.goal ? item(e.goal, `era "${e.id}" goal`) : -1));
   const land = eras.map((e) => (e.land ? item(`${e.land}:0`, `era "${e.id}" land`) : -1));
+  const material = fuel.map((f) => f > 0);
+  const need = (list: readonly ItemCost[]) => list.forEach((c) => (material[c.item] = true));
+  for (const m of machines) need(m.items);
+  for (const c of containers) {
+    need(c.items);
+    c.upgradeItems.forEach(need);
+  }
+  // Land costs a land chain's item from level 2 up (see plotItems in rules.ts).
+  for (const first of land) if (first >= 0) for (let l = 2; l < LEVELS; l++) material[first + l] = true;
+  for (const g of goal) if (g >= 0) material[g] = true;
 
   return {
     eras,
@@ -373,6 +385,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     chains,
     chain,
     fuel,
+    material,
     start,
     starts,
     fromGoal,

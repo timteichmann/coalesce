@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { World } from "../game/world.ts";
+import { MAP, World } from "../game/world.ts";
 import { GameScene } from "./scene.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
@@ -185,6 +185,39 @@ describe("the currency counter", () => {
       ["shells", 42],
       ["tokens", 500],
     ]);
+  });
+});
+
+describe("declutter", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type DeclutterMenu = { open: boolean; page: string; level: number; keep: boolean; buttons: { x: number; y: number; w: number; h: number; run(): void }[] };
+
+  it("opens from the broom in the top bar and sells loose items up to the chosen level", () => {
+    const { scene, world, f, draw, at } = setup();
+    const cat = world.cat;
+    // Loose level-1 and level-2 items of the current era's chains, on the start land.
+    const one = cat.chains.find((c) => c.era === 1 && !cat.material[c.first + 1])!.first + 1;
+    const spots: [number, number][] = [];
+    for (let i = 0; i < world.cells.length && spots.length < 3; i++) if (world.free(i % MAP, Math.floor(i / MAP))) spots.push([i % MAP, Math.floor(i / MAP)]);
+    for (const [x, y] of spots.slice(0, 2)) world.setItem(x, y, one);
+    world.setItem(spots[2]![0], spots[2]![1], one + 1);
+    const before = world.currencies[1]!;
+    draw();
+    const broom = at(f.width - 19 - 38 + 8, 10);
+    scene.pointerDown(broom);
+    scene.pointerUp(broom);
+    const menu = (scene as unknown as { menu: DeclutterMenu }).menu;
+    expect(menu.open).toBe(true);
+    expect(menu.page).toBe("declutter");
+    expect(menu.level).toBe(1);
+    // Buttons: level, keep materials, sell, close.
+    draw();
+    menu.buttons[2]!.run();
+    expect(menu.open).toBe(false);
+    expect(world.itemAt(spots[0]![0], spots[0]![1])).toBe(-1);
+    expect(world.itemAt(spots[2]![0], spots[2]![1])).toBe(one + 1);
+    expect(world.currencies[1]).toBe(before + 2 * cat.price[one]!);
   });
 });
 

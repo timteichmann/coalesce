@@ -37,7 +37,22 @@ export interface Resource {
   amount: number;
 }
 
-export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "about" | "resources";
+export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "about" | "resources" | "declutter";
+
+/** What Declutter would sell: how many items, what they pay per currency, and how many building materials it keeps. */
+export interface DeclutterPreview {
+  count: number;
+  kept: number;
+  money: Resource[];
+}
+
+/** Declutter's link to the game: preview and sell loose items up to a level. */
+export interface DeclutterActions {
+  /** The highest level that can be chosen. */
+  max: number;
+  preview(level: number, keep: boolean): DeclutterPreview;
+  run(level: number, keep: boolean): void;
+}
 
 /** A label and value line; with a coin, the coin is drawn before the label. */
 type Row = [label: string, value: string, coin?: Sprite];
@@ -65,10 +80,15 @@ export class Menu {
   private readonly actions: MenuActions;
 
   private readonly resources: () => Resource[];
+  private readonly declutter: DeclutterActions | null;
+  /** Declutter's choices, kept while the game runs: sell up to this level, and keep building materials. */
+  private level = 1;
+  private keep = true;
 
-  constructor(actions: MenuActions, resources: () => Resource[] = () => []) {
+  constructor(actions: MenuActions, resources: () => Resource[] = () => [], declutter: DeclutterActions | null = null) {
     this.actions = actions;
     this.resources = resources;
+    this.declutter = declutter;
   }
 
   show(page: MenuPage = "main"): void {
@@ -109,7 +129,7 @@ export class Menu {
     g.rect(0, 0, g.width, g.height, "0", 0.55);
     const items = this.items();
     const lines = this.lines();
-    const rows = this.page === "stats" ? this.statRows() : this.page === "resources" ? this.resourceRows() : [];
+    const rows = this.page === "stats" ? this.statRows() : this.page === "resources" ? this.resourceRows() : this.page === "declutter" ? this.declutterRows() : [];
     const texts = lines.length + rows.length;
     const h = 24 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
     const rowW = Math.max(0, ...rows.map(([l, v, coin]) => g.measureText(l) + g.measureText(v) + 12 + (coin ? coin.width + 3 : 0)));
@@ -161,12 +181,15 @@ export class Menu {
         return t("Play stats");
       case "resources":
         return t("Resources");
+      case "declutter":
+        return t("Declutter");
       case "main":
         return t("Menu");
     }
   }
 
   private lines(): string[] {
+    if (this.page === "declutter") return [t("Sells loose items on your land."), t("Jars and machines keep theirs.")];
     if (this.page === "import") return [t("This replaces your game.")];
     if (this.page === "reset") return [t("This deletes your game"), t("and starts over from zero.")];
     if (this.page === "about") {
@@ -178,6 +201,16 @@ export class Menu {
   /** One line per reached era: its coin, its currency and how much the player has. */
   private resourceRows(): Row[] {
     return this.resources().map((r) => [r.name, String(r.amount), r.coin]);
+  }
+
+  /** What Declutter would sell now: the item count, what it pays per currency, and the materials it keeps. */
+  private declutterRows(): Row[] {
+    if (!this.declutter) return [];
+    const p = this.declutter.preview(this.level, this.keep);
+    const rows: Row[] = [[t("Items"), String(p.count)]];
+    for (const m of p.money) rows.push([m.name, String(m.amount), m.coin]);
+    if (this.keep) rows.push([t("Materials kept"), String(p.kept)]);
+    return rows;
   }
 
   /** Label and value per line of the stats page: the numbers a pacing model needs. */
@@ -248,6 +281,25 @@ export class Menu {
         return [{ label: t("Source code"), run: () => this.actions.openSource() }, back("main")];
       case "resources":
         return [{ label: t("Close"), run: () => this.close() }];
+      case "declutter": {
+        const d = this.declutter;
+        if (!d) return [{ label: t("Close"), run: () => this.close() }];
+        const count = d.preview(this.level, this.keep).count;
+        return [
+          // Each press steps the level up, from the highest back round to 0.
+          { label: t("Up to level {n}", { n: this.level }), run: () => (this.level = this.level >= d.max ? 0 : this.level + 1) },
+          { label: this.keep ? t("Keep materials: on") : t("Keep materials: off"), run: () => (this.keep = !this.keep) },
+          {
+            label: count > 0 ? t("Sell {n} items", { n: count }) : t("Nothing to sell"),
+            run: () => {
+              if (count === 0) return;
+              d.run(this.level, this.keep);
+              this.close();
+            },
+          },
+          { label: t("Close"), run: () => this.close() },
+        ];
+      }
       case "main":
         return [
           { label: soundSetting.get() ? t("Sound: on") : t("Sound: off"), run: () => void soundSetting.toggle() },

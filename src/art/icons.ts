@@ -122,6 +122,23 @@ export const HAMMER = sprite("icon:hammer", [
   "......00.....",
 ]);
 
+/** Declutter: a broom, straw bound with red cord to a wooden handle, sweeping to the bottom left. */
+export const BROOM = sprite("icon:broom", [
+  "..........00.",
+  ".........0ml0",
+  "........0ml0.",
+  ".......0lk0..",
+  "......0lk0...",
+  "....000k0....",
+  "...0sr00.....",
+  "..0zArq0.....",
+  ".0AzAzq0.....",
+  "0AzAzAy0.....",
+  "0zAzAzy0.....",
+  "0yzyzyx0.....",
+  ".000000......",
+]);
+
 /** Closing a drawer or overlay. */
 export const CLOSE = sprite("icon:close", [
   "00.....00",

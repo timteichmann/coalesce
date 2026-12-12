@@ -182,6 +182,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-locked": fireClay("locked"),
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
+  "fire-clay-declutter": fireClay("declutter"),
   title: () => new TitleScene(),
   game: startedGame(),
   "journal-hint": journalHint,

@@ -24,7 +24,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { ARROW, BOOK, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
+import { ARROW, BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
 import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
@@ -66,6 +66,11 @@ import {
   refund,
   sell,
   sellAt,
+  sellAllLike,
+  looseCount,
+  declutter,
+  declutterPlan,
+  DECLUTTER_MAX,
   sellContainer,
   setBench,
   setLocked,
@@ -81,7 +86,7 @@ import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from 
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
 import { Journal } from "../menu/journal.ts";
-import { Menu, type MenuActions } from "../menu/menu.ts";
+import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
@@ -193,9 +198,19 @@ export class GameScene implements Scene {
     this.clock = clock;
     this.terrain = new Terrain(world, eraStyle(world.cat.eras[world.era]!.id).fog);
     this.ambient = new Ambient(this.terrain, world.tick ^ 0x5eed, clock());
-    this.menu = new Menu({ ...actions, click: () => audio.play("button") }, () =>
-      this.world.cat.eras.slice(0, this.world.era + 1).map((e, i) => ({ coin: coinIcon(e.id), name: tr(e.currency), amount: this.world.currencies[i]! })),
-    );
+    const money = (amounts: readonly number[], all: boolean): Resource[] =>
+      this.world.cat.eras
+        .map((e, i) => ({ coin: coinIcon(e.id), name: tr(e.currency), amount: amounts[i]!, reached: i <= this.world.era }))
+        .filter((r) => r.reached && (all || r.amount > 0))
+        .map(({ coin, name, amount }) => ({ coin, name, amount }));
+    this.menu = new Menu({ ...actions, click: () => audio.play("button") }, () => money(this.world.currencies, true), {
+      max: DECLUTTER_MAX,
+      preview: (level, keep) => {
+        const p = declutterPlan(this.world, level, keep);
+        return { count: p.tiles.length, kept: p.kept, money: money(p.money, false) };
+      },
+      run: (level, keep) => this.apply(declutter(this.world, level, keep)),
+    });
     this.ground = new ChunkLayer({
       size: CHUNK * TILE,
       cols: MAP / CHUNK,
@@ -654,6 +669,9 @@ export class GameScene implements Scene {
         return this.record({ kind: "sell", ...item(e.item), ...base });
       case "dismantled":
         return this.record({ kind: "sell", item: e.key, level: -1, ...base });
+      case "cleared":
+        // One action: named by its item when all were alike, else as a declutter.
+        return this.record({ kind: "sell", ...(e.items.every((id) => id === e.items[0]) ? item(e.items[0]!) : { item: "declutter", level: -1 }), ...base });
       case "plot":
         return this.record({ kind: "plot", item: `${e.px},${e.py}`, level: -1, ...base });
       case "fed":
@@ -737,6 +755,19 @@ export class GameScene implements Scene {
         const y = this.cam.toScreenY(e.at.y * TILE + 8) / scale;
         // More coins for a bigger sale, staggered so they stream to the counter.
         for (let i = 0; i < Math.min(e.count, 6); i++) this.coins.push({ x: x + (i % 3) * 3 - 3, y: y - i * 2, t: -i * 0.06 });
+        break;
+      }
+      case "cleared": {
+        audio.play("sell");
+        if (this.selected && e.tiles.some((at) => this.same(this.selected, at))) this.selected = null;
+        // Coins stream to the counter from a handful of the cleared tiles.
+        const scale = this.lastScale;
+        const n = Math.min(e.tiles.length, 6);
+        for (let i = 0; i < n; i++) {
+          const at = e.tiles[Math.floor((i * e.tiles.length) / n)]!;
+          this.coins.push({ x: this.cam.toScreenX(at.x * TILE + 8) / scale, y: this.cam.toScreenY(at.y * TILE + 8) / scale, t: -i * 0.06 });
+        }
+        this.say(e.tiles.length === 1 ? t("Sold 1 item") : t("Sold {n} items", { n: e.tiles.length }));
         break;
       }
       case "dismantled": {
@@ -1239,6 +1270,7 @@ export class GameScene implements Scene {
     const bx = W - 19;
     iconButton(gfx, style, bx, 2, 17, MENU, this.buttons, () => this.menu.show());
     iconButton(gfx, style, bx - 19, 2, 17, BOOK, this.buttons, () => this.journal.show());
+    iconButton(gfx, style, bx - 38, 2, 17, BROOM, this.buttons, () => this.menu.show("declutter"));
     // A dot on the journal when something new was found.
     if (this.journal.unseen) {
       gfx.rect(bx - 6, 1, 5, 5, "0");
@@ -1246,7 +1278,7 @@ export class GameScene implements Scene {
       gfx.rect(bx - 5, 2, 1, 1, "B");
     }
     // The era's name, centred in the room left between the counter and the buttons.
-    const room = bx - 19 - 4 - (2 + chipW + 4);
+    const room = bx - 38 - 4 - (2 + chipW + 4);
     const name = clip(gfx, tr(era.name), room);
     gfx.text(name, 2 + chipW + 4 + Math.floor(room / 2), 6, { ...text, align: "center" });
 
@@ -1438,7 +1470,17 @@ export class GameScene implements Scene {
         wrap(gfx, tr(perk.text), width, REGULAR, 3).forEach((line, i) => gfx.text(line, tx, py + 16 + i * 10, sub));
         return true;
       }
-      const left = labelButton(gfx, style, String(salePrice(w, item)), right, py + 16, this.buttons, () => this.apply(sell(w, sel!)), { icon: coinIcon(era.id) });
+      // With more copies lying about, a second button sells them all.
+      const copies = looseCount(w, item);
+      const single = () => this.apply(sell(w, sel!));
+      const coin = { icon: coinIcon(era.id) };
+      const left =
+        copies > 1
+          ? Math.min(
+              labelButton(gfx, style, String(salePrice(w, item)), right, py + 5, this.buttons, single, coin),
+              labelButton(gfx, style, t("Sell all {n}", { n: copies }), right, py + 7 + BUTTON_H, this.buttons, () => this.apply(sellAllLike(w, item))),
+            )
+          : labelButton(gfx, style, String(salePrice(w, item)), right, py + 16, this.buttons, single, coin);
       gfx.text(clip(gfx, tr(cat.name[item]!), left - tx - 4), tx, py + 10, text);
       gfx.text(t("Level {n}", { n: cat.level[item]! }), tx, py + 25, sub);
       return true;
@@ -1704,6 +1746,8 @@ export class GameScene implements Scene {
         s.gap(2);
         s.text(tr(perk.text), true, 6);
       } else {
+        const copies = looseCount(w, item);
+        if (copies > 1) s.button(t("Sell all {n}", { n: copies }), () => this.apply(sellAllLike(w, item)));
         s.text(tr(cat.name[item]!), false, 2);
         s.gap(2);
         s.text(t("Level {n}", { n: cat.level[item]! }), true);
