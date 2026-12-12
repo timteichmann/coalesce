@@ -16,6 +16,11 @@ const SCRAPED_HIDE: Material = { tones: "cdeff" };
 /** Soft, pale terracotta clay for a tablet, light enough for pressed marks to show. */
 const TABLET_CLAY: Material = { tones: "klmmn" };
 
+/** Dark wax for a writing board, so scratched marks show light. */
+const BOARD_WAX: Material = { tones: "vwwxx" };
+/** The oak frame around it. */
+const BOARD_OAK: Material = { tones: "hijkl" };
+
 /** The hide, pegged out at its corners (wood). */
 const HIDE: readonly string[] = [
   "................",
@@ -56,6 +61,26 @@ const TABLET: readonly string[] = [
   "................",
 ];
 
+/** A writing board: wax in an oak frame, hinged at the top. */
+const BOARD: readonly string[] = [
+  "................",
+  "......&..&......",
+  ".&&&&&&&&&&&&&&.",
+  ".&&&&&&&&&&&&&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&%%%%%%%%%%&&.",
+  ".&&&&&&&&&&&&&&.",
+  ".&&&&&&&&&&&&&&.",
+  "................",
+];
+
 /** A pictogram (10 × 8, "." blank) put on a surface with its top-left at (3, 4). */
 function draw(surface: readonly string[], mats: readonly Material[], picto: readonly string[]): ItemArt {
   if (picto.length !== 8 || picto.some((r) => r.length !== 10)) throw new Error("a plan's pictogram is 10 × 8");
@@ -71,6 +96,9 @@ function draw(surface: readonly string[], mats: readonly Material[], picto: read
 const hide = (picto: readonly string[]) => draw(HIDE, [SCRAPED_HIDE], picto);
 /** A Fire & Clay plan: marks (i) pressed into a clay tablet. */
 const tablet = (picto: readonly string[]) => draw(TABLET, [TABLET_CLAY], picto.map((r) => r.replaceAll("a", "i")));
+
+/** A Bronze Age plan: marks (A) scratched into a wax writing board. */
+const board = (picto: readonly string[]) => draw(BOARD, [BOARD_WAX, BOARD_OAK], picto.map((r) => r.replaceAll("a", "A")));
 
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
   // A hill of stone with a vein of flint.
@@ -204,5 +232,93 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "a........a",
     "aaaaaaaaaa",
     "..........",
+  ]),
+  // A mine shaft with a pick, copper below.
+  "plan:coppermine": board([
+    "....aa....",
+    "...a..a...",
+    "..a....a..",
+    ".a..aa..a.",
+    ".a..aa..a.",
+    "aaaaaaaaaa",
+    "..k..k..k.",
+    "..........",
+  ]),
+  // A shaft with tin ingots (H shapes) beside it.
+  "plan:tinmine": board([
+    "a.a....a.a",
+    "aaa....aaa",
+    "a.a....a.a",
+    "...aaaa...",
+    "...a..a...",
+    "...a..a...",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
+  // Three oaks in a row.
+  "plan:oakgrove": board([
+    ".aa..aa..a",
+    "aaaaaaaaaa",
+    ".aa..aa..a",
+    "..a...a..a",
+    "..a...a..a",
+    "aaaaaaaaaa",
+    "..........",
+    "..........",
+  ]),
+  // Flax stalks with flower heads.
+  "plan:flaxfield": board([
+    "U..U..U..U",
+    "a..a..a..a",
+    "a..a..a..a",
+    "a..a..a..a",
+    "aaaaaaaaaa",
+    "..........",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
+  // Steps of a terrace with an olive tree.
+  "plan:terrace": board([
+    "......aaa.",
+    ".....aaaaa",
+    ".......a..",
+    "......aaaa",
+    "....aaa...",
+    "..aaa.....",
+    "aaa.......",
+    "..........",
+  ]),
+  // Two dome hives.
+  "plan:hives": board([
+    "..........",
+    ".aa....aa.",
+    "aaaa..aaaa",
+    "a..a..a..a",
+    "aaaa..aaaa",
+    "a..a..a..a",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
+  // A pan with a gold nugget.
+  "plan:goldpan": board([
+    "..........",
+    "....AB....",
+    "..........",
+    "a........a",
+    ".a......a.",
+    "..aaaaaa..",
+    "..........",
+    "aaaaaaaaaa",
+  ]),
+  // Reeds over a marsh with ore.
+  "plan:bog": board([
+    ".a..a...a.",
+    ".a..a.a.a.",
+    "aa.aa.aaa.",
+    "..........",
+    "aaaaaaaaaa",
+    ".a..q..a..",
+    "...q.q....",
+    "aaaaaaaaaa",
   ]),
 };

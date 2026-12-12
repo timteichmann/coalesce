@@ -431,6 +431,118 @@ const plainRule = rules((ctx, h) => {
 });
 
 export const STONE_SKIN: Skin = { frame: STONE_FRAME, button: STONE_BUTTON, divider: stoneDivider, rule: stoneRule };
+// --- Bronze Age: oak boards with bronze bands and rivets, a patina-green ring. ---
+
+/** A bronze rivet: a domed head with a glint. */
+const RIVET = parseRows("ui:rivet", [
+  ".yy.",
+  "yAzx",
+  "yzxw",
+  ".xw.",
+]);
+
+/** A bronze corner plate, riveted. */
+const PLATE = parseRows("ui:plate", [
+  "wxxxxxw",
+  "xzAzyyx",
+  "xAByyx.",
+  "xzyyx..",
+  "xyyx...",
+  "xyx....",
+  "wx.....",
+]);
+
+/** A ring of bronze with a patina-green rim, the centre of a Bronze Age divider. */
+const RING = parseRows("ui:ring", [
+  ".xzx.",
+  "xM.zx",
+  "z...z",
+  "xM.yx",
+  ".xyx.",
+]);
+
+/** Oak grain: long faint streaks along the boards, a knot now and then. */
+function grain(ctx: Paint2D, x0: number, y0: number, x1: number, y1: number, key: string): void {
+  const dark = darker(key);
+  const light = lighter(key);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const n = noise(x * 0.25, y * 3, 3, 41);
+      if (n > 0.7) dot(ctx, x, y, dark, 0.14);
+      else if (n < 0.18) dot(ctx, x, y, light, 0.1);
+    }
+    // A seam between boards every 9 pixels.
+    if ((y - y0) % 9 === 8) run(ctx, x0, y, x1 - x0, 1, dark, 0.3);
+  }
+}
+
+/** A bronze band one pixel bright over one dark, along a bar's edge, riveted. */
+function band(ctx: Paint2D, x0: number, x1: number, y: number): void {
+  run(ctx, x0, y, x1 - x0, 1, "z", 0.7);
+  run(ctx, x0, y + 1, x1 - x0, 1, "x", 0.7);
+  for (let x = x0 + 4; x + 4 < x1; x += 16) piece(ctx, RIVET, x, y - 1);
+}
+
+const BRONZE_FRAME: PanelDeco = {
+  id: "bronze-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    grain(ctx, 2, 2, w - 2, h - 2, key);
+    band(ctx, 2, w - 2, 2);
+    band(ctx, 2, w - 2, h - 4);
+    if (card) {
+      run(ctx, 2, 4, 1, h - 8, "z", 0.5);
+      run(ctx, w - 3, 4, 1, h - 8, "x", 0.6);
+      corners(ctx, PLATE, w, h, 1);
+    }
+  },
+};
+
+const BRONZE_BUTTON: PanelDeco = {
+  id: "bronze-button",
+  paint(ctx, w, h, key) {
+    // Polished: a bright streak along the top, a darker foot.
+    const hi = lighter(key, 2);
+    run(ctx, 3, 2, Math.floor((w - 6) * 0.7), 1, hi, 0.5);
+    dot(ctx, 3, 2, "B", 0.9);
+    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.4);
+    // Small bronze studs at the ends, clear of the label.
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 4]) {
+        run(ctx, x, y, 2, 2, "y");
+        dot(ctx, x, y, "A");
+        dot(ctx, x + 1, y + 1, "w");
+      }
+    }
+  },
+};
+
+const bronzeDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 5) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    dot(ctx, x, 1, "z", 0.8 * fade);
+    dot(ctx, x, 2, "x", 0.8 * fade);
+    dot(ctx, x, 3, "0", 0.25 * fade);
+  }
+  piece(ctx, RING, mid - 2, 0);
+});
+
+/** The divider's bronze band, standing up, riveted, fading out at both ends. */
+const bronzeRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    dot(ctx, 1, y, "z", 0.8 * fade);
+    dot(ctx, 2, y, "x", 0.8 * fade);
+    dot(ctx, 3, y, "0", 0.25 * fade);
+  }
+  for (let y = 8; y + 8 < h; y += 20) piece(ctx, RIVET, 0, y);
+});
+
+export const BRONZE_SKIN: Skin = { frame: BRONZE_FRAME, button: BRONZE_BUTTON, divider: bronzeDivider, rule: bronzeRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

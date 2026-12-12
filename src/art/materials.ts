@@ -36,3 +36,20 @@ export const SALT: Material = { tones: "345W6", glint: "*" };
 export const DOUGH: Material = { tones: "kylmn" };
 export const MALACHITE: Material = { tones: "KLMNO", rim: "H", glint: "P" };
 export const COPPER: Material = { tones: "ijkst", rim: "z", glint: "*" };
+
+// Bronze.
+export const TIN: Material = { tones: "2345V", rim: "U", glint: "W" };
+export const TIN_ORE: Material = { tones: "01b23", rim: "c", glint: "4" };
+export const OAK: Material = { tones: "hijkl" };
+export const LEAF: Material = { tones: "CDEFG" };
+export const FLAX: Material = { tones: "EFyzA" };
+export const LINEN: Material = { tones: "def5g", rim: "4" };
+export const OLIVE: Material = { tones: "XYZ78", rim: "F", glint: "#" };
+export const OLIVE_LEAF: Material = { tones: "KLMNO" };
+export const HONEY: Material = { tones: "wxyzA", rim: "s", glint: "B" };
+export const WAX: Material = { tones: "yzAAB", glint: "*" };
+export const GOLD: Material = { tones: "xyzAB", rim: "s", glint: "*" };
+export const BRONZE: Material = { tones: "ijyzA", rim: "M", glint: "B" };
+export const TABLET: Material = { tones: "bcdef" };
+export const RUST: Material = { tones: "hipqk", rim: "r" };
+export const IRON: Material = { tones: "01234", rim: "r", glint: "5" };

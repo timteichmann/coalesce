@@ -213,7 +213,19 @@ const TOKEN = sprite("icon:coin-token", [
   "..0000..",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN };
+/** A bronze ring, the Bronze Age's money. */
+const RING = sprite("icon:coin-ring", [
+  "..0000..",
+  ".0zAAz0.",
+  "0zx00yz0",
+  "0A0..0y0",
+  "0z0..0x0",
+  "0yx00xw0",
+  ".0yxxw0.",
+  "..0000..",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

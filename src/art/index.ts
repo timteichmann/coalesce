@@ -6,6 +6,7 @@
 import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
+import { BRONZE_ART } from "./bronze.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
@@ -13,7 +14,7 @@ import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
 import { STONE_AGE_ART, type ItemArt } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt): Sprite {
   return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);

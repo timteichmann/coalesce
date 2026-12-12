@@ -180,7 +180,62 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   };
 }
 
+/**
+ * The Bronze Age under way: its spawners, a three-input furnace, a camp,
+ * a storehouse and a cart on its way to the furnace; optionally a panel,
+ * the build drawer or the cart's info card open.
+ */
+function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "info"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(11));
+    world.era = 2;
+    world.currencies[1] = 40;
+    world.currencies[2] = 260;
+    for (const k of ["copper:1", "copper:2", "tin:1", "bronze:2", "wheel:3", "olive:0", "honey:0"]) world.discover(cat.itemId(k)!);
+    const mid = 64;
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    spawner("smelter", 1, -1);
+    spawner("tinstream", 2, -1);
+    spawner("oakwood", -2, -1);
+    const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
+    // The furnace, fed from the storehouse by a cart; a camp powers both.
+    const furnace = world.machines[machine("furnace", 0, 1)]!;
+    furnace.buffer = [1, 2, 1];
+    const box = world.addContainer(cat.containerId("storehouse")!, mid - 4, mid + 1);
+    world.containers[box]!.item = cat.itemId("copper:1")!;
+    world.containers[box]!.count = 21;
+    const cart = world.machines[machine("cart", -2, 1)]!;
+    cart.dir = 1; // right, towards the furnace
+    cart.load = cat.itemId("copper:1")!;
+    cart.dist = 2;
+    cart.progress = 7;
+    world.machines[machine("camp", -2, 2)]!.energy = 31;
+    const items = ["copper:2", "tin:1", "oak:3", "flax:2", "olive:1", "honey:1", "gold:2", "arms:2", "tablets:0", "iron:1"];
+    items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
+    const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };
+    if (open === "furnace") inner.selected = { x: mid, y: mid + 1 };
+    if (open === "cart") inner.selected = { x: mid - 2, y: mid + 1 };
+    if (open === "camp") inner.selected = { x: mid - 2, y: mid + 2 };
+    if (open === "storehouse") inner.selected = { x: mid - 4, y: mid + 1 };
+    if (open === "drawer" || open === "info") {
+      inner.drawer.open = true;
+      inner.drawer.section = "machine";
+    }
+    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("cart")! });
+    return scene;
+  };
+}
+
 export const SCENES: Record<string, () => Scene> = {
+  bronze: bronze(),
+  "bronze-furnace": bronze("furnace"),
+  "bronze-cart": bronze("cart"),
+  "bronze-camp": bronze("camp"),
+  "bronze-storehouse": bronze("storehouse"),
+  "bronze-drawer": bronze("drawer"),
+  "bronze-info": bronze("info"),
   "fire-clay": fireClay(),
   "fire-clay-panel": fireClay("panel"),
   "fire-clay-picker": fireClay("picker"),

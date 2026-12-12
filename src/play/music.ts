@@ -27,7 +27,18 @@ const FIRE: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE };
+const BRONZE: Theme = {
+  // E phrygian dominant, brighter and quicker still: furnaces, hammers and trade.
+  root: 64,
+  scale: [0, 1, 4, 5, 7, 8, 10],
+  bpm: 92,
+  beats: 4,
+  chords: [0, 1, 0, 6, 5, 1, 0, 0],
+  density: 0.7,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;
