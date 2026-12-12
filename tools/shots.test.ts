@@ -67,7 +67,7 @@ function journalHint(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | MenuPage): () => Scene {
+function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -90,14 +90,23 @@ function fireClay(open?: "panel" | "picker" | MenuPage): () => Scene {
   const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "reed:1", "ore:0", "figures:0", "brick:1"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
   world.recipes.add("clay:1+water:0");
+  // A storage jar beside the drying rack, upgraded once, half full of what it made.
+  const jar = world.addContainer(cat.containerId("jar")!, mid + 3, mid + 3);
+  world.containers[jar]!.level = 1;
+  world.containers[jar]!.item = cat.itemId("clay:2")!;
+  world.containers[jar]!.count = 9;
+  world.addMachine(cat.machineId("dryingrack")!, mid + 2, mid + 3);
   const quern = world.machineAt(mid, mid + 2);
   world.machines[quern]!.buffer = [3];
   world.machines[quern]!.progress = 30;
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-  const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void } };
+  const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean } };
   if (open === "panel") inner.selected = { x: mid, y: mid + 2 };
+  if (open === "jar") inner.selected = { x: mid + 3, y: mid + 3 };
+  if (open === "item") inner.selected = { x: mid - 4, y: mid - 4 };
+  if (open === "drawer") inner.drawer.open = true;
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel") (scene as unknown as { menu: Menu }).menu.show(open);
+  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "drawer") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -106,6 +115,9 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay": fireClay(),
   "fire-clay-panel": fireClay("panel"),
   "fire-clay-picker": fireClay("picker"),
+  "fire-clay-drawer": fireClay("drawer"),
+  "fire-clay-jar": fireClay("jar"),
+  "fire-clay-item": fireClay("item"),
   "fire-clay-menu": fireClay("main"),
   title: () => new TitleScene(),
   game: startedGame(),

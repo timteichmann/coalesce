@@ -16,7 +16,8 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { ARROW, BOOK, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, UP, coinIcon } from "../art/icons.ts";
+import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -32,19 +33,25 @@ import { WorldPainter } from "../engine/world.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import {
   build,
+  buildContainer,
   buyHint,
   buyPlot,
   canBuild,
   canBuyPlot,
+  canPlaceContainer,
+  containerPrice,
   drag,
   dropKind,
   machinePrice,
   machineStatus,
   plotPrice,
   sell,
+  sellContainer,
   setBench,
   step,
   tap,
+  upgradeContainer,
+  upgradePrice,
   type At,
   type GameEvent,
 } from "../game/rules.ts";
@@ -56,10 +63,11 @@ import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
-import { BuildBar } from "./build.ts";
+import { BuildDrawer, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
-import { buttonPanel, eraStyle, framePanel } from "./style.ts";
+import { eraStyle, framePanel, type EraStyle } from "./style.ts";
+import { BUTTON_H, clip, fitSprite, iconButton, labelButton, meter, slot, type Hit } from "./widgets.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -81,16 +89,17 @@ type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  /** A press on the build bar: scrolls it, or drags machine kind `machine` out to place it. */
-  | { kind: "build"; machine: number; start: PointerAt; at: PointerAt; moved: boolean; since: number; placing: boolean };
+  /** A press in the build drawer: scrolls it, or drags `entry` out to place it. */
+  | { kind: "build"; entry: BuildEntry | null; start: PointerAt; at: PointerAt; moved: boolean; since: number; placing: boolean };
 
-interface Button {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  run: () => void;
-}
+/** Height of the top bar, in logical pixels. */
+const TOP = 20;
+/** Height of the info panel for a selection. */
+const PANEL_H = 48;
+/** Widest the info panel gets on a wide screen. */
+const PANEL_MAX_W = 260;
+/** Side of the hammer button that opens the build drawer. */
+const FAB = 24;
 
 export class GameScene implements Scene {
   private readonly world: World;
@@ -106,7 +115,7 @@ export class GameScene implements Scene {
   private hold: Hold | null = null;
   private selected: At | null = null;
   private plot: { px: number; py: number } | null = null;
-  private buttons: Button[] = [];
+  private buttons: Hit[] = [];
   private toast: { text: string; time: number } | null = null;
   private readonly fx = new Effects();
   /** Currency icons flying from a sold item to the counter, in logical pixels. */
@@ -129,11 +138,9 @@ export class GameScene implements Scene {
       return e.kind !== "none";
     },
   );
-  private readonly bar = new BuildBar();
+  private readonly drawer = new BuildDrawer();
   /** A new era opening, while its animation runs. */
   private eraChange: EraChange | null = null;
-  /** Whether the build bar was drawn last frame (a selection panel hides it in portrait). */
-  private barShown = false;
   private readonly picker = new BenchPicker(
     (machine, a, b) => this.apply(setBench(this.world, machine, a, b)),
     () => audio.play("button"),
@@ -286,8 +293,9 @@ export class GameScene implements Scene {
         return true;
       }
     }
-    if (this.barShown && this.bar.contains(p)) {
-      this.hold = { kind: "build", machine: this.bar.kindAt(p), start: p, at: p, moved: false, since: this.clock(), placing: false };
+    if (this.drawer.contains(p)) {
+      if (this.drawer.press(p)) return true;
+      this.hold = { kind: "build", entry: this.drawer.entryAt(p), start: p, at: p, moved: false, since: this.clock(), placing: false };
       return true;
     }
     const at = this.tileAt(p);
@@ -309,11 +317,12 @@ export class GameScene implements Scene {
     if (h.kind === "build") {
       if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
       if (!h.placing && h.moved) {
-        // Out of the bar with a machine: start placing it; inside: scroll.
-        if (!this.bar.contains(p) && h.machine >= 0) {
+        // Out of the drawer with a card: start placing it, with the drawer out of the way; inside: scroll.
+        if (!this.drawer.contains(p) && h.entry) {
           h.placing = true;
+          this.drawer.open = false;
           audio.play("pick");
-        } else this.bar.scrollBy(this.bar.vertical ? h.at.y - p.y : h.at.x - p.x);
+        } else this.drawer.scrollBy(h.at.y - p.y);
       }
       h.at = p;
       return;
@@ -334,10 +343,10 @@ export class GameScene implements Scene {
     if (!h) return;
     const w = this.world;
     if (h.kind === "build") {
-      if (h.placing) return this.place(h.machine, p);
-      if (!h.moved && h.machine >= 0) {
+      if (h.placing && h.entry) return this.place(h.entry, p);
+      if (!h.moved && h.entry) {
         audio.play("button");
-        this.say(t("{name}: drag it onto your land", { name: tr(w.cat.machines[h.machine]!.name) }));
+        this.say(t("{name}: drag it onto your land", { name: this.entryName(h.entry) }));
       }
       return;
     }
@@ -346,6 +355,13 @@ export class GameScene implements Scene {
       // A tap.
       const at = this.tileAt(p);
       if (h.kind === "structure") {
+        this.drawer.open = false;
+        // A container: take one out, and show it.
+        if (w.containerAt(h.from.x, h.from.y) >= 0) {
+          this.plot = null;
+          this.selected = h.from;
+          return this.apply(tap(w, h.from), held);
+        }
         if (w.machineAt(h.from.x, h.from.y) < 0) return this.apply(tap(w, h.from), held);
         // A machine: show what it does.
         this.plot = null;
@@ -353,6 +369,7 @@ export class GameScene implements Scene {
         audio.play("button");
         return;
       }
+      this.drawer.open = false;
       this.plot = null;
       if (h.kind === "item") {
         this.selected = this.same(this.selected, at) ? null : at;
@@ -374,24 +391,41 @@ export class GameScene implements Scene {
     this.picker.pointerCancel();
   }
 
-  /** Top-left tile of a machine being placed: its footprint centred under the lifted point. */
-  private placeAt(kind: number, p: PointerAt): At {
-    const size = this.world.cat.machines[kind]!.size;
+  private entryName(e: BuildEntry): string {
+    const cat = this.world.cat;
+    return tr(e.type === "machine" ? cat.machines[e.kind]!.name : cat.containers[e.kind]!.name);
+  }
+
+  private entrySize(e: BuildEntry): number {
+    return e.type === "machine" ? this.world.cat.machines[e.kind]!.size : 1;
+  }
+
+  /** Top-left tile of a structure being placed: its footprint centred under the lifted point. */
+  private placeAt(e: BuildEntry, p: PointerAt): At {
+    const size = this.entrySize(e);
     const c = this.heldCentre(p);
     return { x: Math.round(c.x / TILE - size / 2), y: Math.round(c.y / TILE - size / 2) };
   }
 
-  /** Buys and places a machine dragged out of the build bar. */
-  private place(kind: number, p: PointerAt): void {
+  /** Whether a structure being placed would fit and can be paid for. */
+  private canPlace(e: BuildEntry, at: At): { fits: boolean; afford: boolean } {
     const w = this.world;
-    if (this.bar.contains(p)) return; // dropped back on the bar
-    const at = this.placeAt(kind, p);
-    const e = build(w, kind, at);
+    if (e.type === "machine") {
+      return { fits: canBuild(w, e.kind, at), afford: w.currencies[w.cat.machines[e.kind]!.era]! >= machinePrice(w, e.kind) };
+    }
+    return { fits: canPlaceContainer(w, e.kind, at), afford: w.currencies[w.cat.containers[e.kind]!.era]! >= containerPrice(w, e.kind) };
+  }
+
+  /** Buys and places a structure dragged out of the build drawer. */
+  private place(entry: BuildEntry, p: PointerAt): void {
+    const w = this.world;
+    const at = this.placeAt(entry, p);
+    const e = entry.type === "machine" ? build(w, entry.kind, at) : buildContainer(w, entry.kind, at);
     if (e.kind !== "none") return this.apply(e);
     audio.play("error");
-    const k = w.cat.machines[kind]!;
-    if (!canBuild(w, kind, at)) this.say(t("It needs free land of its size"));
-    else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[k.era]!.currency) }));
+    const era = entry.type === "machine" ? w.cat.machines[entry.kind]!.era : w.cat.containers[entry.kind]!.era;
+    if (!this.canPlace(entry, at).fits) this.say(entry.type === "machine" ? t("It needs free land of its size") : t("It needs a free tile"));
+    else this.say(t("Not enough {currency}", { currency: tr(w.cat.eras[era]!.currency) }));
   }
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
@@ -401,8 +435,10 @@ export class GameScene implements Scene {
 
   wheel(cx: number, cy: number, steps: number): void {
     this.ambient.touch(this.clock());
+    const s = this.lastScale;
     if (this.picker.open) this.picker.wheel(steps);
     else if (this.journal.open) this.journal.wheel(steps);
+    else if (this.drawer.contains({ x: cx / s, y: cy / s, dx: cx, dy: cy })) this.drawer.scrollBy(steps * 30);
     else if (!this.menu.open && !viewLockSetting.get()) this.cam.wheel(cx, cy, steps);
   }
 
@@ -420,7 +456,8 @@ export class GameScene implements Scene {
     const structureAt = (at: At) => {
       const s = w.spawnerAt(at.x, at.y);
       const m = w.machineAt(at.x, at.y);
-      const key = s >= 0 ? cat.spawners[w.spawners[s]!.kind]!.key : m >= 0 ? cat.machines[w.machines[m]!.kind]!.key : "";
+      const c = w.containerAt(at.x, at.y);
+      const key = s >= 0 ? cat.spawners[w.spawners[s]!.kind]!.key : m >= 0 ? cat.machines[w.machines[m]!.kind]!.key : c >= 0 ? cat.containers[w.containers[c]!.kind]!.key : "";
       return { item: key, level: -1 };
     };
     switch (e.kind) {
@@ -453,6 +490,14 @@ export class GameScene implements Scene {
         return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: -1, ...base });
       case "hint":
         return this.record({ kind: "hint", item: e.recipe, level: -1, ...base });
+      case "stored":
+        return this.record({ kind: "store", ...item(e.item), ...base });
+      case "taken":
+        return this.record({ kind: "take", ...item(e.item), ...base });
+      case "placed":
+        return this.record({ kind: "build", item: cat.containers[w.containers[e.container]!.kind]!.key, level: -1, ...base });
+      case "upgraded":
+        return this.record({ kind: "upgrade", item: cat.containers[w.containers[e.container]!.kind]!.key, level: w.containers[e.container]!.level, ...base });
       case "pulled":
       case "made":
         return; // the machine's doing, not the player's
@@ -499,9 +544,36 @@ export class GameScene implements Scene {
         return;
       case "sold": {
         audio.play("sell");
-        this.selected = null;
+        // A container stays selected when emptied; a sold item is gone.
+        if (e.count === 1 && this.world.containerAt(e.at.x, e.at.y) < 0) this.selected = null;
         const scale = this.lastScale;
-        this.coins.push({ x: this.cam.toScreenX(e.at.x * TILE + 8) / scale, y: this.cam.toScreenY(e.at.y * TILE + 8) / scale, t: 0 });
+        const x = this.cam.toScreenX(e.at.x * TILE + 8) / scale;
+        const y = this.cam.toScreenY(e.at.y * TILE + 8) / scale;
+        // More coins for a bigger sale, staggered so they stream to the counter.
+        for (let i = 0; i < Math.min(e.count, 6); i++) this.coins.push({ x: x + (i % 3) * 3 - 3, y: y - i * 2, t: -i * 0.06 });
+        break;
+      }
+      case "stored":
+        audio.play("drop");
+        this.fx.feed(e.item, e.from, e.to);
+        this.fx.pop(e.to, 0.12);
+        if (this.selected && this.same(this.selected, e.from)) this.selected = null;
+        break;
+      case "taken":
+        audio.play("spawn");
+        this.fx.tapSpawner(e.from);
+        this.fx.fly(e.item, e.from, e.to);
+        break;
+      case "placed":
+        audio.play("buy");
+        this.fx.pop(e.at, 0.3);
+        this.selected = e.at;
+        break;
+      case "upgraded": {
+        audio.play("buy");
+        const c = this.world.containers[e.container]!;
+        this.fx.pop({ x: c.x, y: c.y }, 0.3);
+        this.fx.sparkle({ x: c.x, y: c.y }, "AB*6", 10);
         break;
       }
       case "hint":
@@ -532,7 +604,8 @@ export class GameScene implements Scene {
       }
       case "made":
         // Quiet: many machines would drown out the player's own merges.
-        this.fx.fly(e.item, e.from, e.to);
+        if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
+        else this.fx.fly(e.item, e.from, e.to);
         break;
       case "built":
         audio.play("buy");
@@ -635,6 +708,7 @@ export class GameScene implements Scene {
         const scale = this.fx.scaleAt(x, y);
         if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE, "normal", 1, scale);
         else if (w.spawnerAt(x, y) >= 0) this.drawSpawner(p, w.spawnerAt(x, y), x, y, scale);
+        else if (w.containerAt(x, y) >= 0) this.drawContainer(p, w.containerAt(x, y), x, y, scale);
         else {
           // Drawn once, from its top-left tile.
           const m = w.machines[w.machineAt(x, y)]!;
@@ -678,9 +752,9 @@ export class GameScene implements Scene {
     }
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
-    // A machine dragged out of the build bar: its footprint, green where it fits, and the machine over it.
+    // A structure dragged out of the build drawer: its footprint, green where it fits, and the structure over it.
     const h = this.hold;
-    if (h && h.kind === "build" && h.placing) this.drawGhost(p, h.machine, h.at);
+    if (h && h.kind === "build" && h.placing && h.entry) this.drawGhost(p, h.entry, h.at);
 
     // The held item follows the finger, lifted.
     if (held) {
@@ -693,6 +767,7 @@ export class GameScene implements Scene {
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
       else if (w.spawnerAt(held.from.x, held.from.y) >= 0) this.drawSpawner(p, w.spawnerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
       else if (w.machineAt(held.from.x, held.from.y) >= 0) this.drawMachine(p, w.machineAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
+      else if (w.containerAt(held.from.x, held.from.y) >= 0) this.drawContainer(p, w.containerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
     }
 
     measure("moving", since);
@@ -835,6 +910,20 @@ export class GameScene implements Scene {
     if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");
   }
 
+  /** A container: its sprite, what it holds on top, and how full it is. */
+  private drawContainer(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
+    const w = this.world;
+    const c = w.containers[index]!;
+    const x = tx * TILE;
+    const y = ty * TILE;
+    p.sprite(containerSprite(w.cat, c.kind), x, y, "normal", 1, scale);
+    // What it holds peeks out of its mouth.
+    if (c.count > 0) p.sprite(itemSprite(w.cat, c.item), x, y - 10, "normal", 1, scale * 0.6);
+    const fill = c.count / w.capacity(index);
+    p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
+    if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "s" : "z");
+  }
+
   private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
     const w = this.world;
     const s = w.spawners[index]!;
@@ -864,90 +953,69 @@ export class GameScene implements Scene {
     this.lastScale = fit.scale;
     this.buttons = [];
     const text = { key: style.text, shadow: style.shadow };
+    const W = gfx.width;
+    const H = gfx.height;
+    const coin = coinIcon(era.id);
 
-    // Top bar: currency of the current era.
-    framePanel(gfx, style, -1, -1, gfx.width + 2, 15);
-    gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), 1, -3);
-    gfx.text(`${w.currencies[shownEra]} ${tr(era.currency)}`, 17, 3, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
-    // Menu button: three bars, at the right of the top bar.
-    const mx = gfx.width - 17;
-    for (let i = 0; i < 3; i++) gfx.rect(mx + 3, 3 + i * 3, 10, 2, style.text);
-    this.buttons.push({ x: mx - 2, y: 0, w: 19, h: 14, run: () => this.menu.show() });
-    // Journal button: a closed book, with a dot when something new was found.
-    const jx = mx - 18;
-    gfx.rect(jx + 3, 2, 11, 10, style.shadow);
-    gfx.rect(jx + 4, 3, 9, 8, style.accent);
-    gfx.rect(jx + 5, 3, 1, 8, style.shadow);
-    gfx.rect(jx + 8, 5, 3, 1, style.text);
-    if (this.journal.unseen) gfx.rect(jx + 12, 1, 3, 3, "A");
-    this.buttons.push({ x: jx, y: 0, w: 17, h: 14, run: () => this.journal.show() });
-    // View lock button: a padlock, closed and in the accent colour while the view is locked.
-    const lx = jx - 15;
+    // ---- Top bar: the currency on the left, the era in the middle, buttons on the right. ----
+    framePanel(gfx, style, -1, -1, W + 2, TOP + 1);
+    const amount = String(w.currencies[shownEra]);
+    const chipW = coin.width + 8 + gfx.measureText(amount);
+    slot(gfx, style, 2, 3, chipW, 14);
+    gfx.sprite(coin, 5, 3 + Math.floor((14 - coin.height) / 2));
+    gfx.text(amount, 5 + coin.width + 3, 6, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
+    this.counterAt = { x: 5 + coin.width / 2, y: 10 };
+    const bx = W - 19;
+    iconButton(gfx, style, bx, 2, 17, MENU, this.buttons, () => this.menu.show());
+    iconButton(gfx, style, bx - 19, 2, 17, BOOK, this.buttons, () => this.journal.show());
+    // A dot on the journal when something new was found.
+    if (this.journal.unseen) {
+      gfx.rect(bx - 6, 1, 5, 5, "0");
+      gfx.rect(bx - 5, 2, 3, 3, "A");
+      gfx.rect(bx - 5, 2, 1, 1, "B");
+    }
     const locked = viewLockSetting.get();
-    const lock = locked ? style.accent : style.text;
-    gfx.rect(lx + 4, 8, 8, 6, style.shadow);
-    gfx.rect(lx + 4, 7, 8, 6, lock);
-    gfx.rect(lx + 7, 9, 2, 2, style.shadow);
-    // The shackle: down in the body when closed; raised with its left leg free when open.
-    const sy = locked ? 3 : 1;
-    gfx.rect(lx + 6, sy, 4, 1, lock);
-    gfx.rect(lx + 5, sy + 1, 1, locked ? 3 : 2, lock);
-    gfx.rect(lx + 10, sy + 1, 1, 6 - sy, lock);
-    this.buttons.push({
-      x: lx,
-      y: 0,
-      w: 15,
-      h: 14,
-      run: () => this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
-    });
-    gfx.text(tr(era.name), lx - 2, 3, { ...text, align: "right" });
+    iconButton(gfx, style, bx - 38, 2, 17, locked ? LOCK_SHUT : LOCK_OPEN, this.buttons, () =>
+      this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
+    );
+    // The era's name, centred in the room left between the counter and the buttons.
+    const room = bx - 38 - 4 - (2 + chipW + 4);
+    const name = clip(gfx, tr(era.name), room);
+    gfx.text(name, 2 + chipW + 4 + Math.floor(room / 2), 6, { ...text, align: "center" });
 
-    // Bottom panel for a selection: taller for a machine, which shows its inputs.
-    const panelH = this.selected && w.machineAt(this.selected.x, this.selected.y) >= 0 ? 34 : 30;
-    const py = gfx.height - panelH;
-    const machine = this.selected ? w.machineAt(this.selected.x, this.selected.y) : -1;
-    if (machine >= 0) this.drawMachinePanel(gfx, style, machine, py, panelH);
-    else if (this.selected) {
-      const item = w.itemAt(this.selected.x, this.selected.y);
-      if (item < 0) this.selected = null;
-      else {
-        framePanel(gfx, style, -1, py, gfx.width + 2, panelH + 1);
-        gfx.text(tr(cat.name[item]!), 6, py + 5, text);
-        gfx.text(t("Level {n}", { n: cat.level[item]! }), 6, py + 17, { ...text, key: style.accent });
-        const price = cat.price[item]!;
-        const at = this.selected;
-        this.button(gfx, t("Sell {n}", { n: price }), gfx.width - 6, py + 7, style, () => this.apply(sell(w, at)));
-      }
-    } else if (this.plot) {
-      const cost = plotPrice(w);
-      framePanel(gfx, style, -1, py, gfx.width + 2, panelH + 1);
-      gfx.text(t("Wild land"), 6, py + 5, text);
-      gfx.text(t("{n} {currency}", { n: cost, currency: tr(era.currency) }), 6, py + 17, { ...text, key: style.accent });
-      const plot = this.plot;
-      this.button(gfx, t("Buy"), gfx.width - 6, py + 7, style, () => {
-        const e = buyPlot(w, plot.px, plot.py);
-        if (e.kind === "none") {
-          audio.play("error");
-          this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
-        }
-        else this.apply(e);
+    // ---- Bottom: the build drawer, or the info panel for a selection, and the hammer button. ----
+    const hidden = !!this.eraChange && !this.eraChange.switched;
+    this.drawer.layout(w, W, H, TOP);
+    if (!this.drawer.any || hidden) this.drawer.open = false;
+    const panelW = W > H ? Math.min(PANEL_MAX_W, W - FAB - 10) : W;
+    const py = H - PANEL_H;
+    let bottom = H;
+    if (this.drawer.open) {
+      this.selected = null;
+      this.plot = null;
+      this.drawer.draw(gfx, style, w, () => (this.drawer.open = false), () => audio.play("button"));
+      bottom = this.drawer.vertical ? H : this.drawer.y;
+    } else if (this.selected || this.plot) {
+      if (this.drawPanel(gfx, style, panelW, py)) bottom = W > H ? H : py;
+    }
+    if (this.drawer.any && !this.drawer.open && !hidden) {
+      const fx = W - FAB - 4;
+      const fy = Math.min(bottom, H) - FAB - 4;
+      iconButton(gfx, style, fx, fy, FAB, HAMMER, this.buttons, () => {
+        this.selected = null;
+        this.plot = null;
+        this.drawer.open = true;
       });
+      if (W <= H) bottom = Math.min(bottom, fy);
     }
 
     for (const c of this.coins) {
+      if (c.t < 0) continue;
       const k = Math.min(1, c.t / COIN_TIME);
       const e = k * k;
-      gfx.sprite(itemSprite(cat, cat.itemId(style.coin) ?? 0), c.x + (7 - c.x) * e - 8, c.y + (6 - c.y) * e - 8 - Math.sin(k * Math.PI) * 12);
-    }
-
-    // The build bar, unless a selection panel is up (or a new era hasn't been revealed yet).
-    this.barShown = false;
-    if (!this.selected && !this.plot && !(this.eraChange && !this.eraChange.switched)) {
-      this.bar.layout(w, gfx.width, gfx.height, 14);
-      if (this.bar.visible) {
-        this.bar.draw(gfx, style, w);
-        this.barShown = true;
-      }
+      const tx = this.counterAt.x;
+      const ty = this.counterAt.y;
+      gfx.sprite(coin, c.x + (tx - c.x) * e - coin.width / 2, c.y + (ty - c.y) * e - coin.height / 2 - Math.sin(k * Math.PI) * 12);
     }
 
     if (this.eraChange) this.drawEraChange(gfx, style, this.eraChange);
@@ -958,23 +1026,25 @@ export class GameScene implements Scene {
     if (this.menu.open || this.journal.open || this.picker.open) return;
 
     if (this.toast) {
-      const tw = gfx.measureText(this.toast.text) + 12;
-      const bottom = this.selected || this.plot ? py : this.barShown && !this.bar.vertical ? this.bar.y : gfx.height;
+      const tw = Math.min(W - 8, gfx.measureText(this.toast.text) + 14);
       const ty = bottom - 22;
-      framePanel(gfx, style, Math.floor((gfx.width - tw) / 2), ty, tw, 15);
-      gfx.text(this.toast.text, Math.floor(gfx.width / 2), ty + 4, { ...text, align: "center" });
+      framePanel(gfx, style, Math.floor((W - tw) / 2), ty, tw, 17);
+      gfx.text(clip(gfx, this.toast.text, tw - 10), Math.floor(W / 2), ty + 5, { ...text, align: "center" });
     }
   }
 
+  /** Where flying coins land: the coin of the counter in the top bar (logical pixels). */
+  private counterAt = { x: 7, y: 10 };
+
   /** The interface side of an era change: the gleam over the new bars, the flash and the title card. */
-  private drawEraChange(gfx: Frame["gfx"], style: ReturnType<typeof eraStyle>, ec: EraChange): void {
+  private drawEraChange(gfx: Frame["gfx"], style: EraStyle, ec: EraChange): void {
     const k = ec.sweep;
     if (k >= 0) {
-      // A slanted band of light crossing the top bar and the build bar.
+      // A slanted band of light crossing the top bar (and the drawer, if open).
       const x = Math.round(-30 + k * (gfx.width + 60));
       for (let i = 0; i < 6; i++) {
-        gfx.rect(x + i * 2, 0, 3, 14, "*", 0.35 - i * 0.05);
-        if (this.barShown) gfx.rect(x + i * 2 - (this.bar.vertical ? 0 : 6), this.bar.y, 3, this.bar.h, "*", 0.3 - i * 0.045);
+        gfx.rect(x + i * 2, 0, 3, TOP, "*", 0.35 - i * 0.05);
+        if (this.drawer.open) gfx.rect(x + i * 2 - 6, this.drawer.y, 3, this.drawer.h, "*", 0.3 - i * 0.045);
       }
     }
     if (ec.flash > 0) gfx.rect(0, 0, gfx.width, gfx.height, "B", ec.flash * 0.85);
@@ -990,60 +1060,161 @@ export class GameScene implements Scene {
     }
   }
 
+  /**
+   * The info panel for the selection (an item, machine or container) or
+   * the land on offer: a slot with its picture, its name and details, and
+   * its actions on the right. Returns false when there is nothing to show.
+   */
+  private drawPanel(gfx: Frame["gfx"], style: EraStyle, pw: number, py: number): boolean {
+    const w = this.world;
+    const cat = w.cat;
+    const sel = this.selected;
+    const machine = sel ? w.machineAt(sel.x, sel.y) : -1;
+    const box = sel ? w.containerAt(sel.x, sel.y) : -1;
+    const item = sel ? w.itemAt(sel.x, sel.y) : -1;
+    if (sel && machine < 0 && box < 0 && item < 0) {
+      this.selected = null;
+      if (!this.plot) return false;
+    }
+    framePanel(gfx, style, -1, py, pw + 1, PANEL_H + 1);
+    const text = { key: style.text, shadow: style.shadow };
+    const sub = { key: style.accent, shadow: style.shadow };
+    const right = pw - 5;
+    // The picture, in a slot on the left.
+    slot(gfx, style, 4, py + 6, 36, 36);
+    const tx = 45;
+    if (machine >= 0) return this.drawMachinePanel(gfx, style, machine, py, right), true;
+    if (box >= 0) return this.drawContainerPanel(gfx, style, box, py, right), true;
+    if (item >= 0) {
+      fitSprite(gfx, itemSprite(cat, item), 6, py + 8, 32, 32);
+      const era = cat.eras[cat.era[item]!]!;
+      const left = labelButton(gfx, style, String(cat.price[item]), right, py + 16, this.buttons, () => this.apply(sell(w, sel!)), { icon: coinIcon(era.id) });
+      gfx.text(clip(gfx, tr(cat.name[item]!), left - tx - 4), tx, py + 10, text);
+      gfx.text(t("Level {n}", { n: cat.level[item]! }), tx, py + 25, sub);
+      return true;
+    }
+    // Wild land on offer.
+    const plot = this.plot!;
+    const era = cat.eras[w.era]!;
+    const cost = plotPrice(w);
+    gfx.sprite(HAMMER, 4 + Math.floor((36 - HAMMER.width) / 2), py + 6 + Math.floor((36 - HAMMER.height) / 2));
+    const left = labelButton(gfx, style, t("Buy {n}", { n: cost }), right, py + 16, this.buttons, () => {
+      const e = buyPlot(w, plot.px, plot.py);
+      if (e.kind === "none") {
+        audio.play("error");
+        this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+      } else this.apply(e);
+    }, { icon: coinIcon(era.id), dim: w.currencies[w.era]! < cost });
+    gfx.text(clip(gfx, t("Wild land"), left - tx - 4), tx, py + 10, text);
+    gfx.text(t("{n} tiles", { n: PLOT * PLOT }), tx, py + 25, sub);
+    return true;
+  }
+
   /** What a selected machine uses and makes, how full it is and what it is doing; a workbench can be set here. */
-  private drawMachinePanel(gfx: Frame["gfx"], style: ReturnType<typeof eraStyle>, index: number, py: number, panelH: number): void {
+  private drawMachinePanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
     const w = this.world;
     const cat = w.cat;
     const m = w.machines[index]!;
     const kind = cat.machines[m.kind]!;
     const text = { key: style.text, shadow: style.shadow };
-    framePanel(gfx, style, -1, py, gfx.width + 2, panelH + 1);
-    gfx.text(tr(kind.name), 6, py + 4, text);
-    let x = 5;
-    const iy = py + 14;
-    m.inputs.forEach((item, i) => {
-      gfx.sprite(itemSprite(cat, item), x, iy);
+    fitSprite(gfx, machineSprite(cat, m.kind) ?? platformSprite(), 6, py + 8, 32, 32);
+    const tx = 45;
+    const status = machineStatus(w, index);
+    const label = status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "working" ? t("Working") : t("No room");
+    let nameRight = right;
+    if (kind.workbench) nameRight = labelButton(gfx, style, t("Set"), right, py + 5, this.buttons, () => this.picker.show(index)) - 4;
+    gfx.text(clip(gfx, tr(kind.name), nameRight - tx), tx, py + 7, text);
+    // Inputs with how many it holds, an arrow, the output; then the status.
+    let x = tx;
+    const iy = py + 19;
+    m.inputs.forEach((id, i) => {
+      slot(gfx, style, x, iy, 20, 20);
+      gfx.sprite(itemSprite(cat, id), x + 2, iy + 2);
       const n = `${m.buffer[i]}/${m.counts[i]! * m.runs}`;
-      gfx.text(n, x + 16, iy + 8, { ...text, key: style.accent, font: SMALL });
-      x += 18 + gfx.measureText(n, SMALL);
+      gfx.text(n, x + 22, iy + 13, { ...text, font: SMALL });
+      x += 25 + gfx.measureText(n, SMALL);
     });
     if (m.inputs.length > 0) {
-      gfx.text("=", x + 2, iy + 4, text);
-      x += 10;
+      gfx.sprite(ARROW, x, iy + 6);
+      x += ARROW.width + 3;
     }
     if (m.output >= 0) {
-      gfx.sprite(itemSprite(cat, m.output), x, iy);
-      x += 19;
+      slot(gfx, style, x, iy, 20, 20);
+      gfx.sprite(itemSprite(cat, m.output), x + 2, iy + 2);
+      x += 23;
     }
-    const status = machineStatus(w, index);
-    const label =
-      status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "working" ? t("Working") : t("No room");
-    gfx.text(label, x, iy + 4, { ...text, key: status === "working" ? style.text : style.accent });
-    if (kind.workbench) this.button(gfx, t("Set"), gfx.width - 6, py + 7, style, () => this.picker.show(index));
+    // The run in progress, under the status.
+    const statusX = Math.max(x + 2, tx);
+    if (statusX + 30 <= right) {
+      gfx.text(clip(gfx, label, right - statusX), statusX, iy + 2, { ...text, key: status === "working" ? style.text : style.accent });
+      const fill = m.progress < 0 ? 0 : m.progress / kind.workTicks;
+      meter(gfx, statusX, iy + 13, Math.min(right - statusX, 44), 5, fill, fill >= 1 ? "s" : "A");
+    }
   }
 
-  /** A machine being placed: footprint tiles lit green where it fits, red where not, and the machine over them. */
-  private drawGhost(p: WorldPainter, kind: number, at: PointerAt): void {
+  /** A selected container: what it holds and how full it is, selling all of it, and its next upgrade. */
+  private drawContainerPanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
     const w = this.world;
-    const k = w.cat.machines[kind]!;
-    const o = this.placeAt(kind, at);
-    const ok = canBuild(w, kind, o) && w.currencies[k.era]! >= machinePrice(w, kind);
-    for (let dy = 0; dy < k.size; dy++) {
-      for (let dx = 0; dx < k.size; dx++) {
+    const cat = w.cat;
+    const c = w.containers[index]!;
+    const kind = cat.containers[c.kind]!;
+    const era = cat.eras[kind.era]!;
+    const text = { key: style.text, shadow: style.shadow };
+    fitSprite(gfx, containerSprite(cat, c.kind), 6, py + 8, 32, 32);
+    // Upgrades as pips along the bottom of the slot: lit for each one bought.
+    for (let i = 0; i < kind.upgrades; i++) {
+      const px = 22 - kind.upgrades * 2 + i * 4;
+      gfx.rect(px, py + 37, 3, 3, "0");
+      if (i < c.level) gfx.rect(px, py + 37, 3, 2, "A");
+    }
+    const tx = 45;
+    // Actions, stacked on the right: sell all, upgrade.
+    const up = upgradePrice(w, index);
+    const upLeft =
+      up > 0
+        ? labelButton(gfx, style, String(up), right, py + 5, this.buttons, () => {
+            const e = upgradeContainer(w, index);
+            if (e.kind === "none") {
+              audio.play("error");
+              this.say(t("Not enough {currency}", { currency: tr(era.currency) }));
+            } else this.apply(e);
+          }, { icon: UP, dim: w.currencies[kind.era]! < up })
+        : right - gfx.measureText(t("Max")) - 6;
+    if (up <= 0) gfx.text(t("Max"), right - 3, py + 9, { ...text, key: style.accent, align: "right" });
+    const worth = c.count > 0 ? cat.price[c.item]! * c.count : 0;
+    const sellLeft =
+      c.count > 0
+        ? labelButton(gfx, style, String(worth), right, py + 7 + BUTTON_H, this.buttons, () => this.apply(sellContainer(w, index)), {
+            icon: coinIcon(cat.eras[cat.era[c.item]!]!.id),
+          })
+        : right;
+    const nameRight = Math.min(upLeft, sellLeft) - 4;
+    gfx.text(clip(gfx, tr(kind.name), nameRight - tx), tx, py + 7, text);
+    // What it holds: the item in a slot, and a gauge of how full it is.
+    const iy = py + 19;
+    slot(gfx, style, tx, iy, 20, 20);
+    if (c.count > 0) gfx.sprite(itemSprite(cat, c.item), tx + 2, iy + 2);
+    const cap = w.capacity(index);
+    const gx = tx + 23;
+    const gw = Math.max(16, Math.min(sellLeft - 4 - gx, 60));
+    gfx.text(`${c.count}/${cap}`, gx, iy + 3, { ...text, font: SMALL });
+    meter(gfx, gx, iy + 11, gw, 6, c.count / cap, c.count >= cap ? "s" : "A");
+  }
+
+  /** A structure being placed: footprint tiles lit green where it fits, red where not, and the structure over them. */
+  private drawGhost(p: WorldPainter, e: BuildEntry, at: PointerAt): void {
+    const w = this.world;
+    const size = this.entrySize(e);
+    const o = this.placeAt(e, at);
+    const can = this.canPlace(e, o);
+    const ok = can.fits && can.afford;
+    for (let dy = 0; dy < size; dy++) {
+      for (let dx = 0; dx < size; dx++) {
         const free = w.free(o.x + dx, o.y + dy);
         p.rect((o.x + dx) * TILE, (o.y + dy) * TILE, TILE, TILE, ok ? "G" : free ? "z" : "r", 0.4);
       }
     }
-    const own = machineSprite(w.cat, kind);
+    const own = e.type === "machine" ? machineSprite(w.cat, e.kind) : containerSprite(w.cat, e.kind);
     if (own) p.sprite(own, o.x * TILE, o.y * TILE - 3, "normal", 0.85, 1);
-  }
-
-  /** A button right-aligned at `right`. */
-  private button(gfx: Frame["gfx"], label: string, right: number, y: number, style: ReturnType<typeof eraStyle>, run: () => void): void {
-    const bw = gfx.measureText(label) + 14;
-    const x = right - bw;
-    buttonPanel(gfx, style, x, y, bw, 16);
-    gfx.text(label, x + Math.floor(bw / 2), y + 5, { key: style.text, shadow: style.shadow, align: "center" });
-    this.buttons.push({ x, y, w: bw, h: 16, run });
   }
 }

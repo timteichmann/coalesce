@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { beforeAll, describe, expect, it } from "vitest";
+import { FakeCanvas, installFakeCanvas } from "../../tools/fakeCanvas.ts";
+import { newState } from "../core/state.ts";
+import { fit, type Fit } from "../engine/display.ts";
+import { Gfx, type Draw2D } from "../engine/gfx.ts";
+import type { PointerAt } from "../engine/input.ts";
+import { gameCatalog } from "../game/eras/index.ts";
+import { World } from "../game/world.ts";
+import { GameScene } from "./scene.ts";
+
+const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
+
+/** A Fire & Clay game with tokens to spend, on a portrait phone. */
+function setup(): { scene: GameScene; world: World; f: Fit; draw: () => void; at: (x: number, y: number) => PointerAt; tile: (tx: number, ty: number, lift?: number) => PointerAt } {
+  const cat = gameCatalog();
+  const world = World.fromSave(cat, newState(3));
+  world.era = 1;
+  world.currencies[1] = 500;
+  const scene = new GameScene(world, () => {}, actions, () => 0);
+  const f = fit(412, 915, 2.625);
+  scene.enter(f);
+  const canvas = new FakeCanvas(f.deviceW, f.deviceH);
+  const ctx = canvas.getContext("2d") as unknown as Draw2D;
+  const draw = () => scene.draw({ ctx, gfx: new Gfx(ctx), fit: f });
+  const at = (x: number, y: number): PointerAt => ({ x, y, dx: x * f.scale, dy: y * f.scale });
+  const cam = (scene as unknown as { cam: { toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
+  // A pointer on a tile's centre; for a drag, `lift` world pixels below, so the lifted thing lands on it.
+  const tile = (tx: number, ty: number, lift = 0): PointerAt => {
+    const dx = cam.toScreenX(tx * 16 + 8);
+    const dy = cam.toScreenY(ty * 16 + 8 + lift);
+    return { x: dx / f.scale, y: dy / f.scale, dx, dy };
+  };
+  return { scene, world, f, draw, at, tile };
+}
+
+describe("the build drawer", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("opens from the hammer button and places a dragged-out jar on the land", () => {
+    const { scene, world, f, draw, at, tile } = setup();
+    draw();
+    // The hammer sits in the bottom-right corner.
+    const hammer = at(f.width - 4 - 12, f.height - 4 - 12);
+    scene.pointerDown(hammer);
+    scene.pointerUp(hammer);
+    draw();
+    const drawer = (scene as unknown as { drawer: { open: boolean; entryAt(p: PointerAt): { type: string } | null; x: number; y: number; w: number; h: number } }).drawer;
+    expect(drawer.open).toBe(true);
+    // Find the jar's card.
+    let card: PointerAt | null = null;
+    for (let y = drawer.y; y < drawer.y + drawer.h && !card; y += 4) {
+      for (let x = drawer.x; x < drawer.x + drawer.w && !card; x += 4) if (drawer.entryAt(at(x, y))?.type === "container") card = at(x, y);
+    }
+    expect(card).not.toBeNull();
+    scene.pointerDown(card!);
+    const target = tile(64, 62, 10);
+    scene.pointerMove(target);
+    expect(drawer.open).toBe(false); // out of the way while aiming
+    scene.pointerUp(target);
+    expect(world.containerAt(64, 62)).toBe(0);
+    expect(world.currencies[1]).toBe(500 - world.cat.containers[0]!.price);
+  });
+
+  it("selects a tapped container, taking one item out", () => {
+    const { scene, world, draw, tile } = setup();
+    const jar = world.addContainer(0, 64, 62);
+    world.containers[jar]!.item = world.cat.itemId("clay:2")!;
+    world.containers[jar]!.count = 3;
+    draw();
+    const p = tile(64, 62);
+    scene.pointerDown(p);
+    scene.pointerUp(p);
+    expect(world.containers[jar]!.count).toBe(2);
+    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 64, y: 62 });
+  });
+});

@@ -1,117 +1,167 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The build bar: the machines the player may buy, each with its price,
-// along the bottom in portrait and down the right side in landscape. It
-// appears once the first machine is unlocked. Slots are as big as the
-// machine's own sprite (2 × 2 machines get wider slots rather than being
-// squashed); the bar scrolls when they don't all fit. Dragging a slot
-// out onto the map places the machine (the scene does that part).
+// The build drawer: what the player may buy (machines, then containers),
+// as cards with the structure, its name, what it makes and its price. It
+// stays out of the way behind the hammer button and opens from the bottom
+// in portrait, from the right in landscape. Cards scroll when they don't
+// all fit; dragging a card out onto the map places the structure (the
+// scene does that part, and closes the drawer while the player aims).
 
-import { machineSprite } from "../art/index.ts";
+import { containerSprite, itemSprite, machineSprite, platformSprite } from "../art/index.ts";
+import { CLOSE, coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
-import { SMALL } from "../engine/font.ts";
+import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
-import { machinePrice, machineUnlocked } from "../game/rules.ts";
+import { containerPrice, containerUnlocked, machinePrice, machineUnlocked } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
+import { fitSprite, iconButton, price, slot, wrap, type Hit } from "./widgets.ts";
 
-/** Thickness of the bar in logical pixels: a 32 px sprite, padding and the price below. */
-export const BAR = 48;
-const PAD = 3;
-
-interface Slot {
-  kind: number;
-  /** Offset along the bar, before scrolling, and length along it. */
-  at: number;
-  len: number;
+/** Something the drawer offers. */
+export interface BuildEntry {
+  readonly type: "machine" | "container";
+  readonly kind: number;
 }
 
-export class BuildBar {
-  /** Pixels scrolled along the bar. */
+const CARD_W = 54;
+const CARD_H = 78;
+const GAP = 3;
+const HEADER = 22;
+/** Share of the screen the drawer may cover in portrait. */
+const MAX_SHARE = 0.62;
+
+export class BuildDrawer {
+  open = false;
   scroll = 0;
   vertical = false;
-  /** Where the bar is on screen, set by layout(). */
+  /** Where the drawer is on screen, set by layout(). */
   x = 0;
   y = 0;
   w = 0;
   h = 0;
-  private slots: Slot[] = [];
-  private length = 0;
+  private entries: BuildEntry[] = [];
+  private cols = 1;
+  private contentH = 0;
+  private hits: Hit[] = [];
 
-  /** The machine kinds on offer: every unlocked one, in content order. */
-  static kinds(w: World): number[] {
-    const out: number[] = [];
-    for (let k = 0; k < w.cat.machines.length; k++) if (machineUnlocked(w, k)) out.push(k);
+  /** What may be bought now: every unlocked machine, then every unlocked container, in content order. */
+  static entries(w: World): BuildEntry[] {
+    const out: BuildEntry[] = [];
+    for (let k = 0; k < w.cat.machines.length; k++) if (machineUnlocked(w, k)) out.push({ type: "machine", kind: k });
+    for (let k = 0; k < w.cat.containers.length; k++) if (containerUnlocked(w, k)) out.push({ type: "container", kind: k });
     return out;
   }
 
-  /** Places the bar for a screen of the given logical size, below a top bar of `top` pixels. */
+  /** Places the drawer on a screen of the given logical size, below a top bar of `top` pixels. */
   layout(w: World, width: number, height: number, top: number): void {
+    this.entries = BuildDrawer.entries(w);
     this.vertical = width > height;
     if (this.vertical) {
-      this.x = width - BAR;
+      this.cols = 2;
+      this.w = this.cols * CARD_W + (this.cols + 1) * GAP + 4;
+      this.x = width - this.w;
       this.y = top;
-      this.w = BAR;
       this.h = height - top;
     } else {
-      this.x = 0;
-      this.y = height - BAR;
+      this.cols = Math.max(1, Math.floor((width - 4 - GAP) / (CARD_W + GAP)));
       this.w = width;
-      this.h = BAR;
+      this.x = 0;
+      const rows = Math.ceil(this.entries.length / this.cols);
+      const want = HEADER + rows * (CARD_H + GAP) + GAP + 3;
+      this.h = Math.min(want, Math.floor((height - top) * MAX_SHARE));
+      this.y = height - this.h;
     }
-    this.slots = [];
-    let at = PAD;
-    for (const kind of BuildBar.kinds(w)) {
-      const size = w.cat.machines[kind]!.size * 16;
-      const len = this.vertical ? size + 10 : size + 6;
-      this.slots.push({ kind, at, len });
-      at += len + PAD;
-    }
-    this.length = at;
+    this.contentH = Math.ceil(this.entries.length / this.cols) * (CARD_H + GAP) + GAP;
     this.scrollBy(0);
   }
 
-  get visible(): boolean {
-    return this.slots.length > 0;
+  /** Whether there is anything to build at all (the hammer button shows only then). */
+  get any(): boolean {
+    return this.entries.length > 0;
   }
 
   contains(p: PointerAt): boolean {
-    return this.visible && p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h;
+    return this.open && p.x >= this.x && p.x < this.x + this.w && p.y >= this.y && p.y < this.y + this.h;
   }
 
-  /** The machine kind under a point on the bar, or -1. */
-  kindAt(p: PointerAt): number {
-    if (!this.contains(p)) return -1;
-    const along = (this.vertical ? p.y - this.y : p.x - this.x) + this.scroll;
-    for (const s of this.slots) if (along >= s.at && along < s.at + s.len) return s.kind;
-    return -1;
+  /** The close button (or another control) under a point: runs it and returns true. */
+  press(p: PointerAt): boolean {
+    for (const b of this.hits) {
+      if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) {
+        b.run();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The entry whose card is under a point, or null. */
+  entryAt(p: PointerAt): BuildEntry | null {
+    if (!this.contains(p)) return null;
+    const { left, top } = this.grid();
+    const cx = Math.floor((p.x - left) / (CARD_W + GAP));
+    const ry = p.y - top + this.scroll;
+    const cy = Math.floor(ry / (CARD_H + GAP));
+    if (cx < 0 || cx >= this.cols || ry < 0 || p.y < top) return null;
+    if (p.x - left - cx * (CARD_W + GAP) >= CARD_W || ry - cy * (CARD_H + GAP) >= CARD_H) return null;
+    return this.entries[cy * this.cols + cx] ?? null;
   }
 
   scrollBy(delta: number): void {
-    const room = this.vertical ? this.h : this.w;
-    this.scroll = Math.max(0, Math.min(this.length - room, this.scroll + delta));
+    const view = this.h - HEADER - 5;
+    this.scroll = Math.max(0, Math.min(Math.max(0, this.contentH - view), this.scroll + delta));
   }
 
-  draw(g: Gfx, style: EraStyle, w: World): void {
-    if (!this.visible) return;
+  /** Top-left of the card grid on screen (before scrolling), centred in the drawer. */
+  private grid(): { left: number; top: number } {
+    const gridW = this.cols * CARD_W + (this.cols - 1) * GAP;
+    return { left: this.x + Math.floor((this.w - gridW) / 2), top: this.y + HEADER };
+  }
+
+  draw(g: Gfx, style: EraStyle, w: World, close: () => void, click: () => void): void {
+    this.hits = [];
+    if (!this.open) return;
+    const text = { key: style.text, shadow: style.shadow };
     framePanel(g, style, this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1);
-    g.clip(this.x + 1, this.y + 1, this.w - 2, this.h - 2, () => {
-      for (const s of this.slots) {
-        const kind = w.cat.machines[s.kind]!;
-        const price = machinePrice(w, s.kind);
-        const afford = w.currencies[kind.era]! >= price;
-        const size = kind.size * 16;
-        const along = s.at - this.scroll;
-        const sx = this.vertical ? this.x + Math.floor((this.w - size) / 2) : this.x + along + 3;
-        const sy = this.vertical ? this.y + along : this.y + 3 + (32 - size);
-        g.panel(sx - 2, sy - 2, size + 4, size + 4, style.shadow, "inset");
-        const sprite = machineSprite(w.cat, s.kind);
-        if (sprite) g.sprite(sprite, sx, sy, { alpha: afford ? 1 : 0.45 });
-        const label = String(price);
-        const ty = this.vertical ? sy + size + 2 : this.y + this.h - 8;
-        g.text(label, sx + size / 2, ty, { key: afford ? style.text : style.accent, shadow: style.shadow, align: "center", font: SMALL });
-      }
+    g.text(t("Build"), this.x + 7, this.y + 7, text);
+    iconButton(g, style, this.x + this.w - 20, this.y + 3, 16, CLOSE, this.hits, () => {
+      click();
+      close();
     });
+    style.skin.divider(g, this.x + Math.floor(this.w / 2), this.y + HEADER - 5, this.w - 40);
+    const { left, top } = this.grid();
+    g.clip(this.x + 2, top, this.w - 4, this.h - HEADER - 5, () => {
+      this.entries.forEach((e, i) => {
+        const cx = left + (i % this.cols) * (CARD_W + GAP);
+        const cy = top + Math.floor(i / this.cols) * (CARD_H + GAP) + GAP - this.scroll;
+        if (cy + CARD_H < top || cy > this.y + this.h) return;
+        this.card(g, style, w, e, cx, cy, coinIcon(w.cat.eras[this.era(w, e)]!.id));
+      });
+    });
+    // A hint of more below: a soft shade at the bottom edge while it scrolls.
+    if (this.scroll < this.contentH - (this.h - HEADER - 5) - 1) g.rect(this.x + 3, this.y + this.h - 8, this.w - 6, 3, "0", 0.25);
+  }
+
+  private era(w: World, e: BuildEntry): number {
+    return e.type === "machine" ? w.cat.machines[e.kind]!.era : w.cat.containers[e.kind]!.era;
+  }
+
+  private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>): void {
+    const cat = w.cat;
+    const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
+    const cost = machine ? machinePrice(w, e.kind) : containerPrice(w, e.kind);
+    const afford = w.currencies[this.era(w, e)]! >= cost;
+    const name = tr(machine ? machine.name : cat.containers[e.kind]!.name);
+    g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
+    const sx = x + Math.floor((CARD_W - 36) / 2);
+    slot(g, style, sx, y + 3, 36, 36);
+    const sprite = machine ? (machineSprite(cat, e.kind) ?? platformSprite()) : containerSprite(cat, e.kind);
+    fitSprite(g, sprite, sx + 2, y + 5, 32, 32, 2, afford ? 1 : 0.5);
+    // What a machine makes, in the slot's corner.
+    if (machine && machine.output >= 0) g.sprite(itemSprite(cat, machine.output), sx + 19, y + 21, { alpha: afford ? 1 : 0.6 });
+    const lines = wrap(g, name, CARD_W - 6);
+    lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
+    price(g, style, coin, cost, x + CARD_W / 2, y + CARD_H - 12, afford, undefined, "center");
   }
 }
