@@ -36,12 +36,20 @@ export type GameEvent =
   | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number; readonly found: boolean }
   | { readonly kind: "empty"; readonly at: At }
   | { readonly kind: "full"; readonly at: At }
-  | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number }
+  /** `count` items sold together (more than one from a container). */
+  | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
-  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
+  /** A machine finished an item: onto the free tile `to`, or into the container there (container ≥ 0). */
+  | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly container: number; readonly found: boolean }
+  /** The player put an item into a container. */
+  | { readonly kind: "stored"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
+  /** The player took an item out of a container onto a free tile. */
+  | { readonly kind: "taken"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
+  | { readonly kind: "placed"; readonly at: At; readonly container: number; readonly cost: number }
+  | { readonly kind: "upgraded"; readonly container: number; readonly cost: number }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   | { readonly kind: "bench"; readonly machine: number; readonly output: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number };
@@ -49,19 +57,21 @@ export type GameEvent =
 const NONE: GameEvent = { kind: "none" };
 
 /** What dragging `from` onto `to` would do, without doing it. */
-export type DropKind = "none" | "move" | "swap" | "merge" | "feed";
+export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
 
 /**
  * What dragging whatever is on `from` onto `to` would do: an item moves,
  * merges (same items up a level, different ones by recipe) or swaps; a
  * spawner moves onto a free tile, a machine onto free tiles for its whole
  * footprint (held by the tile it was picked up at), and an item dropped on
- * a machine that uses it and has room is fed to it. Changes nothing, so the
+ * a machine that uses it and has room is fed to it, and onto a container
+ * that takes it and has room is stored. A container moves like a spawner,
+ * with what it holds. Changes nothing, so the
  * scene can show it while the player is still dragging.
  */
 export function dropKind(w: World, from: At, to: At): DropKind {
   if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y)) return "none";
-  if (w.spawnerAt(from.x, from.y) >= 0) return w.free(to.x, to.y) ? "move" : "none";
+  if (w.spawnerAt(from.x, from.y) >= 0 || w.containerAt(from.x, from.y) >= 0) return w.free(to.x, to.y) ? "move" : "none";
   const m = w.machineAt(from.x, from.y);
   if (m >= 0) {
     const o = machineDropOrigin(w, m, from, to);
@@ -72,6 +82,8 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   if (w.free(to.x, to.y)) return "move";
   const target = w.machineAt(to.x, to.y);
   if (target >= 0) return room(w, target, a) >= 0 ? "feed" : "none";
+  const box = w.containerAt(to.x, to.y);
+  if (box >= 0) return accepts(w, box, a) ? "store" : "none";
   const b = w.itemAt(to.x, to.y);
   if (b < 0) return "none"; // a spawner
   return w.cat.merge(a, b) ? "merge" : "swap";
@@ -90,6 +102,27 @@ function room(w: World, index: number, item: number): number {
   return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
 }
 
+/** Whether a container has room for an item: it is empty, or holds that item and isn't full. */
+export function accepts(w: World, index: number, item: number): boolean {
+  const c = w.containers[index]!;
+  return c.count === 0 || (c.item === item && c.count < w.capacity(index));
+}
+
+/** Puts an item into a container that accepts it. */
+function store(w: World, index: number, item: number): void {
+  const c = w.containers[index]!;
+  c.item = item;
+  c.count++;
+}
+
+/** Takes one item out of a non-empty container; it frees up when empty. */
+function unstore(w: World, index: number): number {
+  const c = w.containers[index]!;
+  const item = c.item;
+  if (--c.count === 0) c.item = -1;
+  return item;
+}
+
 /** The player drags whatever is on `from` onto `to` (see dropKind). */
 export function drag(w: World, from: At, to: At): GameEvent {
   const kind = dropKind(w, from, to);
@@ -97,6 +130,11 @@ export function drag(w: World, from: At, to: At): GameEvent {
   const spawner = w.spawnerAt(from.x, from.y);
   if (spawner >= 0) {
     w.moveSpawner(spawner, to.x, to.y);
+    return { kind: "move", from, to };
+  }
+  const box = w.containerAt(from.x, from.y);
+  if (box >= 0) {
+    w.moveContainer(box, to.x, to.y);
     return { kind: "move", from, to };
   }
   const machine = w.machineAt(from.x, from.y);
@@ -111,6 +149,12 @@ export function drag(w: World, from: At, to: At): GameEvent {
     w.machines[target]!.buffer[room(w, target, a)]!++;
     w.setItem(from.x, from.y, -1);
     return { kind: "fed", from, to, item: a, machine: target };
+  }
+  if (kind === "store") {
+    const target = w.containerAt(to.x, to.y);
+    store(w, target, a);
+    w.setItem(from.x, from.y, -1);
+    return { kind: "stored", from, to, item: a, container: target };
   }
   if (kind === "move") {
     w.setItem(from.x, from.y, -1);
@@ -175,8 +219,17 @@ function openEra(w: World, at: At): At[] {
   return placed;
 }
 
-/** The player taps a spawner: one item from its stock lands on the nearest free tile. */
+/** The player taps a spawner or container: one item from its stock lands on the nearest free tile. */
 export function tap(w: World, at: At): GameEvent {
+  const box = w.containerAt(at.x, at.y);
+  if (box >= 0) {
+    if (w.containers[box]!.count <= 0) return { kind: "empty", at };
+    const to = nearestFree(w, at);
+    if (!to) return { kind: "full", at };
+    const item = unstore(w, box);
+    w.setItem(to.x, to.y, item);
+    return { kind: "taken", from: at, to, item, container: box };
+  }
   const index = w.spawnerAt(at.x, at.y);
   if (index < 0) return NONE;
   const s = w.spawners[index]!;
@@ -213,7 +266,66 @@ export function sell(w: World, at: At): GameEvent {
   const amount = w.cat.price[item]!;
   w.currencies[w.cat.era[item]!]! += amount;
   w.setItem(at.x, at.y, -1);
-  return { kind: "sold", at, item, amount };
+  return { kind: "sold", at, item, amount, count: 1 };
+}
+
+/** The player sells everything in a container, each item for its era's currency. */
+export function sellContainer(w: World, index: number): GameEvent {
+  const c = w.containers[index];
+  if (!c || c.count <= 0) return NONE;
+  const item = c.item;
+  const count = c.count;
+  const amount = w.cat.price[item]! * count;
+  w.currencies[w.cat.era[item]!]! += amount;
+  c.count = 0;
+  c.item = -1;
+  return { kind: "sold", at: { x: c.x, y: c.y }, item, amount, count };
+}
+
+/** Whether the player may buy a container kind yet: its era has been reached. */
+export function containerUnlocked(w: World, kind: number): boolean {
+  return w.cat.containers[kind]!.era <= w.era;
+}
+
+/** Price of the next container of a kind, in its era's currency; grows like a machine's. */
+export function containerPrice(w: World, kind: number): number {
+  let built = 0;
+  for (const c of w.containers) if (c.kind === kind) built++;
+  return Math.round(w.cat.containers[kind]!.price * MACHINE_PRICE_GROWTH ** built);
+}
+
+export function canPlaceContainer(w: World, kind: number, at: At): boolean {
+  return containerUnlocked(w, kind) && w.free(at.x, at.y);
+}
+
+/** The player buys a container and places it on a free tile. */
+export function buildContainer(w: World, kind: number, at: At): GameEvent {
+  if (!canPlaceContainer(w, kind, at)) return NONE;
+  const cost = containerPrice(w, kind);
+  const era = w.cat.containers[kind]!.era;
+  if (w.currencies[era]! < cost) return NONE;
+  w.currencies[era]! -= cost;
+  const container = w.addContainer(kind, at.x, at.y);
+  return { kind: "placed", at, container, cost };
+}
+
+/** Price of a container's next upgrade, or 0 when it has them all. */
+export function upgradePrice(w: World, index: number): number {
+  const c = w.containers[index]!;
+  const k = w.cat.containers[c.kind]!;
+  return c.level >= k.upgrades ? 0 : k.upgradePrice * 2 ** c.level;
+}
+
+/** The player upgrades a container: it holds twice as much. */
+export function upgradeContainer(w: World, index: number): GameEvent {
+  const c = w.containers[index];
+  if (!c) return NONE;
+  const cost = upgradePrice(w, index);
+  const era = w.cat.containers[c.kind]!.era;
+  if (cost <= 0 || w.currencies[era]! < cost) return NONE;
+  w.currencies[era]! -= cost;
+  c.level++;
+  return { kind: "upgraded", container: index, cost };
 }
 
 /** Plots owned at the start of a game; land beyond them gets dearer. */
@@ -392,9 +504,9 @@ export function step(w: World): readonly GameEvent[] {
 
 /**
  * One tick of one machine: start a run when every input is there (a
- * producer always can), count it down, and when done drop the output on a
- * free tile next to the machine. With no free tile it waits, done, and
- * tries again next tick (back-pressure).
+ * producer always can), count it down, and when done put the output away
+ * (see outputTarget). With nowhere to put it, it waits, done, and tries
+ * again next tick (back-pressure).
  */
 function work(w: World, index: number): GameEvent | null {
   const m = w.machines[index]!;
@@ -407,12 +519,13 @@ function work(w: World, index: number): GameEvent | null {
   }
   if (m.progress < kind.workTicks) m.progress++;
   if (m.progress < kind.workTicks) return null;
-  const to = outputTile(w, m, kind.size);
-  if (!to) return null;
+  const out = outputTarget(w, m, kind.size);
+  if (!out) return null;
   m.progress = -1;
   const found = w.discover(m.output);
-  w.setItem(to.x, to.y, m.output);
-  return { kind: "made", from: { x: m.x, y: m.y }, to, item: m.output, machine: index, found };
+  if (out.container >= 0) store(w, out.container, m.output);
+  else w.setItem(out.at.x, out.at.y, m.output);
+  return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, container: out.container, found };
 }
 
 /**
@@ -434,19 +547,36 @@ function edgeTile(m: Machine, size: number, i: number): At {
   }
 }
 
-/** The first free tile straight next to a machine's footprint (see edgeTile). */
-function outputTile(w: World, m: Machine, size: number): At | null {
+/**
+ * Where a machine's output goes, straight next to its footprint (see
+ * edgeTile): into a container there that holds its output or is empty, the
+ * first with room. Such a container claims the output: when all of them
+ * are full the machine waits rather than drop it on the ground. With no
+ * such container, onto the first free tile.
+ */
+function outputTarget(w: World, m: Machine, size: number): { at: At; container: number } | null {
+  let claimed = false;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
-    if (w.free(t.x, t.y)) return t;
+    const box = w.containerAt(t.x, t.y);
+    if (box < 0) continue;
+    const c = w.containers[box]!;
+    if (c.count > 0 && c.item !== m.output) continue;
+    claimed = true;
+    if (accepts(w, box, m.output)) return { at: t, container: box };
+  }
+  if (claimed) return null;
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    if (w.free(t.x, t.y)) return { at: t, container: -1 };
   }
   return null;
 }
 
 /**
  * A machine with room for an input reaches for one, straight next to its
- * footprint (see edgeTile): an item lying there first, else a spawner
- * there that can drop one. Taking from a spawner uses its stock like a tap;
+ * footprint (see edgeTile): an item lying there first, then a container
+ * there holding one, else a spawner there that can drop one. Taking from a spawner uses its stock like a tap;
  * an item the machine can't use spills onto a free tile around the
  * spawner, and with no such tile the machine leaves the spawner alone
  * (back-pressure). So a machine beside a spawner, or beside another
@@ -465,6 +595,16 @@ function pull(w: World, index: number): GameEvent | null {
     if (slot < 0) continue;
     m.buffer[slot]!++;
     w.setItem(t.x, t.y, -1);
+    return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
+  }
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(m, size, i);
+    const box = w.containerAt(t.x, t.y);
+    if (box < 0 || w.containers[box]!.count <= 0) continue;
+    const slot = room(w, index, w.containers[box]!.item);
+    if (slot < 0) continue;
+    const item = unstore(w, box);
+    m.buffer[slot]!++;
     return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
   }
   for (let i = 0; i < 4 * size; i++) {

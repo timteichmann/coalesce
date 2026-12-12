@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { MACHINE_PRICE_GROWTH, PULL_TICKS, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -583,5 +583,141 @@ describe("recipe hints", () => {
     const w = world();
     w.hints.add("rock:1+wood:1");
     expect(World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!).hints.has("rock:1+wood:1")).toBe(true);
+  });
+});
+
+describe("containers", () => {
+  const box = cat.containerId("box")!;
+  const digger = cat.machineId("digger")!;
+  /** A world with money, a digger at (-4, 2) and a box at `boxAt`. */
+  function setup(boxAt?: [number, number]): World {
+    const w = world();
+    w.currencies[0] = 1000;
+    w.discover(id("rock:1"));
+    build(w, digger, at(-4, 2));
+    if (boxAt) buildContainer(w, box, at(...boxAt));
+    return w;
+  }
+  const run = (w: World, n: number) => {
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+
+  it("are bought for rising prices onto a free owned tile", () => {
+    const w = world();
+    w.currencies[0] = 10;
+    expect(buildContainer(w, box, at(0, 0))).toMatchObject({ kind: "placed", cost: 4 });
+    expect(w.containerAt(mid, mid)).toBe(0);
+    expect(w.machineAt(mid, mid)).toBe(-1);
+    expect(w.spawnerAt(mid, mid)).toBe(-1);
+    expect(containerPrice(w, box)).toBe(Math.round(4 * MACHINE_PRICE_GROWTH));
+    expect(buildContainer(w, box, at(0, 0)).kind).toBe("none"); // taken
+    expect(buildContainer(w, box, at(-5, 0)).kind).toBe("none"); // not owned
+  });
+
+  it("take dropped items of one kind up to their capacity, and give them back one per tap", () => {
+    const w = withItems([[1, 0, "rock:0"], [2, 0, "rock:0"], [3, 0, "wood:0"], [1, 1, "rock:0"]]);
+    w.currencies[0] = 10;
+    buildContainer(w, box, at(0, 0));
+    expect(dropKind(w, at(1, 0), at(0, 0))).toBe("store");
+    expect(drag(w, at(1, 0), at(0, 0))).toMatchObject({ kind: "stored", item: id("rock:0") });
+    expect(dropKind(w, at(3, 0), at(0, 0))).toBe("none"); // another kind
+    drag(w, at(2, 0), at(0, 0));
+    expect(dropKind(w, at(1, 1), at(0, 0))).toBe("none"); // full
+    expect(w.containers[0]).toMatchObject({ item: id("rock:0"), count: 2 });
+    expect(tap(w, at(0, 0))).toMatchObject({ kind: "taken", item: id("rock:0") });
+    tap(w, at(0, 0));
+    expect(w.containers[0]).toMatchObject({ item: -1, count: 0 });
+    expect(tap(w, at(0, 0)).kind).toBe("empty");
+    // Empty, it takes any kind again.
+    expect(drag(w, at(3, 0), at(0, 0)).kind).toBe("stored");
+  });
+
+  it("move with what they hold", () => {
+    const w = withItems([[1, 0, "rock:0"]]);
+    w.currencies[0] = 10;
+    buildContainer(w, box, at(0, 0));
+    drag(w, at(1, 0), at(0, 0));
+    expect(drag(w, at(0, 0), at(2, 2)).kind).toBe("move");
+    expect(w.containerAt(mid + 2, mid + 2)).toBe(0);
+    expect(w.containers[0]!.count).toBe(1);
+    expect(w.cell(mid, mid)).toBe(0);
+  });
+
+  it("sell all they hold at once", () => {
+    const w = withItems([[1, 0, "rock:2"], [2, 0, "rock:2"]]);
+    w.currencies[0] = 4;
+    buildContainer(w, box, at(0, 0));
+    drag(w, at(1, 0), at(0, 0));
+    drag(w, at(2, 0), at(0, 0));
+    expect(sellContainer(w, 0)).toMatchObject({ kind: "sold", count: 2, amount: 2 * cat.price[id("rock:2")]! });
+    expect(w.currencies[0]).toBe(2 * cat.price[id("rock:2")]!);
+    expect(w.containers[0]!.count).toBe(0);
+    expect(sellContainer(w, 0).kind).toBe("none");
+  });
+
+  it("double what they hold with each upgrade, for doubling prices, up to their limit", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    buildContainer(w, box, at(0, 0));
+    expect(w.capacity(0)).toBe(2);
+    expect(upgradePrice(w, 0)).toBe(6);
+    expect(upgradeContainer(w, 0)).toMatchObject({ kind: "upgraded", cost: 6 });
+    expect(w.capacity(0)).toBe(4);
+    expect(upgradePrice(w, 0)).toBe(12);
+    upgradeContainer(w, 0);
+    expect(w.capacity(0)).toBe(8);
+    expect(upgradePrice(w, 0)).toBe(0);
+    expect(upgradeContainer(w, 0).kind).toBe("none");
+    expect(w.currencies[0]).toBe(100 - 4 - 6 - 12);
+  });
+
+  it("catch a machine's output next to it, and stop the machine when full", () => {
+    // The digger at (-4, 2) drops below itself first: (-4, 3).
+    const w = setup([-3, 2]);
+    const made = run(w, 3 * TICKS_PER_SECOND).filter((e) => e.kind === "made");
+    expect(made).toHaveLength(2);
+    expect(made[0]).toMatchObject({ container: 0, to: at(-3, 2) });
+    expect(w.containers[0]).toMatchObject({ item: id("rock:0"), count: 2 });
+    expect(w.itemAt(mid - 4, mid + 3)).toBe(-1); // nothing spilled onto the ground
+    expect(machineStatus(w, 0)).toBe("blocked");
+    tap(w, at(-3, 2));
+    expect(run(w, 1).some((e) => e.kind === "made")).toBe(true);
+  });
+
+  it("holding something else are passed over: output goes onto the ground", () => {
+    const w = withItems([[0, 0, "wood:0"]]);
+    w.currencies[0] = 1000;
+    w.discover(id("rock:1"));
+    build(w, digger, at(-4, 2));
+    buildContainer(w, box, at(-3, 2));
+    drag(w, at(0, 0), at(-3, 2));
+    const made = run(w, TICKS_PER_SECOND).filter((e) => e.kind === "made");
+    expect(made[0]).toMatchObject({ container: -1, to: at(-4, 3) });
+  });
+
+  it("feed a machine next to them", () => {
+    const w = world();
+    w.currencies[0] = 1000;
+    w.discover(id("tool:1"));
+    const press = cat.machineId("press")!;
+    build(w, press, at(-4, 0));
+    buildContainer(w, box, at(-2, 0));
+    w.setItem(mid, mid + 3, id("rock:1"));
+    drag(w, { x: mid, y: mid + 3 }, at(-2, 0));
+    run(w, PULL_TICKS * 2);
+    expect(w.machines[0]!.buffer[0]).toBe(1);
+    expect(w.containers[0]!.count).toBe(0);
+  });
+
+  it("survive a save", () => {
+    const w = setup([-3, 2]);
+    upgradeContainer(w, 0);
+    run(w, 2 * TICKS_PER_SECOND);
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.toSave()).toEqual(w.toSave());
+    expect(again.containers[0]).toMatchObject({ level: 1, count: 2, item: id("rock:0") });
+    expect(again.containerAt(mid - 3, mid + 2)).toBe(0);
   });
 });

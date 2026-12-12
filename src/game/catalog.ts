@@ -41,6 +41,16 @@ export interface MachineKind {
   readonly size: number;
 }
 
+export interface ContainerKind {
+  readonly key: string;
+  readonly name: Msg;
+  readonly era: number;
+  readonly price: number;
+  readonly capacity: number;
+  readonly upgrades: number;
+  readonly upgradePrice: number;
+}
+
 export interface RecipeInfo {
   /** "a+b" with the item keys sorted: how saves name it. */
   readonly key: string;
@@ -71,11 +81,13 @@ export interface Catalog {
   readonly price: readonly number[];
   readonly spawners: readonly SpawnerKind[];
   readonly machines: readonly MachineKind[];
+  readonly containers: readonly ContainerKind[];
   readonly recipes: readonly RecipeInfo[];
   readonly chains: readonly ChainInfo[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
   machineId(key: string): number | undefined;
+  containerId(key: string): number | undefined;
   /** The result of merging two items, or null when they don't merge. */
   merge(a: number, b: number): MergeResult | null;
   /** Spawner ids the game starts with. */
@@ -214,6 +226,20 @@ export function compile(eras: readonly EraDef[]): Catalog {
     }
   });
 
+  const containers: ContainerKind[] = [];
+  const containerIds = new Map<string, number>();
+  eras.forEach((e, ei) => {
+    for (const c of e.containers ?? []) {
+      const where = `container "${c.id}"`;
+      if (containerIds.has(c.id) || machineIds.has(c.id)) throw new Error(`${where} defined twice`);
+      if (!Number.isInteger(c.capacity) || c.capacity < 1) throw new Error(`${where}: capacity must be ≥ 1`);
+      if (!Number.isInteger(c.upgrades) || c.upgrades < 0) throw new Error(`${where}: upgrades must be ≥ 0`);
+      if (!(c.price >= 0) || !(c.upgradePrice >= 0)) throw new Error(`${where}: prices must be ≥ 0`);
+      containerIds.set(c.id, containers.length);
+      containers.push({ key: c.id, name: c.name, era: ei, price: c.price, capacity: c.capacity, upgrades: c.upgrades, upgradePrice: c.upgradePrice });
+    }
+  });
+
   const spawnerRef = (s: string, where: string) => {
     const id = spawnerIds.get(s);
     if (id === undefined) throw new Error(`${where}: unknown spawner "${s}"`);
@@ -237,6 +263,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     price,
     spawners,
     machines,
+    containers,
     recipes: recipeList,
     chains,
     start,
@@ -246,6 +273,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     itemId: (k) => ids.get(k),
     spawnerId: (k) => spawnerIds.get(k),
     machineId: (k) => machineIds.get(k),
+    containerId: (k) => containerIds.get(k),
     merge(a, b) {
       if (a === b) return level[a]! < LEVELS - 1 ? { item: a + 1 } : null;
       return recipes.get(pair(a, b)) ?? null;

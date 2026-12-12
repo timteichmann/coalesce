@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The live game world: the map's tiles, owned land, spawners, machines, currencies
+// The live game world: the map's tiles, owned land, spawners, machines, containers, currencies
 // and the random generator, in a form the rules can work on quickly. It is
 // built from a saved GameState with a catalog and turned back into one for
 // saving. Building drops what the content doesn't know (removed items,
@@ -47,12 +47,25 @@ export interface Machine {
   progress: number;
 }
 
-/** Machine cells count down from here, below every spawner cell. */
+export interface Container {
+  kind: number;
+  x: number;
+  y: number;
+  /** The item id held, or -1 while empty. */
+  item: number;
+  count: number;
+  /** Upgrades bought; each doubles what it holds. */
+  level: number;
+}
+
+/** Machine cells count down from here, below every spawner cell; container cells below every machine cell. */
 const MACHINE_BASE = 1 << 20;
+const CONTAINER_BASE = 1 << 26;
 
 /**
  * Tile contents: 0 empty, > 0 item id + 1, −(spawner index + 1) for a
- * spawner, −(MACHINE_BASE + machine index + 1) for every tile a machine covers.
+ * spawner, −(MACHINE_BASE + machine index + 1) for every tile a machine
+ * covers, −(CONTAINER_BASE + container index + 1) for a container.
  */
 export type Cell = number;
 
@@ -67,6 +80,7 @@ export class World {
   readonly cells: Int32Array;
   readonly spawners: Spawner[];
   readonly machines: Machine[];
+  readonly containers: Container[];
   /** Per item id: 1 once the player has seen it. */
   readonly discovered: Uint8Array;
   /** Recipe keys ("a+b") the player has made. */
@@ -84,6 +98,7 @@ export class World {
     this.cells = new Int32Array(MAP * MAP);
     this.spawners = [];
     this.machines = [];
+    this.containers = [];
     this.discovered = new Uint8Array(cat.key.length);
     for (const k of s.discovered) {
       const id = cat.itemId(k);
@@ -120,6 +135,20 @@ export class World {
       }
       machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * machine.runs));
       machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, k.workTicks);
+    }
+    for (const c of s.containers) {
+      const kind = cat.containerId(c.kind);
+      if (kind === undefined || !w.free(c.x, c.y)) continue;
+      const k = cat.containers[kind]!;
+      const index = w.addContainer(kind, c.x, c.y);
+      const box = w.containers[index]!;
+      box.level = Math.min(c.level, k.upgrades);
+      const item = c.item ? cat.itemId(c.item) : undefined;
+      if (item !== undefined && c.count > 0) {
+        box.item = item;
+        box.count = Math.min(c.count, w.capacity(index));
+        w.discovered[item] = 1;
+      }
     }
     for (const [i, key] of s.items) {
       const id = cat.itemId(key);
@@ -161,6 +190,14 @@ export class World {
         merge: m.a < 0 ? "" : recipeKey(this.cat.key[m.a]!, this.cat.key[m.b]!),
         buffer: [...m.buffer],
         progress: m.progress,
+      })),
+      containers: this.containers.map((c) => ({
+        kind: this.cat.containers[c.kind]!.key,
+        x: c.x,
+        y: c.y,
+        item: c.item < 0 ? "" : this.cat.key[c.item]!,
+        count: c.count,
+        level: c.level,
       })),
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
@@ -211,7 +248,35 @@ export class World {
   /** The machine index covering a tile, or -1. */
   machineAt(x: number, y: number): number {
     const c = this.cell(x, y);
-    return c <= -MACHINE_BASE ? -c - 1 - MACHINE_BASE : -1;
+    return c <= -MACHINE_BASE && c > -CONTAINER_BASE ? -c - 1 - MACHINE_BASE : -1;
+  }
+
+  /** The container index on a tile, or -1. */
+  containerAt(x: number, y: number): number {
+    const c = this.cell(x, y);
+    return c <= -CONTAINER_BASE ? -c - 1 - CONTAINER_BASE : -1;
+  }
+
+  /** How many items a container holds when full, with its upgrades. */
+  capacity(index: number): number {
+    const c = this.containers[index]!;
+    return this.cat.containers[c.kind]!.capacity * 2 ** c.level;
+  }
+
+  /** Places an empty container. */
+  addContainer(kind: number, x: number, y: number): number {
+    const index = this.containers.length;
+    this.containers.push({ kind, x, y, item: -1, count: 0, level: 0 });
+    this.cells[y * MAP + x] = -CONTAINER_BASE - index - 1;
+    return index;
+  }
+
+  moveContainer(index: number, x: number, y: number): void {
+    const c = this.containers[index]!;
+    this.cells[c.y * MAP + c.x] = 0;
+    c.x = x;
+    c.y = y;
+    this.cells[y * MAP + x] = -CONTAINER_BASE - index - 1;
   }
 
   /**

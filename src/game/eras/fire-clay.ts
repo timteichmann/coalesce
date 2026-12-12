@@ -156,6 +156,8 @@ export const FIRE_CLAY: EraDef = {
     { id: "knapper", name: msg("Knapper"), inputs: [{ item: "flint:1", count: 2 }], output: "flint:2", time: 1.25, price: 60 },
     { id: "ropewalk", name: msg("Rope walk"), inputs: [{ item: "fibre:3", count: 2 }], output: "fibre:4", time: 1.5, price: 240 },
   ],
+  // Machines put what they make into a jar next to them and stop when it is full. [proposal: numbers]
+  containers: [{ id: "jar", name: msg("Storage jar"), price: 20, capacity: 8, upgrades: 3, upgradePrice: 30 }],
   start: ["riverbank", "wildgrass"],
   fromGoal: "hearth",
   goal: "ore:6",

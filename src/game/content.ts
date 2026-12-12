@@ -74,6 +74,24 @@ export interface MachineDef {
   readonly size?: number;
 }
 
+/**
+ * A container: holds up to `capacity` items of one kind, taking the kind of
+ * the first item put in and freeing up when empty. Each upgrade doubles
+ * what it holds.
+ */
+export interface ContainerDef {
+  readonly id: string;
+  readonly name: Msg;
+  /** Price of the first one, in its era's currency. */
+  readonly price: number;
+  /** Items held before any upgrade. */
+  readonly capacity: number;
+  /** How many times it can be upgraded. */
+  readonly upgrades: number;
+  /** Price of the first upgrade; each further one costs twice the last. */
+  readonly upgradePrice: number;
+}
+
 export interface EraDef {
   readonly id: string;
   readonly name: Msg;
@@ -82,6 +100,7 @@ export interface EraDef {
   readonly recipes: readonly RecipeDef[];
   readonly spawners: readonly SpawnerDef[];
   readonly machines?: readonly MachineDef[];
+  readonly containers?: readonly ContainerDef[];
   /** Spawner ids placed when the era opens: for the first era, when the game starts; later, near where its goal was merged. */
   readonly start?: readonly string[];
   /** Spawner the previous era's goal item turns into when this era opens (it stays on its tile). */
