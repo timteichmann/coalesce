@@ -24,7 +24,8 @@ describe("translatable texts", () => {
     for (const file of sources("src")) {
       if (file.endsWith(join("engine", "i18n.ts"))) continue;
       const text = readFileSync(file, "utf8");
-      for (const m of text.matchAll(/\b(?:t|msg)\(\s*([^)\s][^,)]*)/g)) {
+      // A quoted text is read to its closing quote (it may hold commas); anything else up to the first comma.
+      for (const m of text.matchAll(/\b(?:t|msg)\(\s*("(?:[^"\\]|\\.)*"(?=\s*[,)])|[^)\s][^,)]*)/g)) {
         const arg = m[1]!.trim();
         if (!/^"(?:[^"\\]|\\.)*"$/.test(arg)) bad.push(`${file}: ${m[0]}`);
       }
