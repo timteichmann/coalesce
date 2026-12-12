@@ -18,7 +18,44 @@ function make(name: string, art: ItemArt): Sprite {
   return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);
 }
 
+/**
+ * Rows moved so their drawn pixels sit in the middle of the cell: art is
+ * drawn standing on the bottom edge, but items sit in the middle of their
+ * tile, so a merge or a drop lands where the eye expects. An odd spare
+ * row or column goes below or to the right.
+ */
+export function centred(rows: readonly string[]): string[] {
+  const h = rows.length;
+  const w = rows[0]?.length ?? 0;
+  let x0 = w, x1 = -1, y0 = h, y1 = -1;
+  rows.forEach((r, y) => {
+    for (let x = 0; x < w; x++) {
+      if (r[x] === ".") continue;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  });
+  if (x1 < 0) return [...rows];
+  const dx = Math.floor((w - (x1 - x0 + 1)) / 2) - x0;
+  const dy = Math.floor((h - (y1 - y0 + 1)) / 2) - y0;
+  const blank = ".".repeat(w);
+  return Array.from({ length: h }, (_, y) => {
+    const r = rows[y - dy];
+    if (r === undefined) return blank;
+    return dx >= 0 ? (".".repeat(dx) + r).slice(0, w) : r.slice(-dx) + ".".repeat(-dx);
+  });
+}
+
+/** Where an item's drawn pixels end, in rows from the top of its cell. */
+export function itemFoot(cat: Catalog, id: number): number {
+  itemSprite(cat, id);
+  return feet.get(id)!;
+}
+
 const items = new Map<number, Sprite>();
+const feet = new Map<number, number>();
 const spawners = new Map<number, Sprite | null>();
 const machines = new Map<number, Sprite | null>();
 const containers = new Map<number, Sprite>();
@@ -31,8 +68,12 @@ export function itemSprite(cat: Catalog, id: number): Sprite {
     const key = cat.key[id]!;
     const art = ITEM_ART[key];
     if (!art) throw new Error(`no art for item "${key}"`);
-    s = make(key, art);
+    const rows = centred(art.rows);
+    let foot = rows.length;
+    while (foot > 0 && !/[^.]/.test(rows[foot - 1]!)) foot--;
+    s = make(key, { mats: art.mats, rows });
     items.set(id, s);
+    feet.set(id, foot);
   }
   return s;
 }

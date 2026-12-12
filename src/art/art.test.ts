@@ -7,7 +7,7 @@ import { parseRows } from "../engine/sprites.ts";
 import { gameCatalog } from "../game/eras/index.ts";
 import { MACHINE_ART } from "./fire-clay-structures.ts";
 import { SPAWNER_ART } from "./spawners.ts";
-import { ITEM_ART } from "./index.ts";
+import { ITEM_ART, centred, itemFoot, itemSprite } from "./index.ts";
 
 describe("item art", () => {
   const cat = gameCatalog();
@@ -71,6 +71,30 @@ describe("item art", () => {
       const rows = art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows;
       const p = parseRows(key, rows);
       expect([p.width, p.height], key).toEqual([16, 16]);
+    }
+  });
+});
+
+describe("centred item art", () => {
+  it("moves the drawn pixels to the middle, an odd spare row below and column to the right", () => {
+    expect(centred(["....", "....", "..#.", "..##"])).toEqual(["....", ".#..", ".##.", "...."]);
+    expect(centred([".....", ".....", ".....", "...##"])).toEqual([".....", ".##..", ".....", "....."]);
+  });
+
+  it("keeps blank and full art as it is", () => {
+    expect(centred(["..", ".."])).toEqual(["..", ".."]);
+    expect(centred(["ab", "cd"])).toEqual(["ab", "cd"]);
+  });
+
+  it("puts every item's middle within half a pixel of its cell's middle", () => {
+    const cat = gameCatalog();
+    for (let id = 0; id < cat.key.length; id++) {
+      const rows = centred(ITEM_ART[cat.key[id]!]!.rows);
+      const ys = rows.flatMap((r, y) => (/[^.]/.test(r) ? [y] : []));
+      const mid = (ys[0]! + ys[ys.length - 1]! + 1) / 2;
+      expect(Math.abs(mid - 8), cat.key[id]).toBeLessThanOrEqual(0.5);
+      expect(itemFoot(cat, id), cat.key[id]).toBe(ys[ys.length - 1]! + 1);
+      expect(itemSprite(cat, id).height).toBe(16);
     }
   });
 });

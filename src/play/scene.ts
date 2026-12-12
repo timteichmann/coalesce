@@ -25,7 +25,7 @@
 // long the finger was down and how far the drag went.
 
 import { ARROW, BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
-import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -111,6 +111,14 @@ const GRAB_MAX = 4;
 const LIFT = 10;
 /** Size of a lifted item. */
 const HELD_SCALE = 1.15;
+
+/**
+ * How far up to draw an item scaled by `scale` so it grows about the middle
+ * of its tile, where its art stands, not about its bottom edge.
+ */
+function midPivot(scale: number): number {
+  return (TILE / 2) * (1 - scale);
+}
 /** Seconds the drag grid takes to fade in or out. */
 const GRID_FADE = 0.15;
 const TICK = 1 / TICKS_PER_SECOND;
@@ -1013,11 +1021,12 @@ export class GameScene implements Scene {
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        if (w.cell(x, y) === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
+        const c = w.cell(x, y);
+        if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
         // A machine casts its shadow from the bottom row of its footprint only.
         const m = w.machineAt(x, y);
         if (m >= 0 && y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1) continue;
-        p.shadow(SHADOW, x * TILE + 2, y * TILE + 12, 12, 5, 0.28);
+        p.shadow(SHADOW, x * TILE + 2, y * TILE + (c > 0 ? itemFoot(cat, c - 1) : TILE) - 4, 12, 5, 0.28);
       }
     }
     for (let y = y0; y <= y1; y++) {
@@ -1025,7 +1034,7 @@ export class GameScene implements Scene {
         const c = w.cell(x, y);
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
         const scale = this.fx.scaleAt(x, y);
-        if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE, "normal", 1, scale);
+        if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(scale), "normal", 1, scale);
         else if (w.spawnerAt(x, y) >= 0) this.drawSpawner(p, w.spawnerAt(x, y), x, y, scale);
         else if (w.containerAt(x, y) >= 0) this.drawContainer(p, w.containerAt(x, y), x, y, scale);
         else {
@@ -1042,14 +1051,14 @@ export class GameScene implements Scene {
     for (const sl of this.fx.slides) {
       if (sl.item < 0) continue;
       const q = this.fx.slidePos(sl);
-      p.shadow(SHADOW, q.x + 2, q.y + 12, 12, 5, 0.28);
+      p.shadow(SHADOW, q.x + 2, q.y + itemFoot(cat, sl.item) - 4, 12, 5, 0.28);
       p.sprite(itemSprite(cat, sl.item), q.x, q.y);
     }
     for (const f of this.fx.flights) {
       const q = this.fx.flightPos(f);
       const k = Math.min(1, f.t / f.duration);
-      if (!f.into) p.shadow(SHADOW, f.to.x * TILE + 2, f.to.y * TILE + 12, 12, 5, 0.28 * k);
-      p.sprite(itemSprite(cat, f.item), q.x, q.y, "normal", 1, q.scale);
+      if (!f.into) p.shadow(SHADOW, f.to.x * TILE + 2, f.to.y * TILE + itemFoot(cat, f.item) - 4, 12, 5, 0.28 * k);
+      p.sprite(itemSprite(cat, f.item), q.x, q.y - midPivot(q.scale), "normal", 1, q.scale);
     }
     for (const b of this.ambient.butterflies) {
       const q = this.ambient.butterflyPos(b, now);
@@ -1080,8 +1089,10 @@ export class GameScene implements Scene {
       const wx = centre.x - TILE / 2 + (f ? f.corner.x - held.from.x : 0) * TILE;
       // Sprites grow about their bottom centre; put the grown middle on the centre.
       const wy = centre.y + (TILE * HELD_SCALE) / 2 - TILE + (f ? f.corner.y - held.from.y : 0) * TILE;
-      for (let i = 0; i < size; i++) p.shadow(SHADOW, wx + i * TILE + 1, wy + (size - 1) * TILE + 19, 14, 6, 0.22);
       const c = w.cell(held.from.x, held.from.y);
+      // An item's shadow falls under its drawn pixels, which stand in the middle of its cell.
+      const foot = c > 0 ? TILE - (TILE - itemFoot(cat, c - 1)) * HELD_SCALE : TILE;
+      for (let i = 0; i < size; i++) p.shadow(SHADOW, wx + i * TILE + 1, wy + (size - 1) * TILE + foot + 3, 14, 6, 0.22);
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
       else if (w.spawnerAt(held.from.x, held.from.y) >= 0) this.drawSpawner(p, w.spawnerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
       else if (w.machineAt(held.from.x, held.from.y) >= 0) this.drawMachine(p, w.machineAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);
@@ -1274,11 +1285,11 @@ export class GameScene implements Scene {
     if (own) {
       p.sprite(own, x, y, "normal", 1, scale);
       // A workbench shows what it is set to make.
-      if (kind.workbench && m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + 4, y - 6, "normal", 1, scale * 0.6);
+      if (kind.workbench && m.output >= 0) this.drawIcon(p, m.output, x + 4, y - 6, scale * 0.6);
     } else {
       p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
       p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
-      if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
+      if (m.output >= 0) this.drawIcon(p, m.output, x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, scale * 0.7 * kind.size);
     }
     // An energy store's bar shows its energy; another machine's, the run in progress.
     // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
@@ -1295,6 +1306,15 @@ export class GameScene implements Scene {
     p.sprite(PADLOCK, tx * TILE + span - PADLOCK.width - 1, ty * TILE + span - PADLOCK.height - 2);
   }
 
+  /**
+   * A small item icon on a structure, standing on the bottom of its cell like
+   * the art is drawn, so it rests on the structure where it was placed.
+   */
+  private drawIcon(p: WorldPainter, item: number, x: number, y: number, scale: number): void {
+    const cat = this.world.cat;
+    p.sprite(itemSprite(cat, item), x, y + (TILE - itemFoot(cat, item)) * scale, "normal", 1, scale);
+  }
+
   /** A container: its sprite, what it holds on top, and how full it is. */
   private drawContainer(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
     const w = this.world;
@@ -1303,7 +1323,7 @@ export class GameScene implements Scene {
     const y = ty * TILE;
     p.sprite(containerSprite(w.cat, c.kind), x, y, "normal", 1, scale);
     // What it holds peeks out of its mouth.
-    if (c.count > 0) p.sprite(itemSprite(w.cat, c.item), x, y - 10, "normal", 1, scale * 0.6);
+    if (c.count > 0) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
     const fill = c.count / w.capacity(index);
     p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "s" : "z");
@@ -1320,7 +1340,7 @@ export class GameScene implements Scene {
     if (own) p.sprite(own, x, y, "normal", 1, scale);
     else {
       p.sprite(platformSprite(), x, y, "normal", 1, scale);
-      p.sprite(itemSprite(w.cat, kind.items[0]!), x, y - 4, "normal", 1, scale * 0.8);
+      this.drawIcon(p, kind.items[0]!, x, y - 4, scale * 0.8);
     }
     // Stock: a small bar under the spawner.
     const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
