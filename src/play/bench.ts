@@ -17,7 +17,7 @@ import type { World } from "../game/world.ts";
 import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { CLOSE_SIZE, clip, closeButton, inside, slot, type Hit } from "./widgets.ts";
+import { CLOSE_SIZE, clip, ButtonPress, closeButton, inside, slot, type Hit } from "./widgets.ts";
 
 const ROW = 24;
 const HEADER = 26;
@@ -42,7 +42,9 @@ export class BenchPicker implements Overlay {
   private viewH = 0;
   private rows: Row[] = [];
   private box = { x: 0, y: 0, w: 0, h: 0 };
-  private closeBox = { x: 0, y: 0, w: 0, h: 0 };
+  /** The close button, drawn this frame. */
+  private head: Hit[] = [];
+  private readonly button = new ButtonPress<Hit>();
   private readonly pick: (machine: number, a: number, b: number) => void;
   private readonly click: () => void;
 
@@ -74,13 +76,7 @@ export class BenchPicker implements Overlay {
 
   pointerDown(p: PointerAt): boolean {
     if (!this.open) return false;
-    const c = this.closeBox;
-    if (inside(c, p)) {
-      this.click();
-      this.machine = -1;
-      return true;
-    }
-    this.list.down(p);
+    if (!this.button.press(this.head, p)) this.list.down(p);
     return true;
   }
 
@@ -89,6 +85,14 @@ export class BenchPicker implements Overlay {
   }
 
   pointerUp(p: PointerAt): void {
+    if (this.button.pressing) {
+      const b = this.button.release(p);
+      if (b) {
+        this.click();
+        b.run();
+      }
+      return;
+    }
     if (!this.list.up()) return;
     const b = this.box;
     if (!inside(b, p)) return;
@@ -101,6 +105,7 @@ export class BenchPicker implements Overlay {
 
   pointerCancel(): void {
     this.list.cancel();
+    this.button.cancel();
   }
 
   wheel(_x: number, _y: number, steps: number): boolean {
@@ -146,9 +151,8 @@ export class BenchPicker implements Overlay {
     const py = Math.max(4, Math.floor((g.height - ph) / 2));
     framePanel(g, style, px, py, pw, ph);
     g.text(t("Workbench makes"), px + 8, py + 7, text);
-    const hits: Hit[] = [];
-    closeButton(g, style, px + pw - 4, py + 4, hits, () => {});
-    this.closeBox = hits[0]!;
+    this.head = [];
+    closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.machine = -1));
     style.skin.divider(g, px + Math.floor(pw / 2), py + HEADER - 6, pw - 2 * (CLOSE_SIZE + 10));
 
     const top = py + HEADER;

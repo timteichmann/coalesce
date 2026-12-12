@@ -35,6 +35,37 @@ export function hitAt<T extends { x: number; y: number; w: number; h: number }>(
   return null;
 }
 
+/**
+ * A press on one of a set of buttons, the same for every button in the
+ * game: it fires when the finger lifts still on the button it went down
+ * on, so sliding off cancels it.
+ */
+export class ButtonPress<T extends { x: number; y: number; w: number; h: number }> {
+  private down: T | null = null;
+
+  /** A finger goes down: whether it is on one of `hits`. */
+  press(hits: readonly T[], p: { x: number; y: number }): boolean {
+    this.down = hitAt(hits, p);
+    return this.down !== null;
+  }
+
+  /** Whether a press on a button is in progress. */
+  get pressing(): boolean {
+    return this.down !== null;
+  }
+
+  /** The finger lifts: the button it went down on, if it is still on it; else null. */
+  release(p: { x: number; y: number }): T | null {
+    const d = this.down;
+    this.down = null;
+    return d && inside(d, p) ? d : null;
+  }
+
+  cancel(): void {
+    this.down = null;
+  }
+}
+
 /** Height of a label button. */
 export const BUTTON_H = 16;
 

@@ -96,7 +96,7 @@ import { Effects } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { barPixels, clip, gauge, hitAt, iconButton, inside, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
+import { barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
 import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
@@ -182,6 +182,8 @@ export class GameScene implements Scene {
   private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
   private buttons: Hit[] = [];
+  /** A press on one of `buttons`, which fires on letting go. */
+  private readonly button = new ButtonPress<Hit>();
   private toast: { text: string; time: number } | null = null;
   private readonly fx = new Effects();
   /** Currency icons flying from a sale to the counter, in logical pixels, each in the currency (era index) it brings. */
@@ -498,12 +500,7 @@ export class GameScene implements Scene {
     this.nudge = 0;
     this.pressed = this.overlays.find((o) => o.open && o.pointerDown(p)) ?? null;
     if (this.pressed) return true;
-    const b = hitAt(this.buttons, p);
-    if (b) {
-      audio.play("button");
-      b.run();
-      return true;
-    }
+    if (this.button.press(this.buttons, p)) return true;
     if (this.panelBox && inside(this.panelBox, p)) return true;
     const at = this.tileAt(p);
     const w = this.world;
@@ -573,6 +570,14 @@ export class GameScene implements Scene {
     const pressed = this.pressed;
     this.pressed = null;
     if (pressed) return pressed.pointerUp(p);
+    if (this.button.pressing) {
+      const b = this.button.release(p);
+      if (b) {
+        audio.play("button");
+        b.run();
+      }
+      return;
+    }
     const h = this.hold;
     this.hold = null;
     if (!h) return;
@@ -625,6 +630,7 @@ export class GameScene implements Scene {
     this.hold = null;
     this.pressed?.pointerCancel();
     this.pressed = null;
+    this.button.cancel();
   }
 
   /**

@@ -25,7 +25,7 @@ import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { clip, closeButton, hitAt, inside, percent, wrap, type Hit } from "../play/widgets.ts";
+import { ButtonPress, clip, closeButton, hitAt, percent, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -65,8 +65,9 @@ export class Journal implements Overlay {
   private entries: Entry[] = [];
   /** The tab shown; kept between openings. */
   tab: JournalTab = "chains";
-  private closeBox = { x: 0, y: 0, w: 0, h: 0 };
-  private tabBoxes: { x: number; y: number; w: number; h: number; tab: JournalTab }[] = [];
+  /** The close button and the tabs, drawn this frame. */
+  private head: Hit[] = [];
+  private readonly button = new ButtonPress<Hit>();
   /** Hint buttons drawn this frame, by era. */
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
   private label: string | null = null;
@@ -87,24 +88,16 @@ export class Journal implements Overlay {
 
   pointerDown(p: PointerAt): boolean {
     if (!this.open) return false;
-    const c = this.closeBox;
-    if (inside(c, p)) {
-      this.click();
-      this.open = false;
-      return true;
-    }
-    const tb = hitAt(this.tabBoxes, p);
-    if (tb) {
-      if (tb.tab !== this.tab) {
-        this.click();
-        this.tab = tb.tab;
-        this.scroller.reset();
-        this.label = null;
-      }
-      return true;
-    }
-    this.list.down(p);
+    if (!this.button.press(this.head, p)) this.list.down(p);
     return true;
+  }
+
+  /** Turns to a tab, at the top of its list. */
+  private showTab(tab: JournalTab): void {
+    if (tab === this.tab) return;
+    this.tab = tab;
+    this.scroller.reset();
+    this.label = null;
   }
 
   pointerMove(p: PointerAt): void {
@@ -112,6 +105,14 @@ export class Journal implements Overlay {
   }
 
   pointerUp(p: PointerAt): void {
+    if (this.button.pressing) {
+      const b = this.button.release(p);
+      if (b) {
+        this.click();
+        b.run();
+      }
+      return;
+    }
     if (!this.list.up()) return;
     const hb = hitAt(this.hintBoxes, p);
     if (hb) {
@@ -126,6 +127,7 @@ export class Journal implements Overlay {
 
   pointerCancel(): void {
     this.list.cancel();
+    this.button.cancel();
   }
 
   wheel(_x: number, _y: number, steps: number): boolean {
@@ -180,12 +182,10 @@ export class Journal implements Overlay {
     g.text(t("Journal"), px + 8, py + 7, text);
     style.skin.divider(g, px + pw / 2, py + 8, Math.min(pw - 90, 70));
     // Close button.
-    const hits: Hit[] = [];
-    closeButton(g, style, px + pw - 4, py + 4, hits, () => {});
-    this.closeBox = hits[0]!;
+    this.head = [];
+    closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.open = false));
 
     // Tabs: the chosen one raised, the others sunk in.
-    this.tabBoxes = [];
     let tx = px + 6;
     const ty = py + HEADER;
     for (const tab of TABS) {
@@ -194,7 +194,7 @@ export class Journal implements Overlay {
       if (tab === this.tab) buttonPanel(g, style, tx, ty, tw, TAB_H);
       else g.panel(tx, ty, tw, TAB_H, style.panel, "inset");
       g.text(label, tx + tw / 2, ty + 3, { ...text, align: "center", alpha: tab === this.tab ? 1 : 0.7 });
-      this.tabBoxes.push({ x: tx, y: ty, w: tw, h: TAB_H, tab });
+      this.head.push({ x: tx, y: ty, w: tw, h: TAB_H, run: () => this.showTab(tab) });
       tx += tw + 3;
     }
 

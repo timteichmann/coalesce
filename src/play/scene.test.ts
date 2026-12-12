@@ -733,6 +733,46 @@ describe("every structure's panel", () => {
   });
 });
 
+describe("a button", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Button = { x: number; y: number; w: number; h: number };
+
+  it("fires on letting go, and not at all when the finger slides off first", () => {
+    const s = setup();
+    const w = s.world;
+    w.setItem(64, 62, w.cat.itemId("clay:2")!);
+    s.draw();
+    s.scene.pointerDown(s.tile(64, 62));
+    s.scene.pointerUp(s.tile(64, 62));
+    s.draw();
+    const sell = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= s.f.height - 48 && b.x > 40).at(-1)!;
+    const on = s.at(sell.x + 2, sell.y + 2);
+    s.scene.pointerDown(on);
+    expect(w.itemAt(64, 62)).toBeGreaterThanOrEqual(0); // not yet
+    s.scene.pointerMove(s.at(sell.x - 30, sell.y - 30));
+    s.scene.pointerUp(s.at(sell.x - 30, sell.y - 30));
+    expect(w.itemAt(64, 62)).toBeGreaterThanOrEqual(0); // slid off: kept
+    s.scene.pointerDown(on);
+    s.scene.pointerUp(on);
+    expect(w.itemAt(64, 62)).toBe(-1);
+  });
+
+  it("in a menu fires on letting go too", () => {
+    const { scene, f, draw, at } = setup();
+    const menu = (scene as unknown as { menu: { open: boolean; show(): void; buttons: Button[] } }).menu;
+    menu.show();
+    draw();
+    const close = menu.buttons.at(-1)!;
+    const p = at(close.x + 2, close.y + 2);
+    scene.pointerDown(p);
+    expect(menu.open).toBe(true);
+    scene.pointerUp(p);
+    expect(menu.open).toBe(false);
+    expect(f.width).toBeGreaterThan(0);
+  });
+});
+
 describe("an item dropped into something", () => {
   beforeAll(() => installFakeCanvas());
 

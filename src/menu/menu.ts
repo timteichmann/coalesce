@@ -15,7 +15,7 @@ import { musicSetting, soundSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { hitAt } from "../play/widgets.ts";
+import { ButtonPress } from "../play/widgets.ts";
 
 export const SOURCE_URL = "https://github.com/timteichmann/coalesce";
 
@@ -85,6 +85,7 @@ export class Menu implements Overlay {
   readonly reveal = new Reveal();
   private page: MenuPage = "main";
   private buttons: Button[] = [];
+  private readonly button = new ButtonPress<Button>();
   private message: string | null = null;
   private readonly actions: MenuActions;
 
@@ -120,8 +121,6 @@ export class Menu implements Overlay {
   }
 
   pointerMove(): void {}
-  pointerUp(): void {}
-  pointerCancel(): void {}
 
   /** The menu doesn't scroll; the wheel just stays off the map. */
   wheel(): boolean {
@@ -140,12 +139,21 @@ export class Menu implements Overlay {
   /** Takes a press while open; returns whether it was handled (always, while open). */
   pointerDown(p: PointerAt): boolean {
     if (!this.open) return false;
-    const b = hitAt(this.buttons, p);
+    this.button.press(this.buttons, p);
+    return true;
+  }
+
+  /** A button fires when the finger lifts still on it. */
+  pointerUp(p: PointerAt): void {
+    const b = this.button.release(p);
     if (b) {
       this.actions.click();
       b.run();
     }
-    return true;
+  }
+
+  pointerCancel(): void {
+    this.button.cancel();
   }
 
   draw(g: Gfx, style: EraStyle): void {
