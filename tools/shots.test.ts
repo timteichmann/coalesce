@@ -85,7 +85,7 @@ function journalResearch(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | MenuPage): () => Scene {
+function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -140,6 +140,12 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     inner.selected = { x: mid + 3, y: mid - 1 };
   }
   if (open === "start") inner.selected = { x: mid + 1, y: mid - 1 };
+  if (open === "locked") {
+    // A made spawner, the camp and the 2 × 2 kiln locked in place; the spawner's panel open, its sell button dimmed.
+    spawner("greenhill", 3, -1);
+    for (const [x, y] of [[3, -1], [-2, 2], [-4, 1]] as const) world.structureAt(mid + x, mid + y)!.locked = true;
+    inner.selected = { x: mid + 3, y: mid - 1 };
+  }
   if (open === "sell") {
     // The jar lifted a little up and left, with the sell spot showing what it would pay.
     const cam = (scene as unknown as { cam: { toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
@@ -156,7 +162,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     (scene as unknown as { hold: unknown }).hold = { kind: "structure", from: { x: mid + 3, y: mid + 3 }, start: finger, at: finger, moved: true, since: 0 };
   }
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start") (scene as unknown as { menu: Menu }).menu.show(open);
+  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -173,6 +179,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-sell": fireClay("sell"),
   "fire-clay-spawner": fireClay("spawner"),
   "fire-clay-start": fireClay("start"),
+  "fire-clay-locked": fireClay("locked"),
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
   title: () => new TitleScene(),

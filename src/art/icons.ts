@@ -58,6 +58,18 @@ export const LOCK_OPEN = sprite("icon:lock-open", [
   "..........",
 ]);
 
+/** A tiny padlock, shut, marking a structure locked in place on the map. */
+export const PADLOCK = sprite("icon:padlock", [
+  "..000..",
+  ".03530.",
+  ".04.40.",
+  "0000000",
+  "0zAAAz0",
+  "0zA0Ay0",
+  "0yzzzy0",
+  "0000000",
+]);
+
 /** The menu: three pale bars. */
 export const MENU = sprite("icon:menu", [
   ".0000000000.",

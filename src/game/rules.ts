@@ -52,6 +52,8 @@ export type GameEvent =
   | { readonly kind: "taken"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
   | { readonly kind: "placed"; readonly at: At; readonly container: number; readonly cost: number }
   | { readonly kind: "upgraded"; readonly container: number; readonly cost: number }
+  /** The player locked (or unlocked) the structure on `at` in place. */
+  | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   | { readonly kind: "bench"; readonly machine: number; readonly output: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
@@ -70,11 +72,12 @@ export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
  * footprint (held by the tile it was picked up at), and an item dropped on
  * a machine that uses it and has room is fed to it, and onto a container
  * that takes it and has room is stored. A container moves like a spawner,
- * with what it holds. Changes nothing, so the
+ * with what it holds. A structure locked in place doesn't move at all.
+ * Changes nothing, so the
  * scene can show it while the player is still dragging.
  */
 export function dropKind(w: World, from: At, to: At): DropKind {
-  if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y)) return "none";
+  if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y) || w.lockedAt(from.x, from.y)) return "none";
   if (w.spawnerAt(from.x, from.y) >= 0 || w.containerAt(from.x, from.y) >= 0) return w.free(to.x, to.y) ? "move" : "none";
   const m = w.machineAt(from.x, from.y);
   if (m >= 0) {
@@ -428,12 +431,13 @@ export function refund(w: World, at: At): Refund | null {
 /**
  * The player sells whatever is on a tile (see refund). A structure leaves
  * the map; items it gives back land on the tiles it covered first, then on
- * the nearest free tiles; any that find no room are lost.
+ * the nearest free tiles; any that find no room are lost. One locked in
+ * place isn't sold.
  */
 export function sellAt(w: World, at: At): GameEvent {
   if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
   const r = refund(w, at);
-  if (!r) return NONE;
+  if (!r || w.lockedAt(at.x, at.y)) return NONE;
   const cat = w.cat;
   const spawner = w.spawnerAt(at.x, at.y);
   const machine = w.machineAt(at.x, at.y);
@@ -475,6 +479,18 @@ export function sellAt(w: World, at: At): GameEvent {
     }
   }
   return { kind: "dismantled", at: origin, key, size, money: r.money, items: placed };
+}
+
+/**
+ * The player locks the structure on a tile in place, or unlocks it: a
+ * locked one can't be moved or sold, but still works, takes items and
+ * gives them out as before.
+ */
+export function setLocked(w: World, at: At, locked: boolean): GameEvent {
+  const s = w.structureAt(at.x, at.y);
+  if (!s || s.locked === locked) return NONE;
+  s.locked = locked;
+  return { kind: "locked", at, locked };
 }
 
 /** How many of an item the player has: lying on their land and in containers. */

@@ -18,6 +18,8 @@ export interface SavedSpawner {
   y: number;
   stock: number;
   timer: number;
+  /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
+  locked?: boolean;
 }
 
 export interface SavedMachine {
@@ -32,6 +34,8 @@ export interface SavedMachine {
   progress: number;
   /** An energy store's stored energy; 0 for other machines. */
   energy: number;
+  /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
+  locked?: boolean;
 }
 
 export interface SavedContainer {
@@ -43,6 +47,8 @@ export interface SavedContainer {
   count: number;
   /** Upgrades bought. */
   level: number;
+  /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
+  locked?: boolean;
 }
 
 export interface GameState {
@@ -84,6 +90,11 @@ function count(v: unknown, fallback = 0): number {
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
 }
 
+/** `{ locked: true }` for a locked structure, else nothing, so unlocked ones save without the field. */
+export function locked(v: { locked?: unknown }): { locked?: true } {
+  return v.locked === true ? { locked: true } : {};
+}
+
 function list(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
 }
@@ -109,20 +120,20 @@ export function parseState(raw: unknown): GameState | null {
   const spawners: SavedSpawner[] = [];
   for (const s of list(raw["spawners"])) {
     if (!isRecord(s) || typeof s["kind"] !== "string") continue;
-    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]) });
+    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...locked(s) });
   }
   const machines: SavedMachine[] = [];
   for (const m of list(raw["machines"])) {
     if (!isRecord(m) || typeof m["kind"] !== "string") continue;
     const progress = typeof m["progress"] === "number" && Number.isInteger(m["progress"]) && m["progress"] >= -1 ? m["progress"] : -1;
     const merge = typeof m["merge"] === "string" ? m["merge"] : "";
-    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]) });
+    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...locked(m) });
   }
   const containers: SavedContainer[] = [];
   for (const c of list(raw["containers"])) {
     if (!isRecord(c) || typeof c["kind"] !== "string") continue;
     const item = typeof c["item"] === "string" ? c["item"] : "";
-    containers.push({ kind: c["kind"], x: count(c["x"]), y: count(c["y"]), item, count: item ? count(c["count"]) : 0, level: count(c["level"]) });
+    containers.push({ kind: c["kind"], x: count(c["x"]), y: count(c["y"]), item, count: item ? count(c["count"]) : 0, level: count(c["level"]), ...locked(c) });
   }
   return {
     version: STATE_VERSION,

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1139,5 +1139,76 @@ describe("selling anything", () => {
     const w = world();
     expect(refund(w, at(2, 2))).toBeNull();
     expect(sellAt(w, at(2, 2)).kind).toBe("none");
+  });
+});
+
+describe("locks", () => {
+  const eater = cat.machineId("eater")!;
+  const box = cat.containerId("box")!;
+
+  function setup(): World {
+    const w = withItems([[0, 0, "rock:3"], [1, 0, "tool:0"]]);
+    w.currencies[0] = 1000;
+    w.discover(id("wood:0"));
+    drag(w, at(0, 0), at(1, 0)); // a quarry spawner on (1, 0)
+    build(w, eater, at(-3, 2));
+    buildContainer(w, box, at(2, 2));
+    return w;
+  }
+
+  it("keeps a locked spawner, machine or container from moving or being sold until unlocked", () => {
+    const w = setup();
+    for (const t of [at(1, 0), at(-3, 2), at(2, 2)]) {
+      expect(setLocked(w, t, true)).toEqual({ kind: "locked", at: t, locked: true });
+      expect(w.lockedAt(t.x, t.y)).toBe(true);
+      expect(dropKind(w, t, at(3, -3))).toBe("none");
+      expect(drag(w, t, at(3, -3)).kind).toBe("none");
+      expect(sellAt(w, t).kind).toBe("none");
+      // Its price still shows, for the panel.
+      expect(refund(w, t)).not.toBeNull();
+    }
+    expect(w.spawners).toHaveLength(2);
+    expect(w.machines).toHaveLength(1);
+    expect(w.containers).toHaveLength(1);
+    expect(setLocked(w, at(1, 0), false)).toMatchObject({ kind: "locked", locked: false });
+    expect(drag(w, at(1, 0), at(3, -3)).kind).toBe("move");
+    expect(w.lockedAt(mid + 3, mid - 3)).toBe(false);
+    expect(sellAt(w, at(3, -3)).kind).toBe("dismantled");
+  });
+
+  it("still lets a locked unit work: a spawner drops, a container takes and gives items", () => {
+    const w = setup();
+    setLocked(w, at(1, 0), true);
+    setLocked(w, at(2, 2), true);
+    expect(tap(w, at(1, 0)).kind).toBe("spawn");
+    w.setItem(mid + 3, mid + 3, id("rock:2"));
+    expect(drag(w, at(3, 3), at(2, 2)).kind).toBe("stored");
+    expect(tap(w, at(2, 2)).kind).toBe("taken");
+  });
+
+  it("only locks structures, and does nothing when the lock is already so", () => {
+    const w = setup();
+    w.setItem(mid - 4, mid - 4, id("rock:1"));
+    expect(setLocked(w, at(-4, -4), true).kind).toBe("none");
+    expect(setLocked(w, at(3, -3), true).kind).toBe("none");
+    expect(setLocked(w, at(1, 0), false).kind).toBe("none");
+  });
+
+  it("is saved per structure, and left out of the save when unlocked", () => {
+    const w = setup();
+    w.discover(id("tool:1"));
+    expect(build(w, cat.machineId("press")!, at(-2, -3)).kind).toBe("built");
+    // Any tile of a bigger machine locks all of it.
+    setLocked(w, at(-1, -2), true);
+    setLocked(w, at(2, 2), true);
+    expect(w.lockedAt(mid - 2, mid - 3)).toBe(true);
+    const s = w.toSave();
+    expect(s.machines.map((m) => m.locked)).toEqual([undefined, true]);
+    expect(s.containers[0]!.locked).toBe(true);
+    expect(s.spawners.every((sp) => !("locked" in sp))).toBe(true);
+    const again = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(s)))!);
+    expect(again.toSave()).toEqual(s);
+    expect(again.lockedAt(mid - 1, mid - 2)).toBe(true);
+    expect(again.lockedAt(mid - 3, mid + 2)).toBe(false);
   });
 });

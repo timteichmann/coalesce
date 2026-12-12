@@ -157,9 +157,9 @@ describe("a long press on a spawner", () => {
     s.scene.pointerUp(p);
     expect(s.world.spawners[s.quarry]!.stock).toBe(3); // no tap
     s.draw();
-    // The panel's only button: sell, for half of what the quarry's ingredients sell for.
+    // The panel's button right of the picture (the lock): sell, for half of what the quarry's ingredients sell for.
     const hits = (s.scene as unknown as { buttons: { x: number; y: number; w: number; h: number }[] }).buttons;
-    const sell = hits.filter((b) => b.y >= s.f.height - 48);
+    const sell = hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40);
     expect(sell).toHaveLength(1);
     const before = s.world.currencies[0]!;
     const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
@@ -178,9 +178,9 @@ describe("a long press on a spawner", () => {
     s.wait(0.5);
     s.scene.pointerUp(p);
     s.draw();
-    const hits = (s.scene as unknown as { buttons: { y: number }[] }).buttons;
+    const hits = (s.scene as unknown as { buttons: { x: number; y: number }[] }).buttons;
     expect(selected(s.scene)).toEqual({ x: start.x, y: start.y });
-    expect(hits.filter((b) => b.y >= s.f.height - 48)).toHaveLength(0);
+    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40)).toHaveLength(0);
   });
 
   it("is still a tap when short", () => {
@@ -191,6 +191,65 @@ describe("a long press on a spawner", () => {
     s.scene.pointerUp(p);
     expect(s.world.spawners[s.quarry]!.stock).toBe(2);
     expect(selected(s.scene)).toBeNull();
+  });
+});
+
+describe("locking a structure", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Button = { x: number; y: number; w: number; h: number };
+
+  /** A quarry with its panel open (by a long press). */
+  function withQuarryPanel() {
+    let now = 0;
+    const s = setup(() => now);
+    s.world.addSpawner(s.world.cat.spawnerId("quarry")!, 64, 62, 3, 0);
+    s.draw();
+    const p = s.tile(64, 62);
+    s.scene.pointerDown(p);
+    now += 0.5;
+    s.scene.update(0.5);
+    s.scene.pointerUp(p);
+    s.draw();
+    const buttons = () => (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= s.f.height - 48);
+    const press = (b: Button) => {
+      const q = s.at(b.x + 2, b.y + 2);
+      s.scene.pointerDown(q);
+      s.scene.pointerUp(q);
+      s.draw();
+    };
+    return { ...s, buttons, press };
+  }
+
+  it("turns with the panel's picture, and then the structure pans the map instead of moving or selling", () => {
+    const s = withQuarryPanel();
+    const lock = s.buttons().find((b) => b.x === 4)!;
+    expect(lock).toBeDefined();
+    s.press(lock);
+    expect(s.world.lockedAt(64, 62)).toBe(true);
+    // The sell button refuses while it is locked.
+    const before = s.world.currencies[0]!;
+    s.press(s.buttons().find((b) => b.x > 40)!);
+    expect(s.world.spawnerAt(64, 62)).toBe(s.world.spawners.length - 1);
+    expect(s.world.currencies[0]).toBe(before);
+    // A drag on it pans: the camera moves, the quarry stays.
+    const cam = (s.scene as unknown as { cam: { x: number } }).cam;
+    const camX = cam.x;
+    const from = s.tile(64, 62);
+    s.scene.pointerDown(from);
+    const to = { ...from, x: from.x - 40, dx: from.dx - 40 * s.f.scale };
+    s.scene.pointerMove(to);
+    s.scene.pointerUp(to);
+    expect(cam.x).toBeGreaterThan(camX);
+    expect(s.world.spawnerAt(64, 62)).toBeGreaterThanOrEqual(0);
+    // Unlocked again, it moves.
+    s.press(s.buttons().find((b) => b.x === 4)!);
+    expect(s.world.lockedAt(64, 62)).toBe(false);
+    s.draw();
+    s.scene.pointerDown(s.tile(64, 62));
+    s.scene.pointerMove(s.tile(66, 62, 10));
+    s.scene.pointerUp(s.tile(66, 62, 10));
+    expect(s.world.spawnerAt(66, 62)).toBeGreaterThanOrEqual(0);
   });
 });
 

@@ -8,7 +8,7 @@
 // spawners) and anything on land that isn't owned or already taken, so a
 // stale or damaged save still loads into a valid world.
 
-import { STATE_VERSION, type GameState } from "../core/state.ts";
+import { STATE_VERSION, locked, type GameState } from "../core/state.ts";
 import { recipeKey, type Catalog } from "./catalog.ts";
 import type { PerkKind } from "./content.ts";
 
@@ -45,6 +45,8 @@ export interface Spawner {
   stock: number;
   /** Ticks towards the next refill. */
   timer: number;
+  /** Locked in place by the player: it can't be moved or sold. */
+  locked: boolean;
 }
 
 export interface Machine {
@@ -68,6 +70,8 @@ export interface Machine {
   extra: boolean;
   /** An energy store's stored energy, given to the machines touching it; 0 for other machines. */
   energy: number;
+  /** Locked in place by the player: it can't be moved or sold. */
+  locked: boolean;
 }
 
 export interface Container {
@@ -79,6 +83,8 @@ export interface Container {
   count: number;
   /** Upgrades bought; each doubles what it holds. */
   level: number;
+  /** Locked in place by the player: it can't be moved or sold. */
+  locked: boolean;
 }
 
 /** Machine cells count down from here, below every spawner cell; container cells below every machine cell. */
@@ -202,7 +208,8 @@ export class World {
     for (const sp of s.spawners) {
       const kind = cat.spawnerId(sp.kind);
       if (kind === undefined || !w.free(sp.x, sp.y)) continue;
-      w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), Math.min(sp.timer, w.refillTicks[kind]! - 1));
+      const index = w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), Math.min(sp.timer, w.refillTicks[kind]! - 1));
+      w.spawners[index]!.locked = sp.locked === true;
     }
     for (const m of s.machines) {
       const kind = cat.machineId(m.kind);
@@ -219,6 +226,7 @@ export class World {
       machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.workTicks[kind]!);
       // An energy store may hold more than it fills up to: the last fuel taken in may overshoot.
       machine.energy = k.store > 0 ? m.energy : 0;
+      machine.locked = m.locked === true;
     }
     for (const c of s.containers) {
       const kind = cat.containerId(c.kind);
@@ -227,6 +235,7 @@ export class World {
       const index = w.addContainer(kind, c.x, c.y);
       const box = w.containers[index]!;
       box.level = Math.min(c.level, k.upgrades);
+      box.locked = c.locked === true;
       const item = c.item ? cat.itemId(c.item) : undefined;
       if (item !== undefined && c.count > 0) {
         box.item = item;
@@ -266,7 +275,7 @@ export class World {
       currencies,
       plots,
       items,
-      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer })),
+      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...locked(s) })),
       machines: this.machines.map((m) => ({
         kind: this.cat.machines[m.kind]!.key,
         x: m.x,
@@ -275,6 +284,7 @@ export class World {
         buffer: [...m.buffer],
         progress: m.progress,
         energy: m.energy,
+        ...locked(m),
       })),
       containers: this.containers.map((c) => ({
         kind: this.cat.containers[c.kind]!.key,
@@ -283,6 +293,7 @@ export class World {
         item: c.item < 0 ? "" : this.cat.key[c.item]!,
         count: c.count,
         level: c.level,
+        ...locked(c),
       })),
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
@@ -343,6 +354,18 @@ export class World {
     return c <= -CONTAINER_BASE ? -c - 1 - CONTAINER_BASE : -1;
   }
 
+  /** The spawner, machine or container on a tile, or null for an item or empty ground. */
+  structureAt(x: number, y: number): Spawner | Machine | Container | null {
+    const c = this.cell(x, y);
+    if (c >= 0) return null;
+    return this.spawners[this.spawnerAt(x, y)] ?? this.machines[this.machineAt(x, y)] ?? this.containers[this.containerAt(x, y)] ?? null;
+  }
+
+  /** Whether the structure on a tile is locked in place. */
+  lockedAt(x: number, y: number): boolean {
+    return this.structureAt(x, y)?.locked === true;
+  }
+
   /** How many items a container holds when full, with its upgrades and research. */
   capacity(index: number): number {
     const c = this.containers[index]!;
@@ -352,7 +375,7 @@ export class World {
   /** Places an empty container. */
   addContainer(kind: number, x: number, y: number): number {
     const index = this.containers.length;
-    this.containers.push({ kind, x, y, item: -1, count: 0, level: 0 });
+    this.containers.push({ kind, x, y, item: -1, count: 0, level: 0, locked: false });
     this.cells[y * MAP + x] = -CONTAINER_BASE - index - 1;
     return index;
   }
@@ -408,6 +431,7 @@ export class World {
       progress: -1,
       extra: false,
       energy: 0,
+      locked: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);
     return index;
@@ -456,7 +480,7 @@ export class World {
 
   addSpawner(kind: number, x: number, y: number, stock: number, timer: number): number {
     const index = this.spawners.length;
-    this.spawners.push({ kind, x, y, stock, timer });
+    this.spawners.push({ kind, x, y, stock, timer, locked: false });
     this.cells[y * MAP + x] = -index - 1;
     return index;
   }

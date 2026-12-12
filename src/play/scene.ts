@@ -11,14 +11,15 @@
 // lights up, brighter when the drop would merge.
 // Dragging anything (an item, spawner, machine or container) onto the sell
 // spot, which stands in for the hammer button while something is lifted,
-// sells it. Tapping an item selects it (to sell it); tapping wild land next to yours
+// sells it. A structure the player locked in place (with the padlock in its
+// panel's picture) can't be lifted: dragging it pans the map instead. Tapping an item selects it (to sell it); tapping wild land next to yours
 // offers it for sale. Around the land lies the wild (ground.ts), with
 // animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
 // open; the scene only turns input into rule calls and draws the world.
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { ARROW, BOOK, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, UP, coinIcon } from "../art/icons.ts";
+import { ARROW, BOOK, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, UP, coinIcon } from "../art/icons.ts";
 import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
@@ -63,6 +64,7 @@ import {
   sellAt,
   sellContainer,
   setBench,
+  setLocked,
   step,
   tap,
   upgradeContainer,
@@ -347,7 +349,7 @@ export class GameScene implements Scene {
   pointerMove(p: PointerAt): void {
     if (this.journal.open) return this.journal.pointerMove(p);
     if (this.picker.open) return this.picker.pointerMove(p);
-    const h = this.hold;
+    let h = this.hold;
     if (!h) return;
     if (h.kind === "build") {
       if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) h.moved = true;
@@ -364,7 +366,9 @@ export class GameScene implements Scene {
     }
     if (!h.moved && Math.hypot(p.dx - h.start.dx, p.dy - h.start.dy) > TAP_SLOP) {
       h.moved = true;
-      if (h.kind !== "pan") audio.play("pick");
+      // A structure locked in place stays put: the drag pans the map, as on the ground.
+      if (h.kind === "structure" && this.world.lockedAt(h.from.x, h.from.y)) h = this.hold = { kind: "pan", start: h.start, at: h.at, moved: true, since: h.since };
+      else if (h.kind !== "pan") audio.play("pick");
     }
     if (h.kind === "pan" && h.moved && !viewLockSetting.get()) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
     h.at = p;
@@ -573,6 +577,8 @@ export class GameScene implements Scene {
       case "pulled":
       case "made":
         return; // the machine's doing, not the player's
+      case "locked":
+        return; // changes nothing in play
     }
   }
 
@@ -582,6 +588,9 @@ export class GameScene implements Scene {
     switch (e.kind) {
       case "none":
         return;
+      case "locked":
+        this.say(e.locked ? t("Locked in place") : t("Unlocked"));
+        break;
       case "merge":
       case "spawner-made":
         this.fx.pop(e.to, e.kind === "merge" ? 0.18 : 0.3);
@@ -1073,6 +1082,13 @@ export class GameScene implements Scene {
     const fill = kind.store > 0 ? Math.min(1, m.energy / kind.store) : m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
     p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");
+    if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
+  }
+
+  /** A structure locked in place: a small padlock in the bottom right of its footprint, just above its bar. */
+  private drawPadlock(p: WorldPainter, tx: number, ty: number, size: number): void {
+    const span = size * TILE;
+    p.sprite(PADLOCK, tx * TILE + span - PADLOCK.width - 1, ty * TILE + span - PADLOCK.height - 2);
   }
 
   /** A container: its sprite, what it holds on top, and how full it is. */
@@ -1087,6 +1103,7 @@ export class GameScene implements Scene {
     const fill = c.count / w.capacity(index);
     p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "s" : "z");
+    if (c.locked) this.drawPadlock(p, tx, ty, 1);
   }
 
   private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
@@ -1105,6 +1122,7 @@ export class GameScene implements Scene {
     const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
     p.rect(x + 2, y + 15, 12, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + 15, 12 * fill, 2, fill >= 1 ? "A" : "z");
+    if (s.locked) this.drawPadlock(p, tx, ty, 1);
   }
 
   private drawBars(gfx: Frame["gfx"], fit: Fit): void {
@@ -1293,9 +1311,13 @@ export class GameScene implements Scene {
     // The picture, in a slot on the left.
     slot(gfx, style, 4, py + 6, 36, 36);
     const tx = 45;
-    if (machine >= 0) return this.drawMachinePanel(gfx, style, machine, py, right), true;
-    if (box >= 0) return this.drawContainerPanel(gfx, style, box, py, right), true;
-    if (spawner >= 0) return this.drawSpawnerPanel(gfx, style, spawner, py, right), true;
+    if (machine >= 0 || box >= 0 || spawner >= 0) {
+      if (machine >= 0) this.drawMachinePanel(gfx, style, machine, py, right);
+      else if (box >= 0) this.drawContainerPanel(gfx, style, box, py, right);
+      else this.drawSpawnerPanel(gfx, style, spawner, py, right);
+      this.drawLockToggle(gfx, sel!, py);
+      return true;
+    }
     if (item >= 0) {
       fitSprite(gfx, itemSprite(cat, item), 6, py + 8, 32, 32);
       const era = cat.eras[cat.era[item]!]!;
@@ -1336,6 +1358,15 @@ export class GameScene implements Scene {
     if (items.length > 0) itemCost(gfx, style, costItems(w, items), tx, py + 21);
     else gfx.text(t("{n} tiles", { n: PLOT * PLOT }), tx, py + 25, sub);
     return true;
+  }
+
+  /** A structure's picture slot is its lock: a padlock in the corner shows it shut or open, and tapping the slot turns it. */
+  private drawLockToggle(gfx: Frame["gfx"], at: At, py: number): void {
+    const w = this.world;
+    const locked = w.lockedAt(at.x, at.y);
+    const icon = locked ? LOCK_SHUT : LOCK_OPEN;
+    gfx.sprite(icon, 4 + 36 - icon.width - 1, py + 6 + 36 - icon.height - 1);
+    this.buttons.push({ x: 4, y: py + 6, w: 36, h: 36, run: () => this.apply(setLocked(w, at, !locked)) });
   }
 
   /** What a selected machine uses and makes, how full it is and what it is doing; a workbench can be set here. */
@@ -1427,7 +1458,12 @@ export class GameScene implements Scene {
       const one = paid.length <= 1;
       const era = one && paid[0] ? paid[0].era : w.era;
       const label = one ? String(paid[0]?.amount ?? 0) : t("Sell");
-      left = labelButton(gfx, style, label, right, py + 16, this.buttons, () => this.apply(sellAt(w, at)), one ? { icon: coinIcon(cat.eras[era]!.id) } : {});
+      const sellIt = () => {
+        if (!s.locked) return this.apply(sellAt(w, at));
+        audio.play("error");
+        this.say(t("Unlock it to sell it"));
+      };
+      left = labelButton(gfx, style, label, right, py + 16, this.buttons, sellIt, one ? { icon: coinIcon(cat.eras[era]!.id), dim: s.locked } : { dim: s.locked });
     }
     const width = left - tx - 4;
     gfx.text(clip(gfx, tr(cat.spawners[s.kind]!.name), width), tx, py + 5, text);
