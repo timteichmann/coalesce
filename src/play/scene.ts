@@ -61,6 +61,9 @@ import {
   type Reason,
   canPay,
   plotCost,
+  plotEra,
+  plotNextToLand,
+  plotOpen,
   upgradeCost,
   canBuyPlot,
   drag,
@@ -692,6 +695,8 @@ export class GameScene implements Scene {
       // Tapping the land on offer again closes the offer, like tapping a selected item.
       const again = !!offered && offered.px === px && offered.py === py;
       if (!again && !w.owned(at.x, at.y) && canBuyPlot(w, px, py)) this.plot = { px, py };
+      // Land of an era not reached yet, beside the player's: say when it opens.
+      else if (!w.owned(at.x, at.y) && w.inMap(at.x, at.y) && plotNextToLand(w, px, py) && !plotOpen(w, px, py)) this.say(t("This land opens in the next era"));
       return;
     }
     if (h.kind === "pan") return;
@@ -2052,7 +2057,7 @@ export class GameScene implements Scene {
    */
   private panelSpec(gfx: Frame["gfx"], style: EraStyle, about: PanelSubject): PanelSpec | null {
     const w = this.world;
-    if (about.kind === "plot") return w.owned(about.px * PLOT, about.py * PLOT) ? null : this.plotSpec(gfx, style, about);
+    if (about.kind === "plot") return w.owned(about.px * PLOT, about.py * PLOT) ? null : this.plotSpec(about);
     const sel = this.whereIs(about.sel);
     if (!sel) return null;
     const s = w.structure(sel.x, sel.y);
@@ -2079,19 +2084,20 @@ export class GameScene implements Scene {
     return { ...base, body: [{ kind: "text", text: about, lines: 2 }], actions: [...all, sale] };
   }
 
-  /** Wild land on offer: how big it is, and buying it (its price and the items it costs). */
-  private plotSpec(gfx: Frame["gfx"], style: EraStyle, plot: { px: number; py: number }): PanelSpec {
+  /** Wild land on offer: whose era it is and how big, and buying it in that era's currency. */
+  private plotSpec(plot: { px: number; py: number }): PanelSpec {
     const w = this.world;
-    const cost = plotCost(w);
-    const items = costItems(w, cost.items);
+    const cost = plotCost(w, plot.px, plot.py);
+    const era = plotEra(plot.px, plot.py);
     const buy: Action = {
-      label: t("Buy {n}", { n: cost.money[w.era]! }),
-      icon: coinIcon(w.cat.eras[w.era]!.id),
+      label: t("Buy {n}", { n: cost.money[era]! }),
+      icon: coinIcon(w.cat.eras[era]!.id),
       dim: !canPay(w, cost),
       run: () => this.apply(buyPlot(w, plot.px, plot.py)),
-      extra: items.length > 0 ? pricePart(gfx, style, [], items) : undefined,
     };
-    return { picture: HAMMER, pictureMax: 1, title: t("Wild land"), body: [{ kind: "text", text: t("{n} tiles", { n: PLOT * PLOT }) }], actions: [buy] };
+    // Which era's land it is says which currency buys it.
+    const about = t("{era} land: {n} tiles", { era: tr(w.cat.eras[era]!.name), n: PLOT * PLOT });
+    return { picture: HAMMER, pictureMax: 1, title: t("Wild land"), body: [{ kind: "text", text: about, lines: 2 }], actions: [buy] };
   }
 
   /**

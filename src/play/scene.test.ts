@@ -509,15 +509,33 @@ describe("wild land", () => {
       s.scene.pointerDown(p);
       s.scene.pointerUp(p);
     };
-    // The start land is tiles 60–67; the plot right of it starts at 68.
+    // The start land is tiles 60–67; the plot right of it is tiles 68–69.
     tap(69, 61);
-    expect(plot()).toEqual({ px: 17, py: 15 });
-    tap(70, 62); // another tile of the same plot
+    expect(plot()).toEqual({ px: 34, py: 30 });
+    tap(68, 60); // another tile of the same plot
     expect(plot()).toBeNull();
     tap(69, 61);
-    expect(plot()).toEqual({ px: 17, py: 15 });
-    tap(69, 65); // the plot below it: moves the offer
-    expect(plot()).toEqual({ px: 17, py: 16 });
+    expect(plot()).toEqual({ px: 34, py: 30 });
+    tap(69, 62); // the plot below it: moves the offer
+    expect(plot()).toEqual({ px: 34, py: 31 });
+  });
+
+  it("says when land beyond the open rings opens", () => {
+    const s = setup();
+    s.world.era = 0;
+    s.world.currencies[0] = 1000;
+    s.draw();
+    const inner = s.scene as unknown as { plot: unknown; toast: { text: string } | null };
+    const tap = (x: number, y: number) => {
+      const p = s.tile(x, y);
+      s.scene.pointerDown(p);
+      s.scene.pointerUp(p);
+    };
+    // Own ring 1's plot right of the start land, then tap the ring 2 plot beyond it.
+    s.world.plots[30 * 64 + 34] = 1;
+    tap(70, 60);
+    expect(inner.plot).toBeNull();
+    expect(inner.toast?.text).toBe("This land opens in the next era");
   });
 });
 

@@ -294,8 +294,6 @@ export const FIRE_CLAY: EraDef = {
       upgradeItems: [[{ item: "pottery:4", count: 1 }], [{ item: "pottery:5", count: 1 }], [{ item: "pottery:6", count: 1 }]],
     },
   ],
-  // Land plots cost brick items from now on.
-  land: "brick",
   // Machines cost items besides tokens from the second of a kind on: a tool or part. [proposal]
   start: ["riverbank", "wildgrass"],
   fromGoal: "hearth",

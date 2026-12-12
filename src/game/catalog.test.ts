@@ -69,12 +69,11 @@ describe("compile", () => {
     expect(cat.machines[cat.machineId("late")!]).toMatchObject({ era: 1, unlock: id("rock:0") });
   });
 
-  it("marks materials: fuel, item costs, land from level 2, era goals", () => {
+  it("marks materials: fuel, item costs, foundations, era goals", () => {
     const cat = compile(TEST_ERAS);
     const material = (k: string) => cat.material[cat.itemId(k)!];
-    expect(["rock:0", "rock:1", "wood:2", "wood:6", "tool:2"].map(material)).toEqual([true, true, true, true, true]);
-    expect(material("clay:2")).toBe(true); // era two's foundation
-    expect(["wood:0", "wood:1", "tool:0", "tool:3", "clay:1"].map(material)).toEqual([false, false, false, false, false]);
+    expect(["rock:0", "rock:1", "clay:2", "tool:2"].map(material)).toEqual([true, true, true, true]);
+    expect(["wood:0", "wood:2", "wood:6", "tool:0", "tool:3", "clay:1"].map(material)).toEqual([false, false, false, false, false, false]);
   });
 
   it("rejects broken content with clear messages", () => {

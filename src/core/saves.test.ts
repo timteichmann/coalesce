@@ -65,14 +65,14 @@ describe("parseState", () => {
     expect(
       parseState({
         rng: 5,
-        plots: [3, 3, -1, "x"],
+        land: [3, 3, -1, "x"],
         items: [[7, "rock:1"], [-2, "rock:1"], ["a", "b"], [8, 9]],
         spawners: [{ kind: "pile", x: 2, y: "bad", stock: 3 }, { x: 1 }],
         currencies: { one: 12.7, two: -4 },
       }),
     ).toEqual({
       ...newState(5),
-      plots: [3],
+      land: [3],
       items: [[7, "rock:1"]],
       spawners: [{ kind: "pile", x: 2, y: 0, stock: 3, timer: 0 }],
       currencies: { one: 12, two: 0 },

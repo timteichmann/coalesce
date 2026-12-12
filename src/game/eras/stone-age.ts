@@ -143,8 +143,6 @@ export const STONE_AGE: EraDef = {
     { id: "tidepool", name: msg("Tide pool"), plan: msg("Tide pool plan"), spawns: [{ item: "shell:0", weight: 1 }], stock: 8, refill: 4 },
     { id: "redcliff", name: msg("Red cliff"), plan: msg("Red cliff plan"), spawns: [{ item: "ochre:0", weight: 1 }], stock: 8, refill: 4 },
   ],
-  // Land plots cost shelter items once the first few are bought (see rules.ts plotItems).
-  land: "shelter",
   start: ["scree", "thicket"],
   goal: "fire:6",
 };

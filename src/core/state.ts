@@ -68,8 +68,12 @@ export interface GameState {
   era: number;
   /** Currency held, by era id. */
   currencies: Record<string, number>;
-  /** Indices of owned land plots; empty means a new game. */
-  plots: number[];
+  /**
+   * Indices of owned plots (PLOT × PLOT tiles each, see game/world.ts);
+   * empty means a new game. Named "land" since plots became 2 × 2 tiles,
+   * so saves from before, under "plots", start with fresh land.
+   */
+  land: number[];
   /** Foundations laid, by the id of the era they belong to: tile indices. */
   ground: Record<string, number[]>;
   /** Loose items: [tile index, item key]. */
@@ -90,7 +94,7 @@ export interface GameState {
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], parked: {}, research: {} };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], parked: {}, research: {} };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -126,7 +130,7 @@ export function parseState(raw: unknown): GameState | null {
     for (const [k, v] of Object.entries(raw["parked"])) if (isRecord(v)) parked[k] = { stock: count(v["stock"]), timer: count(v["timer"]) };
   }
   const index = (p: unknown): p is number => typeof p === "number" && Number.isInteger(p) && p >= 0;
-  const plots = list(raw["plots"]).filter(index);
+  const land = list(raw["land"]).filter(index);
   const ground: Record<string, number[]> = {};
   if (isRecord(raw["ground"])) {
     for (const [k, v] of Object.entries(raw["ground"])) {
@@ -169,7 +173,7 @@ export function parseState(raw: unknown): GameState | null {
     tick: count(raw["tick"]),
     era: count(raw["era"]),
     currencies,
-    plots: [...new Set(plots)],
+    land: [...new Set(land)],
     ground,
     items,
     spawners,

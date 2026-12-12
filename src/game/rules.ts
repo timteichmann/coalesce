@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type ItemCost, type RecipeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { MAP, PLOTS, bonusChance, type Machine, type Structure, type World } from "./world.ts";
+import { MAP, PLOTS, bonusChance, plotRing, type Machine, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -44,7 +44,8 @@ export type GameEvent =
   | { readonly kind: "cleared"; readonly tiles: readonly At[]; readonly items: readonly number[]; readonly money: readonly number[] }
   /** A spawner, machine or container sold off: `at` its top-left tile, `key` its catalog key, `items` where given-back items landed. */
   | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly size: number; readonly money: readonly number[]; readonly items: readonly At[] }
-  | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
+  /** The player bought a plot, paying `cost` in era `era`'s currency. */
+  | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly era: number; readonly cost: number }
   /** The player laid a foundation of era `era` on `at`, or took one off (`era` -1); what was given back (an older foundation replaced, or the one taken off) is `item` on `to`, or -1 and null. */
   | { readonly kind: "ground"; readonly at: At; readonly era: number; readonly item: number; readonly to: At | null }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
@@ -719,27 +720,6 @@ export function upgradeItems(w: World, index: number): readonly ItemCost[] {
   return w.cat.containers[c.kind]!.upgradeItems[c.level] ?? NO_ITEMS;
 }
 
-/** Plots that can be bought before land costs items too. */
-export const FREE_PLOTS = 4;
-/** After the free ones, land costs an item a level higher every this many plots. */
-export const PLOTS_PER_LEVEL = 4;
-
-/**
- * Items the next plot costs: none for the first FREE_PLOTS bought; then one
- * item of the current era's land chain (shelter in the Stone Age, brick
- * later), level 2 for the next PLOTS_PER_LEVEL plots and a level higher for
- * each PLOTS_PER_LEVEL after, up to the top level.
- */
-export function plotItems(w: World): readonly ItemCost[] {
-  const bought = w.ownedPlots() - START_PLOTS;
-  if (bought < FREE_PLOTS) return NO_ITEMS;
-  let first = -1;
-  for (let e = w.era; e >= 0 && first < 0; e--) first = w.cat.land[e]!;
-  if (first < 0) return NO_ITEMS;
-  const level = Math.min(LEVELS - 1, 2 + Math.floor((bought - FREE_PLOTS) / PLOTS_PER_LEVEL));
-  return [{ item: first + level, count: 1 }];
-}
-
 /** Whether the player may buy a container kind yet: its era has been reached. */
 export function containerUnlocked(w: World, kind: number): boolean {
   return w.cat.containers[kind]!.era <= w.era;
@@ -806,35 +786,63 @@ export function upgradeContainer(w: World, index: number): GameEvent {
   return { kind: "upgraded", container: index, cost: cost.money[w.cat.containers[c.kind]!.era]! };
 }
 
-/** Plots owned at the start of a game; land beyond them gets dearer. */
-const START_PLOTS = 4;
+/** Price of a ring's first plot, in base values of its era (see EraDef.baseValue). [proposal] */
+export const PLOT_BASE = 6;
+/** Growth of a plot's price with each plot of its ring already owned. [proposal] */
+export const PLOT_GROWTH = 1.07;
 
-/** Price of the next plot, in the current era's currency. */
-export function plotPrice(w: World): number {
-  const extra = Math.max(0, w.ownedPlots() - START_PLOTS);
-  return Math.round((w.cat.eras[w.era]!.baseValue * 25 * 1.3 ** extra) / (1 + w.bonus.land));
+/**
+ * The era whose currency a plot is bought with: its ring's (ring k opens
+ * with era k − 1, see plotRing); -1 for the start land.
+ */
+export function plotEra(px: number, py: number): number {
+  return plotRing(px, py) - 1;
 }
 
-/** Whether a plot can be bought: on the map, not owned, next to owned land. */
+/**
+ * Price of a plot in its ring's era's currency: each ring starts at
+ * PLOT_BASE of that era's base value and grows with each plot of it owned,
+ * so later rings are dear in their own currency, and land skipped in an
+ * earlier era stays at that era's prices.
+ */
+export function plotPrice(w: World, px: number, py: number): number {
+  const ring = plotRing(px, py);
+  const era = w.cat.eras[ring - 1]!;
+  return Math.round((era.baseValue * PLOT_BASE * PLOT_GROWTH ** w.ownedInRing(ring)) / (1 + w.bonus.land));
+}
+
+/** Whether a plot's ring is open: its era has been reached. */
+export function plotOpen(w: World, px: number, py: number): boolean {
+  const era = plotEra(px, py);
+  return era >= 0 && era <= w.era;
+}
+
+/** Whether a plot can be bought: on the map, not owned, its ring open, next to owned land. */
 export function canBuyPlot(w: World, px: number, py: number): boolean {
-  if (px < 0 || py < 0 || px >= PLOTS || py >= PLOTS || w.plots[py * PLOTS + px]) return false;
+  if (px < 0 || py < 0 || px >= PLOTS || py >= PLOTS || w.plots[py * PLOTS + px] || !plotOpen(w, px, py)) return false;
+  return plotNextToLand(w, px, py);
+}
+
+/** Whether a plot touches owned land along a side. */
+export function plotNextToLand(w: World, px: number, py: number): boolean {
   const near = (x: number, y: number) => x >= 0 && y >= 0 && x < PLOTS && y < PLOTS && w.plots[y * PLOTS + x] === 1;
   return near(px - 1, py) || near(px + 1, py) || near(px, py - 1) || near(px, py + 1);
 }
 
-/** What the next plot costs: its price in the current era's currency, and items once the free ones are bought. */
-export function plotCost(w: World): Cost {
-  return costIn(w, w.era, plotPrice(w), plotItems(w));
+/** What a plot costs: its price in its ring's era's currency, no items. */
+export function plotCost(w: World, px: number, py: number): Cost {
+  return costIn(w, plotEra(px, py), plotPrice(w, px, py));
 }
 
 export function buyPlot(w: World, px: number, py: number): GameEvent {
   if (!canBuyPlot(w, px, py)) return NONE;
-  const cost = plotCost(w);
+  const cost = plotCost(w, px, py);
   const no = unpaid(w, cost);
   if (no) return no;
   pay(w, cost);
   w.plots[py * PLOTS + px] = 1;
-  return { kind: "plot", px, py, cost: cost.money[w.era]! };
+  const era = plotEra(px, py);
+  return { kind: "plot", px, py, era, cost: cost.money[era]! };
 }
 
 /**

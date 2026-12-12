@@ -14,8 +14,22 @@ import type { PerkKind } from "./content.ts";
 
 /** The map is MAP × MAP tiles, bought in PLOT × PLOT plots. */
 export const MAP = 128;
-export const PLOT = 4;
+export const PLOT = 2;
 export const PLOTS = MAP / PLOT;
+/** Side of the land a game starts with, in plots: the middle START × START. */
+export const START = 4;
+
+/**
+ * Which ring around the start land a plot lies in: 0 for the start land,
+ * 1 for the plots around it, 2 for those around that, and so on. Ring k
+ * opens with era k − 1 (see rules.ts plotEra).
+ */
+export function plotRing(px: number, py: number): number {
+  const lo = (PLOTS - START) / 2;
+  const hi = lo + START - 1;
+  const d = (p: number) => (p < lo ? lo - p : p > hi ? p - hi : 0);
+  return Math.max(d(px), d(py));
+}
 
 /** A machine holds inputs for this many runs; a workbench for one. */
 export const BUFFER_RUNS = 2;
@@ -229,8 +243,8 @@ export class World {
 
   static fromSave(cat: Catalog, s: GameState): World {
     const w = new World(cat, s);
-    for (const p of s.plots) if (p < w.plots.length) w.plots[p] = 1;
-    if (s.plots.length === 0) {
+    for (const p of s.land) if (p < w.plots.length) w.plots[p] = 1;
+    if (s.land.length === 0) {
       w.startGame();
       return w;
     }
@@ -322,7 +336,7 @@ export class World {
       tick: this.tick,
       era: this.era,
       currencies,
-      plots,
+      land: plots,
       ground,
       items,
       spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...locked(s) })),
@@ -357,10 +371,9 @@ export class World {
     };
   }
 
-  /** A new game: the 2 × 2 plots in the middle, the start spawners in a row near the centre. */
+  /** A new game: the START × START plots in the middle, the start spawners in a row near the centre. */
   private startGame(): void {
-    const c = PLOTS / 2;
-    for (const [px, py] of [[c - 1, c - 1], [c, c - 1], [c - 1, c], [c, c]] as const) this.plots[py * PLOTS + px] = 1;
+    for (let py = 0; py < PLOTS; py++) for (let px = 0; px < PLOTS; px++) if (plotRing(px, py) === 0) this.plots[py * PLOTS + px] = 1;
     const mid = MAP / 2;
     this.cat.start.forEach((kind, i) => {
       const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
@@ -373,7 +386,7 @@ export class World {
   }
 
   owned(x: number, y: number): boolean {
-    return this.inMap(x, y) && this.plots[(y >> 2) * PLOTS + (x >> 2)] === 1;
+    return this.inMap(x, y) && this.plots[Math.floor(y / PLOT) * PLOTS + Math.floor(x / PLOT)] === 1;
   }
 
   /** The era index of the foundation laid on a tile, or -1 for bare ground (or off the map). */
@@ -634,6 +647,13 @@ export class World {
   ownedPlots(): number {
     let n = 0;
     for (const v of this.plots) n += v;
+    return n;
+  }
+
+  /** Plots owned in a ring (see plotRing). */
+  ownedInRing(ring: number): number {
+    let n = 0;
+    for (let i = 0; i < this.plots.length; i++) if (this.plots[i] && plotRing(i % PLOTS, Math.floor(i / PLOTS)) === ring) n++;
     return n;
   }
 }

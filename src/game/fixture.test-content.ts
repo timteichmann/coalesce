@@ -44,7 +44,6 @@ export const TEST_ERAS: readonly EraDef[] = [
         items: [{ item: "rock:1", count: 2 }],
       },
     ],
-    land: "wood",
     fuel: [{ chain: "rock", energy: 1 }],
     containers: [{ id: "box", name: msg("Box"), price: 4, capacity: 2, upgrades: 2, upgradePrice: 6 }],
     start: ["pile"],

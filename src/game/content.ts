@@ -198,8 +198,6 @@ export interface EraDef {
   readonly fromGoal?: string;
   /** Merging this item opens the next era. */
   readonly goal?: string;
-  /** Chain whose items land plots cost from this era on (see rules.ts plotItems). */
-  readonly land?: string;
   /**
    * The foundation this era brings: ground laid tile by tile on the
    * player's land, one `item` per tile, which this era's machines and those

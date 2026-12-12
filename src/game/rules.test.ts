@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
-import { MAP, PLOTS, World, perkBonus } from "./world.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
 const id = (k: string) => cat.itemId(k)!;
@@ -39,7 +39,7 @@ function raiseQuarry(w: World, dx: number, dy: number): GameEvent {
 describe("a new game", () => {
   it("owns the middle 8 × 8 tiles and has the start spawner", () => {
     const w = world();
-    expect(w.ownedPlots()).toBe(4);
+    expect(w.ownedPlots()).toBe(16);
     expect(w.owned(mid - 4, mid - 4)).toBe(true);
     expect(w.owned(mid + 3, mid + 3)).toBe(true);
     expect(w.owned(mid + 4, mid)).toBe(false);
@@ -181,7 +181,7 @@ describe("costs", () => {
     const w = world();
     const digger = cat.machineId("digger")!;
     expect(machineCost(w, digger).money[cat.machines[digger]!.era]).toBe(machinePrice(w, digger));
-    expect(plotCost(w).money[w.era]).toBe(plotPrice(w));
+    expect(plotCost(w, PLOTS / 2 + 2, PLOTS / 2).money[0]).toBe(plotPrice(w, PLOTS / 2 + 2, PLOTS / 2));
   });
 });
 
@@ -454,24 +454,51 @@ describe("selling and land", () => {
     expect(w.itemAt(mid, mid)).toBe(-1);
   });
 
-  it("buys plots next to owned land, each dearer than the last", () => {
+  it("buys plots next to owned land, each dearer than the last in its ring", () => {
     const w = world();
     const c = PLOTS / 2;
     w.currencies[0] = 1000;
-    expect(canBuyPlot(w, c + 1, c)).toBe(true);
-    expect(canBuyPlot(w, c + 2, c)).toBe(false);
+    // The start land is plots c − 2 to c + 1; ring 1 lies around it.
+    expect(plotRing(c + 1, c)).toBe(0);
+    expect(plotRing(c + 2, c)).toBe(1);
+    expect(plotRing(c - 3, c - 4)).toBe(2);
+    expect(canBuyPlot(w, c + 2, c)).toBe(true);
+    expect(canBuyPlot(w, c + 3, c)).toBe(false);
     expect(canBuyPlot(w, c, c)).toBe(false);
-    const first = plotPrice(w);
-    expect(buyPlot(w, c + 1, c)).toMatchObject({ kind: "plot", cost: first });
-    expect(plotPrice(w)).toBeGreaterThan(first);
+    const first = plotPrice(w, c + 2, c);
+    expect(first).toBe(PLOT_BASE);
+    expect(buyPlot(w, c + 2, c)).toEqual({ kind: "plot", px: c + 2, py: c, era: 0, cost: first });
+    expect(plotPrice(w, c + 2, c + 1)).toBe(Math.round(PLOT_BASE * PLOT_GROWTH));
     expect(w.owned(mid + 4, mid)).toBe(true);
+    expect(w.owned(mid + 5, mid)).toBe(true);
+    expect(w.owned(mid + 6, mid)).toBe(false);
     w.currencies[0] = 0;
-    expect(buyPlot(w, c + 2, c)).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } });
+    expect(buyPlot(w, c + 2, c + 1)).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } });
+  });
+
+  it("opens a ring with each era, bought in that era's currency, at its own prices", () => {
+    const w = world();
+    const c = PLOTS / 2;
+    w.currencies[0] = 1000;
+    w.currencies[1] = 1000;
+    buyPlot(w, c + 2, c);
+    // Ring 2 waits for era two, whatever money there is.
+    expect(plotOpen(w, c + 3, c)).toBe(false);
+    expect(canBuyPlot(w, c + 3, c)).toBe(false);
+    w.era = 1;
+    expect(plotEra(c + 3, c)).toBe(1);
+    expect(plotPrice(w, c + 3, c)).toBe(cat.eras[1]!.baseValue * PLOT_BASE);
+    expect(buyPlot(w, c + 3, c)).toEqual({ kind: "plot", px: c + 3, py: c, era: 1, cost: 60 });
+    expect(w.currencies).toEqual([1000 - PLOT_BASE, 940]);
+    // Ring 1 land left over still costs the first era's currency, at ring 1's prices.
+    expect(plotCost(w, c - 3, c).money).toEqual([Math.round(PLOT_BASE * PLOT_GROWTH), 0]);
+    // No items, ever.
+    expect(plotCost(w, c - 3, c).items).toEqual([]);
   });
 });
 
 describe("declutter", () => {
-  /** Loose items, from level 0 up; rock (fuel), wood from level 2 (land) and tool:2 (era goal) are materials. */
+  /** Loose items, from level 0 up; rock (fuel), clay:2 (a foundation) and tool:2 (era goal) are materials. */
   function cluttered(): World {
     return withItems([
       [0, 0, "rock:0"],
@@ -1206,26 +1233,6 @@ describe("item costs", () => {
     expect(w.itemAt(mid + 3, mid + 3)).toBe(id("rock:1"));
   });
 
-  it("make land cost an item of the land chain after the free plots, a level up every few", () => {
-    const w = world();
-    w.currencies[0] = 1e6;
-    const row = [2, 3, 4, 5, 6, 7, 8, 9, 10];
-    const buy = (i: number) => buyPlot(w, PLOTS / 2 - 1 + row[i]!, PLOTS / 2 - 1);
-    for (let i = 0; i < 4; i++) {
-      expect(plotItems(w)).toEqual([]);
-      expect(buy(i).kind).toBe("plot");
-    }
-    expect(plotItems(w)).toEqual([{ item: id("wood:2"), count: 1 }]);
-    expect(buy(4)).toMatchObject({ kind: "refused", reason: { why: "short", short: { item: { item: id("wood:2") } } } });
-    w.setItem(mid, mid, id("wood:2"));
-    expect(buy(4).kind).toBe("plot");
-    expect(w.itemAt(mid, mid)).toBe(-1);
-    for (let i = 5; i < 8; i++) {
-      w.setItem(mid, mid, id("wood:2"));
-      buy(i);
-    }
-    expect(plotItems(w)).toEqual([{ item: id("wood:3"), count: 1 }]);
-  });
 });
 
 describe("containers", () => {

@@ -38,7 +38,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotPrice, sell, setBench, outlet, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
+import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotCost, sell, setBench, outlet, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -240,7 +240,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     if (crowded) {
       const p = nextPlot(w);
-      if (p && w.currencies[w.era]! >= plotPrice(w)) {
+      if (p && canPay(w, plotCost(w, p.px, p.py))) {
         spend(opts.pace.plot);
         buyPlot(w, p.px, p.py);
         report.plots.push(now());

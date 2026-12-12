@@ -6,8 +6,7 @@
 // Smelter. New logistics: the Furnace, the first machine with three inputs
 // (copper + tin + charcoal), and carts that drive items from a container to
 // a structure a few tiles ahead. Its machines stand on a plank floor, the
-// first foundation, laid with one oak plank per tile; land is paid in clay
-// tablets.
+// first foundation, laid with one oak plank per tile.
 // Chains that start from recipes are worth half as much again. Numbers are
 // proposals, to be tuned with the pacing simulator.
 
@@ -248,8 +247,6 @@ export const BRONZE: EraDef = {
   ],
   // The first foundation: machines from now on stand on planks.
   foundation: { name: msg("Plank floor"), item: "oak:3" },
-  // Land plots cost clay tablets from now on: the land's records.
-  land: "tablets",
   start: ["tinstream", "oakwood"],
   fromGoal: "smelter",
   goal: "iron:6",
