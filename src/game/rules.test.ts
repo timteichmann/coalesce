@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1294,5 +1294,62 @@ describe("locks", () => {
     expect(again.toSave()).toEqual(s);
     expect(again.lockedAt(mid - 1, mid - 2)).toBe(true);
     expect(again.lockedAt(mid - 3, mid + 2)).toBe(false);
+  });
+});
+
+describe("skipping quiet ticks", () => {
+  /** A small factory: a workbench pulling from the pile, a digger into a box that a second workbench empties, a digger onto the land, an eater on a camp with fuel lying by. */
+  function factory(): World {
+    const w = world(7);
+    w.currencies[0] = 1000;
+    for (const k of ["rock:0", "rock:1", "rock:2", "wood:0"]) w.discover(id(k));
+    w.spawners[0]!.stock = 1;
+    const bench = cat.machineId("bench")!;
+    const digger = cat.machineId("digger")!;
+    const built = [
+      build(w, bench, at(0, -1)),
+      build(w, digger, at(-4, 2)),
+      buildContainer(w, cat.containerId("box")!, at(-4, 3)),
+      build(w, bench, at(-3, 3)),
+      build(w, digger, at(2, -3)),
+      build(w, cat.machineId("eater")!, at(1, 2)),
+      build(w, cat.machineId("camp")!, at(2, 2)),
+      setBench(w, 0, id("rock:0"), id("rock:0")),
+      setBench(w, 2, id("rock:0"), id("rock:0")),
+    ];
+    expect(built.map((e) => e.kind)).not.toContain("none");
+    for (const [dx, dy] of [[3, 2], [2, 3], [2, 1]] as const) w.setItem(mid + dx, mid + dy, id("rock:1"));
+    return w;
+  }
+
+  /** Runs n ticks, jumping over the quiet ones when `fast`; returns each event with its tick. */
+  function run(w: World, n: number, fast: boolean): string[] {
+    const log: string[] = [];
+    const end = w.tick + n;
+    while (w.tick < end) {
+      const quiet = fast ? Math.min(quietTicks(w) - 1, end - w.tick) : 0;
+      if (quiet > 0) skip(w, quiet);
+      else for (const e of step(w)) log.push(`${w.tick} ${JSON.stringify(e)}`);
+    }
+    return log;
+  }
+
+  it("ends in the same world, with the same events at the same ticks, as stepping every tick", () => {
+    const slow = factory();
+    const fast = factory();
+    const a = run(slow, 4000, false);
+    const b = run(fast, 4000, true);
+    // Runs, pulls and the box all happened (until the land filled up).
+    expect(a.length).toBeGreaterThan(40);
+    for (const k of ['"made"', '"pulled"', '"container":0']) expect(a.some((e) => e.includes(k))).toBe(true);
+    expect(b).toEqual(a);
+    expect(fast.toSave()).toEqual(slow.toSave());
+  });
+
+  it("finds nothing to do in a game with full spawners and no machines", () => {
+    const w = world();
+    expect(quietTicks(w)).toBe(Infinity);
+    w.spawners[0]!.stock = 0;
+    expect(quietTicks(w)).toBe(w.refillTicks[w.spawners[0]!.kind]! - w.spawners[0]!.timer);
   });
 });

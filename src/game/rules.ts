@@ -897,6 +897,44 @@ export function step(w: World): readonly GameEvent[] {
 }
 
 /**
+ * How many ticks until step() may do more than count: refill timers,
+ * runs in progress and the tick itself. 1 means the very next step;
+ * Infinity, that nothing happens until the player acts. The steps before
+ * that one change nothing else, so skip() may jump over them.
+ */
+export function quietTicks(w: World): number {
+  let next = Infinity;
+  for (const s of w.spawners) {
+    if (s.stock < w.maxStock[s.kind]!) next = Math.min(next, Math.max(1, w.refillTicks[s.kind]! - s.timer));
+  }
+  for (let i = 0; i < w.machines.length && next > 1; i++) {
+    const m = w.machines[i]!;
+    // Machine i reaches on the steps where (tick + i) is a multiple of PULL_TICKS.
+    if (pullSource(w, i)) next = Math.min(next, PULL_TICKS - ((w.tick + i) % PULL_TICKS));
+    if (m.output < 0) continue;
+    const kind = w.cat.machines[m.kind]!;
+    const ticks = w.workTicks[m.kind]!;
+    if (m.progress < 0) {
+      if (hasInputs(m) && (kind.energy <= 0 || energyStore(w, i, kind.energy) >= 0)) next = 1;
+    } else if (m.progress < ticks) next = Math.min(next, ticks - m.progress);
+    else if (outputTarget(w, i, kind.size)) next = 1;
+  }
+  return next;
+}
+
+/**
+ * Runs `n` steps that quietTicks() says only count, all at once: the same
+ * world as calling step() n times. `n` must be below quietTicks(w).
+ */
+export function skip(w: World, n: number): void {
+  w.tick += n;
+  for (const s of w.spawners) if (s.stock < w.maxStock[s.kind]!) s.timer += n;
+  for (const m of w.machines) {
+    if (m.output >= 0 && m.progress >= 0 && m.progress < w.workTicks[m.kind]!) m.progress += n;
+  }
+}
+
+/**
  * One tick of one machine: start a run when every input is there (a
  * producer always can), count it down, and when done put the output away
  * (see outputTarget). With nowhere to put it, it waits, done, and tries
@@ -1025,46 +1063,54 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
  * from the player.
  */
 function pull(w: World, index: number): GameEvent | null {
+  const src = pullSource(w, index);
+  if (!src) return null;
   const m = w.machines[index]!;
-  if (!wantsInput(w, index)) return null;
-  const size = w.cat.machines[m.kind]!.size;
   const into = { x: m.x, y: m.y };
+  const t = src.at;
+  if (src.from === "item") {
+    const item = w.itemAt(t.x, t.y);
+    put(w, index, room(w, index, item), item);
+    w.setItem(t.x, t.y, -1);
+    return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
+  }
+  if (src.from === "container") {
+    const item = unstore(w, src.index);
+    put(w, index, room(w, index, item), item);
+    return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
+  }
+  const item = takeFromSpawner(w, src.index);
+  const slot = room(w, index, item);
+  if (slot >= 0) {
+    put(w, index, slot, item);
+    return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
+  }
+  const spill = nearestFree(w, t, 8);
+  if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
+  w.setItem(spill.x, spill.y, item);
+  return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
+}
+
+/** Where pull() would reach now, changing nothing: an item lying next to the machine, a container, or a spawner (with its index), or null. */
+function pullSource(w: World, index: number): { readonly from: "item" | "container" | "spawner"; readonly at: At; readonly index: number } | null {
+  if (!wantsInput(w, index)) return null;
+  const m = w.machines[index]!;
+  const size = w.cat.machines[m.kind]!.size;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
     const item = w.itemAt(t.x, t.y);
-    if (item < 0) continue;
-    const slot = room(w, index, item);
-    if (slot < 0) continue;
-    put(w, index, slot, item);
-    w.setItem(t.x, t.y, -1);
-    return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
+    if (item >= 0 && room(w, index, item) >= 0) return { from: "item", at: t, index: -1 };
   }
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
     const box = w.containerAt(t.x, t.y);
-    if (box < 0 || w.containers[box]!.count <= 0) continue;
-    const slot = room(w, index, w.containers[box]!.item);
-    if (slot < 0) continue;
-    const item = unstore(w, box);
-    put(w, index, slot, item);
-    return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
+    if (box >= 0 && w.containers[box]!.count > 0 && room(w, index, w.containers[box]!.item) >= 0) return { from: "container", at: t, index: box };
   }
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
     const s = w.spawnerAt(t.x, t.y);
     if (s < 0 || w.spawners[s]!.stock <= 0) continue;
-    const drops = w.cat.spawners[w.spawners[s]!.kind]!.items;
-    if (!drops.some((d) => room(w, index, d) >= 0)) continue;
-    const item = takeFromSpawner(w, s);
-    const slot = room(w, index, item);
-    if (slot >= 0) {
-      put(w, index, slot, item);
-      return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
-    }
-    const spill = nearestFree(w, t, 8);
-    if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
-    w.setItem(spill.x, spill.y, item);
-    return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
+    if (w.cat.spawners[w.spawners[s]!.kind]!.items.some((d) => room(w, index, d) >= 0)) return { from: "spawner", at: t, index: s };
   }
   return null;
 }
