@@ -59,6 +59,8 @@ export interface MachineKind {
   readonly store: number;
   /** For a cart: how many tiles ahead it drives (its workTicks are per tile); 0 for any other machine. */
   readonly cart: number;
+  /** A belt (see MachineDef.belt); its workTicks are per tile. */
+  readonly belt: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
   /** Era index of the foundation it must stand on (that one or a later one), or -1 if it may stand anywhere. */
@@ -324,6 +326,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
         if (!Number.isInteger(cart) || cart < 1) throw new Error(`${where}: a cart needs a range ≥ 1`);
         if (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0 || (m.size ?? 1) !== 1) throw new Error(`${where}: a cart is 1 × 1 with no inputs or output`);
       }
+      const belt = m.belt === true;
+      if (belt && (m.workbench || m.store || m.cart || m.output !== undefined || m.inputs.length > 0 || (m.size ?? 1) !== 1 || m.energy))
+        throw new Error(`${where}: a belt is 1 × 1 with no inputs, output or energy use`);
       if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
       if (!Number.isInteger(energy) || energy < 0) throw new Error(`${where}: energy must be a whole number ≥ 0`);
@@ -337,7 +342,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       });
       const workbench = m.workbench === true;
       if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
-      if (!workbench && !m.store && !m.cart && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (!workbench && !m.store && !m.cart && !belt && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.output === undefined ? -1 : item(m.output, where);
       // The frontier rule: by default a machine opens once the level above its output has been made.
       let unlock = -1;
@@ -359,8 +364,10 @@ export function compile(eras: readonly EraDef[]): Catalog {
         energy,
         store,
         cart,
+        belt,
         items: costs(m.items, where),
-        ground: groundOf[ei]!,
+        // Belts lie on any of the player's land.
+        ground: belt ? -1 : groundOf[ei]!,
       });
     }
   });

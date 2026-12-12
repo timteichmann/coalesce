@@ -16,8 +16,8 @@ describe("eras", () => {
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
   });
 
-  it("make every machine but an energy store need energy", () => {
-    expect(cat.machines.filter((m) => m.store === 0 && m.energy <= 0).map((m) => m.key)).toEqual([]);
+  it("make every machine but an energy store or a belt need energy", () => {
+    expect(cat.machines.filter((m) => m.store === 0 && !m.belt && m.energy <= 0).map((m) => m.key)).toEqual([]);
     expect(cat.machines.some((m) => m.store > 0)).toBe(true);
   });
 

@@ -7,6 +7,7 @@ import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
+import type { At } from "./rules.ts";
 
 const cat = compile(TEST_ERAS);
 const id = (k: string) => cat.itemId(k)!;
@@ -1845,6 +1846,165 @@ describe("carts", () => {
     const again = World.fromSave(big, JSON.parse(JSON.stringify(w.toSave())));
     expect(again.machines[0]).toMatchObject({ load: rock(0), dist: 3, progress: w.machines[0]!.progress, dir: 0 });
     expect(refund(again, at(2, -2))!.money[0]).toBeGreaterThanOrEqual(salePrice(again, rock(0)));
+  });
+});
+
+describe("belts", () => {
+  // Era one with belts: 2 tiles a second (10 ticks a tile), 2 coins each.
+  const big = compile(
+    TEST_ERAS.map((e, i) =>
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }] },
+    ),
+  );
+  const belt = big.machineId("belt")!;
+  const box = big.containerId("box")!;
+  const rock = (l: number) => big.itemId(`rock:${l}`)!;
+  const run = (w: World, n: number) => {
+    const out: GameEvent[] = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+  /** Lays a belt on each tile, facing `dir` (0 down, 1 right, 2 left, 3 up). */
+  function lay(w: World, dir: number, ...tiles: At[]): void {
+    for (const t of tiles) {
+      w.addMachine(belt, t.x, t.y);
+      w.machines[w.machines.length - 1]!.dir = dir;
+    }
+  }
+  /** A box at (0, -3) holding two rock:0, belts down from (0, -2) to (0, 0), and a second box at (0, 1) unless `end` is false. */
+  function setup(end = true): World {
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    buildContainer(w, box, at(0, -3));
+    w.containers[0]!.item = rock(0);
+    w.containers[0]!.count = 2;
+    lay(w, 0, at(0, -2), at(0, -1), at(0, 0));
+    if (end) buildContainer(w, box, at(0, 1));
+    return w;
+  }
+
+  it("carry items one at a time from a container behind, tile by tile, into a container ahead", () => {
+    const w = setup();
+    const first = run(w, PULL_TICKS);
+    expect(first).toContainEqual(expect.objectContaining({ kind: "conveyed", item: rock(0), from: at(0, -3), to: at(0, -2) }));
+    expect(w.machines[0]).toMatchObject({ load: rock(0), progress: 0 });
+    expect(machineStatus(w, 0)).toBe("working");
+    const later = run(w, 60);
+    expect(later).toContainEqual(expect.objectContaining({ kind: "conveyed", from: at(0, -2), to: at(0, -1) }));
+    expect(later).toContainEqual(expect.objectContaining({ kind: "made", item: rock(0), container: 1, to: at(0, 1) }));
+    run(w, 60);
+    expect(w.containers[1]).toMatchObject({ item: rock(0), count: 2 });
+    expect(w.containers[0]!.count).toBe(0);
+    expect(w.machines.every((m) => m.load < 0)).toBe(true);
+    expect(machineStatus(w, 0)).toBe("waiting");
+  });
+
+  it("drop an item on a free tile at the end, and wait while it lies there", () => {
+    const w = setup(false);
+    run(w, 100);
+    expect(w.itemAt(mid, mid + 1)).toBe(rock(0));
+    expect(w.machines[2]!.load).toBe(rock(0));
+    expect(machineStatus(w, 2)).toBe("blocked");
+    expect(quietTicks(w)).toBe(Infinity);
+    w.setItem(mid, mid + 1, -1);
+    run(w, 1);
+    expect(w.itemAt(mid, mid + 1)).toBe(rock(0));
+    expect(w.machines[2]!.load).toBe(-1);
+  });
+
+  it("pick up an item lying behind, take a spawner's drops, and feed a machine ahead", () => {
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    w.addSpawner(big.spawnerId("quarry")!, mid - 3, mid, 6, 0); // drops rock:1
+    lay(w, 1, at(-2, 0), at(-1, 0));
+    w.discover(rock(1));
+    w.discover(big.itemId("tool:1")!);
+    build(w, big.machineId("press")!, at(0, 0)); // takes 2 rock:1 + 1 wood:1 a run
+    run(w, 60);
+    expect(w.machines[2]!.buffer[0]).toBeGreaterThanOrEqual(1);
+    expect(w.spawners.at(-1)!.stock).toBeLessThan(6);
+    const loose = World.fromSave(big, newState(1));
+    loose.setItem(mid - 3, mid, rock(2));
+    loose.addMachine(belt, mid - 2, mid);
+    loose.machines.at(-1)!.dir = 1;
+    run(loose, PULL_TICKS);
+    expect(loose.itemAt(mid - 3, mid)).toBe(-1);
+    expect(loose.machines.at(-1)!.load).toBe(rock(2));
+  });
+
+  it("take a machine's output only when pointing away from it", () => {
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    const digger = big.machineId("digger")!;
+    w.discover(rock(1));
+    build(w, digger, at(0, 0)); // makes rock:0, first onto the tile below
+    lay(w, 3, at(0, 1)); // facing into it
+    run(w, 25);
+    expect(w.machines[1]!.load).toBe(-1);
+    expect(w.itemAt(mid + 1, mid)).toBe(rock(0)); // its next free tile, to the right
+    w.machines[1]!.dir = 0; // now away from it
+    w.setItem(mid + 1, mid, rock(5));
+    w.setItem(mid - 1, mid, rock(5));
+    w.setItem(mid, mid - 1, rock(5));
+    run(w, 40);
+    // Into the belt, which carried it on to the free tile ahead.
+    expect(w.itemAt(mid, mid + 2)).toBe(rock(0));
+  });
+
+  it("pass nothing to a belt facing straight back", () => {
+    const w = World.fromSave(big, newState(1));
+    lay(w, 1, at(0, 0));
+    lay(w, 2, at(1, 0));
+    w.machines[0]!.load = rock(0);
+    w.machines[0]!.progress = 0;
+    run(w, 30);
+    expect(w.machines[0]!.load).toBe(rock(0));
+    expect(w.machines[1]!.load).toBe(-1);
+  });
+
+  it("turn any time with what they carry, and work the tiles behind and ahead", () => {
+    const w = setup();
+    run(w, PULL_TICKS + 3);
+    expect(reach(w, at(0, -2))).toEqual([at(0, -3), at(0, -1)]);
+    expect(turnCart(w, at(0, -2))).toMatchObject({ kind: "turned", dir: 2 });
+    expect(w.machines[0]!.load).toBe(rock(0));
+    expect(reach(w, at(0, -2))).toEqual([at(1, -2), at(-1, -2)]);
+  });
+
+  it("cost the same each, items from the second on, and lie on any land", () => {
+    const w = World.fromSave(big, newState(1));
+    expect(machinePrice(w, belt)).toBe(2);
+    w.addMachine(belt, mid, mid);
+    w.addMachine(belt, mid + 1, mid);
+    expect(machinePrice(w, belt)).toBe(2);
+    expect(machineItems(w, belt)).toEqual([{ item: rock(1), count: 1 }]);
+    expect(big.machines[belt]!.ground).toBe(-1);
+    expect(machineStatus(w, 0)).toBe("waiting");
+    // An item may be dropped on an empty one, but they don't light up as takers.
+    w.setItem(mid, mid + 1, rock(3));
+    expect(dropKind(w, at(0, 1), at(0, 0))).toBe("feed");
+    expect(takers(w, rock(3))).toEqual([]);
+  });
+
+  it("skip quiet ticks to the same world as stepping, and survive a save mid-way", () => {
+    const a = setup();
+    const b = setup();
+    for (let i = 0; i < 200; i++) {
+      const q = quietTicks(b);
+      if (q > 1 && q < Infinity) {
+        skip(b, q - 1);
+        run(a, q - 1);
+      }
+      step(a);
+      step(b);
+    }
+    expect(b.toSave()).toEqual(a.toSave());
+    const w = setup();
+    run(w, PULL_TICKS + 4);
+    turnCart(w, at(0, -1));
+    const again = World.fromSave(big, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.machines[0]).toMatchObject({ load: rock(0), progress: w.machines[0]!.progress, dir: 0 });
+    expect(again.machines[1]).toMatchObject({ load: -1, progress: -1, dir: 2 });
   });
 });
 

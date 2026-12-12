@@ -129,6 +129,17 @@ export interface MachineDef {
   readonly store?: StoreDef;
   /** Makes it a cart (see CartDef); its time is then seconds per tile driven, its energy per trip. */
   readonly cart?: CartDef;
+  /**
+   * Makes it a belt: one tile facing one way, carrying one item at a time
+   * from behind it to the tile ahead, `time` seconds per tile. It takes from
+   * what is behind it (an item lying there, a container, a spawner), from a
+   * machine whose output it points away from, or from a belt; it hands over
+   * to what is ahead (another belt, a machine that uses the item, an energy
+   * store it fuels, a container with room) or drops the item on a free
+   * tile there. It needs no energy and no foundation, and every one costs
+   * the same.
+   */
+  readonly belt?: boolean;
   /** Price of the first one, in its era's currency. */
   readonly price: number;
   /** Item the player must have made to buy it; by default the level above its output (the frontier rule), none for a workbench. */

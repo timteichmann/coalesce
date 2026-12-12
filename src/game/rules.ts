@@ -59,7 +59,9 @@ export type GameEvent =
   | { readonly kind: "taken"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
   | { readonly kind: "placed"; readonly at: At; readonly container: number; readonly cost: number }
   | { readonly kind: "upgraded"; readonly container: number; readonly cost: number }
-  /** The player turned the cart on `at` to a new heading. */
+  /** A belt took an item from behind it (from a tile, container or spawner), or passed it on to the belt `to`. */
+  | { readonly kind: "conveyed"; readonly from: At; readonly to: At; readonly item: number; readonly belt: number }
+  /** The player turned the cart or belt on `at` to a new heading. */
   | { readonly kind: "turned"; readonly at: At; readonly dir: number }
   /** The player locked (or unlocked) the structure on `at` in place. */
   | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
@@ -154,11 +156,11 @@ export function knownPartners(w: World, item: number): Uint8Array {
   return out;
 }
 
-/** Every structure `item` could be dropped into now (see dropKind): machines with room for it, and containers that would store it. */
+/** Every structure `item` could be dropped into now (see dropKind): machines with room for it, and containers that would store it. Belts take anything, so they aren't listed. */
 export function takers(w: World, item: number): Structure[] {
   const out: Structure[] = [];
   w.machines.forEach((m, i) => {
-    if (room(w, i, item) >= 0) out.push(w.structure(m.x, m.y)!);
+    if (!w.cat.machines[m.kind]!.belt && room(w, i, item) >= 0) out.push(w.structure(m.x, m.y)!);
   });
   w.containers.forEach((c, i) => {
     if (accepts(w, i, item)) out.push(w.structure(c.x, c.y)!);
@@ -221,6 +223,8 @@ export function shoves(w: World, s: Structure, o: At): Shove[] | null {
 /** The input slot of a machine that takes an item and has room for it, or -1. */
 function room(w: World, index: number, item: number): number {
   const m = w.machines[index]!;
+  // A belt takes anything while it carries nothing.
+  if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? 0 : -1;
   // An energy store takes any fuel while it isn't full.
   if (w.cat.machines[m.kind]!.store > 0) return w.cat.fuel[item]! > 0 && m.energy < w.storeCap(m.kind) ? 0 : -1;
   const slot = m.inputs.indexOf(item);
@@ -230,7 +234,11 @@ function room(w: World, index: number, item: number): number {
 /** Puts an item into a machine's input slot from room(); an energy store turns fuel into energy. */
 function put(w: World, index: number, slot: number, item: number): void {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.store > 0) m.energy += w.fuelEnergy(item);
+  const kind = w.cat.machines[m.kind]!;
+  if (kind.belt) {
+    m.load = item;
+    m.progress = 0;
+  } else if (kind.store > 0) m.energy += w.fuelEnergy(item);
   else m.buffer[slot]!++;
 }
 
@@ -1014,9 +1022,10 @@ function machinesOf(w: World, kind: number): number {
   return n;
 }
 
-/** Price of a machine of a kind with `built` of them already on the map. */
+/** Price of a machine of a kind with `built` of them already on the map; belts all cost the same. */
 function machinePriceAfter(w: World, kind: number, built: number): number {
-  return Math.round((w.cat.machines[kind]!.price * MACHINE_PRICE_GROWTH ** built) / (1 + w.bonus.build));
+  const k = w.cat.machines[kind]!;
+  return Math.round((k.price * (k.belt ? 1 : MACHINE_PRICE_GROWTH ** built)) / (1 + w.bonus.build));
 }
 
 /** Whether a machine could be placed with its top-left tile at `at`. */
@@ -1125,6 +1134,7 @@ export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "bloc
 export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
   if (w.cat.machines[m.kind]!.cart > 0) return cartStatus(w, index);
+  if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? "waiting" : m.progress < w.workTicks[m.kind]! ? "working" : "blocked";
   if (m.output < 0) return "unset";
   if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "noEnergy" : "waiting";
   return m.progress >= w.workTicks[m.kind]! ? "blocked" : "working";
@@ -1162,6 +1172,11 @@ export function step(w: World): readonly GameEvent[] {
       if (e) (events ??= []).push(e);
       continue;
     }
+    if (w.cat.machines[w.machines[i]!.kind]!.belt) {
+      const e = convey(w, i);
+      if (e) (events ??= []).push(e);
+      continue;
+    }
     // Machines take turns reaching, so their pulls spread over the ticks.
     const p = (w.tick + i) % PULL_TICKS === 0 ? pull(w, i) : null;
     if (p) (events ??= []).push(p);
@@ -1188,6 +1203,10 @@ export function quietTicks(w: World): number {
       next = Math.min(next, cartQuiet(w, i));
       continue;
     }
+    if (w.cat.machines[m.kind]!.belt) {
+      next = Math.min(next, beltQuiet(w, i));
+      continue;
+    }
     // Machine i reaches on the steps where (tick + i) is a multiple of PULL_TICKS.
     if (pullSource(w, i)) next = Math.min(next, PULL_TICKS - ((w.tick + i) % PULL_TICKS));
     if (m.output < 0) continue;
@@ -1212,6 +1231,8 @@ export function skip(w: World, n: number): void {
     if (w.cat.machines[m.kind]!.cart > 0) {
       // On the way there or back; never while waiting at the end with its load (see cartQuiet).
       if (m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * w.workTicks[m.kind]!)) m.progress += n;
+    } else if (w.cat.machines[m.kind]!.belt) {
+      if (m.load >= 0 && m.progress < w.workTicks[m.kind]!) m.progress += n;
     } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.workTicks[m.kind]!) m.progress += n;
   }
 }
@@ -1380,14 +1401,109 @@ function cartStatus(w: World, index: number): MachineStatus {
   return cartCargo(w, index) && energy > 0 && energyStore(w, index, energy) < 0 ? "noEnergy" : "waiting";
 }
 
-/** The player turns a cart a quarter turn clockwise; only while it is home. */
+/** The player turns a cart (only while it is home) or a belt (any time, with what it carries) a quarter turn clockwise. */
 export function turnCart(w: World, at: At): GameEvent {
   const index = w.machineAt(at.x, at.y);
-  if (index < 0 || w.cat.machines[w.machines[index]!.kind]!.cart === 0) return NONE;
+  if (index < 0) return NONE;
+  const kind = w.cat.machines[w.machines[index]!.kind]!;
+  if (kind.cart === 0 && !kind.belt) return NONE;
   const m = w.machines[index]!;
-  if (m.progress >= 0) return refused(at, { why: "busy" });
+  if (kind.cart > 0 && m.progress >= 0) return refused(at, { why: "busy" });
   m.dir = TURN[m.dir]!;
   return { kind: "turned", at: { x: m.x, y: m.y }, dir: m.dir };
+}
+
+/** Whether the tile behind a belt lies in the footprint at `corner`, `size` tiles square: the belt points away from it. */
+function beltBehindIn(belt: Machine, corner: At, size: number): boolean {
+  const b = cartTile(belt, -1);
+  return b.x >= corner.x && b.x < corner.x + size && b.y >= corner.y && b.y < corner.y + size;
+}
+
+/** What a belt carrying nothing takes from the tile behind it: an item lying there, else a container's item, else a spawner's drop; null if nothing. */
+function beltSource(w: World, index: number): { readonly from: "item" | "container" | "spawner"; readonly at: At; readonly index: number } | null {
+  const m = w.machines[index]!;
+  if (m.load >= 0) return null;
+  const t = cartTile(m, -1);
+  if (!w.inMap(t.x, t.y)) return null;
+  if (w.itemAt(t.x, t.y) >= 0) return { from: "item", at: t, index: -1 };
+  const box = w.containerAt(t.x, t.y);
+  if (box >= 0) return w.containers[box]!.count > 0 ? { from: "container", at: t, index: box } : null;
+  const s = w.spawnerAt(t.x, t.y);
+  return s >= 0 && w.spawners[s]!.stock > 0 ? { from: "spawner", at: t, index: s } : null;
+}
+
+/**
+ * Where a belt hands its item over, on the tile ahead: into a belt (not
+ * one facing straight back), a machine that takes it or an energy store
+ * it fuels (into ≥ 0), a container with room (container ≥ 0), or onto the
+ * tile if it is free; null while none of those can take it. Carts and
+ * spawners ahead take nothing.
+ */
+function beltTarget(w: World, index: number, item: number): { readonly at: At; readonly into: number; readonly container: number } | null {
+  const m = w.machines[index]!;
+  const t = cartTile(m, 1);
+  const next = w.machineAt(t.x, t.y);
+  if (next >= 0) {
+    const n = w.machines[next]!;
+    const k = w.cat.machines[n.kind]!;
+    if (k.cart > 0 || room(w, next, item) < 0) return null;
+    if (k.belt && n.x + CART_DX[n.dir]! === m.x && n.y + CART_DY[n.dir]! === m.y) return null;
+    return { at: t, into: next, container: -1 };
+  }
+  const box = w.containerAt(t.x, t.y);
+  if (box >= 0) return accepts(w, box, item) ? { at: t, into: -1, container: box } : null;
+  return w.free(t.x, t.y) ? { at: t, into: -1, container: -1 } : null;
+}
+
+/**
+ * One tick of a belt. Carrying nothing, on its turn (like a machine's
+ * pull), it takes what is behind it (see beltSource); a machine, cart or
+ * belt may also put an item on it (see room). It carries the item over
+ * its tile in its work time, then hands it over ahead (see beltTarget), or
+ * waits until it can.
+ */
+function convey(w: World, index: number): GameEvent | null {
+  const m = w.machines[index]!;
+  const here = { x: m.x, y: m.y };
+  if (m.load < 0) {
+    if ((w.tick + index) % PULL_TICKS !== 0) return null;
+    const src = beltSource(w, index);
+    if (!src) return null;
+    let item: number;
+    let found = false;
+    if (src.from === "item") {
+      item = w.itemAt(src.at.x, src.at.y);
+      w.setItem(src.at.x, src.at.y, -1);
+    } else if (src.from === "container") item = unstore(w, src.index);
+    else {
+      item = takeFromSpawner(w, src.index);
+      found = w.discover(item);
+    }
+    put(w, index, 0, item);
+    return found ? { kind: "pulled", from: src.at, to: here, item, machine: index, found } : { kind: "conveyed", from: src.at, to: here, item, belt: index };
+  }
+  const ticks = w.workTicks[m.kind]!;
+  if (m.progress < ticks && ++m.progress < ticks) return null;
+  const out = beltTarget(w, index, m.load);
+  if (!out) return null;
+  const item = m.load;
+  m.load = -1;
+  m.progress = -1;
+  if (out.into >= 0) {
+    put(w, out.into, room(w, out.into, item), item);
+    if (w.cat.machines[w.machines[out.into]!.kind]!.belt) return { kind: "conveyed", from: here, to: out.at, item, belt: out.into };
+  } else if (out.container >= 0) store(w, out.container, item);
+  else w.setItem(out.at.x, out.at.y, item);
+  return { kind: "made", from: here, to: out.at, item, machine: index, into: out.into, container: out.container, found: false };
+}
+
+/** Ticks until a belt's step may do more than count (see quietTicks). */
+function beltQuiet(w: World, index: number): number {
+  const m = w.machines[index]!;
+  if (m.load < 0) return beltSource(w, index) ? PULL_TICKS - ((w.tick + index) % PULL_TICKS) : Infinity;
+  const ticks = w.workTicks[m.kind]!;
+  if (m.progress < ticks) return ticks - m.progress;
+  return beltTarget(w, index, m.load) ? 1 : Infinity;
 }
 
 /** The footprint of the structure (machine, spawner or container) covering `at`: its top-left tile and size, or null for items and free tiles. */
@@ -1414,6 +1530,12 @@ export function edgeTiles(corner: At, size: number): At[] {
 export function reach(w: World, at: At): At[] {
   const f = footprint(w, at);
   if (!f) return [];
+  const index0 = w.machineAt(at.x, at.y);
+  // A belt works only the tiles behind and ahead of it.
+  if (index0 >= 0 && w.cat.machines[w.machines[index0]!.kind]!.belt) {
+    const m = w.machines[index0]!;
+    return [cartTile(m, -1), cartTile(m, 1)].filter((t) => w.inMap(t.x, t.y));
+  }
   const tiles = edgeTiles(f.corner, f.size);
   // A cart also works the tiles ahead of it, up to the end of its way (or its range).
   const index = w.machineAt(at.x, at.y);
@@ -1463,7 +1585,10 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
     const next = w.machineAt(t.x, t.y);
-    if (next >= 0 && next !== index && room(w, next, m.output) >= 0) return { at: t, into: next, container: -1, slot: i };
+    if (next < 0 || next === index || room(w, next, m.output) < 0) continue;
+    // A belt takes it only when it points away from the machine.
+    if (w.cat.machines[w.machines[next]!.kind]!.belt && !beltBehindIn(w.machines[next]!, m, size)) continue;
+    return { at: t, into: next, container: -1, slot: i };
   }
   if (m.last >= 0) {
     const t = edgeTile(m, size, m.last);

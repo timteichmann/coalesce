@@ -84,9 +84,9 @@ export interface Machine {
   extra: boolean;
   /** An energy store's stored energy, given to the machines touching it; 0 for other machines. */
   energy: number;
-  /** A cart's heading: 0 down, 1 right, 2 left, 3 up (see CART_DX); 0 for other machines. */
+  /** A cart's or belt's heading: 0 down, 1 right, 2 left, 3 up (see CART_DX); 0 for other machines. */
   dir: number;
-  /** The item a cart carries, or -1. */
+  /** The item a cart or belt carries, or -1. */
   load: number;
   /** How many tiles ahead a cart's trip ends (its progress counts ticks there and back); 0 while it is home. */
   dist: number;
@@ -282,6 +282,12 @@ export class World {
         // A trip needs where it ends; without, the cart is home (what it carried stays loaded).
         machine.progress = machine.dist > 0 ? Math.min(m.progress, 2 * machine.dist * w.workTicks[kind]!) : -1;
         if (machine.progress < 0) machine.dist = 0;
+      }
+      if (k.belt) {
+        machine.dir = m.dir ?? 0;
+        const load = m.load ? cat.itemId(m.load) : undefined;
+        machine.load = load ?? -1;
+        machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.workTicks[kind]!)) : -1;
       }
       machine.last = m.last !== undefined && m.last < 4 * k.size ? m.last : -1;
       machine.locked = m.locked === true;
