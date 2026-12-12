@@ -171,8 +171,8 @@ export class GameScene implements Scene {
   private buttons: Hit[] = [];
   private toast: { text: string; time: number } | null = null;
   private readonly fx = new Effects();
-  /** Currency icons flying from a sold item to the counter, in logical pixels. */
-  private coins: { x: number; y: number; t: number }[] = [];
+  /** Currency icons flying from a sale to the counter, in logical pixels, each in the currency (era index) it brings. */
+  private coins: { x: number; y: number; t: number; era: number }[] = [];
   /** Seconds the currency counter stays highlighted after a gain. */
   private counterFlash = 0;
   private sinceSave = 0;
@@ -279,8 +279,9 @@ export class GameScene implements Scene {
     this.ambient.update(this.clock());
     measure("animals", animals);
     for (const c of this.coins) c.t += dt;
-    const landed = this.coins.filter((c) => c.t >= COIN_TIME).length;
-    if (landed > 0) this.counterFlash = 0.35;
+    // The counter lights up only for coins of the currency it shows.
+    const shown = this.shownEra();
+    if (this.coins.some((c) => c.t >= COIN_TIME && c.era === shown)) this.counterFlash = 0.35;
     this.coins = this.coins.filter((c) => c.t < COIN_TIME);
     this.counterFlash = Math.max(0, this.counterFlash - dt);
     const fade = dt / GRID_FADE;
@@ -836,23 +837,20 @@ export class GameScene implements Scene {
         audio.play("sell");
         // A container stays selected when emptied; a sold item is gone.
         if (e.count === 1 && this.world.containerAt(e.at.x, e.at.y) < 0) this.selected = null;
-        const scale = this.lastScale;
-        const x = this.cam.toScreenX(e.at.x * TILE + 8) / scale;
-        const y = this.cam.toScreenY(e.at.y * TILE + 8) / scale;
-        // More coins for a bigger sale, staggered so they stream to the counter.
-        for (let i = 0; i < Math.min(e.count, 6); i++) this.coins.push({ x: x + (i % 3) * 3 - 3, y: y - i * 2, t: -i * 0.06 });
+        const money = this.world.cat.eras.map(() => 0);
+        money[this.world.cat.era[e.item]!] = e.amount;
+        this.payout(money, [{ x: e.at.x * TILE + 8, y: e.at.y * TILE + 8 }], Math.min(e.count, 6));
         break;
       }
       case "cleared": {
         audio.play("sell");
         if (this.selected && e.tiles.some((at) => this.same(this.selected, at))) this.selected = null;
         // Coins stream to the counter from a handful of the cleared tiles.
-        const scale = this.lastScale;
-        const n = Math.min(e.tiles.length, 6);
-        for (let i = 0; i < n; i++) {
-          const at = e.tiles[Math.floor((i * e.tiles.length) / n)]!;
-          this.coins.push({ x: this.cam.toScreenX(at.x * TILE + 8) / scale, y: this.cam.toScreenY(at.y * TILE + 8) / scale, t: -i * 0.06 });
-        }
+        this.payout(
+          e.money,
+          e.tiles.map((at) => ({ x: at.x * TILE + 8, y: at.y * TILE + 8 })),
+          Math.min(e.tiles.length, 6),
+        );
         this.say(e.tiles.length === 1 ? t("Sold 1 item") : t("Sold {n} items", { n: e.tiles.length }));
         break;
       }
@@ -860,10 +858,7 @@ export class GameScene implements Scene {
         audio.play("sell");
         if (this.selected && this.selected.x >= e.at.x && this.selected.x < e.at.x + e.size && this.selected.y >= e.at.y && this.selected.y < e.at.y + e.size) this.selected = null;
         for (const to of e.items) this.fx.pop(to, 0.18);
-        const scale = this.lastScale;
-        const x = this.cam.toScreenX((e.at.x + e.size / 2) * TILE) / scale;
-        const y = this.cam.toScreenY((e.at.y + e.size / 2) * TILE) / scale;
-        for (let i = 0; i < 4; i++) this.coins.push({ x: x + (i % 3) * 3 - 3, y: y - i * 2, t: -i * 0.06 });
+        this.payout(e.money, [{ x: (e.at.x + e.size / 2) * TILE, y: (e.at.y + e.size / 2) * TILE }], 4);
         break;
       }
       case "stored":
@@ -939,6 +934,30 @@ export class GameScene implements Scene {
       }
     }
     this.changed();
+  }
+
+  /**
+   * Sends `n` coins streaming to the counter from the world points `spots`
+   * (spread over them; from one spot, in a small cluster), shared among the
+   * currencies paid (`money` per era index), each drawn as its own coin.
+   * Nothing paid, no coins.
+   */
+  private payout(money: readonly number[], spots: readonly { x: number; y: number }[], n: number): void {
+    const eras = money.flatMap((m, e) => (m > 0 ? [e] : []));
+    if (eras.length === 0 || spots.length === 0) return;
+    const scale = this.lastScale;
+    const one = spots.length === 1;
+    for (let i = 0; i < n; i++) {
+      const p = spots[Math.floor((i * spots.length) / n)]!;
+      const x = this.cam.toScreenX(p.x) / scale + (one ? (i % 3) * 3 - 3 : 0);
+      const y = this.cam.toScreenY(p.y) / scale - (one ? i * 2 : 0);
+      this.coins.push({ x, y, t: -i * 0.06, era: eras[i % eras.length]! });
+    }
+  }
+
+  /** The era whose look and currency the bars show: during an era change, the old one until the flash. */
+  private shownEra(): number {
+    return this.eraChange ? this.eraChange.styleEra : this.world.era;
   }
 
   /** Repaints the ground around a bought plot: mist and edges change beyond it too. */
@@ -1353,7 +1372,7 @@ export class GameScene implements Scene {
     const w = this.world;
     const cat = w.cat;
     // During an era change the bars keep the old look until the flash.
-    const shownEra = this.eraChange ? this.eraChange.styleEra : w.era;
+    const shownEra = this.shownEra();
     const era = cat.eras[shownEra]!;
     const style = eraStyle(era.id);
     gfx.begin(fit.scale, fit.width, fit.height);
@@ -1452,7 +1471,8 @@ export class GameScene implements Scene {
       const e = k * k;
       const tx = this.counterAt.x;
       const ty = this.counterAt.y;
-      gfx.sprite(coin, c.x + (tx - c.x) * e - coin.width / 2, c.y + (ty - c.y) * e - coin.height / 2 - Math.sin(k * Math.PI) * 12);
+      const icon = coinIcon(cat.eras[c.era]!.id);
+      gfx.sprite(icon, c.x + (tx - c.x) * e - icon.width / 2, c.y + (ty - c.y) * e - icon.height / 2 - Math.sin(k * Math.PI) * 12);
     }
 
     if (this.eraChange) this.drawEraChange(gfx, style, this.eraChange);

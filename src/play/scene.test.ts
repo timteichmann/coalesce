@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { step, type GameEvent } from "../game/rules.ts";
+import { sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import { GameScene } from "./scene.ts";
 
@@ -207,6 +207,30 @@ describe("the currency counter", () => {
       ["shells", 42],
       ["tokens", 500],
     ]);
+  });
+
+  it("gets coins in the currency a sale paid, and lights up only for its own", () => {
+    const { scene, world, draw } = setup();
+    const inner = scene as unknown as { coins: { era: number }[]; counterFlash: number; apply(e: GameEvent): void };
+    draw();
+    // A Stone Age item sold in Fire & Clay pays shells, not the tokens the counter shows.
+    const stone = world.cat.itemId("stone:2")!;
+    world.setItem(64, 62, stone);
+    inner.apply(sell(world, { x: 64, y: 62 }));
+    expect(inner.coins.length).toBeGreaterThan(0);
+    expect(inner.coins.every((c) => c.era === 0)).toBe(true);
+    for (let i = 0; i < 60; i++) scene.update(1 / 60);
+    expect(inner.counterFlash).toBe(0);
+    // A Fire & Clay item pays tokens: the counter lights up.
+    world.setItem(64, 62, world.cat.itemId("clay:2")!);
+    inner.apply(sell(world, { x: 64, y: 62 }));
+    expect(inner.coins.every((c) => c.era === 1)).toBe(true);
+    let lit = false;
+    for (let i = 0; i < 60; i++) {
+      scene.update(1 / 60);
+      lit ||= inner.counterFlash > 0;
+    }
+    expect(lit).toBe(true);
   });
 });
 
