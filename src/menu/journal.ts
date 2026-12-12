@@ -187,7 +187,7 @@ export class Journal implements Overlay {
     const pw = g.width - 6;
     const ph = g.height - py - 3;
     framePanel(g, style, px, py, pw, ph);
-    g.text(t("Journal"), px + 8, py + 7, text);
+    g.text(t("Journal"), px + 8, py + 7, { ...text, width: pw / 2 - Math.min(pw - 90, 70) / 2 - 12 });
     style.skin.divider(g, px + pw / 2, py + 8, Math.min(pw - 90, 70));
     // Close button.
     this.head = [];
@@ -239,8 +239,9 @@ export class Journal implements Overlay {
 
       // Era header with progress.
       const sy = top + y - this.scroll;
-      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent });
-      g.text(`${found}/${chains.length * LEVELS}`, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      const progress = `${found}/${chains.length * LEVELS}`;
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent, width: innerW - 10 - g.measureText(progress) });
+      g.text(progress, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
       y += 13;
 
       // Chains: seven levels per row.
@@ -266,12 +267,14 @@ export class Journal implements Overlay {
 
       // Recipes found, in as many columns as fit.
       y += 4;
-      g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent });
       const hint = hintCost(world, era);
+      const hintLabel = hint ? t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) }) : "";
+      const hintW = hint ? g.measureText(hintLabel) + 12 : 0;
+      g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
       if (hint) {
         // A hint button at the right of the heading, with its price.
-        const label = t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) });
-        const bw = g.measureText(label) + 12;
+        const label = hintLabel;
+        const bw = hintW;
         const bx = left + innerW - bw - 1;
         const by = top + y - this.scroll - 3;
         const afford = canPay(world, hint);
@@ -315,8 +318,9 @@ export class Journal implements Overlay {
       if (chains.length === 0) continue;
       const given = chains.reduce((n, { i }) => n + world.research[i]!, 0);
       const sy = top + y - this.scroll;
-      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent });
-      g.text(t("{n} researched", { n: given }), left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      const count = t("{n} researched", { n: given });
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent, width: innerW - 10 - g.measureText(count) });
+      g.text(count, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
       y += 13;
       for (const { c, i } of chains) {
         const perk = c.perk!;
@@ -332,11 +336,11 @@ export class Journal implements Overlay {
         const h = PERK_H + (lines.length - 1) * 10;
         if (ry > top - h && ry < top + viewH) {
           this.cell(g, style, itemSprite(cat, id), found, left, ry + Math.floor((h - CELL) / 2));
-          lines.forEach((line, k) => g.text(line, tx, ry + 2 + k * 10, { ...text, alpha: n > 0 ? 1 : 0.7 }));
+          lines.forEach((line, k) => g.text(line, tx, ry + 2 + k * 10, { ...text, alpha: n > 0 ? 1 : 0.7, width: tw }));
           const sy = ry + 2 + lines.length * 10;
           const done = n > 0 ? t("{n} researched", { n }) : t("None yet");
-          g.text(done, tx, sy, { ...text, key: style.accent });
-          if (n > 0) g.text(percent(perkBonus(perk.step, n)), tx + g.measureText(done) + 6, sy, text);
+          g.text(done, tx, sy, { ...text, key: style.accent, width: tw });
+          if (n > 0) g.text(percent(perkBonus(perk.step, n)), tx + g.measureText(done) + 6, sy, { ...text, width: tw - g.measureText(done) - 6 });
         }
         const next = t("next {p}", { p: percent(perk.step / (n + 1)) });
         this.entries.push({ x: left, y: ry, w: innerW, h, label: found ? `${tr(cat.name[id]!)}: ${next}` : t("Not found yet"), item: found ? id : -1 });

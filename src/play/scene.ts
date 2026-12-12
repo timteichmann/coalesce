@@ -1084,7 +1084,7 @@ export class GameScene implements Scene {
     const scale = this.lastScale;
     for (const l of this.fx.labels) {
       const q = this.fx.labelNow(l);
-      const w = gfx.measureText(l.text) + 12;
+      const w = Math.min(gfx.width - 4, gfx.measureText(l.text) + 12);
       const cx = this.cam.toScreenX(l.x) / scale;
       const y = Math.round(this.cam.toScreenY(l.y) / scale - q.rise - 12);
       const x = Math.round(Math.max(2, Math.min(gfx.width - w - 2, cx - w / 2)));
@@ -1093,7 +1093,7 @@ export class GameScene implements Scene {
       gfx.rect(x + w - 3, y + 5, 1, 1, "A", q.alpha);
       gfx.rect(x + 2, y + 4, 1, 3, "z", q.alpha * 0.6);
       gfx.rect(x + w - 3, y + 4, 1, 3, "z", q.alpha * 0.6);
-      gfx.text(l.text, x + 6, y + 2, { key: "6", alpha: q.alpha });
+      gfx.text(l.text, x + 6, y + 2, { key: "6", alpha: q.alpha, width: w - 12 });
     }
   }
 
@@ -1884,8 +1884,8 @@ export class GameScene implements Scene {
       const x = Math.floor((gfx.width - tw) / 2);
       const y = Math.floor(gfx.height * 0.3);
       framePanel(gfx, style, x, y, tw, 32, a);
-      gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.accent, shadow: style.shadow, align: "center", alpha: a });
-      gfx.text(name, gfx.width / 2, y + 18, { key: style.text, shadow: style.shadow, align: "center", alpha: a });
+      gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.accent, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
+      gfx.text(name, gfx.width / 2, y + 18, { key: style.text, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
     }
   }
 

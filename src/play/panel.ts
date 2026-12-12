@@ -132,7 +132,7 @@ export function panelBar(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], 
   y += LINE;
   for (const b of blocks) {
     for (const line of b.text) {
-      g.text(line, tx, y + 1, { key: style.accent, shadow: style.shadow });
+      g.text(line, tx, y + 1, { key: style.accent, shadow: style.shadow, width: tw });
       y += LINE;
     }
     for (const line of b.rows) {
@@ -161,7 +161,7 @@ export function panelColumn(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[
   for (let i = spec.actions.length - 1; i >= 0; i--) {
     const a = spec.actions[i]!;
     if (a.run) s.button(a.label, a.run, { icon: a.icon, dim: a.dim });
-    else s.above(8, (y) => g.text(a.label, s.cx, y, { key: style.accent, shadow: style.shadow, align: "center" }));
+    else s.above(8, (y) => g.text(a.label, s.cx, y, { key: style.accent, shadow: style.shadow, align: "center", width: s.w }));
     const extra = a.extra;
     if (extra) s.above(extra.h, (y) => extra.draw(s.cx - Math.floor(Math.min(extra.w, s.w) / 2), y, Math.min(extra.w, s.w)));
   }

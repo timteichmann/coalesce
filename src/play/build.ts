@@ -20,7 +20,7 @@ import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, spa
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TAB_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, tabs, tickBox, tickBoxWidth, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TAB_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, tabs, textLines, tickBox, tickBoxWidth, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export type BuildEntry = Buyable;
@@ -197,7 +197,7 @@ export class BuildDrawer implements Overlay {
   private drawCards(g: Gfx, style: EraStyle, w: World, actions: DrawerActions): void {
     const text = { key: style.text, shadow: style.shadow };
     framePanel(g, style, this.x - 1, this.y, this.w + 2, this.h + 1);
-    g.text(t("Build"), this.x + 7, this.y + 7, text);
+    g.text(t("Build"), this.x + 7, this.y + 7, { ...text, width: this.w - 7 - CLOSE_SIZE - 8 });
     closeButton(g, style, this.x + this.w - 4, this.y + 3, this.hits, actions.close);
     style.skin.divider(g, this.x + Math.floor(this.w / 2), this.y + HEADER - 5, this.w - 2 * (CLOSE_SIZE + 8));
     // Tabs, then the era tick box: beside them when it fits, else below.
@@ -221,7 +221,7 @@ export class BuildDrawer implements Overlay {
     }
     const { left, top } = this.grid();
     if (this.entries.length === 0) {
-      g.text(t("Nothing to build here yet"), this.x + Math.floor(this.w / 2), top + 12, { ...text, align: "center", alpha: 0.7 });
+      textLines(g, t("Nothing to build here yet"), this.x + Math.floor(this.w / 2), top + 12, this.w - 12, { ...text, align: "center", alpha: 0.7 });
     }
     const viewBottom = this.y + this.h - 5;
     g.clip(this.x + 2, top, this.w - 4, viewBottom - top, () => {
@@ -275,9 +275,11 @@ export class BuildDrawer implements Overlay {
     const info: Hit[] = [];
     infoButton(g, style, x + CARD_W - INFO_SIZE - 2, y + 2, info, () => actions.info(e));
     if (y + 2 >= top && y + 2 + INFO_SIZE <= bottom) this.hits.push(...info);
-    const lines = wrap(g, name, CARD_W - 6);
-    lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
-    if (spawner?.start) g.text(placed ? t("On your land") : t("Free"), x + CARD_W / 2, y + 64, { key: style.text, shadow: style.shadow, align: "center" });
+    const room = CARD_W - 6;
+    const one = wrap(g, name, room).length === 1;
+    textLines(g, name, x + CARD_W / 2, y + 42 + (one ? 5 : 0), room, { key: style.text, shadow: style.shadow, align: "center" });
+    // A start spawner says where it is instead of a price: two lines if need be (it costs no items to fill the second).
+    if (spawner?.start) textLines(g, placed ? t("On your land") : t("Free"), x + CARD_W / 2, y + 64, room, { key: style.text, shadow: style.shadow, align: "center" });
     else price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[era]! >= cost, undefined, "center");
     if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + 74, "center");
     // A start spawner on the map has nothing to press.

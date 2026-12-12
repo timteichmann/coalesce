@@ -45,7 +45,17 @@ export interface TextOpts {
   align?: Align;
   font?: Font;
   alpha?: number;
+  /**
+   * Width of the box the text must fit in. Wider text is cut short with
+   * "..." so it never runs out of its box, and is noted in textOverflows
+   * so a test can find it (see tools/textfit.test.ts): give such text more
+   * room or wrap it instead.
+   */
+  width?: number;
 }
+
+/** Text that didn't fit its box (see TextOpts.width), noted for tests; cleared by whoever reads it. */
+export const textOverflows: { text: string; width: number; needed: number }[] = [];
 
 export type PanelStyle = "plain" | "raised" | "inset";
 
@@ -161,8 +171,15 @@ export class Gfx {
   /** One line of text; `y` is the top of the line. Returns its width. */
   text(str: string, x: number, y: number, opts: TextOpts = {}): number {
     const font = opts.font ?? REGULAR;
-    const w = font.measure(str);
+    let w = font.measure(str);
     if (w === 0) return 0;
+    if (opts.width !== undefined && w > opts.width) {
+      if (textOverflows.length < 100) textOverflows.push({ text: str, width: opts.width, needed: w });
+      let s = str;
+      while (s.length > 1 && font.measure(`${s.trimEnd()}...`) > opts.width) s = s.slice(0, -1);
+      str = `${s.trimEnd()}...`;
+      w = font.measure(str);
+    }
     const left = opts.align === "center" ? x - Math.floor(w / 2) : opts.align === "right" ? x - w : x;
     this.image(font.image(str, opts.key ?? "6", opts.shadow), left, y, opts.alpha ?? 1);
     return w;

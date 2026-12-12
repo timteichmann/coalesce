@@ -238,14 +238,14 @@ export class InfoCard implements Overlay {
     slot(g, style, x + PAD, y + PAD, PICTURE, PICTURE);
     fitSprite(g, infoSprite(w, s), x + PAD + 2, y + PAD + 2, PICTURE - 4, PICTURE - 4, 2);
     const title = wrap(g, info.title, cw - PAD * 2 - PICTURE - 30, undefined, 2);
-    title.forEach((l, i) => g.text(l, x + PAD + PICTURE + 6, y + PAD + 4 + i * LINE, { key: style.text, shadow: style.shadow }));
+    title.forEach((l, i) => g.text(l, x + PAD + PICTURE + 6, y + PAD + 4 + i * LINE, { key: style.text, shadow: style.shadow, width: cw - PAD * 2 - PICTURE - 30 }));
     closeButton(g, style, x + cw - 4, y + 4, this.hits, () => (this.subject = null));
     const top = y + head;
     const viewH = y + ch - PAD - top;
     this.scroller.setRange(lines.length * LINE, viewH);
     const scroll = Math.round(this.scroller.pos);
     g.clip(x + 2, top, cw - 4, viewH, () => {
-      lines.forEach((l, i) => g.text(l, x + PAD, top + i * LINE - scroll, { key: style.accent, shadow: style.shadow }));
+      lines.forEach((l, i) => g.text(l, x + PAD, top + i * LINE - scroll, { key: style.accent, shadow: style.shadow, width: textW }));
     });
   }
 }

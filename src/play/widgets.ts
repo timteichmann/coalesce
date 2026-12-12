@@ -8,7 +8,7 @@
 
 import type { Font } from "../engine/font.ts";
 import { REGULAR, SMALL } from "../engine/font.ts";
-import type { Gfx } from "../engine/gfx.ts";
+import type { Gfx, TextOpts } from "../engine/gfx.ts";
 import { darker } from "../engine/palette.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { CLOSE, INFO } from "../art/icons.ts";
@@ -287,6 +287,18 @@ export function wrap(g: Gfx, text: string, width: number, font: Font = REGULAR, 
   return kept;
 }
 
+/**
+ * Text wrapped into at most `max` lines no wider than `width`, drawn from
+ * `y` down, LINE apart, each line held to the box (see TextOpts.width).
+ * With `opts.align` "center", `x` is the middle of the box. Returns the
+ * number of lines.
+ */
+export function textLines(g: Gfx, text: string, x: number, y: number, width: number, opts: TextOpts, max = 2): number {
+  const lines = wrap(g, text, width, opts.font ?? REGULAR, max);
+  lines.forEach((line, i) => g.text(line, x, y + i * LINE, { ...opts, width }));
+  return lines.length;
+}
+
 /** Text cut short with "..." to fit `width`. (The small font has digits only, so long words can't shrink instead.) */
 export function clip(g: Gfx, text: string, width: number, font: Font = REGULAR): string {
   if (g.measureText(text, font) <= width) return text;
@@ -334,7 +346,7 @@ export class Stack {
     const room = Math.max(1, Math.min(max, Math.floor((this.bottom - this.y + 3) / LINE)));
     const opts = { key: accent ? this.style.accent : this.style.text, shadow: this.style.shadow, align: "center" as const };
     for (const line of wrap(this.g, str, this.w, REGULAR, room)) {
-      this.g.text(line, this.cx, this.y, opts);
+      this.g.text(line, this.cx, this.y, { ...opts, width: this.w });
       this.y += LINE;
     }
   }

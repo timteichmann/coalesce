@@ -178,11 +178,11 @@ export class Menu implements Overlay {
     let y = Math.floor((g.height - h) / 2);
     framePanel(g, style, x, y, w, h);
     const text = { key: style.text, shadow: style.shadow, align: "center" as const };
-    g.text(this.title(), x + w / 2, y + 7, text);
+    g.text(this.title(), x + w / 2, y + 7, { ...text, width: w - 12 });
     style.skin.divider(g, x + w / 2, y + 16, Math.min(w - 24, 90));
     y += 24;
     for (const line of lines) {
-      g.text(line, x + w / 2, y, { ...text, key: style.accent });
+      g.text(line, x + w / 2, y, { ...text, key: style.accent, width: w - 8 });
       y += 10;
     }
     for (const [label, value, coin] of rows) {
@@ -191,15 +191,16 @@ export class Menu implements Overlay {
         g.sprite(coin, lx, y + 3 - Math.floor(coin.height / 2));
         lx += coin.width + 3;
       }
-      g.text(label, lx, y, { ...text, align: "left" });
-      g.text(value, x + w - 10, y, { ...text, key: style.accent, align: "right" });
+      const vw = g.measureText(value);
+      g.text(label, lx, y, { ...text, align: "left", width: x + w - 10 - vw - 6 - lx });
+      g.text(value, x + w - 10, y, { ...text, key: style.accent, align: "right", width: w - 20 });
       y += 10;
     }
     if (texts > 0) y += 4;
     for (const it of items) {
       const bx = x + Math.floor((w - BUTTON_W) / 2);
       buttonPanel(g, style, bx, y, BUTTON_W, BUTTON_H);
-      g.text(it.label, bx + BUTTON_W / 2, y + 6, text);
+      g.text(it.label, bx + BUTTON_W / 2, y + 6, { ...text, width: BUTTON_W - 8 });
       this.buttons.push({ x: bx, y, w: BUTTON_W, h: BUTTON_H, run: it.run });
       y += BUTTON_H + GAP;
     }

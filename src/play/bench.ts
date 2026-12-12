@@ -150,7 +150,7 @@ export class BenchPicker implements Overlay {
     const ph = Math.min(g.height - 8, HEADER + merges.length * ROW + 8);
     const py = Math.max(4, Math.floor((g.height - ph) / 2));
     framePanel(g, style, px, py, pw, ph);
-    g.text(t("Workbench makes"), px + 8, py + 7, text);
+    g.text(t("Workbench makes"), px + 8, py + 7, { ...text, width: pw - 8 - CLOSE_SIZE - 8 });
     this.head = [];
     closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.machine = -1));
     style.skin.divider(g, px + Math.floor(pw / 2), py + HEADER - 6, pw - 2 * (CLOSE_SIZE + 10));
@@ -170,7 +170,7 @@ export class BenchPicker implements Overlay {
         g.panel(px + 6, y + 1, pw - 12, ROW - 2, chosen ? style.accent : style.panel, "raised");
         const left = px + 10;
         if (a < 0) {
-          g.text(t("Nothing"), left + 2, y + 8, text);
+          g.text(t("Nothing"), left + 2, y + 8, { ...text, width: pw - 20 });
           return;
         }
         const out = w.cat.merge(a, b);
