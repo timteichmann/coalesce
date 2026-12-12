@@ -965,8 +965,8 @@ export class GameScene implements Scene {
       p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
       if (m.output >= 0) p.sprite(itemSprite(w.cat, m.output), x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, "normal", 1, scale * 0.7 * kind.size);
     }
-    // A camp's bar shows its energy; another machine's, the run in progress.
-    const fill = kind.camp > 0 ? Math.min(1, m.energy / kind.camp) : m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
+    // An energy store's bar shows its energy; another machine's, the run in progress.
+    const fill = kind.store > 0 ? Math.min(1, m.energy / kind.store) : m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
     p.rect(x + 2, y + span - 1, span - 4, 2, "0", 0.8);
     if (fill > 0) p.rect(x + 2, y + span - 1, (span - 4) * fill, 2, fill >= 1 ? "6" : "z");
   }
@@ -1199,7 +1199,7 @@ export class GameScene implements Scene {
     const text = { key: style.text, shadow: style.shadow };
     fitSprite(gfx, machineSprite(cat, m.kind) ?? platformSprite(), 6, py + 8, 32, 32);
     const tx = 45;
-    if (kind.camp > 0) return this.drawCampPanel(gfx, style, index, py, right);
+    if (kind.store > 0) return this.drawStorePanel(gfx, style, index, py, right);
     const status = machineStatus(w, index);
     const label =
       status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "noEnergy" ? t("Needs energy") : status === "working" ? t("Working") : t("No room");
@@ -1234,8 +1234,8 @@ export class GameScene implements Scene {
     }
   }
 
-  /** A selected camp: its energy, and the food it takes (each food chain's first item). */
-  private drawCampPanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
+  /** A selected energy store: its energy, and the fuel it takes (each fuel chain's first item). */
+  private drawStorePanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
     const w = this.world;
     const cat = w.cat;
     const m = w.machines[index]!;
@@ -1246,7 +1246,7 @@ export class GameScene implements Scene {
     const iy = py + 19;
     let x = tx;
     for (const c of cat.chains) {
-      if (cat.food[c.first]! <= 0 || x + 20 > right - 50) continue;
+      if (cat.fuel[c.first]! <= 0 || x + 20 > right - 50) continue;
       slot(gfx, style, x, iy, 20, 20);
       gfx.sprite(itemSprite(cat, c.first), x + 2, iy + 2);
       x += 22;
@@ -1254,7 +1254,7 @@ export class GameScene implements Scene {
     const gx = x + 4;
     const label = t("Energy {n}", { n: m.energy });
     gfx.text(clip(gfx, label, right - gx), gx, iy + 2, text);
-    meter(gfx, gx, iy + 13, Math.min(right - gx, 44), 5, Math.min(1, m.energy / kind.camp), m.energy > 0 ? "A" : "s");
+    meter(gfx, gx, iy + 13, Math.min(right - gx, 44), 5, Math.min(1, m.energy / kind.store), m.energy > 0 ? "A" : "s");
   }
 
   /** A selected container: what it holds and how full it is, selling all of it, and its next upgrade. */

@@ -45,10 +45,10 @@ export interface MachineKind {
   /** Item id that must be discovered before it can be bought, or -1. */
   readonly unlock: number;
   readonly size: number;
-  /** Energy used per run, from a camp touching it; 0 if it needs none. */
+  /** Energy used per run, from an energy store touching it; 0 if it needs none. */
   readonly energy: number;
-  /** For a camp: the energy it fills up to; 0 for any other machine. */
-  readonly camp: number;
+  /** For an energy store: the energy it fills up to; 0 for any other machine. */
+  readonly store: number;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
 }
@@ -113,8 +113,8 @@ export interface Catalog {
   readonly chains: readonly ChainInfo[];
   /** Per item id: its chain's index in `chains`. */
   readonly chain: readonly number[];
-  /** Per item id: energy it gives a camp, or 0 if it isn't food. */
-  readonly food: readonly number[];
+  /** Per item id: energy it gives an energy store, or 0 if it isn't fuel. */
+  readonly fuel: readonly number[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
   machineId(key: string): number | undefined;
@@ -189,13 +189,13 @@ export function compile(eras: readonly EraDef[]): Catalog {
       return { item: item(c.item, where), count: c.count };
     });
 
-  const food = key.map(() => 0);
+  const fuel = key.map(() => 0);
   for (const e of eras) {
-    for (const f of e.food ?? []) {
+    for (const f of e.fuel ?? []) {
       const first = ids.get(`${f.chain}:0`);
-      if (first === undefined) throw new Error(`era "${e.id}" food: unknown chain "${f.chain}"`);
-      if (!(f.energy > 0)) throw new Error(`era "${e.id}" food "${f.chain}": energy must be > 0`);
-      for (let l = 0; l < LEVELS; l++) food[first + l] = f.energy * 2 ** l;
+      if (first === undefined) throw new Error(`era "${e.id}" fuel: unknown chain "${f.chain}"`);
+      if (!(f.energy > 0)) throw new Error(`era "${e.id}" fuel "${f.chain}": energy must be > 0`);
+      for (let l = 0; l < LEVELS; l++) fuel[first + l] = f.energy * 2 ** l;
     }
   }
 
@@ -254,10 +254,10 @@ export function compile(eras: readonly EraDef[]): Catalog {
     for (const m of e.machines ?? []) {
       const where = `machine "${m.id}"`;
       if (machineIds.has(m.id)) throw new Error(`${where} defined twice`);
-      const camp = m.camp?.capacity ?? 0;
-      if (m.camp) {
-        if (!(camp > 0)) throw new Error(`${where}: a camp needs capacity > 0`);
-        if (m.workbench || m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: a camp has no inputs, output or energy use`);
+      const store = m.store?.capacity ?? 0;
+      if (m.store) {
+        if (!(store > 0)) throw new Error(`${where}: an energy store needs capacity > 0`);
+        if (m.workbench || m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: an energy store has no inputs, output or energy use`);
       } else if (!(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
       if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
@@ -272,7 +272,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       });
       const workbench = m.workbench === true;
       if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
-      if (!workbench && !m.camp && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (!workbench && !m.store && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.output === undefined ? -1 : item(m.output, where);
       // The frontier rule: by default a machine opens once the level above its output has been made.
       let unlock = -1;
@@ -292,7 +292,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         unlock,
         size,
         energy,
-        camp,
+        store,
         items: costs(m.items, where),
       });
     }
@@ -372,7 +372,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     recipes: recipeList,
     chains,
     chain,
-    food,
+    fuel,
     start,
     starts,
     fromGoal,

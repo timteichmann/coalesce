@@ -88,8 +88,8 @@ export interface IngredientDef {
  * own), a merger otherwise (it turns its inputs into the output). Either
  * way it drops what it makes onto a free tile next to it. A workbench has
  * neither inputs nor output of its own: the player sets it to a merge they
- * have already made by hand. A camp makes nothing: it turns food into
- * energy for the machines touching it.
+ * have already made by hand. An energy store (e.g. a camp) makes nothing:
+ * it turns fuel into energy for the machines touching it.
  */
 export interface MachineDef {
   readonly id: string;
@@ -100,12 +100,12 @@ export interface MachineDef {
   readonly output?: string;
   /** Settable to any merge already made by hand; holds inputs for one run only. */
   readonly workbench?: boolean;
-  /** Seconds per run; none for a camp. */
+  /** Seconds per run; none for an energy store. */
   readonly time?: number;
-  /** Energy used per run, taken from a camp touching it; 0 (none) by default. */
+  /** Energy used per run, taken from an energy store touching it; 0 (none) by default. */
   readonly energy?: number;
-  /** Makes it a camp: it takes in food from next to it and holds its energy for the machines touching it. */
-  readonly camp?: CampDef;
+  /** Makes it an energy store: it takes in fuel from next to it and holds its energy for the machines touching it. */
+  readonly store?: StoreDef;
   /** Price of the first one, in its era's currency. */
   readonly price: number;
   /** Item the player must have made to buy it; by default the level above its output (the frontier rule), none for a workbench. */
@@ -116,14 +116,14 @@ export interface MachineDef {
   readonly items?: readonly IngredientDef[];
 }
 
-/** A camp: workers fed with food, giving energy to the machines touching it. */
-export interface CampDef {
-  /** It takes in food until it holds this much energy. */
+/** An energy store (a camp, later e.g. a boiler): fed with fuel, giving energy to the machines touching it. */
+export interface StoreDef {
+  /** It takes in fuel until it holds this much energy. */
   readonly capacity: number;
 }
 
-/** A chain whose items are food: level 0 gives `energy`, each level up twice as much. */
-export interface FoodDef {
+/** A chain whose items are fuel (food, later e.g. coal): level 0 gives `energy`, each level up twice as much. */
+export interface FuelDef {
   readonly chain: string;
   readonly energy: number;
 }
@@ -167,8 +167,8 @@ export interface EraDef {
   readonly goal?: string;
   /** Chain whose items land plots cost from this era on (see rules.ts plotItems). */
   readonly land?: string;
-  /** Chains whose items feed camps. */
-  readonly food?: readonly FoodDef[];
+  /** Chains whose items fuel energy stores. */
+  readonly fuel?: readonly FuelDef[];
   /** Shells (or this era's currency) for one level-1 item; level-0 items sell for nothing. */
   readonly baseValue: number;
 }

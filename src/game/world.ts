@@ -66,7 +66,7 @@ export interface Machine {
   progress: number;
   /** The done run makes a second item (the double perk), to put away after the first. Not saved. */
   extra: boolean;
-  /** A camp's stored energy, given to the machines touching it; 0 for other machines. */
+  /** An energy store's stored energy, given to the machines touching it; 0 for other machines. */
   energy: number;
 }
 
@@ -217,8 +217,8 @@ export class World {
       }
       machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * machine.runs));
       machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.workTicks[kind]!);
-      // A camp may hold more than it fills up to: the last food taken in may overshoot.
-      machine.energy = k.camp > 0 ? m.energy : 0;
+      // An energy store may hold more than it fills up to: the last fuel taken in may overshoot.
+      machine.energy = k.store > 0 ? m.energy : 0;
     }
     for (const c of s.containers) {
       const kind = cat.containerId(c.kind);

@@ -31,7 +31,7 @@ export const TEST_ERAS: readonly EraDef[] = [
       { id: "digger", name: msg("Digger"), inputs: [], output: "rock:0", time: 1, price: 5 },
       { id: "press", name: msg("Press"), inputs: [{ item: "rock:1", count: 2 }, { item: "wood:1", count: 1 }], output: "tool:0", time: 2, price: 10, size: 2 },
       { id: "bench", name: msg("Bench"), inputs: [], workbench: true, time: 4, price: 3, unlock: "rock:1" },
-      { id: "camp", name: msg("Camp"), inputs: [], camp: { capacity: 4 }, price: 1 },
+      { id: "camp", name: msg("Camp"), inputs: [], store: { capacity: 4 }, price: 1 },
       {
         id: "eater",
         name: msg("Eater"),
@@ -45,7 +45,7 @@ export const TEST_ERAS: readonly EraDef[] = [
       },
     ],
     land: "wood",
-    food: [{ chain: "rock", energy: 1 }],
+    fuel: [{ chain: "rock", energy: 1 }],
     containers: [{ id: "box", name: msg("Box"), price: 4, capacity: 2, upgrades: 2, upgradePrice: 6 }],
     start: ["pile"],
     goal: "tool:2",

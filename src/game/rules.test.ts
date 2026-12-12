@@ -751,11 +751,11 @@ describe("energy", () => {
     expect(machineStatus(w, 0)).toBe("noEnergy");
   });
 
-  it("feeds a camp food lying next to it, but nothing else, until it is full", () => {
+  it("feeds a camp fuel lying next to it, but nothing else, until it is full", () => {
     const w = setup(0);
     // Left of the camp is the eater; below, above and right of it are free.
     w.setItem(mid + 2, mid + 2, id("rock:1")); // 2 energy
-    w.setItem(mid + 3, mid + 1, id("wood:1")); // not food
+    w.setItem(mid + 3, mid + 1, id("wood:1")); // not fuel
     w.setItem(mid + 2, mid, id("rock:2")); // 4 energy
     run(w, PULL_TICKS * 4);
     expect(w.itemAt(mid + 3, mid + 1)).toBe(id("wood:1"));
@@ -763,7 +763,7 @@ describe("energy", () => {
     expect(w.itemAt(mid + 2, mid)).toBe(-1);
   });
 
-  it("takes food dropped on it by hand, and refuses what isn't food", () => {
+  it("takes fuel dropped on it by hand, and refuses what isn't fuel", () => {
     const w = setup(0);
     w.setItem(mid, mid + 3, id("rock:2"));
     w.setItem(mid + 1, mid + 3, id("wood:2"));
@@ -772,7 +772,7 @@ describe("energy", () => {
     expect(w.machines[1]!.energy).toBe(4);
   });
 
-  it("is handed food straight from a machine beside it", () => {
+  it("is handed fuel straight from a machine beside it", () => {
     const w = world();
     w.currencies[0] = 100;
     w.discover(id("rock:1"));

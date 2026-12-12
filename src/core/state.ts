@@ -30,7 +30,7 @@ export interface SavedMachine {
   buffer: number[];
   /** Ticks into the current run; -1 when waiting for inputs. */
   progress: number;
-  /** A camp's stored energy; 0 for other machines. */
+  /** An energy store's stored energy; 0 for other machines. */
   energy: number;
 }
 

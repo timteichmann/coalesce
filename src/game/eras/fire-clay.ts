@@ -144,8 +144,8 @@ export const FIRE_CLAY: EraDef = {
     { id: "greenhill", name: msg("Green hill"), spawns: [{ item: "ore:0", weight: 1 }], stock: 8, refill: 4 },
   ],
   machines: [
-    // Workers' camp: takes in food from next to it; every machine touching it draws its energy from it. [proposal: numbers]
-    { id: "camp", name: msg("Camp"), inputs: [], camp: { capacity: 40 }, price: 15, items: [{ item: "shelter:1", count: 1 }] },
+    // Workers' camp, the energy store of this era: takes in food (fuel) from next to it; every machine touching it draws its energy from it. [proposal: numbers]
+    { id: "camp", name: msg("Camp"), inputs: [], store: { capacity: 40 }, price: 15, items: [{ item: "shelter:1", count: 1 }] },
     {
       id: "workbench",
       name: msg("Workbench"),
@@ -275,8 +275,8 @@ export const FIRE_CLAY: EraDef = {
       items: [{ item: "tools:4", count: 1 }, { item: "brick:0", count: 1 }],
     },
   ],
-  // Food for camps: energy of level 0, doubling per level. [proposal: numbers]
-  food: [
+  // Fuel: food for camps, energy of level 0, doubling per level. [proposal: numbers]
+  fuel: [
     { chain: "berries", energy: 4 },
     { chain: "herbs", energy: 6 },
     { chain: "bread", energy: 8 },

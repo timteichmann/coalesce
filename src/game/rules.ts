@@ -115,36 +115,36 @@ function machineDropOrigin(w: World, index: number, from: At, to: At): At {
 /** The input slot of a machine that takes an item and has room for it, or -1. */
 function room(w: World, index: number, item: number): number {
   const m = w.machines[index]!;
-  // A camp takes any food while it isn't full.
-  const camp = w.cat.machines[m.kind]!.camp;
-  if (camp > 0) return w.cat.food[item]! > 0 && m.energy < camp ? 0 : -1;
+  // An energy store takes any fuel while it isn't full.
+  const cap = w.cat.machines[m.kind]!.store;
+  if (cap > 0) return w.cat.fuel[item]! > 0 && m.energy < cap ? 0 : -1;
   const slot = m.inputs.indexOf(item);
   return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
 }
 
-/** Puts an item into a machine's input slot from room(); a camp turns food into energy. */
+/** Puts an item into a machine's input slot from room(); an energy store turns fuel into energy. */
 function put(w: World, index: number, slot: number, item: number): void {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.camp > 0) m.energy += w.cat.food[item]!;
+  if (w.cat.machines[m.kind]!.store > 0) m.energy += w.cat.fuel[item]!;
   else m.buffer[slot]!++;
 }
 
-/** Whether a machine reaches for inputs: it has room for some, or it is a camp that isn't full. */
+/** Whether a machine reaches for inputs: it has room for some, or it is an energy store that isn't full. */
 function wantsInput(w: World, index: number): boolean {
   const m = w.machines[index]!;
-  const camp = w.cat.machines[m.kind]!.camp;
-  if (camp > 0) return m.energy < camp;
+  const cap = w.cat.machines[m.kind]!.store;
+  if (cap > 0) return m.energy < cap;
   return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
 }
 
-/** The first energy source (a camp) straight next to a machine holding at least `energy`, or -1. */
-function energySource(w: World, index: number, energy: number): number {
+/** The first energy store straight next to a machine holding at least `energy`, or -1. */
+function energyStore(w: World, index: number, energy: number): number {
   const m = w.machines[index]!;
   const size = w.cat.machines[m.kind]!.size;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
     const c = w.machineAt(t.x, t.y);
-    if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.camp > 0 && w.machines[c]!.energy >= energy) return c;
+    if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.store > 0 && w.machines[c]!.energy >= energy) return c;
   }
   return -1;
 }
@@ -621,7 +621,7 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   return { kind: "bench", machine: index, output: m.output };
 }
 
-/** What a machine is doing: unset (a workbench, or a camp), waiting for inputs, noEnergy (inputs there, no energy source touching it with enough), working, or done with no free tile for its output. */
+/** What a machine is doing: unset (a workbench, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store touching it with enough), working, or done with no free tile for its output. */
 export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "blocked";
 
 export function machineStatus(w: World, index: number): MachineStatus {
@@ -679,9 +679,9 @@ function work(w: World, index: number): GameEvent | null {
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
     if (!hasInputs(m)) return null;
-    // A run takes its energy from an energy source touching the machine.
+    // A run takes its energy from an energy store touching the machine.
     if (kind.energy > 0) {
-      const source = energySource(w, index, kind.energy);
+      const source = energyStore(w, index, kind.energy);
       if (source < 0) return null;
       w.machines[source]!.energy -= kind.energy;
     }
