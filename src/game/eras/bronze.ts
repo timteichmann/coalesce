@@ -104,7 +104,7 @@ export const BRONZE: EraDef = {
     { a: "tin:3", b: "arms:2", out: "spawner:tinmine" },
     { a: "oak:3", b: "tools:0", out: "spawner:oakgrove" },
     { a: "flax:2", b: "arms:1", out: "spawner:flaxfield" },
-    { a: "olive:1", b: "grain:4", out: "spawner:terrace" },
+    { a: "oak:2", b: "grain:4", out: "spawner:terrace" },
     { a: "honey:2", b: "reed:3", out: "spawner:hives" },
     { a: "gold:2", b: "pottery:1", out: "spawner:goldpan" },
     { a: "water:4", b: "arms:3", out: "spawner:bog" },
@@ -112,14 +112,7 @@ export const BRONZE: EraDef = {
   spawners: [
     { id: "smelter", name: msg("Smelter"), spawns: [{ item: "copper:0", weight: 70 }, { item: "ash:0", weight: 30 }], stock: 8, refill: 3 },
     { id: "tinstream", name: msg("Tin stream"), spawns: [{ item: "tin:0", weight: 75 }, { item: "gold:0", weight: 25 }], stock: 8, refill: 3 },
-    // Olives come from here too until the Olive terrace: its plan needs an olive sprig.
-    {
-      id: "oakwood",
-      name: msg("Oak wood"),
-      spawns: [{ item: "oak:0", weight: 40 }, { item: "flax:0", weight: 25 }, { item: "olive:0", weight: 20 }, { item: "honey:0", weight: 15 }],
-      stock: 8,
-      refill: 3,
-    },
+    { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 50 }, { item: "flax:0", weight: 30 }, { item: "honey:0", weight: 20 }], stock: 8, refill: 3 },
     { id: "coppermine", name: msg("Copper mine"), plan: msg("Copper mine plan"), spawns: [{ item: "copper:0", weight: 60 }, { item: "copper:1", weight: 40 }], stock: 10, refill: 2 },
     { id: "tinmine", name: msg("Tin mine"), plan: msg("Tin mine plan"), spawns: [{ item: "tin:0", weight: 60 }, { item: "tin:1", weight: 40 }], stock: 10, refill: 2 },
     { id: "oakgrove", name: msg("Oak grove"), plan: msg("Oak grove plan"), spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }], stock: 10, refill: 2 },
