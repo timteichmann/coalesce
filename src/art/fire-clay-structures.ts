@@ -6,7 +6,7 @@
 // as their footprint: 16 × 16 for one tile, 32 × 32 for 2 × 2.
 
 import { art } from "./fire-clay.ts";
-import { ASH, BRICK, CHARCOAL, CLAY, FIBRE, FIRE, GRAIN, MALACHITE, POTTERY, SALT, STONE, WATER, WOOD } from "./materials.ts";
+import { ASH, BRICK, CHARCOAL, CLAY, FIBRE, FIRE, GRAIN, MALACHITE, POTTERY, SALT, STONE, STRAW, WATER, WOOD } from "./materials.ts";
 import type { ItemArt } from "./stone-age.ts";
 
 export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
@@ -133,6 +133,29 @@ export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%&&%%%%.
     %%&&%%%%%%%%%%%%
     %%%%%%&&%%%%&&%%
+    `,
+  ),
+};
+
+/** Containers: a big terracotta storage jar with a wooden lid and a rope band. */
+export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
+  jar: art(
+    [POTTERY, WOOD, STRAW],
+    `
+    ......&&&&......
+    ....&&&&&&&&....
+    .....%%%%%%.....
+    ....%%%%%%%%....
+    ..%%%%%%%%%%%%..
+    .%%%%%%%%%%%%%%.
+    %%%%%%%%%%%%%%%%
+    %@@@@@@@@@@@@@@%
+    %%%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%%.
+    .%%%%%%%%%%%%%%.
+    ..%%%%%%%%%%%%..
+    ...%%%%%%%%%%...
+    .....%%%%%%.....
     `,
   ),
 };

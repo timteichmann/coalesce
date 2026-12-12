@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Interface icons, hand-pixelled in palette keys: the buttons of the top
+// bar and the build drawer, arrows for recipes and upgrades, and a small
+// coin per era for prices. Light falls from the top left, as on the items.
+
+import { sprite, type Sprite } from "../engine/sprites.ts";
+
+/** The journal: a red leather book with a gold emblem and pale pages. */
+export const BOOK = sprite("icon:book", [
+  ".0000000000.",
+  "0oqrrrrrrrs0",
+  "0oqsssssssr0",
+  "0oqsrAzArsr0",
+  "0oqsrzBzrsr0",
+  "0oqsrAzArsr0",
+  "0oqsssssssr0",
+  "0oqrrrrrrrq0",
+  "0oqqqqqqqqq0",
+  "0o666666665.",
+  ".0000000000.",
+]);
+
+/** The view lock, shut: brass body, steel shackle. */
+export const LOCK_SHUT = sprite("icon:lock-shut", [
+  "..........",
+  "..........",
+  "..0000....",
+  ".035530...",
+  ".04..40...",
+  ".04..40...",
+  "0000000000",
+  "0zAAAAAAz0",
+  "0zAA00AAy0",
+  "0zAA00Azy0",
+  "0zAAA0Azy0",
+  "0yzzzzzyx0",
+  "0000000000",
+  "..........",
+]);
+
+/** The view lock, open: the shackle lifted, its left leg free. */
+export const LOCK_OPEN = sprite("icon:lock-open", [
+  "..0000....",
+  ".035530...",
+  ".04..40...",
+  ".04..40...",
+  ".00..40...",
+  ".....40...",
+  "0000000000",
+  "0zAAAAAAz0",
+  "0zAA00AAy0",
+  "0zAA00Azy0",
+  "0zAAA0Azy0",
+  "0yzzzzzyx0",
+  "0000000000",
+  "..........",
+]);
+
+/** The menu: three pale bars. */
+export const MENU = sprite("icon:menu", [
+  ".0000000000.",
+  "066666666650",
+  "044444444430",
+  ".0000000000.",
+  ".0000000000.",
+  "066666666650",
+  "044444444430",
+  ".0000000000.",
+  ".0000000000.",
+  "066666666650",
+  "044444444430",
+  ".0000000000.",
+]);
+
+/** Building: a stone hammer on a wooden haft. */
+export const HAMMER = sprite("icon:hammer", [
+  ".00000000000.",
+  "0fffeeeeeddc0",
+  "0eeeddddccbb0",
+  "0ddcccbbbbaa0",
+  ".00000ml0000.",
+  ".....0ml0....",
+  ".....0lk0....",
+  ".....0lk0....",
+  ".....0lk0....",
+  ".....0kj0....",
+  ".....0kj0....",
+  ".....0ji0....",
+  "......00.....",
+]);
+
+/** Closing a drawer or overlay. */
+export const CLOSE = sprite("icon:close", [
+  "00.....00",
+  "060...060",
+  ".060.060.",
+  "..06060..",
+  "...060...",
+  "..06040..",
+  ".060.040.",
+  "060...040",
+  "00.....00",
+]);
+
+const UP_ROWS = [
+  "...0...",
+  "..060..",
+  ".06660.",
+  "0666660",
+  "0006000",
+  "..060..",
+  "..050..",
+  "..000..",
+];
+
+/** An upgrade: a pale arrow pointing up. */
+export const UP = sprite("icon:up", UP_ROWS);
+
+/** What goes in and what comes out: the up arrow turned to point right. */
+export const ARROW = sprite(
+  "icon:arrow",
+  UP_ROWS[0]!.split("").map((_, x) => UP_ROWS.map((row) => row[x]!).reverse().join("")),
+);
+
+/** Stone Age shells: a pink scallop. */
+const SHELL = sprite("icon:coin-shell", [
+  "...000...",
+  "..0utu0..",
+  ".0tutut0.",
+  "0stututs0",
+  "0stututs0",
+  ".0sssss0.",
+  "..0rsr0..",
+  "...000...",
+]);
+
+/** Fire & Clay tokens: a fired clay disc with a stamped mark. */
+const TOKEN = sprite("icon:coin-token", [
+  "..0000..",
+  ".0mllk0.",
+  "0mlkkkj0",
+  "0lkiikj0",
+  "0lkiikj0",
+  "0kkkkji0",
+  ".0jjji0.",
+  "..0000..",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN };
+
+/** The small coin of an era's currency, for prices and the counter. */
+export function coinIcon(eraId: string): Sprite {
+  return COINS[eraId] ?? SHELL;
+}

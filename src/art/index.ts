@@ -7,7 +7,7 @@ import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
-import { MACHINE_ART } from "./fire-clay-structures.ts";
+import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
 import { STONE_AGE_ART, type ItemArt } from "./stone-age.ts";
 
@@ -21,6 +21,7 @@ function make(name: string, art: ItemArt): Sprite {
 const items = new Map<number, Sprite>();
 const spawners = new Map<number, Sprite | null>();
 const machines = new Map<number, Sprite | null>();
+const containers = new Map<number, Sprite>();
 let platform: Sprite | null = null;
 
 /** The sprite of an item. */
@@ -54,6 +55,19 @@ export function machineSprite(cat: Catalog, kind: number): Sprite | null {
     machines.set(kind, art ? make(`machine:${key}`, art) : null);
   }
   return machines.get(kind)!;
+}
+
+/** A container's sprite. */
+export function containerSprite(cat: Catalog, kind: number): Sprite {
+  let s = containers.get(kind);
+  if (!s) {
+    const key = cat.containers[kind]!.key;
+    const art = CONTAINER_ART[key];
+    if (!art) throw new Error(`no art for container "${key}"`);
+    s = make(`container:${key}`, art);
+    containers.set(kind, s);
+  }
+  return s;
 }
 
 export function platformSprite(): Sprite {
