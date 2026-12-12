@@ -11,12 +11,12 @@ import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
-import { ARROW, CLOSE } from "../art/icons.ts";
+import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { clip, iconButton, slot, type Hit } from "./widgets.ts";
+import { CLOSE_SIZE, clip, closeButton, slot, type Hit } from "./widgets.ts";
 
 const ROW = 24;
-const HEADER = 22;
+const HEADER = 26;
 const SLOP = 3;
 
 interface Row {
@@ -115,9 +115,9 @@ export class BenchPicker {
     framePanel(g, style, px, py, pw, ph);
     g.text(t("Workbench makes"), px + 8, py + 7, text);
     const hits: Hit[] = [];
-    iconButton(g, style, px + pw - 21, py + 4, 16, CLOSE, hits, () => {});
+    closeButton(g, style, px + pw - 4, py + 4, hits, () => {});
     this.closeBox = hits[0]!;
-    style.skin.divider(g, px + Math.floor(pw / 2), py + HEADER - 5, pw - 40);
+    style.skin.divider(g, px + Math.floor(pw / 2), py + HEADER - 6, pw - 2 * (CLOSE_SIZE + 10));
 
     const top = py + HEADER;
     this.viewH = ph - HEADER - 6;

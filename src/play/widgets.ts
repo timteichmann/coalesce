@@ -11,6 +11,7 @@ import { REGULAR, SMALL } from "../engine/font.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { darker } from "../engine/palette.ts";
 import type { Sprite } from "../engine/sprites.ts";
+import { CLOSE } from "../art/icons.ts";
 import { buttonPanel, type EraStyle } from "./style.ts";
 
 export interface Hit {
@@ -40,6 +41,18 @@ export function iconButton(g: Gfx, style: EraStyle, x: number, y: number, size: 
   buttonPanel(g, style, x, y, size, size);
   g.sprite(icon, x + Math.floor((size - icon.width) / 2), y + Math.floor((size - icon.height) / 2));
   hits.push({ x, y, w: size, h: size, run });
+}
+
+/** Size of the close button of menus and drawers. */
+export const CLOSE_SIZE = 20;
+
+/** The close button of a menu or drawer, its top-right corner at (right, y); it reacts a little beyond its edges, so it is easy to hit. */
+export function closeButton(g: Gfx, style: EraStyle, right: number, y: number, hits: Hit[], run: () => void): void {
+  const x = right - CLOSE_SIZE;
+  buttonPanel(g, style, x, y, CLOSE_SIZE, CLOSE_SIZE);
+  g.sprite(CLOSE, x + Math.floor((CLOSE_SIZE - CLOSE.width) / 2), y + Math.floor((CLOSE_SIZE - CLOSE.height) / 2));
+  const pad = 4;
+  hits.push({ x: x - pad, y: y - pad, w: CLOSE_SIZE + 2 * pad, h: CLOSE_SIZE + 2 * pad, run });
 }
 
 export interface LabelOpts {

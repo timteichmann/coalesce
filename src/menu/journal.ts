@@ -22,7 +22,7 @@ import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
 import { hintPrice, nextHint } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
-import { clip, wrap } from "../play/widgets.ts";
+import { clip, closeButton, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -154,10 +154,9 @@ export class Journal {
     g.text(t("Journal"), px + 8, py + 7, text);
     style.skin.divider(g, px + pw / 2, py + 8, Math.min(pw - 90, 70));
     // Close button.
-    const cb = { x: px + pw - 21, y: py + 4, w: 15, h: 13 };
-    this.closeBox = cb;
-    buttonPanel(g, style, cb.x, cb.y, cb.w, cb.h);
-    g.text("×", cb.x + cb.w / 2, cb.y + 3, { ...text, align: "center" });
+    const hits: Hit[] = [];
+    closeButton(g, style, px + pw - 4, py + 4, hits, () => {});
+    this.closeBox = hits[0]!;
 
     // Tabs: the chosen one raised, the others sunk in.
     this.tabBoxes = [];

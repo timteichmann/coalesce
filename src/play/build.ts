@@ -9,7 +9,7 @@
 // the structure on free land and selects it, to be dragged where wanted.
 
 import { containerSprite, itemSprite, machineSprite, platformSprite } from "../art/index.ts";
-import { CLOSE, coinIcon } from "../art/icons.ts";
+import { coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
@@ -17,7 +17,7 @@ import type { ItemCost } from "../game/catalog.ts";
 import { containerItems, containerPrice, containerUnlocked, itemsHeld, machineItems, machinePrice, machineUnlocked, missingItem } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, fitSprite, iconButton, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, CLOSE_SIZE, closeButton, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export interface BuildEntry {
@@ -34,7 +34,7 @@ export interface DrawerActions {
 const CARD_W = 54;
 const CARD_H = 108;
 const GAP = 3;
-const HEADER = 22;
+const HEADER = 24;
 /** Share of the screen the drawer may cover in portrait. */
 const MAX_SHARE = 0.62;
 
@@ -120,8 +120,8 @@ export class BuildDrawer {
     const text = { key: style.text, shadow: style.shadow };
     framePanel(g, style, this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1);
     g.text(t("Build"), this.x + 7, this.y + 7, text);
-    iconButton(g, style, this.x + this.w - 20, this.y + 3, 16, CLOSE, this.hits, actions.close);
-    style.skin.divider(g, this.x + Math.floor(this.w / 2), this.y + HEADER - 5, this.w - 40);
+    closeButton(g, style, this.x + this.w - 4, this.y + 3, this.hits, actions.close);
+    style.skin.divider(g, this.x + Math.floor(this.w / 2), this.y + HEADER - 5, this.w - 2 * (CLOSE_SIZE + 8));
     const { left, top } = this.grid();
     const viewBottom = this.y + this.h - 5;
     g.clip(this.x + 2, top, this.w - 4, viewBottom - top, () => {
