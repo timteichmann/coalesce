@@ -40,6 +40,33 @@ describe("Recorder", () => {
     expect(viaRec.data).toEqual(direct.data);
   });
 
+  it("draws parts of an image (a sprite sheet) as direct drawing would, and repaints a changed part", () => {
+    const sheet = bake(4, 2, (ctx) => {
+      ctx.fillStyle = "#ff0000";
+      ctx.fillRect(0, 0, 2, 2);
+      ctx.fillStyle = "#0000ff";
+      ctx.fillRect(2, 0, 2, 2);
+    });
+    const direct = new FakeCanvas(20, 20);
+    const viaRec = new FakeCanvas(20, 20);
+    const part = (ctx: Draw2D, sx: number) => ctx.drawImage(sheet, sx, 0, 2, 2, 4, 4, 6, 6);
+    part(direct.getContext("2d") as unknown as Draw2D, 2);
+    const rec = new Recorder(viaRec.getContext("2d") as unknown as Draw2D);
+    rec.setSize(20, 20);
+    const draw = (sx: number) => {
+      rec.begin();
+      part(rec, sx);
+      return rec.end();
+    };
+    expect(draw(2)).toBe(true);
+    expect(viaRec.data).toEqual(direct.data);
+    expect(draw(2)).toBe(false);
+    // The other part of the same sheet: a change, repainted where it is drawn.
+    expect(draw(0)).toBe(true);
+    expect(viaRec.pixel(6, 6)).toEqual([255, 0, 0, 255]);
+    expect(rec.stats.painted).toBeLessThan(2);
+  });
+
   it("skips frames identical to the last one", () => {
     const canvas = new FakeCanvas(20, 20);
     const rec = new Recorder(canvas.getContext("2d") as unknown as Draw2D);

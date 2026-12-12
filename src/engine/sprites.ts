@@ -9,6 +9,7 @@
 // smoothing on ("sharp bilinear"), which keeps pixels even at any zoom.
 
 import { bake, type Baked, type Paint2D } from "./bake.ts";
+import { place, type Part, type Slot } from "./sheet.ts";
 import { CLEAR, INK, PALETTE, WHITE, colour } from "./palette.ts";
 
 /** normal: as drawn; white: a flash silhouette; ink: a silhouette for cast shadows. */
@@ -72,6 +73,8 @@ export class Sprite {
   private readonly rows: readonly string[];
   private parsed: Parsed | null = null;
   private readonly images = new Map<string, Baked>();
+  /** Per look: its place on a sprite sheet (null: not on one), and where to draw it from until then. */
+  private readonly slots = new Map<string, { slot: Slot | null; own: Part }>();
 
   constructor(name: string, rows: readonly string[]) {
     this.name = name;
@@ -101,6 +104,21 @@ export class Sprite {
       this.images.set(id, img);
     }
     return img;
+  }
+
+  /**
+   * Where to draw a look from: its copy on a sprite sheet once the sheet
+   * holds it (see sheet.ts), its own image until then or if it isn't on one.
+   */
+  part(variant: Variant = "normal", k = 1): Part {
+    const id = `${variant}:${Math.max(1, Math.round(k))}`;
+    let e = this.slots.get(id);
+    if (!e) {
+      const img = this.image(variant, k);
+      e = { slot: place(img), own: { img, sx: 0, sy: 0, sw: img.width, sh: img.height } };
+      this.slots.set(id, e);
+    }
+    return e.slot?.ready ?? e.own;
   }
 }
 

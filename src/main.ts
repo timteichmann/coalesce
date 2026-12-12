@@ -23,6 +23,7 @@ import { Loop } from "./engine/loop.ts";
 import { PerfOverlay } from "./engine/perf.ts";
 import { PowerMeter, fanOut, type PowerRow } from "./engine/power.ts";
 import { Recorder } from "./engine/recorder.ts";
+import { setSheets } from "./engine/sheet.ts";
 import { SceneManager } from "./engine/scene.ts";
 import { musicSetting, powerLogSetting, soundSetting } from "./engine/setting.ts";
 import { openStorage } from "./engine/storage.ts";
@@ -38,6 +39,7 @@ const canvas = document.getElementById("game");
 if (!(canvas instanceof HTMLCanvasElement)) throw new Error("missing #game canvas");
 
 if (experiments.nobitmap) setBitmaps(false);
+if (experiments.nosheet) setSheets(false);
 initLanguage();
 
 const display = new Display(canvas);

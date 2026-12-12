@@ -10,6 +10,7 @@ import type { Fit } from "./display.ts";
 import type { Draw2D, Gfx } from "./gfx.ts";
 import type { InputHandler, PointerAt } from "./input.ts";
 import { INK } from "./palette.ts";
+import { commitSheets } from "./sheet.ts";
 
 export interface Frame {
   /** The raw context in device pixels, for the freely zooming world. */
@@ -97,6 +98,8 @@ export class SceneManager implements InputHandler {
   }
 
   draw(frame: Frame): void {
+    // Sprites placed on sheets last frame draw from them from now on.
+    commitSheets();
     this.current?.draw(frame);
     if (this.fade > 0) {
       const g = frame.gfx;

@@ -36,11 +36,13 @@ const Op = {
   Begin: 8,
   Rect: 9,
   Clip: 10,
+  /** drawImage from part of an image (a sprite sheet): image, source x, y, w, h, then x, y, w, h. */
+  Part: 11,
 } as const;
 type Op = (typeof Op)[keyof typeof Op];
 
 /** How many arguments follow each op code. */
-const ARGS: readonly number[] = [1, 1, 1, 4, 5, 6, 0, 0, 0, 4, 0];
+const ARGS: readonly number[] = [1, 1, 1, 4, 5, 6, 0, 0, 0, 4, 0, 9];
 
 /** Above this share of the canvas, a changed frame is repainted whole. */
 const FULL_SHARE = 0.5;
@@ -347,13 +349,14 @@ export class Recorder implements Draw2D {
           if (!this.sameArgs(i, args) || !sa.sameTransform(sb)) return -1;
           break;
         case Op.FillRect:
-        case Op.Image: {
+        case Op.Image:
+        case Op.Part: {
           const at = draws++ * 4;
-          // An image's position follows the image itself.
-          const p = op === Op.Image ? i + 2 : i + 1;
+          // An image's position follows the image itself (and its source rectangle).
+          const p = op === Op.Image ? i + 2 : op === Op.Part ? i + 6 : i + 1;
           sb.box(b[p] as number, b[p + 1] as number, b[p + 2] as number, b[p + 3] as number, boxes, at);
           const same =
-            this.sameArgs(i, args) && sa.alpha === sb.alpha && sa.sameTransform(sb) && (op === Op.Image ? sa.smooth === sb.smooth : sa.fill === sb.fill);
+            this.sameArgs(i, args) && sa.alpha === sb.alpha && sa.sameTransform(sb) && (op === Op.FillRect ? sa.fill === sb.fill : sa.smooth === sb.smooth);
           if (!same) {
             // Where it is now and where it was.
             const j = count * 4;
@@ -504,6 +507,9 @@ export class Recorder implements Draw2D {
         case Op.Image:
           t.drawImage(a[i + 1] as Baked, a[i + 2] as number, a[i + 3] as number, a[i + 4] as number, a[i + 5] as number);
           break;
+        case Op.Part:
+          this.part(a, i);
+          break;
         case Op.Transform:
           t.setTransform(a[i + 1] as number, a[i + 2] as number, a[i + 3] as number, a[i + 4] as number, a[i + 5] as number, a[i + 6] as number);
           break;
@@ -587,7 +593,8 @@ export class Recorder implements Draw2D {
           t.clip();
           break;
         case Op.FillRect:
-        case Op.Image: {
+        case Op.Image:
+        case Op.Part: {
           const b = draws++ * 4;
           if (boxes[b]! >= x1 || boxes[b + 2]! <= x0 || boxes[b + 1]! >= y1 || boxes[b + 3]! <= y0) break;
           syncTransform();
@@ -597,7 +604,8 @@ export class Recorder implements Draw2D {
             t.fillRect(a[i + 1] as number, a[i + 2] as number, a[i + 3] as number, a[i + 4] as number);
           } else {
             if (has.smooth !== want.smooth) t.imageSmoothingEnabled = has.smooth = want.smooth;
-            t.drawImage(a[i + 1] as Baked, a[i + 2] as number, a[i + 3] as number, a[i + 4] as number, a[i + 5] as number);
+            if (op === Op.Part) this.part(a, i);
+            else t.drawImage(a[i + 1] as Baked, a[i + 2] as number, a[i + 3] as number, a[i + 4] as number, a[i + 5] as number);
           }
           break;
         }
@@ -632,9 +640,27 @@ export class Recorder implements Draw2D {
   fillRect(x: number, y: number, w: number, h: number): void {
     this.op4(Op.FillRect, x, y, w, h);
   }
-  drawImage(image: Baked, dx: number, dy: number, dw: number, dh: number): void {
-    this.op4(Op.Image, image, dx, dy, dw);
-    this.cur[this.len++] = dh;
+  drawImage(image: Baked, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(image: Baked, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(image: Baked, a: number, b: number, c: number, d: number, dx?: number, dy?: number, dw?: number, dh?: number): void {
+    if (dx === undefined) {
+      this.op4(Op.Image, image, a, b, c);
+      this.cur[this.len++] = d;
+      return;
+    }
+    this.op4(Op.Part, image, a, b, c);
+    const v = this.cur;
+    v[this.len++] = d;
+    v[this.len++] = dx;
+    v[this.len++] = dy!;
+    v[this.len++] = dw!;
+    v[this.len++] = dh!;
+  }
+
+  /** Replays the Part op at index i of `a`. */
+  private part(a: Value[], i: number): void {
+    const n = (k: number) => a[i + k] as number;
+    this.target.drawImage(a[i + 1] as Baked, n(2), n(3), n(4), n(5), n(6), n(7), n(8), n(9));
   }
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
     this.op4(Op.Transform, a, b, c, d);

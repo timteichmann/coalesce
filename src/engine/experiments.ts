@@ -3,7 +3,7 @@
 
 // URL switches that turn single optimisations off, to compare their effect
 // on a real phone without a new build: ?nobitmap, ?noskip, ?nodamage,
-// ?nosleep, ?noaudio. ?perf shows the performance overlay. Several combine:
+// ?nosleep, ?noaudio, ?nolayer, ?nosheet. ?perf shows the performance overlay. Several combine:
 // ?perf&noskip.
 
 export interface Experiments {
@@ -17,6 +17,10 @@ export interface Experiments {
   readonly nosleep: boolean;
   /** Keep audio off entirely. */
   readonly noaudio: boolean;
+  /** Draw the ground and still items live every frame instead of from cached layers. */
+  readonly nolayer: boolean;
+  /** Draw sprites from their own images instead of sprite sheets. */
+  readonly nosheet: boolean;
   /** Show the performance overlay. */
   readonly perf: boolean;
 }
@@ -29,6 +33,8 @@ export function parseExperiments(search: string): Experiments {
     nodamage: q.has("nodamage"),
     nosleep: q.has("nosleep"),
     noaudio: q.has("noaudio"),
+    nolayer: q.has("nolayer"),
+    nosheet: q.has("nosheet"),
     perf: q.has("perf"),
   };
 }

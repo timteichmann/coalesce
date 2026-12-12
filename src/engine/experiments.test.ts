@@ -6,12 +6,14 @@ import { parseExperiments } from "./experiments.ts";
 
 describe("parseExperiments", () => {
   it("reads switches with or without values", () => {
-    expect(parseExperiments("?perf&noskip=1")).toEqual({
+    expect(parseExperiments("?perf&noskip=1&nosheet")).toEqual({
       nobitmap: false,
       noskip: true,
       nodamage: false,
       nosleep: false,
       noaudio: false,
+      nolayer: false,
+      nosheet: true,
       perf: true,
     });
     expect(parseExperiments("").perf).toBe(false);

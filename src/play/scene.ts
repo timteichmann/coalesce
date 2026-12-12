@@ -105,6 +105,7 @@ import {
   type MachineStatus,
 } from "../game/rules.ts";
 import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { experiments } from "../engine/experiments.ts";
 import { WorldLayer } from "../engine/layer.ts";
 import { colour } from "../engine/palette.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
@@ -1333,7 +1334,7 @@ export class GameScene implements Scene {
       this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
     } else {
       // One cached image while the zoom holds still; tile by tile while it changes.
-      const cached = this.groundLayer.draw(p, () => this.groundVersion, x0, y0, x1, y1, (lp, a, b, c, d) => this.drawGroundLive(lp, a, b, c, d));
+      const cached = !experiments.nolayer && this.groundLayer.draw(p, () => this.groundVersion, x0, y0, x1, y1, (lp, a, b, c, d) => this.drawGroundLive(lp, a, b, c, d));
       if (!cached) this.drawGroundLive(p, x0, y0, x1, y1);
       // Ready for the first zoom out: the cheapest scale of every chunk, a little each frame.
       this.ground.prebake(this.cam);
@@ -1388,7 +1389,7 @@ export class GameScene implements Scene {
     live.clear();
     if (held && held.kind === "item") live.add(held.from.y * MAP + held.from.x);
     this.fx.tilesInPlay(live, (x, y) => y * MAP + x);
-    const layered = scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => this.drawStillItems(lp, a, b, c, d));
+    const layered = !experiments.nolayer && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => this.drawStillItems(lp, a, b, c, d));
     if (!layered && scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.itemsLayer.clear();
     const inLayer = (x: number, y: number, c: number) => layered && c > 0 && !live.has(y * MAP + x);
     // Shadows first, so no shadow falls over a neighbour.

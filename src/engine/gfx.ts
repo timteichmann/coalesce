@@ -18,6 +18,7 @@ export interface Draw2D {
   imageSmoothingEnabled: boolean;
   fillRect(x: number, y: number, w: number, h: number): void;
   drawImage(image: Baked, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(image: Baked, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
   save(): void;
   restore(): void;
@@ -146,7 +147,7 @@ export class Gfx {
 
   sprite(s: Sprite, x: number, y: number, opts: SpriteOpts = {}): void {
     const k = Math.max(1, Math.round(opts.scale ?? 1));
-    const img = s.image(opts.variant ?? "normal", 1);
+    const pt = s.part(opts.variant ?? "normal", 1);
     const w = s.width * k;
     const h = s.height * k;
     const dx = Math.round(opts.center ? x - w / 2 : x);
@@ -155,10 +156,10 @@ export class Gfx {
     if (opts.flipX) {
       this.ctx.save();
       this.ctx.setTransform(-this.scale, 0, 0, this.scale, (dx + w + this.ox) * this.scale, this.oy * this.scale);
-      this.ctx.drawImage(img, 0, dy, w, h);
+      this.ctx.drawImage(pt.img, pt.sx, pt.sy, pt.sw, pt.sh, 0, dy, w, h);
       this.ctx.restore();
     } else {
-      this.ctx.drawImage(img, dx, dy, w, h);
+      this.ctx.drawImage(pt.img, pt.sx, pt.sy, pt.sw, pt.sh, dx, dy, w, h);
     }
     this.ctx.globalAlpha = 1;
   }

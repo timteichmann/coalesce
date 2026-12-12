@@ -107,7 +107,8 @@ export class WorldPainter {
     if (w <= 0 || h <= 0 || x >= this.viewW || y >= this.viewH || x + w <= 0 || y + h <= 0) return;
     this.ctx.globalAlpha = alpha;
     if (flip) this.ctx.setTransform(-1, 0, 0, 1, 2 * x + w, 0);
-    this.ctx.drawImage(s.image(variant, this.k), x, y, w, h);
+    const pt = s.part(variant, this.k);
+    this.ctx.drawImage(pt.img, pt.sx, pt.sy, pt.sw, pt.sh, x, y, w, h);
     if (flip) this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.globalAlpha = 1;
     this.draws++;
@@ -143,7 +144,8 @@ export class WorldPainter {
     const [x, y, w, h] = this.edges(wx, wy, ww, wh);
     if (w <= 0 || h <= 0) return;
     this.ctx.globalAlpha = alpha;
-    this.ctx.drawImage(shape.image("ink", this.k), x, y, w, h);
+    const pt = shape.part("ink", this.k);
+    this.ctx.drawImage(pt.img, pt.sx, pt.sy, pt.sw, pt.sh, x, y, w, h);
     this.ctx.globalAlpha = 1;
     this.draws++;
   }
