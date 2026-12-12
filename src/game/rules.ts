@@ -44,7 +44,7 @@ export type GameEvent =
   | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly size: number; readonly money: readonly number[]; readonly items: readonly At[] }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
-  /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1), or was thrown away for want of room (machine -1, `to` equal to `from`). */
+  /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` (see outlet; machine -1), or was thrown away for want of any room (machine -1, `to` equal to `from`). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   /** A machine finished an item: straight into the machine covering `to` (into ≥ 0), into the container there (container ≥ 0), or onto the free tile `to`. */
   | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly into: number; readonly container: number; readonly found: boolean }
@@ -57,7 +57,7 @@ export type GameEvent =
   /** The player locked (or unlocked) the structure on `at` in place. */
   | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
-  /** A workbench set to a new merge; what it held went onto the free tiles `to` beside it (`items`, in order), and `lost` more found no room. */
+  /** A workbench set to a new merge; what it held went onto the free tiles `to` (see outlet; `items`, in order), and `lost` more found no room at all. */
   | { readonly kind: "bench"; readonly machine: number; readonly output: number; readonly items: readonly number[]; readonly to: readonly At[]; readonly lost: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
   /** The player researched with a top item: its chain's perk grew a step (now `count` items in). */
@@ -289,12 +289,12 @@ export function tappable(w: World, at: At): boolean {
   return w.spawnerAt(at.x, at.y) >= 0 || w.containerAt(at.x, at.y) >= 0;
 }
 
-/** The player taps a spawner or container: one item from its stock lands on the nearest free tile. */
+/** The player taps a spawner or container: one item from its stock comes out (see outlet). */
 export function tap(w: World, at: At): GameEvent {
   const box = w.containerAt(at.x, at.y);
   if (box >= 0) {
     if (w.containers[box]!.count <= 0) return refused(at, { why: "empty", refills: false });
-    const to = nearestFree(w, at);
+    const to = outlet(w, at, 1);
     if (!to) return refused(at, { why: "full" });
     const item = unstore(w, box);
     w.setItem(to.x, to.y, item);
@@ -304,7 +304,7 @@ export function tap(w: World, at: At): GameEvent {
   if (index < 0) return NONE;
   const s = w.spawners[index]!;
   if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
-  const to = nearestFree(w, at);
+  const to = outlet(w, at, 1);
   if (!to) return refused(at, { why: "full" });
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
@@ -543,9 +543,9 @@ export function refund(w: World, at: At): Refund | null {
 
 /**
  * The player sells whatever is on a tile (see refund). A structure leaves
- * the map; items it gives back land on the tiles it covered first, then on
- * the nearest free tiles; any that find no room are lost. One locked in
- * place isn't sold.
+ * the map; items it gives back land as everything that comes out does (see
+ * outlet), the tiles it covered first; any that find no room at all are
+ * lost. One locked in place isn't sold.
  */
 export function sellAt(w: World, at: At): GameEvent {
   if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
@@ -561,13 +561,7 @@ export function sellAt(w: World, at: At): GameEvent {
   const placed: At[] = [];
   for (const c of r.items) {
     for (let n = 0; n < c.count; n++) {
-      let to: At | null = null;
-      for (let i = 0; i < size * size && !to; i++) {
-        const x = origin.x + (i % size);
-        const y = origin.y + Math.floor(i / size);
-        if (w.free(x, y)) to = { x, y };
-      }
-      to ??= nearestFree(w, origin);
+      const to = outlet(w, origin, size, true);
       if (!to) break;
       w.setItem(to.x, to.y, c.item);
       placed.push(to);
@@ -895,9 +889,9 @@ export function benchMerges(w: World): [number, number][] {
 /**
  * The player sets a workbench to a merge (or unsets it with -1). What it
  * holds comes out: its inputs, those a run in progress took (its energy
- * stays spent), and a finished run's output. Each lands on a free tile
- * straight next to it (see edgeTile); those that find no room are thrown
- * away. Choosing the merge it is already set to changes nothing.
+ * stays spent), and a finished run's output. Each lands as everything
+ * that comes out does (see outlet); those that find no room at all are
+ * thrown away. Choosing the merge it is already set to changes nothing.
  */
 export function setBench(w: World, index: number, a: number, b: number): GameEvent {
   const m = w.machines[index];
@@ -917,11 +911,11 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   const size = w.cat.machines[m.kind]!.size;
   const items: number[] = [];
   const to: At[] = [];
-  for (let i = 0; i < 4 * size && items.length < held.length; i++) {
-    const t = edgeTile(m, size, i);
-    if (!w.free(t.x, t.y)) continue;
-    w.setItem(t.x, t.y, held[items.length]!);
-    items.push(held[items.length]!);
+  for (const item of held) {
+    const t = outlet(w, m, size);
+    if (!t) break;
+    w.setItem(t.x, t.y, item);
+    items.push(item);
     to.push(t);
   }
   return { kind: "bench", machine: index, output: m.output, items, to, lost: held.length - items.length };
@@ -1136,8 +1130,8 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
  * there holding one, else a spawner there that can drop one. Taking from
  * a spawner uses its stock like a tap, so a machine that wants only some
  * of a spawner's drops gets them at their chance; an item the machine
- * can't use spills onto a free tile around the spawner, and with no such
- * tile it is thrown away, so the machine keeps working. So a machine
+ * can't use spills as everything that comes out does (see outlet), and
+ * with no room at all it is thrown away, so the machine keeps working. So a machine
  * beside a spawner, or beside another machine's output, runs with no help
  * from the player.
  */
@@ -1164,7 +1158,7 @@ function pull(w: World, index: number): GameEvent | null {
     put(w, index, slot, item);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
   }
-  const spill = nearestFree(w, t, 8);
+  const spill = outlet(w, t, 1);
   if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
   w.setItem(spill.x, spill.y, item);
   return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
@@ -1194,6 +1188,31 @@ function pullSource(w: World, index: number): { readonly from: "item" | "contain
   return null;
 }
 
+/**
+ * Where the next thing coming out of a structure (top-left `corner`,
+ * `size` tiles square) lands, the same for everything that comes out: an
+ * item tapped from a spawner or container, a spawner's drop a machine
+ * can't use, what a workbench held when it is set anew, and what a sold
+ * structure gives back. First the tiles of its own footprint if it has
+ * just left them (`own`), then the free tiles straight next to it (see
+ * edgeTile: the row below, in front of it, first), then the nearest free
+ * tile further out (see nearestFree). Null when there is no room at all.
+ */
+export function outlet(w: World, corner: At, size: number, own = false): At | null {
+  if (own) {
+    for (let i = 0; i < size * size; i++) {
+      const x = corner.x + (i % size);
+      const y = corner.y + Math.floor(i / size);
+      if (w.free(x, y)) return { x, y };
+    }
+  }
+  for (let i = 0; i < 4 * size; i++) {
+    const t = edgeTile(corner, size, i);
+    if (w.free(t.x, t.y)) return t;
+  }
+  return nearestFree(w, corner);
+}
+
 /** Offsets around a tile, nearest first; ties in reading order. */
 let offsets: Int16Array | null = null;
 
@@ -1211,11 +1230,10 @@ function ring(): Int16Array {
   return offsets;
 }
 
-/** The nearest free owned tile to `at` (within 24 tiles, or among its `count` nearest neighbours: 8 for the ones around it), or null. */
-export function nearestFree(w: World, at: At, count = Infinity): At | null {
+/** The nearest free owned tile to `at` (within 24 tiles), or null. */
+export function nearestFree(w: World, at: At): At | null {
   const o = ring();
-  const end = Math.min(o.length, count * 2);
-  for (let i = 0; i < end; i += 2) {
+  for (let i = 0; i < o.length; i += 2) {
     const x = at.x + o[i]!;
     const y = at.y + o[i + 1]!;
     if (x >= 0 && y >= 0 && x < MAP && y < MAP && w.free(x, y)) return { x, y };

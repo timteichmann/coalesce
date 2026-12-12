@@ -323,14 +323,14 @@ describe("research", () => {
 });
 
 describe("spawners", () => {
-  it("drop items on the nearest free tile until their stock runs out", () => {
+  it("drop items straight beside them until their stock runs out, the tile below first", () => {
     const w = world();
     const events = Array.from({ length: 5 }, () => tap(w, at(-1, -1)));
     expect(events.slice(0, 4).every((e) => e.kind === "spawn")).toBe(true);
     expect(events[4]).toMatchObject({ kind: "refused", reason: { why: "empty", refills: true } });
-    // The four nearest tiles: up, left, right, down (reading order on ties).
+    // The four tiles straight beside it, as for everything that comes out (see outlet): below, right, left, up.
     const spots = events.slice(0, 4).map((e) => (e.kind === "spawn" ? [e.to.x - mid, e.to.y - mid] : null));
-    expect(spots).toEqual([[-1, -2], [-2, -1], [0, -1], [-1, 0]]);
+    expect(spots).toEqual([[-1, 0], [0, -1], [-2, -1], [-1, -2]]);
   });
 
   it("pick items by weight, reproducibly from the seed", () => {
@@ -776,26 +776,39 @@ describe("workbenches", () => {
     expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
   });
 
-  it("throw away what they can't use from a spawner when it has nowhere to land, and keep working", () => {
+  it("spill what they can't use from a spawner further out when the tiles beside it are taken", () => {
     const w = world();
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, bench, at(0, -1));
     setBench(w, 0, id("rock:0"), id("rock:0"));
-    // Fill every tile around the pile except the bench with wood:3.
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (w.free(mid - 1 + dx, mid - 1 + dy)) w.setItem(mid - 1 + dx, mid - 1 + dy, id("wood:3"));
-    const before = JSON.stringify(Array.from({ length: 9 }, (_, i) => w.itemAt(mid - 2 + (i % 3), mid - 2 + ((i / 3) | 0))));
+    // Every tile straight beside the pile but the bench taken.
+    for (const t of reach(w, at(-1, -1))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
+    const spilled = run(w, ticks(20)).filter((e) => e.kind === "pulled" && e.machine < 0);
+    expect(spilled.length).toBeGreaterThan(0);
+    for (const e of spilled) {
+      if (e.kind !== "pulled") continue;
+      expect(e.to).not.toEqual(e.from);
+      expect(w.itemAt(e.to.x, e.to.y)).toBe(e.item);
+    }
+  });
+
+  it("throw away what they can't use from a spawner only when there is no room at all, and keep working", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
+    build(w, bench, at(0, -1));
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    // Every free tile taken but one right of the bench, for its output.
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y) && !(x === mid + 1 && y === mid - 1)) w.setItem(x, y, id("wood:3"));
     const events = run(w, ticks(20));
     const pulled = events.filter((e) => e.kind === "pulled");
     for (const e of pulled) {
       if (e.item === id("rock:0")) expect(e).toMatchObject({ machine: 0 });
-      else expect(e).toMatchObject({ item: id("wood:0"), machine: -1, to: at(-1, -1), found: false });
+      // The first spill may take the free tile before the bench's output does; after that, thrown away.
+      else if (e.kind === "pulled" && (e.to.x !== mid + 1 || e.to.y !== mid - 1)) expect(e).toMatchObject({ item: id("wood:0"), machine: -1, to: at(-1, -1), found: false });
     }
-    expect(pulled.some((e) => e.machine < 0)).toBe(true);
-    expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
-    // Nothing landed around the pile; the bench's output went right of it.
-    const after = JSON.stringify(Array.from({ length: 9 }, (_, i) => w.itemAt(mid - 2 + (i % 3), mid - 2 + ((i / 3) | 0))));
-    expect(after).toBe(before);
+    expect(pulled.some((e) => e.machine < 0 && e.kind === "pulled" && e.to.x === e.from.x && e.to.y === e.from.y)).toBe(true);
   });
 
   it("chain: one machine's output feeds the next", () => {
@@ -853,10 +866,19 @@ describe("workbenches", () => {
     expect(setBench(w, 0, -1, -1)).toMatchObject({ items: [id("rock:2")], lost: 0 });
   });
 
-  it("throw away what they held when no tile beside them is free", () => {
+  it("put what they held further out when no tile beside them is free", () => {
     const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
     setBench(w, 0, id("rock:0"), id("rock:0"));
     for (const t of reach(w, at(0, 0))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
+    w.machines[0]!.buffer[0] = 2;
+    const e = setBench(w, 0, id("rock:1"), id("rock:1"));
+    expect(e).toMatchObject({ kind: "bench", items: [id("rock:0"), id("rock:0")], lost: 0 });
+  });
+
+  it("throw away what they held only when there is no room at all", () => {
+    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
+    setBench(w, 0, id("rock:0"), id("rock:0"));
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y)) w.setItem(x, y, id("wood:3"));
     w.machines[0]!.buffer[0] = 2;
     expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ kind: "bench", items: [], lost: 2 });
     expect(w.machines[0]!.buffer).toEqual([0]);
