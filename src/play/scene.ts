@@ -105,6 +105,7 @@ import {
   type MachineStatus,
 } from "../game/rules.ts";
 import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { WorldLayer } from "../engine/layer.ts";
 import { colour } from "../engine/palette.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
@@ -226,6 +227,10 @@ export class GameScene implements Scene {
   private readonly changed: () => void;
   private readonly cam = new Camera();
   private readonly ground: ChunkLayer;
+  /** The ground close in (where it isn't chunked), cached as one image; see groundVersion. */
+  private readonly groundLayer = new WorldLayer({ tile: TILE, cols: MAP, rows: MAP, background: "0" });
+  /** Counts changes to the ground's look (land, foundations, era), so its layer knows to repaint. */
+  private groundVersion = 0;
   private readonly terrain: Terrain;
   private readonly ambient: Ambient;
   /** Seconds on a clock that keeps running while the loop sleeps. */
@@ -528,6 +533,7 @@ export class GameScene implements Scene {
       this.terrain.fogKey = eraStyle(id).fog;
       this.terrain.update();
       this.ground.invalidateAll();
+      this.groundVersion++;
       audio.setTheme(eraTheme(id));
       audio.play("spawner");
     }
@@ -1278,6 +1284,7 @@ export class GameScene implements Scene {
   /** Repaints the ground around a bought plot: mist and edges change beyond it too. */
   private landChanged(px: number, py: number): void {
     this.terrain.update();
+    this.groundVersion++;
     const r = Terrain.REACH;
     const last = MAP / CHUNK - 1;
     const c0x = Math.max(0, Math.floor((px * PLOT - r) / CHUNK));
@@ -1290,6 +1297,7 @@ export class GameScene implements Scene {
 
   /** Repaints the chunks around a tile whose foundation changed: its neighbours' rims and shadows change too. */
   private groundChanged(at: At): void {
+    this.groundVersion++;
     const last = MAP / CHUNK - 1;
     for (let cy = Math.max(0, Math.floor((at.y - 1) / CHUNK)); cy <= Math.min(last, Math.floor((at.y + 1) / CHUNK)); cy++) {
       for (let cx = Math.max(0, Math.floor((at.x - 1) / CHUNK)); cx <= Math.min(last, Math.floor((at.x + 1) / CHUNK)); cx++) this.ground.invalidate(cx, cy);
@@ -1316,9 +1324,13 @@ export class GameScene implements Scene {
     const y1 = Math.min(MAP - 1, Math.ceil((v.y + v.h) / TILE));
     // Far out, the ground comes from cached chunks; close in, tile by tile.
     let since = mark();
-    if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
-    else {
-      this.drawGroundLive(p, x0, y0, x1, y1);
+    if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) {
+      this.groundLayer.clear();
+      this.ground.draw(ctx, this.cam, (x, y, ww, hh) => p.edges(x, y, ww, hh));
+    } else {
+      // One cached image while the zoom holds still; tile by tile while it changes.
+      const cached = this.groundLayer.draw(p, this.groundVersion, x0, y0, x1, y1, (lp, a, b, c, d) => this.drawGroundLive(lp, a, b, c, d));
+      if (!cached) this.drawGroundLive(p, x0, y0, x1, y1);
       // Ready for the first zoom out: the cheapest scale of every chunk, a little each frame.
       this.ground.prebake(this.cam);
     }
@@ -1499,6 +1511,7 @@ export class GameScene implements Scene {
       draws: this.painter?.draws ?? 0,
       chunks: this.ground.count,
       chunk_mb: this.ground.heldBytes / 1048576,
+      layer_mp: this.groundLayer.pixels / 1e6,
       effects: fx.count,
       animals: this.ambient.rabbits.length + this.ambient.butterflies.length + this.ambient.birds.length,
     };

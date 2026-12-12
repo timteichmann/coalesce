@@ -15,6 +15,7 @@
 // for pixel.
 
 import type { Camera } from "./camera.ts";
+import type { Baked } from "./bake.ts";
 import type { Draw2D } from "./gfx.ts";
 import { INK, colour } from "./palette.ts";
 import type { Sprite, Variant } from "./sprites.ts";
@@ -57,6 +58,23 @@ export class WorldPainter {
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.globalAlpha = 1;
     this.ctx.imageSmoothingEnabled = Math.abs(zoom - Math.round(zoom)) > 1e-6 || zoom < 1;
+  }
+
+  /** Device pixels per world pixel this frame. */
+  get scale(): number {
+    return this.zoom;
+  }
+
+  /**
+   * Draws a cached layer image whose corner is at world-rounded device
+   * pixel (px, py) (see layer.ts), one to one, so it matches live drawing.
+   */
+  image(img: Baked, px: number, py: number, w: number, h: number): void {
+    const smooth = this.ctx.imageSmoothingEnabled;
+    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.drawImage(img, px + this.ox, py + this.oy, w, h);
+    this.ctx.imageSmoothingEnabled = smooth;
+    this.draws++;
   }
 
   /** Device x of a world x: rounded in world space, then moved by the view's whole-pixel offset. */
