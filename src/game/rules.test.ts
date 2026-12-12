@@ -85,12 +85,25 @@ describe("drag", () => {
     expect(spawnerUnlocked(w, quarry)).toBe(true);
   });
 
-  it("moves spawners onto free tiles only", () => {
-    const w = withItems([[1, 1, "rock:0"]]);
-    expect(drag(w, at(-1, -1), at(1, 1)).kind).toBe("none");
+  it("moves spawners onto free tiles", () => {
+    const w = world();
     expect(drag(w, at(-1, -1), at(2, 2)).kind).toBe("move");
     expect(w.spawners[0]).toMatchObject({ x: mid + 2, y: mid + 2 });
     expect(w.spawnerAt(mid - 1, mid - 1)).toBe(-1);
+  });
+
+  it("swaps a spawner with the item it is dropped on", () => {
+    const w = withItems([[1, 1, "rock:0"]]);
+    expect(drag(w, at(-1, -1), at(1, 1))).toEqual({ kind: "swap", from: at(-1, -1), to: at(1, 1), items: [{ from: at(1, 1), to: at(-1, -1) }] });
+    expect(w.spawnerAt(mid + 1, mid + 1)).toBe(0);
+    expect(w.itemAt(mid - 1, mid - 1)).toBe(id("rock:0"));
+  });
+
+  it("doesn't drop a spawner onto another structure", () => {
+    const w = world();
+    raiseQuarry(w, 1, 1);
+    expect(drag(w, at(-1, -1), at(1, 1)).kind).toBe("none");
+    expect(w.spawners[0]).toMatchObject({ x: mid - 1, y: mid - 1 });
   });
 
   it("does nothing off owned land or onto a spawner", () => {
@@ -129,7 +142,7 @@ describe("dropKind", () => {
     expect(dropKind(w, at(0, 0), at(-1, -1))).toBe("none"); // a spawner
     expect(dropKind(w, at(0, 0), at(10, 0))).toBe("none"); // not owned
     expect(dropKind(w, at(-1, -1), at(0, 1))).toBe("move"); // spawner onto free land
-    expect(dropKind(w, at(-1, -1), at(0, 0))).toBe("none"); // spawner onto an item
+    expect(dropKind(w, at(-1, -1), at(0, 0))).toBe("swap"); // spawner onto an item
     expect(dropKind(w, at(0, 2), at(0, 1))).toBe("none"); // nothing to drag
     expect([...Array(6)].map((_, i) => w.itemAt(mid + i - 1, mid))).toEqual(before);
     expect(w.spawners[0]).toMatchObject({ x: mid - 1, y: mid - 1 });
@@ -703,11 +716,34 @@ describe("machines", () => {
     build(w, press, at(0, 0));
     w.setItem(mid + 3, mid + 3, id("rock:0"));
     expect(dropKind(w, at(1, 1), at(2, 1))).toBe("move"); // overlaps itself
-    expect(dropKind(w, at(1, 1), at(3, 3))).toBe("none"); // onto the rock
+    expect(dropKind(w, at(1, 1), at(3, 3))).toBe("swap"); // onto the rock
+    expect(dropKind(w, at(1, 1), at(4, 4))).toBe("none"); // off owned land
     drag(w, at(1, 1), at(2, 1));
     expect(w.machines[0]).toMatchObject({ x: mid + 1, y: mid });
     expect(w.machineAt(mid, mid)).toBe(-1);
     expect(w.machineAt(mid + 2, mid + 1)).toBe(0);
+  });
+
+  it("swap places with the items under where they land, each to a tile they leave", () => {
+    const w = rich("tool:1");
+    build(w, press, at(0, 0));
+    // One step right: the two items on the right column go through to the left one.
+    w.setItem(mid + 2, mid, id("rock:0"));
+    w.setItem(mid + 2, mid + 1, id("wood:0"));
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({
+      kind: "swap",
+      items: [{ from: at(2, 0), to: at(0, 0) }, { from: at(2, 1), to: at(0, 1) }],
+    });
+    expect(w.machines[0]).toMatchObject({ x: mid + 1, y: mid });
+    expect(w.itemAt(mid, mid)).toBe(id("rock:0"));
+    expect(w.itemAt(mid, mid + 1)).toBe(id("wood:0"));
+    // Diagonally onto items: the far corner goes to the near one.
+    w.setItem(mid + 3, mid + 2, id("rock:1"));
+    drag(w, at(1, 0), at(2, 1));
+    expect(w.machines[0]).toMatchObject({ x: mid + 2, y: mid + 1 });
+    expect(w.itemAt(mid + 1, mid)).toBe(id("rock:1"));
+    expect(w.free(mid + 1, mid + 1)).toBe(true);
+    expect(w.free(mid + 2, mid)).toBe(true);
   });
 
   it("are saved and loaded with their buffer and progress", () => {

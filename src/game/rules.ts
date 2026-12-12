@@ -20,7 +20,8 @@ export interface At {
 export type GameEvent =
   | { readonly kind: "none" }
   | { readonly kind: "move"; readonly from: At; readonly to: At }
-  | { readonly kind: "swap"; readonly from: At; readonly to: At }
+  /** Swapped places with items: `items` lists where each one went, from the tile the dragged thing now covers. */
+  | { readonly kind: "swap"; readonly from: At; readonly to: At; readonly items: readonly Shove[] }
   | {
       readonly kind: "merge";
       readonly from: At;
@@ -97,9 +98,10 @@ export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
 /**
  * What dragging whatever is on `from` onto `to` would do: an item moves,
  * merges (same items up a level, different ones by recipe) or swaps; a
- * structure (spawner, machine or container, with what it holds) moves onto
- * free tiles for its whole footprint, held by the tile it was picked up
- * at; an item dropped on a machine that uses it and has room is fed to it,
+ * structure (spawner, machine or container, with what it holds) moves,
+ * held by the tile it was picked up at, onto owned tiles for its whole
+ * footprint, free or with items on them (which swap places with it, see
+ * shoves), but no other structure; an item dropped on a machine that uses it and has room is fed to it,
  * and onto a container that takes it and has room is stored. A structure
  * locked in place doesn't move at all. Changes nothing, so the scene can
  * show it while the player is still dragging.
@@ -108,8 +110,8 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y) || w.lockedAt(from.x, from.y)) return "none";
   const s = w.structure(from.x, from.y);
   if (s) {
-    const o = dropOrigin(s, from, to);
-    return w.fits(o.x, o.y, s.size, s) ? "move" : "none";
+    const pushed = shoves(w, s, dropOrigin(s, from, to));
+    return pushed === null ? "none" : pushed.length > 0 ? "swap" : "move";
   }
   const a = w.itemAt(from.x, from.y);
   if (a < 0) return "none";
@@ -153,6 +155,44 @@ export function takers(w: World, item: number): Structure[] {
 /** Where a structure's top-left tile goes when the tile it is held by, `from`, is dropped on `to`. */
 export function dropOrigin(s: Structure, from: At, to: At): At {
   return { x: s.x + to.x - from.x, y: s.y + to.y - from.y };
+}
+
+/** An item pushed aside from `from` to `to`. */
+export interface Shove {
+  readonly from: At;
+  readonly to: At;
+}
+
+/**
+ * Where the items under a structure's new footprint (top-left `o`) go when
+ * it moves there: each goes the way back the structure came, through it,
+ * to the first tile it no longer covers. For one tile that is a plain
+ * swap; for a bigger one every item gets one of the tiles it leaves. Null
+ * when the footprint can't take it: land not owned or another structure.
+ */
+export function shoves(w: World, s: Structure, o: At): Shove[] | null {
+  const dx = o.x - s.x;
+  const dy = o.y - s.y;
+  const covers = (x: number, y: number) => x >= o.x && x < o.x + s.size && y >= o.y && y < o.y + s.size;
+  const out: Shove[] = [];
+  for (let y = o.y; y < o.y + s.size; y++) {
+    for (let x = o.x; x < o.x + s.size; x++) {
+      if (!w.owned(x, y)) return null;
+      if (w.free(x, y)) continue;
+      if (w.itemAt(x, y) < 0) {
+        if (w.structureAt(x, y) === s.thing) continue;
+        return null;
+      }
+      let tx = x - dx;
+      let ty = y - dy;
+      while (covers(tx, ty)) {
+        tx -= dx;
+        ty -= dy;
+      }
+      out.push({ from: { x, y }, to: { x: tx, y: ty } });
+    }
+  }
+  return out;
 }
 
 /** The input slot of a machine that takes an item and has room for it, or -1. */
@@ -220,8 +260,12 @@ export function drag(w: World, from: At, to: At): GameEvent {
   const s = w.structure(from.x, from.y);
   if (s) {
     const o = dropOrigin(s, from, to);
+    const pushed = shoves(w, s, o)!;
+    const items = pushed.map((p) => w.itemAt(p.from.x, p.from.y));
+    for (const p of pushed) w.setItem(p.from.x, p.from.y, -1);
     w.moveStructure(s, o.x, o.y);
-    return { kind: "move", from, to };
+    pushed.forEach((p, i) => w.setItem(p.to.x, p.to.y, items[i]!));
+    return kind === "swap" ? { kind: "swap", from, to, items: pushed } : { kind: "move", from, to };
   }
   const a = w.itemAt(from.x, from.y);
   if (kind === "feed") {
@@ -245,7 +289,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (kind === "swap") {
     w.setItem(from.x, from.y, b);
     w.setItem(to.x, to.y, a);
-    return { kind: "swap", from, to };
+    return { kind: "swap", from, to, items: [{ from: to, to: from }] };
   }
   const result = w.cat.merge(a, b)!;
   w.setItem(from.x, from.y, -1);

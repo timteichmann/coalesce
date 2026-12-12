@@ -58,6 +58,7 @@ import {
   drag,
   dropKind,
   dropOrigin,
+  type Shove,
   knownPartners,
   takers,
   edgeTiles,
@@ -889,9 +890,9 @@ export class GameScene implements Scene {
       case "swap":
         audio.play(e.kind === "move" ? "drop" : "swap");
         if (e.kind === "swap") {
-          this.fx.slide(this.world.itemAt(e.from.x, e.from.y), e.to, e.from);
+          for (const p of e.items) this.fx.slide(this.world.itemAt(p.to.x, p.to.y), p.from, p.to);
         } else this.mark(e.to, "small");
-        this.followItem(e.from, e.to, e.kind === "swap");
+        this.followItem(e.from, e.to, e.kind === "swap" ? e.items : []);
         break;
       case "spawn":
         audio.play("spawn");
@@ -1026,12 +1027,15 @@ export class GameScene implements Scene {
     return this.eraChange ? this.eraChange.styleEra : this.world.era;
   }
 
-  /** A selected item the player moved (or swapped) from `from` to `to` stays selected there; in a swap, so does one on `to`. */
-  private followItem(from: At, to: At, swap: boolean): void {
+  /** A selected item the player moved (or swapped) from `from` to `to` stays selected there; so does one pushed aside in a swap. */
+  private followItem(from: At, to: At, pushed: readonly Shove[]): void {
     const s = this.sel;
     if (s?.kind !== "item") return;
     if (this.same(s.at, from)) s.at = to;
-    else if (swap && this.same(s.at, to)) s.at = from;
+    else {
+      const p = pushed.find((p) => this.same(s.at, p.from));
+      if (p) s.at = p.to;
+    }
   }
 
   /** Marks something happening on a tile: it pops, and sparkles for more than a small change (see MARKS). */
@@ -1310,7 +1314,8 @@ export class GameScene implements Scene {
     if (held && f) {
       // A structure being dragged: around where it would land, nothing while it can't.
       const to = this.dropAt(held.at);
-      if (!this.overSell(held.at) && dropKind(w, held.from, to) === "move") {
+      const kind = this.overSell(held.at) ? "none" : dropKind(w, held.from, to);
+      if (kind === "move" || kind === "swap") {
         this.drawReach(p, { x: f.corner.x + to.x - held.from.x, y: f.corner.y + to.y - held.from.y }, f.size);
       }
       return;
