@@ -11,10 +11,12 @@ import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { benchMerges } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
-import { buttonPanel, framePanel, type EraStyle } from "./style.ts";
+import { ARROW, CLOSE } from "../art/icons.ts";
+import { framePanel, type EraStyle } from "./style.ts";
+import { clip, iconButton, slot, type Hit } from "./widgets.ts";
 
-const ROW = 20;
-const HEADER = 21;
+const ROW = 24;
+const HEADER = 22;
 const SLOP = 3;
 
 interface Row {
@@ -99,18 +101,19 @@ export class BenchPicker {
     if (!this.open) return;
     const text = { key: style.text, shadow: style.shadow };
     g.rect(0, 0, g.width, g.height, "0", 0.55);
-    const pw = Math.min(g.width - 8, 170);
+    const merges: [number, number][] = [[-1, -1], ...benchMerges(w)];
+    const pw = Math.min(g.width - 8, 190);
     const px = Math.floor((g.width - pw) / 2);
-    const py = 16;
-    const ph = g.height - py - 4;
+    // As tall as the list, up to the screen; centred.
+    const ph = Math.min(g.height - 8, HEADER + merges.length * ROW + 8);
+    const py = Math.max(4, Math.floor((g.height - ph) / 2));
     framePanel(g, style, px, py, pw, ph);
     g.text(t("Workbench makes"), px + 8, py + 7, text);
-    const cb = { x: px + pw - 21, y: py + 4, w: 15, h: 13 };
-    this.closeBox = cb;
-    buttonPanel(g, style, cb.x, cb.y, cb.w, cb.h);
-    g.text("×", cb.x + cb.w / 2, cb.y + 3, { ...text, align: "center" });
+    const hits: Hit[] = [];
+    iconButton(g, style, px + pw - 21, py + 4, 16, CLOSE, hits, () => {});
+    this.closeBox = hits[0]!;
+    style.skin.divider(g, px + Math.floor(pw / 2), py + HEADER - 5, pw - 40);
 
-    const merges: [number, number][] = [[-1, -1], ...benchMerges(w)];
     const top = py + HEADER;
     this.viewH = ph - HEADER - 6;
     this.contentH = merges.length * ROW;
@@ -123,20 +126,25 @@ export class BenchPicker {
         if (y + ROW < top || y > top + this.viewH) return;
         this.rows.push({ a, b, y });
         const chosen = current.a === a && current.b === b;
-        if (chosen) g.rect(px + 5, y, pw - 10, ROW, style.accent, 0.35);
-        const left = px + 9;
+        // Each choice a card; the current one in the accent colour.
+        g.panel(px + 6, y + 1, pw - 12, ROW - 2, chosen ? style.accent : style.panel, "raised");
+        const left = px + 10;
         if (a < 0) {
-          g.text(t("Nothing"), left, y + 6, text);
+          g.text(t("Nothing"), left + 2, y + 8, text);
           return;
         }
         const out = w.cat.merge(a, b);
-        g.sprite(itemSprite(w.cat, a), left, y + 2);
-        g.text("+", left + 21, y + 6, { ...text, align: "center" });
-        g.sprite(itemSprite(w.cat, b), left + 26, y + 2);
-        g.text("=", left + 47, y + 6, { ...text, align: "center" });
+        const item = (id: number, x: number) => {
+          slot(g, style, x, y + 3, 18, 18);
+          g.sprite(itemSprite(w.cat, id), x + 1, y + 4);
+        };
+        item(a, left);
+        g.text("+", left + 23, y + 8, { ...text, align: "center" });
+        item(b, left + 28);
+        g.sprite(ARROW, left + 49, y + 9);
         if (out && "item" in out) {
-          g.sprite(itemSprite(w.cat, out.item), left + 52, y + 2);
-          g.text(tr(w.cat.name[out.item]!), left + 72, y + 6, { ...text, key: style.accent });
+          item(out.item, left + 60);
+          g.text(clip(g, tr(w.cat.name[out.item]!), pw - 12 - (left + 82 - px)), left + 82, y + 8, { ...text, key: chosen ? style.text : style.accent });
         }
       });
     });
