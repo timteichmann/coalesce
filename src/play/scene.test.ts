@@ -13,14 +13,14 @@ import { GameScene } from "./scene.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
 
-/** A Fire & Clay game with tokens to spend, on a portrait phone. */
-function setup(clock: () => number = () => 0): { scene: GameScene; world: World; f: Fit; draw: () => void; at: (x: number, y: number) => PointerAt; tile: (tx: number, ty: number, lift?: number) => PointerAt } {
+/** A Fire & Clay game with tokens to spend, on a portrait phone (or turned on its side). */
+function setup(clock: () => number = () => 0, landscape = false): { scene: GameScene; world: World; f: Fit; draw: () => void; at: (x: number, y: number) => PointerAt; tile: (tx: number, ty: number, lift?: number) => PointerAt } {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(3));
   world.era = 1;
   world.currencies[1] = 500;
   const scene = new GameScene(world, () => {}, actions, clock);
-  const f = fit(412, 915, 2.625);
+  const f = landscape ? fit(915, 412, 2.625) : fit(412, 915, 2.625);
   scene.enter(f);
   const canvas = new FakeCanvas(f.deviceW, f.deviceH);
   const ctx = canvas.getContext("2d") as unknown as Draw2D;
@@ -95,6 +95,58 @@ describe("the info panel", () => {
     scene.pointerDown(p);
     scene.pointerUp(p);
     expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 64, y: 62 });
+  });
+
+  describe("on a wide screen", () => {
+    type Button = { x: number; y: number; w: number; h: number };
+    const buttons = (scene: GameScene) => (scene as unknown as { buttons: Button[] }).buttons;
+    const cam = (scene: GameScene) => (scene as unknown as { cam: { toScreenX(x: number): number } }).cam;
+
+    it("is a column down the left edge, with selling at the bottom", () => {
+      const s = setup(() => 0, true);
+      s.world.setItem(64, 62, s.world.cat.itemId("clay:1")!);
+      s.draw();
+      s.scene.pointerDown(s.tile(64, 62));
+      s.scene.pointerUp(s.tile(64, 62));
+      s.draw();
+      // In the column (below the top bar), the one button is sell, in its bottom half.
+      const sell = buttons(s.scene).filter((b) => b.x < 100 && b.y >= 20);
+      expect(sell).toHaveLength(1);
+      expect(sell[0]!.x + sell[0]!.w).toBeLessThanOrEqual(100);
+      expect(sell[0]!.y).toBeGreaterThan(s.f.height / 2);
+      const before = s.world.currencies[1]!;
+      const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
+      s.scene.pointerDown(b);
+      s.scene.pointerUp(b);
+      expect(s.world.itemAt(64, 62)).toBe(-1);
+      expect(s.world.currencies[1]).toBeGreaterThan(before);
+    });
+
+    it("slides the camera to bring a selection out from under it", () => {
+      const s = setup(() => 0, true);
+      // The leftmost whole tile on screen: the column will cover it.
+      let tx = 0;
+      while (cam(s.scene).toScreenX(tx * 16) < 0) tx++;
+      s.world.setItem(tx, 64, s.world.cat.itemId("clay:1")!);
+      s.draw();
+      s.scene.pointerDown(s.tile(tx, 64));
+      s.scene.pointerUp(s.tile(tx, 64));
+      expect((s.scene as unknown as { selected: unknown }).selected).toEqual({ x: tx, y: 64 });
+      for (let i = 0; i < 60; i++) s.scene.update(1 / 60);
+      expect(cam(s.scene).toScreenX(tx * 16)).toBeGreaterThanOrEqual(100 * s.f.scale);
+      expect(s.scene.animating()).toBe(false);
+    });
+
+    it("leaves the camera alone for a selection already in view", () => {
+      const s = setup(() => 0, true);
+      s.world.setItem(64, 62, s.world.cat.itemId("clay:1")!);
+      s.draw();
+      const x = cam(s.scene).toScreenX(64 * 16);
+      s.scene.pointerDown(s.tile(64, 62));
+      s.scene.pointerUp(s.tile(64, 62));
+      s.scene.update(0.5);
+      expect(cam(s.scene).toScreenX(64 * 16)).toBe(x);
+    });
   });
 });
 

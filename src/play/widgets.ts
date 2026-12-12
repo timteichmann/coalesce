@@ -150,3 +150,80 @@ export function clip(g: Gfx, text: string, width: number, font: Font = REGULAR):
   while (s.length > 1 && g.measureText(`${s.trimEnd()}...`, font) > width) s = s.slice(0, -1);
   return `${s.trimEnd()}...`;
 }
+
+/** Line height of wrapped regular text. */
+const LINE = 10;
+
+/**
+ * A narrow panel filled from both ends: centred text and rows stack down
+ * from the top, buttons stack up from the bottom, and text stops short of
+ * the buttons rather than running under them.
+ */
+export class Stack {
+  readonly g: Gfx;
+  readonly style: EraStyle;
+  readonly hits: Hit[];
+  /** Left edge and width of the room inside the panel's border. */
+  readonly x: number;
+  readonly w: number;
+  /** Top of the next row. */
+  y: number;
+  /** Bottom of the room left above what is stacked at the bottom. */
+  bottom: number;
+
+  constructor(g: Gfx, style: EraStyle, hits: Hit[], x: number, w: number, y: number, bottom: number) {
+    this.g = g;
+    this.style = style;
+    this.hits = hits;
+    this.x = x;
+    this.w = w;
+    this.y = y;
+    this.bottom = bottom;
+  }
+
+  get cx(): number {
+    return this.x + Math.floor(this.w / 2);
+  }
+
+  /** Centred text in the era's text colour (or its accent), wrapped to at most `max` lines that fit above the buttons. */
+  text(str: string, accent = false, max = 1): void {
+    const room = Math.max(1, Math.min(max, Math.floor((this.bottom - this.y + 3) / LINE)));
+    const opts = { key: accent ? this.style.accent : this.style.text, shadow: this.style.shadow, align: "center" as const };
+    for (const line of wrap(this.g, str, this.w, REGULAR, room)) {
+      this.g.text(line, this.cx, this.y, opts);
+      this.y += LINE;
+    }
+  }
+
+  /** Space before the next row. */
+  gap(n: number): void {
+    this.y += n;
+  }
+
+  /** Pieces of the same height side by side, centred, wrapping onto more lines when they don't fit across. */
+  row(parts: readonly { w: number; draw(x: number, y: number): void }[], h: number, gap = 3): void {
+    let i = 0;
+    while (i < parts.length) {
+      let width = parts[i]!.w;
+      let j = i + 1;
+      while (j < parts.length && width + gap + parts[j]!.w <= this.w) width += gap + parts[j++]!.w;
+      let x = this.cx - Math.floor(width / 2);
+      for (; i < j; i++) {
+        parts[i]!.draw(x, this.y);
+        x += parts[i]!.w + gap;
+      }
+      this.y += h + 2;
+    }
+  }
+
+  /** Something `h` high on top of what is at the bottom, drawn by `draw` at its top. */
+  above(h: number, draw: (y: number) => void): void {
+    draw(this.bottom - h);
+    this.bottom -= h + 3;
+  }
+
+  /** A centred label button on top of what is at the bottom. */
+  button(label: string, run: () => void, opts: LabelOpts = {}): void {
+    this.above(BUTTON_H, (y) => labelButton(this.g, this.style, label, this.cx + Math.ceil(labelWidth(this.g, label, opts) / 2), y, this.hits, run, opts));
+  }
+}
