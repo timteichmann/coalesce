@@ -854,26 +854,31 @@ function work(w: World, index: number): GameEvent | null {
   return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found };
 }
 
-/**
- * The tiles a structure on `at` works with: those straight next to its
- * footprint (a machine's, or a spawner's or container's one tile). Machines
- * and energy stores take, hand over and power only there, and only from there
- * can a machine reach a spawner or container. Empty for items and free tiles.
- */
-export function reach(w: World, at: At): At[] {
+/** The footprint of the structure (machine, spawner or container) covering `at`: its top-left tile and size, or null for items and free tiles. */
+export function footprint(w: World, at: At): { readonly corner: At; readonly size: number } | null {
   const m = w.machineAt(at.x, at.y);
-  let size = 1;
-  let corner = at;
-  if (m >= 0) {
-    corner = { x: w.machines[m]!.x, y: w.machines[m]!.y };
-    size = w.cat.machines[w.machines[m]!.kind]!.size;
-  } else if (w.spawnerAt(at.x, at.y) < 0 && w.containerAt(at.x, at.y) < 0) return [];
+  if (m >= 0) return { corner: { x: w.machines[m]!.x, y: w.machines[m]!.y }, size: w.cat.machines[w.machines[m]!.kind]!.size };
+  return w.spawnerAt(at.x, at.y) >= 0 || w.containerAt(at.x, at.y) >= 0 ? { corner: at, size: 1 } : null;
+}
+
+/**
+ * The tiles a structure with this footprint works with: those straight next
+ * to it, never diagonal. Machines and energy stores take, hand over and power
+ * only there, and only from there can a machine reach a spawner or container.
+ */
+export function edgeTiles(corner: At, size: number): At[] {
   const out: At[] = [];
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(corner, size, i);
     if (t.x >= 0 && t.y >= 0 && t.x < MAP && t.y < MAP) out.push(t);
   }
   return out;
+}
+
+/** The tiles the structure on `at` works with (see edgeTiles); empty for items and free tiles. */
+export function reach(w: World, at: At): At[] {
+  const f = footprint(w, at);
+  return f ? edgeTiles(f.corner, f.size) : [];
 }
 
 /**

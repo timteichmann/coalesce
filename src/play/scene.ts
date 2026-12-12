@@ -46,7 +46,8 @@ import {
   containerItems,
   dropKind,
   knownPartners,
-  reach,
+  edgeTiles,
+  footprint,
   machineItems,
   missingItem,
   plotItems,
@@ -776,8 +777,8 @@ export class GameScene implements Scene {
       const sx = mm ? mm.x : this.selected.x;
       const sy = mm ? mm.y : this.selected.y;
       p.rect(sx * TILE, sy * TILE, size * TILE, size * TILE, "B", 0.25);
-      this.drawReach(p, reach(w, this.selected));
     }
+    this.drawReaches(p, held);
     // The selected or lifted item lights up everything it is known to merge with.
     const partnerOf = lifted ?? this.selected;
     const own = partnerOf ? w.itemAt(partnerOf.x, partnerOf.y) : -1;
@@ -965,17 +966,38 @@ export class GameScene implements Scene {
   }
 
   /**
-   * Shows the tiles a selected structure works with (see reach): a light
-   * tint, framed on every side that doesn't face another of them or the
-   * structure itself, so the player sees what "touching" means.
+   * Shows the tiles a structure works with (see edgeTiles), so the player
+   * sees what "touching" means: around a structure being placed from the
+   * drawer or dragged (where it would land, if it can), else around the
+   * selected one.
    */
-  private drawReach(p: WorldPainter, tiles: readonly At[]): void {
-    if (tiles.length === 0) return;
-    const sel = this.selected!;
+  private drawReaches(p: WorldPainter, held: ReturnType<GameScene["lifted"]>): void {
     const w = this.world;
-    const own = w.machineAt(sel.x, sel.y);
-    const inside = (x: number, y: number) => (own >= 0 ? w.machineAt(x, y) === own : x === sel.x && y === sel.y);
+    const h = this.hold;
+    if (h && h.kind === "build" && h.placing && h.entry) {
+      const size = this.entrySize(h.entry);
+      const corner = this.placeAt(h.entry, h.at);
+      this.drawReach(p, corner, size);
+      return;
+    }
+    const f = held ? footprint(w, held.from) : null;
+    if (held && f) {
+      // A structure being dragged: around where it would land, nothing while it can't.
+      const to = this.dropAt(held.at);
+      if (!this.overSell(held.at) && dropKind(w, held.from, to) === "move") {
+        this.drawReach(p, { x: f.corner.x + to.x - held.from.x, y: f.corner.y + to.y - held.from.y }, f.size);
+      }
+      return;
+    }
+    const sel = this.selected ? footprint(w, this.selected) : null;
+    if (sel) this.drawReach(p, sel.corner, sel.size);
+  }
+
+  /** A light tint over the tiles around a footprint, framed on every side that faces neither another of them nor the footprint. */
+  private drawReach(p: WorldPainter, corner: At, size: number): void {
+    const tiles = edgeTiles(corner, size);
     const ring = new Set(tiles.map((t) => t.y * MAP + t.x));
+    const inside = (x: number, y: number) => x >= corner.x && x < corner.x + size && y >= corner.y && y < corner.y + size;
     const open = (x: number, y: number) => !ring.has(y * MAP + x) && !inside(x, y);
     const px = Math.max(1, Math.round(this.cam.zoom / 2));
     for (const t of tiles) {

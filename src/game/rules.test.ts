@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -142,6 +142,20 @@ describe("reach", () => {
     const ring = ["1,2", "1,3", "2,1", "2,4", "3,1", "3,4", "4,2", "4,3"];
     expect(sorted(reach(w, at(2, 2)))).toEqual(ring);
     expect(sorted(reach(w, at(3, 3)))).toEqual(ring);
+  });
+
+  it("can be worked out for a footprint not built yet, staying on the map", () => {
+    expect(sorted(edgeTiles(at(2, 2), 2))).toEqual(["1,2", "1,3", "2,1", "2,4", "3,1", "3,4", "4,2", "4,3"]);
+    expect(edgeTiles({ x: 0, y: 0 }, 1)).toEqual([{ x: 0, y: 1 }, { x: 1, y: 0 }]);
+  });
+
+  it("starts from a structure's footprint, whichever of its tiles is asked", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    w.discover(id("tool:1"));
+    build(w, cat.machineId("press")!, at(2, 2));
+    expect(footprint(w, at(3, 3))).toEqual({ corner: at(2, 2), size: 2 });
+    expect(footprint(w, at(4, 4))).toBeNull();
   });
 
   it("is a spawner's four straight neighbours, and nothing for an item or a free tile", () => {
