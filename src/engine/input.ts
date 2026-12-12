@@ -39,7 +39,7 @@ export interface InputHandler {
 type Mode = "idle" | "press" | "pinch" | "drain";
 
 /** How far the finger spread must change (as a fraction) before a pinch starts zooming. */
-export const PINCH_DEAD_ZONE = 0.15;
+export const PINCH_DEAD_ZONE = 0.5;
 
 /** The gesture state machine, free of the DOM so it can be tested. */
 export class Gestures {
