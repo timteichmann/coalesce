@@ -132,7 +132,7 @@ export const IRON: EraDef = {
     {
       id: "forge",
       name: msg("Forge"),
-      inputs: [{ item: "steel:2", count: 1 }, { item: "timber:2", count: 1 }],
+      inputs: [{ item: "steel:1", count: 1 }, { item: "timber:2", count: 1 }],
       output: "ironware:2",
       time: 4,
       energy: 4,
@@ -143,7 +143,7 @@ export const IRON: EraDef = {
     {
       id: "sawmill",
       name: msg("Sawmill"),
-      inputs: [{ item: "oak:3", count: 1 }],
+      inputs: [{ item: "oak:2", count: 1 }],
       output: "timber:3",
       time: 3,
       energy: 3,
@@ -178,7 +178,7 @@ export const IRON: EraDef = {
     {
       id: "cheesevat",
       name: msg("Cheese vat"),
-      inputs: [{ item: "cheese:1", count: 2 }, { item: "flax:2", count: 1 }],
+      inputs: [{ item: "cheese:1", count: 1 }, { item: "flax:2", count: 1 }],
       output: "cheese:3",
       time: 3,
       energy: 3,
@@ -200,7 +200,7 @@ export const IRON: EraDef = {
       id: "carver",
       name: msg("Rune carver"),
       inputs: [{ item: "timber:1", count: 1 }, { item: "ironware:0", count: 1 }],
-      output: "runes:0",
+      output: "runes:1",
       time: 1.5,
       energy: 2,
       price: 50,
