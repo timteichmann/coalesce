@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
+import { knownPartners, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap } from "./rules.ts";
 import { MAP, PLOTS, World } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -128,6 +128,26 @@ describe("dropKind", () => {
       const kind = dropKind(w, from, to);
       expect(drag(w, from, to).kind).toBe(kind);
     }
+  });
+});
+
+describe("knownPartners", () => {
+  const partners = (w: World, k: string) => [...knownPartners(w, id(k))].flatMap((v, i) => (v ? [cat.key[i]] : []));
+
+  it("knows an item merges with itself, but not at the top level", () => {
+    const w = world();
+    expect(partners(w, "rock:1")).toEqual(["rock:1"]);
+    expect(partners(w, "rock:6")).toEqual([]);
+  });
+
+  it("adds the other half of a recipe only once it is made or hinted", () => {
+    const w = world();
+    expect(partners(w, "wood:1")).toEqual(["wood:1"]);
+    w.hints.add("rock:1+wood:1");
+    expect(partners(w, "wood:1")).toEqual(["rock:1", "wood:1"]);
+    expect(partners(w, "rock:3")).toEqual(["rock:3"]); // rock:3 + tool:0 still unknown
+    w.recipes.add("rock:3+tool:0"); // makes a spawner: still a known merge
+    expect(partners(w, "tool:0")).toEqual(["rock:3", "tool:0"]);
   });
 });
 

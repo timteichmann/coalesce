@@ -42,6 +42,7 @@ import {
   containerPrice,
   drag,
   dropKind,
+  knownPartners,
   machinePrice,
   machineStatus,
   plotPrice,
@@ -691,6 +692,10 @@ export class GameScene implements Scene {
       const sy = mm ? mm.y : this.selected.y;
       p.rect(sx * TILE, sy * TILE, size * TILE, size * TILE, "B", 0.25);
     }
+    // The selected or lifted item lights up everything it is known to merge with.
+    const partnerOf = lifted ?? this.selected;
+    const own = partnerOf ? w.itemAt(partnerOf.x, partnerOf.y) : -1;
+    if (own >= 0) this.drawPartners(p, partnerOf!, knownPartners(w, own), x0, y0, x1, y1);
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
     if (held) this.drawTarget(p, held.from, this.dropAt(held.at));
     if (this.eraChange) this.drawEraGlow(p, this.eraChange);
@@ -874,6 +879,25 @@ export class GameScene implements Scene {
   }
 
   /** Lights up the tile a lifted item would land on: gold for a merge, pale for a move or swap. */
+  /** Marks the visible items in `partners` (see knownPartners), except the one at `from` itself. */
+  private drawPartners(p: WorldPainter, from: At, partners: Uint8Array, x0: number, y0: number, x1: number, y1: number): void {
+    const w = this.world;
+    const px = Math.max(1, Math.round(this.cam.zoom / 2));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const item = w.itemAt(x, y);
+        if (item < 0 || partners[item] !== 1 || (x === from.x && y === from.y)) continue;
+        const tx = x * TILE;
+        const ty = y * TILE;
+        p.rect(tx, ty, TILE, TILE, "z", 0.22);
+        p.line(tx, ty, TILE, 0, "A", 0.55, px);
+        p.line(tx, ty + TILE, TILE, 0, "A", 0.55, px);
+        p.line(tx, ty, 0, TILE, "A", 0.55, px);
+        p.line(tx + TILE, ty, 0, TILE, "A", 0.55, px);
+      }
+    }
+  }
+
   private drawTarget(p: WorldPainter, from: At, to: At): void {
     const kind = dropKind(this.world, from, to);
     if (kind === "none") return;

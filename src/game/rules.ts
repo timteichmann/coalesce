@@ -89,6 +89,21 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   return w.cat.merge(a, b) ? "merge" : "swap";
 }
 
+/**
+ * Per item id: 1 for each item the player knows `item` merges with: itself
+ * (below the top level), and the other half of every recipe with it that
+ * they have made or bought a hint for. Recipes still unknown stay hidden.
+ */
+export function knownPartners(w: World, item: number): Uint8Array {
+  const out = new Uint8Array(w.cat.key.length);
+  if (w.cat.merge(item, item)) out[item] = 1;
+  for (const r of w.cat.recipes) {
+    if ((r.a !== item && r.b !== item) || (!w.recipes.has(r.key) && !w.hints.has(r.key))) continue;
+    out[r.a === item ? r.b : r.a] = 1;
+  }
+  return out;
+}
+
 /** Where a machine's top-left tile goes when the tile it is held by is dropped on `to`. */
 function machineDropOrigin(w: World, index: number, from: At, to: At): At {
   const m = w.machines[index]!;
