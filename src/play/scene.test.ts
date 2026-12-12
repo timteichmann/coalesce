@@ -816,6 +816,58 @@ describe("an item dropped into something", () => {
   });
 });
 
+describe("a drop that can't be", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Slides = { fx: { slides: { item: number | null; from: { x: number; y: number }; to: { x: number; y: number }; size: number }[] } };
+  const slides = (scene: GameScene) => (scene as unknown as Slides).fx.slides;
+
+  it("slides the item back home from where it was let go", () => {
+    const s = setup();
+    const w = s.world;
+    const clay = w.cat.itemId("clay:2")!;
+    w.setItem(60, 66, clay);
+    // Off the owned land: it can't go there.
+    const far = { x: 60, y: 30 };
+    expect(w.owned(far.x, far.y)).toBe(false);
+    s.draw();
+    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerMove(s.tile(far.x, far.y, 10));
+    s.scene.pointerUp(s.tile(far.x, far.y, 10));
+    expect(w.itemAt(60, 66)).toBe(clay);
+    expect(slides(s.scene)).toHaveLength(1);
+    const sl = slides(s.scene)[0]!;
+    expect(sl).toMatchObject({ item: clay, to: { x: 60, y: 66 }, size: 1 });
+    expect(Math.abs(sl.from.x - far.x)).toBeLessThan(0.2);
+    expect(Math.abs(sl.from.y - far.y)).toBeLessThan(0.2);
+  });
+
+  it("slides a structure back home whole", () => {
+    const s = setup();
+    const w = s.world;
+    const m = w.addMachine(w.cat.machineId("kiln")!, 64, 62);
+    const size = w.cat.machines[w.machines[m]!.kind]!.size;
+    s.draw();
+    s.scene.pointerDown(s.tile(65, 63));
+    s.scene.pointerMove(s.tile(65, 30, 10));
+    s.scene.pointerUp(s.tile(65, 30, 10));
+    expect(w.machineAt(64, 62)).toBe(m);
+    expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 64, y: 62 }, size })]);
+  });
+
+  it("doesn't slide anything when let go over its own place", () => {
+    const s = setup();
+    const w = s.world;
+    w.setItem(60, 66, w.cat.itemId("clay:2")!);
+    s.draw();
+    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerMove(s.tile(62, 66, 10));
+    s.scene.pointerMove(s.tile(60, 66, 10));
+    s.scene.pointerUp(s.tile(60, 66, 10));
+    expect(slides(s.scene)).toHaveLength(0);
+  });
+});
+
 describe("the world while the loop sleeps", () => {
   beforeAll(() => installFakeCanvas());
 

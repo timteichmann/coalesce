@@ -55,6 +55,7 @@ import {
   canBuyPlot,
   drag,
   dropKind,
+  dropOrigin,
   knownPartners,
   edgeTiles,
   footprint,
@@ -111,6 +112,14 @@ const GRAB_MAX = 4;
 const LIFT = 10;
 /** Size of a lifted item. */
 const HELD_SCALE = 1.15;
+/** Seconds a lifted thing takes to slide back home from a drop that can't be. */
+const SLIDE_HOME = 0.2;
+/** How the spot a lifted thing would land on is lit (see drawTarget): a merge, anything else it can do, and a spot it can't go. */
+const DROP_LOOK = {
+  merge: { fill: "z", fillAlpha: 0.45, edge: "A", edgeAlpha: 1 },
+  ok: { fill: "6", fillAlpha: 0.18, edge: "6", edgeAlpha: 0.5 },
+  no: { fill: "s", fillAlpha: 0.22, edge: "s", edgeAlpha: 0.7 },
+} as const;
 
 /**
  * How far up to draw an item scaled by `scale` so it grows about the middle
@@ -606,11 +615,30 @@ export class GameScene implements Scene {
       return;
     }
     if (h.kind === "pan") return;
-    if (this.overSell(p)) return this.apply(sellAt(w, h.from), held);
-    // Where the lifted item was let go, so what it goes into takes it from there.
+    const sell = this.overSell(p);
+    const to = this.dropAt(p);
+    // Put back where it was: nothing happened.
+    if (!sell && to.x === h.from.x && to.y === h.from.y) return;
+    const e = sell ? sellAt(w, h.from) : drag(w, h.from, to);
+    // It can't go there: back home it slides, from where it was let go (a refusal says why).
+    if (e.kind === "none" || e.kind === "refused") {
+      this.slideHome(h.from, p);
+      if (e.kind === "none") audio.play("error");
+    }
+    // Where the lifted thing was let go, so what it goes into takes it from there.
     this.released = this.heldCorner(p);
-    this.apply(drag(w, h.from, this.dropAt(p)), held);
+    this.apply(e, held);
     this.released = undefined;
+  }
+
+  /** A lifted thing that stays where it was slides back there from where pointer `p` let it go. */
+  private slideHome(from: At, p: PointerAt): void {
+    const w = this.world;
+    const f = footprint(w, from);
+    const corner = f?.corner ?? from;
+    const c = this.heldCorner(p);
+    const start = { x: c.x / TILE + corner.x - from.x, y: c.y / TILE + corner.y - from.y };
+    this.fx.slide(f ? null : w.itemAt(from.x, from.y), start, corner, f?.size ?? 1, SLIDE_HOME);
   }
 
   /** World pixels of the top-left of a tile-sized item whose middle is where a lifted item is drawn at pointer `p`. */
@@ -1047,7 +1075,8 @@ export class GameScene implements Scene {
     const own = partnerOf ? w.itemAt(partnerOf.x, partnerOf.y) : -1;
     if (own >= 0) this.drawPartners(p, partnerOf!, knownPartners(w, own), x0, y0, x1, y1);
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
-    if (held && !this.overSell(held.at)) this.drawTarget(p, held.from, this.dropAt(held.at));
+    const target = held && !this.overSell(held.at) ? this.dropTarget(held.from, this.dropAt(held.at)) : null;
+    if (target) this.drawTarget(p, target, "fill");
     if (this.eraChange) this.drawEraGlow(p, this.eraChange);
 
     // "under": rabbits and the marks beneath the items (plot, selection, grid, drop target).
@@ -1078,14 +1107,21 @@ export class GameScene implements Scene {
       }
     }
 
+    // The target's frame over what is there, so it shows on a structure too.
+    if (target) this.drawTarget(p, target, "frame");
+
     measure("tiles", since);
     since = mark();
-    // Items on the move: sliding after a swap, flying out of spawners and into machines.
+    // Things on the move: sliding after a swap or back home, flying out of spawners and into machines.
     for (const sl of this.fx.slides) {
-      if (sl.item < 0) continue;
       const q = this.fx.slidePos(sl);
-      p.shadow(SHADOW, q.x + 2, q.y + itemFoot(cat, sl.item) - 4, 12, 5, 0.28);
-      p.sprite(itemSprite(cat, sl.item), q.x, q.y);
+      const foot = sl.item === null ? TILE : itemFoot(cat, sl.item);
+      for (let i = 0; i < sl.size; i++) p.shadow(SHADOW, q.x + i * TILE + 2, q.y + (sl.size - 1) * TILE + foot - 4, 12, 5, 0.28);
+      if (sl.item !== null) p.sprite(itemSprite(cat, sl.item), q.x, q.y);
+      else {
+        const st = w.structure(sl.to.x, sl.to.y);
+        if (st) this.drawStructure(p, st, q.x / TILE, q.y / TILE, 1);
+      }
     }
     for (const f of this.fx.flights) {
       const q = this.fx.flightPos(f);
@@ -1283,21 +1319,39 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Lights up the tile a lifted item would land on: gold for a merge, pale for a move or swap. */
-  private drawTarget(p: WorldPainter, from: At, to: At): void {
+  /**
+   * Where a lifted thing would land, to be lit up: the whole of what it
+   * lands on or would cover (see dropArea), gold for a merge, pale for
+   * anything else it would do, red where it can't go. Null over its own
+   * place, where letting go puts it back.
+   */
+  private dropTarget(from: At, to: At): { corner: At; size: number; look: (typeof DROP_LOOK)[keyof typeof DROP_LOOK] } | null {
+    if (to.x === from.x && to.y === from.y) return null;
     const kind = dropKind(this.world, from, to);
-    if (kind === "none") return;
-    const merge = kind === "merge";
-    const x = to.x * TILE;
-    const y = to.y * TILE;
-    p.rect(x, y, TILE, TILE, merge ? "z" : "6", merge ? 0.45 : 0.18);
+    const look = kind === "merge" ? DROP_LOOK.merge : kind === "none" ? DROP_LOOK.no : DROP_LOOK.ok;
+    return { ...this.dropArea(from, to), look };
+  }
+
+  /** Draws a drop target (see dropTarget): its fill, under what is on the map, or its frame, over it. */
+  private drawTarget(p: WorldPainter, target: NonNullable<ReturnType<GameScene["dropTarget"]>>, part: "fill" | "frame"): void {
+    const { corner, size, look } = target;
+    const x = corner.x * TILE;
+    const y = corner.y * TILE;
+    const span = size * TILE;
+    if (part === "fill") return p.rect(x, y, span, span, look.fill, look.fillAlpha);
     const px = Math.max(1, Math.round(this.cam.zoom / 2));
-    const key = merge ? "A" : "6";
-    const a = merge ? 1 : 0.5;
-    p.line(x, y, TILE, 0, key, a, px);
-    p.line(x, y + TILE, TILE, 0, key, a, px);
-    p.line(x, y, 0, TILE, key, a, px);
-    p.line(x + TILE, y, 0, TILE, key, a, px);
+    p.line(x, y, span, 0, look.edge, look.edgeAlpha, px);
+    p.line(x, y + span, span, 0, look.edge, look.edgeAlpha, px);
+    p.line(x, y, 0, span, look.edge, look.edgeAlpha, px);
+    p.line(x + span, y, 0, span, look.edge, look.edgeAlpha, px);
+  }
+
+  /** The tiles a drop of what is on `from` onto `to` concerns: the footprint a structure would cover, else the whole of what is on `to`. */
+  private dropArea(from: At, to: At): { corner: At; size: number } {
+    const w = this.world;
+    const s = w.structure(from.x, from.y);
+    if (s) return { corner: dropOrigin(s, from, to), size: s.size };
+    return footprint(w, to) ?? { corner: to, size: 1 };
   }
 
   /** A structure with its top-left at tile (tx, ty), at `scale`. */

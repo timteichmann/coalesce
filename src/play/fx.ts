@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Visual effects on the map: items flying out of spawners and into
-// machines, sliding when
-// swapped, popping when merged, sparkles, and the squash of a tapped
-// spawner. Purely visual: nothing here touches the world or the save, so
+// machines, sliding when swapped or back home from a drop that can't be,
+// popping when merged, sparkles, and the squash of a tapped spawner. Purely visual: nothing here touches the world or the save, so
 // it may use Math.random. The rules have already moved things; effects
 // only decide how they look on the way.
 
@@ -22,6 +21,18 @@ export interface Flight {
   into?: boolean;
 }
 
+/** Something sliding from `from` to its tile `to` (both in tiles, `from` maybe fractional). */
+export interface Slide {
+  /** The item sliding, or null for the structure whose top-left is `to`. */
+  item: number | null;
+  from: At;
+  to: At;
+  /** Tiles square it covers at `to`, hidden there while it slides. */
+  size: number;
+  t: number;
+  duration: number;
+}
+
 export interface Spark {
   x: number;
   y: number;
@@ -35,7 +46,7 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 export class Effects {
   readonly flights: Flight[] = [];
-  readonly slides: { item: number; from: At; to: At; t: number }[] = [];
+  readonly slides: Slide[] = [];
   readonly sparks: Spark[] = [];
   readonly pops: { at: At; t: number; duration: number }[] = [];
   readonly squash: { at: At; t: number }[] = [];
@@ -57,8 +68,9 @@ export class Effects {
     this.flights.push({ item, fx: start?.x ?? fromTile.x * 16, fy: start?.y ?? fromTile.y * 16, to, t: 0, duration: 0.24, into: true });
   }
 
-  slide(item: number, from: At, to: At): void {
-    this.slides.push({ item, from, to, t: 0 });
+  /** An item (or, for null, the structure `size` tiles square whose top-left is `to`) sliding from `from` to `to`. */
+  slide(item: number | null, from: At, to: At, size = 1, duration = SLIDE): void {
+    this.slides.push({ item, from, to, size, t: 0, duration });
   }
 
   pop(at: At, duration = 0.18): void {
@@ -96,7 +108,7 @@ export class Effects {
       s.life -= dt;
     }
     prune(this.flights, (f) => f.t < f.duration);
-    prune(this.slides, (s) => s.t < SLIDE);
+    prune(this.slides, (s) => s.t < s.duration);
     prune(this.pops, (p) => p.t < p.duration);
     prune(this.squash, (q) => q.t < SQUASH);
     prune(this.sparks, (s) => s.life > 0);
@@ -104,7 +116,7 @@ export class Effects {
 
   /** Whether a tile's content is drawn by an effect instead (in flight or sliding there). */
   hides(x: number, y: number): boolean {
-    return this.flights.some((f) => !f.into && f.to.x === x && f.to.y === y) || this.slides.some((s) => s.to.x === x && s.to.y === y);
+    return this.flights.some((f) => !f.into && f.to.x === x && f.to.y === y) || this.slides.some((s) => x >= s.to.x && y >= s.to.y && x < s.to.x + s.size && y < s.to.y + s.size);
   }
 
   /** Scale for a tile's content: a pop overshoots and settles. */
@@ -130,8 +142,8 @@ export class Effects {
     return { x: f.fx + (tx - f.fx) * k, y: f.fy + (ty - f.fy) * k - lift, scale: f.into ? 1 - 0.6 * k : 0.6 + 0.4 * k };
   }
 
-  slidePos(s: { from: At; to: At; t: number }): { x: number; y: number } {
-    const k = easeOut(Math.min(1, s.t / SLIDE));
+  slidePos(s: Slide): { x: number; y: number } {
+    const k = easeOut(Math.min(1, s.t / s.duration));
     return { x: (s.from.x + (s.to.x - s.from.x) * k) * 16, y: (s.from.y + (s.to.y - s.from.y) * k) * 16 };
   }
 }
