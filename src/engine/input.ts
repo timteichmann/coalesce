@@ -3,7 +3,10 @@
 
 // Input through Pointer Events (touch, mouse, pen) and the mouse wheel.
 // One finger taps and drags; a second finger cancels that and starts a
-// pinch, which pans and zooms the map. After a pinch nothing new starts
+// pinch, which pans and zooms the map. A pinch only pans until the fingers
+// spread or close by more than PINCH_DEAD_ZONE, so a two-finger pan doesn't
+// drift the zoom; past that it zooms smoothly on from the edge of the dead
+// zone, for the rest of the gesture. After a pinch nothing new starts
 // until every finger is up, so a leftover finger never jumps into a drag.
 // Positions come in two forms: logical (interface) pixels for UI hit tests,
 // and device pixels for the freely zooming world.
@@ -35,12 +38,18 @@ export interface InputHandler {
 
 type Mode = "idle" | "press" | "pinch" | "drain";
 
+/** How far the finger spread must change (as a fraction) before a pinch starts zooming. */
+export const PINCH_DEAD_ZONE = 0.15;
+
 /** The gesture state machine, free of the DOM so it can be tested. */
 export class Gestures {
   private readonly points = new Map<number, { x: number; y: number }>();
   private mode: Mode = "idle";
   private primary = -1;
   private last = { cx: 0, cy: 0, dist: 1 };
+  /** Finger spread when the pinch began, and whether it has left the dead zone. */
+  private startDist = 1;
+  private zooming = false;
   private readonly handler: () => InputHandler | null;
   private readonly scale: () => number;
 
@@ -58,7 +67,7 @@ export class Gestures {
     } else if ((this.mode === "press" || this.mode === "drain") && this.points.size === 2) {
       if (this.mode === "press") this.handler()?.pointerCancel?.();
       this.mode = "pinch";
-      this.last = this.measure();
+      this.startPinch();
     }
   }
 
@@ -71,7 +80,16 @@ export class Gestures {
       this.handler()?.pointerMove?.(this.at(x, y));
     } else if (this.mode === "pinch") {
       const now = this.measure();
-      const ratio = this.last.dist > 0 ? now.dist / this.last.dist : 1;
+      if (!this.zooming && this.startDist > 0) {
+        const spread = now.dist / this.startDist;
+        const edge = 1 + PINCH_DEAD_ZONE;
+        if (spread > edge || spread < 1 / edge) {
+          // Leaving the dead zone: zoom on from its edge, so the view doesn't jump.
+          this.zooming = true;
+          this.last.dist = this.startDist * (spread > 1 ? edge : 1 / edge);
+        }
+      }
+      const ratio = this.zooming && this.last.dist > 0 ? now.dist / this.last.dist : 1;
       this.handler()?.pinch?.(now.cx, now.cy, ratio, now.cx - this.last.cx, now.cy - this.last.cy);
       this.last = now;
     }
@@ -104,7 +122,13 @@ export class Gestures {
   private settle(): void {
     if (this.points.size === 0) this.mode = "idle";
     else if (this.mode !== "drain") this.mode = this.points.size >= 2 ? "pinch" : "drain";
-    if (this.mode === "pinch") this.last = this.measure();
+    if (this.mode === "pinch") this.startPinch();
+  }
+
+  private startPinch(): void {
+    this.last = this.measure();
+    this.startDist = this.last.dist;
+    this.zooming = false;
   }
 
   private at(dx: number, dy: number): PointerAt {

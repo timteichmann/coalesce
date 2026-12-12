@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { Gestures, type InputHandler } from "./input.ts";
+import { Gestures, PINCH_DEAD_ZONE, type InputHandler } from "./input.ts";
+
+const EDGE = 1 + PINCH_DEAD_ZONE;
 
 function setup() {
   const log: string[] = [];
@@ -30,8 +32,28 @@ describe("Gestures", () => {
     const { log, g } = setup();
     g.down(1, 0, 0);
     g.down(2, 100, 0);
-    g.move(2, 200, 0);
-    expect(log).toEqual(["down 0,0 @0,0", "cancel", "pinch 100,0 x2 pan 50,0"]);
+    g.move(2, 230, 0);
+    expect(log).toEqual(["down 0,0 @0,0", "cancel", `pinch 115,0 x${230 / (100 * EDGE)} pan 65,0`]);
+  });
+
+  it("only pans while the finger spread stays inside the dead zone", () => {
+    const { log, g } = setup();
+    g.down(1, 0, 0);
+    g.down(2, 100, 0);
+    log.length = 0;
+    g.move(1, 10, 10);
+    g.move(2, 112, 10);
+    expect(log).toEqual(["pinch 55,5 x1 pan 5,5", "pinch 61,10 x1 pan 6,5"]);
+  });
+
+  it("zooms on from the edge of the dead zone without a jump, then keeps zooming", () => {
+    const { log, g } = setup();
+    g.down(1, 0, 0);
+    g.down(2, 100, 0);
+    g.move(2, 230, 0); // past the dead zone: zooms by the spread beyond its edge
+    log.length = 0;
+    g.move(2, 220, 0); // now inside the dead zone again, but zooming stays on
+    expect(log).toEqual([`pinch 110,0 x${220 / 230} pan -5,0`]);
   });
 
   it("ignores the leftover finger until all are up", () => {
@@ -54,8 +76,8 @@ describe("Gestures", () => {
     g.up(2, 100, 0);
     g.down(3, 0, 100);
     log.length = 0;
-    g.move(3, 0, 50);
-    expect(log).toEqual(["pinch 0,25 x0.5 pan 0,-25"]);
+    g.move(3, 0, 57.5);
+    expect(log).toEqual([`pinch 0,28.75 x${57.5 / (100 * (1 / EDGE))} pan 0,-21.25`]);
   });
 
   it("reports wheel steps, clamped", () => {
