@@ -992,10 +992,13 @@ export class GameScene implements Scene {
     // The held item follows the finger, lifted.
     if (held) {
       const centre = this.heldCentre(held.at);
-      const wx = centre.x - TILE / 2;
+      // A structure is held by the tile it was picked up at: draw its footprint from there, as it would land.
+      const f = footprint(w, held.from);
+      const size = f?.size ?? 1;
+      const wx = centre.x - TILE / 2 + (f ? f.corner.x - held.from.x : 0) * TILE;
       // Sprites grow about their bottom centre; put the grown middle on the centre.
-      const wy = centre.y + (TILE * HELD_SCALE) / 2 - TILE;
-      p.shadow(SHADOW, wx + 1, wy + 19, 14, 6, 0.22);
+      const wy = centre.y + (TILE * HELD_SCALE) / 2 - TILE + (f ? f.corner.y - held.from.y : 0) * TILE;
+      for (let i = 0; i < size; i++) p.shadow(SHADOW, wx + i * TILE + 1, wy + (size - 1) * TILE + 19, 14, 6, 0.22);
       const c = w.cell(held.from.x, held.from.y);
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
       else if (w.spawnerAt(held.from.x, held.from.y) >= 0) this.drawSpawner(p, w.spawnerAt(held.from.x, held.from.y), wx / TILE, wy / TILE, 1.1);

@@ -534,3 +534,36 @@ describe("a drag that starts just beside something", () => {
     expect(s.world.itemAt(s.x, s.y)).toBe(0);
   });
 });
+
+describe("a lifted machine", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("is drawn where it would land, whichever tile of it was picked up", () => {
+    const s = setup();
+    const w = s.world;
+    const camp = w.cat.machineId("camp")!;
+    // Two 2 × 2 spots on owned land with a free tile between them.
+    let x = 0;
+    let y = 0;
+    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
+    w.addMachine(camp, x, y);
+    s.draw();
+    const drawn: { tx: number; ty: number }[] = [];
+    const scene = s.scene as unknown as { drawMachine(p: unknown, index: number, tx: number, ty: number, scale: number): void };
+    const own = scene.drawMachine.bind(scene);
+    scene.drawMachine = (p, index, tx, ty, scale) => {
+      if (scale !== 1) drawn.push({ tx, ty });
+      own(p, index, tx, ty, scale);
+    };
+    // Picked up by its bottom-right tile, dropped one footprint plus a tile to the right.
+    s.scene.pointerDown(s.tile(x + 1, y + 1));
+    s.scene.pointerMove(s.tile(x + 4, y + 1, 10));
+    s.draw();
+    s.scene.pointerUp(s.tile(x + 4, y + 1, 10));
+    const m = w.machines[w.machineAt(x + 3, y)]!;
+    expect([m.x, m.y]).toEqual([x + 3, y]);
+    expect(drawn.length).toBeGreaterThan(0);
+    const last = drawn[drawn.length - 1]!;
+    expect([Math.round(last.tx), Math.round(last.ty)]).toEqual([m.x, m.y]);
+  });
+});
