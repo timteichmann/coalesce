@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The in-game menu: sound and music on or off, saves (export, import,
-// reset progress), play stats and About. It is an overlay drawn over the
+// reset progress), play stats and About; also the list of every reached
+// era's currency, opened from the counter in the top bar. It is an overlay drawn over the
 // map in the current era's style; while open it takes all input.
 
 import { t } from "../engine/i18n.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
+import type { Sprite } from "../engine/sprites.ts";
 import { musicSetting, soundSetting } from "../engine/setting.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 
@@ -28,7 +30,17 @@ export interface MenuActions {
   click(): void;
 }
 
-export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "about";
+/** One era's currency on the resources page. */
+export interface Resource {
+  coin: Sprite;
+  name: string;
+  amount: number;
+}
+
+export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "about" | "resources";
+
+/** A label and value line; with a coin, the coin is drawn before the label. */
+type Row = [label: string, value: string, coin?: Sprite];
 
 interface Button {
   x: number;
@@ -49,8 +61,11 @@ export class Menu {
   private message: string | null = null;
   private readonly actions: MenuActions;
 
-  constructor(actions: MenuActions) {
+  private readonly resources: () => Resource[];
+
+  constructor(actions: MenuActions, resources: () => Resource[] = () => []) {
     this.actions = actions;
+    this.resources = resources;
   }
 
   show(page: MenuPage = "main"): void {
@@ -82,10 +97,10 @@ export class Menu {
     g.rect(0, 0, g.width, g.height, "0", 0.55);
     const items = this.items();
     const lines = this.lines();
-    const rows = this.page === "stats" ? this.statRows() : [];
+    const rows = this.page === "stats" ? this.statRows() : this.page === "resources" ? this.resourceRows() : [];
     const texts = lines.length + rows.length;
     const h = 24 + texts * 10 + (texts > 0 ? 4 : 0) + items.length * (BUTTON_H + GAP) + (this.message ? 12 : 0) + 6;
-    const rowW = Math.max(0, ...rows.map(([l, v]) => g.measureText(l) + g.measureText(v) + 12));
+    const rowW = Math.max(0, ...rows.map(([l, v, coin]) => g.measureText(l) + g.measureText(v) + 12 + (coin ? coin.width + 3 : 0)));
     const lineW = Math.max(0, ...lines.map((l) => g.measureText(l) + 4));
     const w = Math.min(g.width - 4, Math.max(BUTTON_W, rowW, lineW) + 20);
     const x = Math.floor((g.width - w) / 2);
@@ -99,8 +114,13 @@ export class Menu {
       g.text(line, x + w / 2, y, { ...text, key: style.accent });
       y += 10;
     }
-    for (const [label, value] of rows) {
-      g.text(label, x + 10, y, { ...text, align: "left" });
+    for (const [label, value, coin] of rows) {
+      let lx = x + 10;
+      if (coin) {
+        g.sprite(coin, lx, y + 3 - Math.floor(coin.height / 2));
+        lx += coin.width + 3;
+      }
+      g.text(label, lx, y, { ...text, align: "left" });
       g.text(value, x + w - 10, y, { ...text, key: style.accent, align: "right" });
       y += 10;
     }
@@ -127,6 +147,8 @@ export class Menu {
         return t("Reset progress");
       case "stats":
         return t("Play stats");
+      case "resources":
+        return t("Resources");
       case "main":
         return t("Menu");
     }
@@ -141,14 +163,19 @@ export class Menu {
     return [];
   }
 
+  /** One line per reached era: its coin, its currency and how much the player has. */
+  private resourceRows(): Row[] {
+    return this.resources().map((r) => [r.name, String(r.amount), r.coin]);
+  }
+
   /** Label and value per line of the stats page: the numbers a pacing model needs. */
-  private statRows(): [string, string][] {
+  private statRows(): Row[] {
     const s = this.actions.stats();
     if (!s) return [[t("No stats yet"), ""]];
     const minutes = s.activeMs / 60_000;
     const rate = (n: number) => (minutes > 0 ? t("{n} at {r}/min", { n, r: (n / minutes).toFixed(1) }) : String(n));
     const secs = (ms: number) => t("{n} s", { n: (ms / 1000).toFixed(1) });
-    const rows: [string, string][] = [
+    const rows: Row[] = [
       [t("Play time"), clock(s.activeMs)],
       [t("Sessions"), String(s.sessions)],
       [t("Merges"), rate(s.merges)],
@@ -207,6 +234,8 @@ export class Menu {
         ];
       case "about":
         return [{ label: t("Source code"), run: () => this.actions.openSource() }, back("main")];
+      case "resources":
+        return [{ label: t("Close"), run: () => this.close() }];
       case "main":
         return [
           { label: soundSetting.get() ? t("Sound: on") : t("Sound: off"), run: () => void soundSetting.toggle() },

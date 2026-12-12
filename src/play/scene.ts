@@ -153,7 +153,9 @@ export class GameScene implements Scene {
     this.clock = clock;
     this.terrain = new Terrain(world, eraStyle(world.cat.eras[world.era]!.id).fog);
     this.ambient = new Ambient(this.terrain, world.tick ^ 0x5eed, clock());
-    this.menu = new Menu({ ...actions, click: () => audio.play("button") });
+    this.menu = new Menu({ ...actions, click: () => audio.play("button") }, () =>
+      this.world.cat.eras.slice(0, this.world.era + 1).map((e, i) => ({ coin: coinIcon(e.id), name: tr(e.currency), amount: this.world.currencies[i]! })),
+    );
     this.ground = new ChunkLayer({
       size: CHUNK * TILE,
       cols: MAP / CHUNK,
@@ -965,6 +967,8 @@ export class GameScene implements Scene {
     gfx.sprite(coin, 5, 3 + Math.floor((14 - coin.height) / 2));
     gfx.text(amount, 5 + coin.width + 3, 6, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
     this.counterAt = { x: 5 + coin.width / 2, y: 10 };
+    // Tapping the counter lists every reached era's currency.
+    this.buttons.push({ x: 2, y: 3, w: chipW, h: 14, run: () => this.menu.show("resources") });
     const bx = W - 19;
     iconButton(gfx, style, bx, 2, 17, MENU, this.buttons, () => this.menu.show());
     iconButton(gfx, style, bx - 19, 2, 17, BOOK, this.buttons, () => this.journal.show());

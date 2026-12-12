@@ -77,3 +77,23 @@ describe("the build drawer", () => {
     expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 64, y: 62 });
   });
 });
+
+describe("the currency counter", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("opens the list of every reached era's currency when tapped", () => {
+    const { scene, world, draw, at } = setup();
+    world.currencies[0] = 42;
+    draw();
+    const counter = at(8, 10);
+    scene.pointerDown(counter);
+    scene.pointerUp(counter);
+    const menu = (scene as unknown as { menu: { open: boolean; page: string; resources: () => { name: string; amount: number }[] } }).menu;
+    expect(menu.open).toBe(true);
+    expect(menu.page).toBe("resources");
+    expect(menu.resources().map((r) => [r.name, r.amount])).toEqual([
+      ["shells", 42],
+      ["tokens", 500],
+    ]);
+  });
+});

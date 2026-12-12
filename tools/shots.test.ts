@@ -72,6 +72,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | MenuPa
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
   world.era = 1;
+  world.currencies[0] = 37;
   world.currencies[1] = 120;
   // Made so far: enough to open a few machines and workbench merges.
   for (const k of ["stone:1", "stone:2", "wood:1", "clay:0", "clay:1", "clay:2", "grain:1", "bread:0", "bread:1", "pottery:0", "pottery:1"]) world.discover(cat.itemId(k)!);
@@ -119,6 +120,7 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-jar": fireClay("jar"),
   "fire-clay-item": fireClay("item"),
   "fire-clay-menu": fireClay("main"),
+  "fire-clay-resources": fireClay("resources"),
   title: () => new TitleScene(),
   game: startedGame(),
   "journal-hint": journalHint,
