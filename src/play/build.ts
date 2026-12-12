@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The build drawer: what the player may buy (machines, then containers),
+// The build drawer: what the player may buy (spawners, machines, then
+// containers),
 // as cards with the structure, its name, what it makes and its price. It
 // stays out of the way behind the hammer button and opens from the bottom
 // in portrait, from the right in landscape. Cards scroll when they don't
 // all fit. Each card's Buy button hands the entry to the scene, which puts
 // the structure on free land and selects it, to be dragged where wanted.
 
-import { containerSprite, itemSprite, machineSprite, platformSprite } from "../art/index.ts";
+import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import { coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
@@ -16,7 +17,7 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
-import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, type Buyable } from "../game/rules.ts";
+import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, spawnerPlaced, spawnerUnlocked, type Buyable } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
@@ -57,9 +58,12 @@ export class BuildDrawer implements Overlay {
   private contentH = 0;
   private hits: Hit[] = [];
 
-  /** What may be bought now: every unlocked machine, then every unlocked container, in content order. */
+  /** What may be bought now: every unlocked spawner (bought ones before start ones), machine, then container, in content order. */
   static entries(w: World): BuildEntry[] {
     const out: BuildEntry[] = [];
+    for (const start of [false, true]) {
+      for (let k = 0; k < w.cat.spawners.length; k++) if (w.cat.spawners[k]!.start === start && spawnerUnlocked(w, k)) out.push({ type: "spawner", kind: k });
+    }
     for (let k = 0; k < w.cat.machines.length; k++) if (machineUnlocked(w, k)) out.push({ type: "machine", kind: k });
     for (let k = 0; k < w.cat.containers.length; k++) if (containerUnlocked(w, k)) out.push({ type: "container", kind: k });
     return out;
@@ -181,7 +185,7 @@ export class BuildDrawer implements Overlay {
   }
 
   private era(w: World, e: BuildEntry): number {
-    return e.type === "machine" ? w.cat.machines[e.kind]!.era : w.cat.containers[e.kind]!.era;
+    return e.type === "spawner" ? w.cat.spawners[e.kind]!.era : e.type === "machine" ? w.cat.machines[e.kind]!.era : w.cat.containers[e.kind]!.era;
   }
 
   /** One card; its Buy button reacts only while wholly in view (between `top` and `bottom`), so a half-hidden one is never pressed by mistake. */
@@ -192,21 +196,27 @@ export class BuildDrawer implements Overlay {
     const era = this.era(w, e);
     const cost = c.money[era]!;
     const items = c.items;
-    const afford = canPay(w, c);
-    const name = tr(machine ? machine.name : cat.containers[e.kind]!.name);
+    const spawner = e.type === "spawner" ? cat.spawners[e.kind]! : null;
+    // A start spawner is free, and only one may be on the map.
+    const placed = e.type === "spawner" && spawnerPlaced(w, e.kind);
+    const afford = canPay(w, c) && !placed;
+    const name = tr(spawner ? spawner.name : machine ? machine.name : cat.containers[e.kind]!.name);
     g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
     const sx = x + Math.floor((CARD_W - 36) / 2);
     slot(g, style, sx, y + 3, 36, 36);
-    const sprite = machine ? (machineSprite(cat, e.kind) ?? platformSprite()) : containerSprite(cat, e.kind);
+    const sprite = spawner ? (spawnerSprite(cat, e.kind) ?? platformSprite()) : machine ? (machineSprite(cat, e.kind) ?? platformSprite()) : containerSprite(cat, e.kind);
     fitSprite(g, sprite, sx + 2, y + 5, 32, 32, 2, afford ? 1 : 0.5);
     // What a machine makes, in the slot's corner.
     if (machine && machine.output >= 0) g.sprite(itemSprite(cat, machine.output), sx + 19, y + 21, { alpha: afford ? 1 : 0.6 });
     const lines = wrap(g, name, CARD_W - 6);
     lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
-    price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[era]! >= cost, undefined, "center");
+    if (spawner?.start) g.text(placed ? t("On the map") : t("Free"), x + CARD_W / 2, y + 64, { key: style.text, shadow: style.shadow, align: "center" });
+    else price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[era]! >= cost, undefined, "center");
     if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + 74, "center");
+    // A start spawner on the map has nothing to press.
+    if (placed) return;
     // Buy: dimmed when it can't be paid for, but it still reacts, to say why.
-    const label = t("Buy");
+    const label = spawner?.start ? t("Place") : t("Buy");
     const by = y + CARD_H - BUTTON_H - 3;
     const hits: Hit[] = [];
     labelButton(g, style, label, x + Math.floor((CARD_W + labelWidth(g, label)) / 2), by, hits, () => actions.buy(e), { dim: !afford });

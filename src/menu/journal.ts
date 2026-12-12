@@ -11,7 +11,7 @@
 // is found.
 // Drag to scroll, tap an entry to read its name.
 
-import { itemSprite, spawnerSprite } from "../art/index.ts";
+import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { REGULAR } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
@@ -20,7 +20,7 @@ import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
-import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
+import type { RecipeInfo } from "../game/catalog.ts";
 import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
@@ -354,17 +354,13 @@ export class Journal implements Overlay {
     }
   }
 
-  private outSprite(world: World, out: MergeResult): Sprite {
-    return "item" in out ? itemSprite(world.cat, out.item) : (spawnerSprite(world.cat, out.spawner) ?? itemSprite(world.cat, 0));
-  }
-
   private recipe(g: Gfx, style: EraStyle, world: World, r: RecipeInfo, x: number, y: number, known: boolean): void {
     const text = { key: style.text, shadow: style.shadow, align: "center" as const };
     g.sprite(itemSprite(world.cat, r.a), x, y + 1);
     g.text("+", x + 20, y + 5, text);
     g.sprite(itemSprite(world.cat, r.b), x + 24, y + 1);
     g.text("→", x + 47, y + 5, text);
-    if (known) g.sprite(this.outSprite(world, r.out), x + 55, y + 1);
+    if (known) g.sprite(itemSprite(world.cat, r.out.item), x + 55, y + 1);
     else {
       g.rect(x + 55, y + 1, 16, 16, style.shadow, 0.25);
       g.text("?", x + 63, y + 5, { key: style.accent, align: "center" });
@@ -373,7 +369,7 @@ export class Journal implements Overlay {
 
   private recipeLabel(world: World, r: RecipeInfo, known: boolean): string {
     const cat = world.cat;
-    const out = !known ? "?" : "item" in r.out ? tr(cat.name[r.out.item]!) : tr(cat.spawners[r.out.spawner]!.name);
+    const out = !known ? "?" : tr(cat.name[r.out.item]!);
     return `${tr(cat.name[r.a]!)} + ${tr(cat.name[r.b]!)} → ${out}`;
   }
 }

@@ -293,13 +293,15 @@ describe("the sell spot", () => {
     expect(s.world.currencies[0]).toBeGreaterThan(before);
   });
 
-  it("keeps a start spawner dropped on it where it was", () => {
+  it("takes a start spawner dropped on it off the map for nothing, to be put back from the build drawer", () => {
     const s = setup();
     const start = s.world.spawners[0]!;
     const count = s.world.spawners.length;
+    const money = [...s.world.currencies];
     dropOnSellSpot(s, start.x, start.y);
-    expect(s.world.spawners).toHaveLength(count);
-    expect(s.world.spawnerAt(start.x, start.y)).toBe(0);
+    expect(s.world.spawners).toHaveLength(count - 1);
+    expect(s.world.currencies).toEqual(money);
+    expect(s.world.parked.has(start.kind)).toBe(true);
   });
 });
 
@@ -337,7 +339,7 @@ describe("a long press on a spawner", () => {
     expect(selected(s.scene)).toBeNull();
   });
 
-  it("shows a start spawner without a sell button", () => {
+  it("shows a start spawner with a Remove button instead of a price", () => {
     const s = withQuarry();
     const start = s.world.spawners[0]!;
     const p = s.tile(start.x, start.y);
@@ -347,7 +349,7 @@ describe("a long press on a spawner", () => {
     s.draw();
     const hits = (s.scene as unknown as { buttons: { x: number; y: number }[] }).buttons;
     expect(selected(s.scene)).toEqual({ x: start.x, y: start.y });
-    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40)).toHaveLength(0);
+    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40)).toHaveLength(1);
   });
 
   it("is still a tap when short", () => {

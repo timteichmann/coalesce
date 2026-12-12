@@ -25,7 +25,7 @@ export const TEST_ERAS: readonly EraDef[] = [
     ],
     spawners: [
       { id: "pile", name: msg("Pile"), spawns: [{ item: "rock:0", weight: 3 }, { item: "wood:0", weight: 1 }], stock: 4, refill: 2 },
-      { id: "quarry", name: msg("Quarry"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1 },
+      { id: "quarry", name: msg("Quarry"), plan: msg("Quarry plan"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1 },
     ],
     machines: [
       { id: "digger", name: msg("Digger"), inputs: [], output: "rock:0", time: 1, price: 5 },

@@ -118,14 +118,16 @@ export const STONE_AGE: EraDef = {
     {
       id: "quarry",
       name: msg("Quarry"),
+      plan: msg("Quarry plan"),
       spawns: [{ item: "stone:0", weight: 60 }, { item: "flint:0", weight: 40 }],
       stock: 10,
       refill: 2,
     },
-    { id: "grove", name: msg("Grove"), spawns: [{ item: "wood:0", weight: 60 }, { item: "wood:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "grove", name: msg("Grove"), plan: msg("Grove plan"), spawns: [{ item: "wood:0", weight: 60 }, { item: "wood:1", weight: 40 }], stock: 10, refill: 2 },
     {
       id: "meadow",
       name: msg("Meadow"),
+      plan: msg("Meadow plan"),
       spawns: [{ item: "fibre:0", weight: 60 }, { item: "berries:0", weight: 40 }],
       stock: 8,
       refill: 3,
@@ -133,12 +135,13 @@ export const STONE_AGE: EraDef = {
     {
       id: "hunting",
       name: msg("Hunting ground"),
+      plan: msg("Hunting ground plan"),
       spawns: [{ item: "bone:0", weight: 50 }, { item: "hide:0", weight: 50 }],
       stock: 8,
       refill: 4,
     },
-    { id: "tidepool", name: msg("Tide pool"), spawns: [{ item: "shell:0", weight: 1 }], stock: 8, refill: 4 },
-    { id: "redcliff", name: msg("Red cliff"), spawns: [{ item: "ochre:0", weight: 1 }], stock: 8, refill: 4 },
+    { id: "tidepool", name: msg("Tide pool"), plan: msg("Tide pool plan"), spawns: [{ item: "shell:0", weight: 1 }], stock: 8, refill: 4 },
+    { id: "redcliff", name: msg("Red cliff"), plan: msg("Red cliff plan"), spawns: [{ item: "ochre:0", weight: 1 }], stock: 8, refill: 4 },
   ],
   // Land plots cost shelter items once the first few are bought (see rules.ts plotItems).
   land: "shelter",

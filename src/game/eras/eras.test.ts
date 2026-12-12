@@ -12,7 +12,8 @@ describe("eras", () => {
   const cat = gameCatalog();
 
   it("compile", () => {
-    expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0));
+    const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length, 0);
+    expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
   });
 
   it("make every machine but an energy store need energy", () => {
@@ -49,13 +50,15 @@ describe("eras", () => {
       const have = [...items];
       for (const a of have) {
         const up = cat.merge(a, a);
-        if (up && "item" in up) add(up.item);
+        if (up) add(up.item);
         for (const b of have) {
           const r = a === b ? null : cat.merge(a, b);
           if (!r) continue;
-          if ("item" in r) add(r.item);
-          else if (!spawners.has(r.spawner)) {
-            spawners.add(r.spawner);
+          add(r.item);
+          // A plan lets the player buy its spawner.
+          const kind = cat.plan[r.item]!;
+          if (kind >= 0 && !spawners.has(kind)) {
+            spawners.add(kind);
             changed = true;
           }
         }

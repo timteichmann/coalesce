@@ -42,11 +42,14 @@ describe("simulate", () => {
   });
 
   it("buys a useful machine when it may and counts what it makes; not when told not to", () => {
+    // With free quarries (a plan only) it has surplus to sell for machines before its short goal.
+    const [one, ...rest] = TEST_ERAS;
+    const free = compile([{ ...one!, spawners: one!.spawners.map((s) => (s.plan ? { ...s, price: 0 } : s)) }, ...rest]);
     const opts = { pace: DEFAULT_PACE, seed: 2, maxSeconds: 3600 };
-    const r = simulate(cat, opts);
+    const r = simulate(free, opts);
     expect(r.machines.map((m) => m.key)).toContain("digger");
     expect(r.counts.made).toBeGreaterThan(0);
-    const off = simulate(cat, { ...opts, machines: "off" });
+    const off = simulate(free, { ...opts, machines: "off" });
     expect(off.machines).toEqual([]);
     expect(off.counts.made).toBe(0);
   });

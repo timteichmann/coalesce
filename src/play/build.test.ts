@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { describe, expect, it } from "vitest";
+import { newState } from "../core/state.ts";
+import { compile } from "../game/catalog.ts";
+import { TEST_ERAS } from "../game/fixture.test-content.ts";
+import { World } from "../game/world.ts";
+import { BuildDrawer } from "./build.ts";
+
+describe("the build drawer's entries", () => {
+  const cat = compile(TEST_ERAS);
+
+  it("offers spawners once their plan is made, bought ones before start ones, then machines and containers", () => {
+    const w = World.fromSave(cat, newState(1));
+    const spawners = () => BuildDrawer.entries(w).filter((e) => e.type === "spawner").map((e) => cat.spawners[e.kind]!.key);
+    expect(spawners()).toEqual(["pile"]);
+    w.discover(cat.itemId("plan:quarry")!);
+    expect(spawners()).toEqual(["quarry", "pile"]);
+    const types = BuildDrawer.entries(w).map((e) => e.type);
+    expect(types.indexOf("machine")).toBeGreaterThan(types.lastIndexOf("spawner"));
+    expect(types.indexOf("container")).toBeGreaterThan(types.lastIndexOf("machine"));
+  });
+});

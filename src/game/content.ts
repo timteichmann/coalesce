@@ -59,7 +59,7 @@ export interface PerkDef {
 export interface RecipeDef {
   readonly a: string;
   readonly b: string;
-  /** An item key, or "spawner:<id>". */
+  /** An item key, or "spawner:<id>" for that spawner's plan (see SpawnerDef.plan). */
   readonly out: string;
 }
 
@@ -68,9 +68,19 @@ export interface SpawnDef {
   readonly weight: number;
 }
 
+/**
+ * A spawner. An era's start spawners and the one its goal turns into are
+ * given: the player may take them off the map and put them back for free,
+ * one at most. Every other spawner is bought from the build drawer with its
+ * plan, an item a recipe makes (out "spawner:<id>"), and currency.
+ */
 export interface SpawnerDef {
   readonly id: string;
   readonly name: Msg;
+  /** Name of its plan; needed when a recipe makes it. */
+  readonly plan?: Msg;
+  /** Currency it costs besides its plan; by default what the plan sells for. [proposal] */
+  readonly price?: number;
   readonly spawns: readonly SpawnDef[];
   /** Items held when full. */
   readonly stock: number;

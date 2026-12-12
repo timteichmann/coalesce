@@ -732,8 +732,8 @@ export class GameScene implements Scene {
         return t("No free space nearby");
       case "locked":
         return t("Unlock it to sell it");
-      case "unsellable":
-        return t("Can't be sold");
+      case "one":
+        return t("Already on the map");
       case "noRoom":
         return r.size > 1 ? t("No free land of its size") : t("No free tile left");
       case "short": {
@@ -813,8 +813,8 @@ export class GameScene implements Scene {
         this.record({ kind: e.recipe ? "recipe" : "merge", ...item(e.item), ...base });
         if (e.newEra) this.record({ kind: "era", item: cat.eras[w.era]!.id, level: -1, ...base });
         return;
-      case "spawner-made":
-        return this.record({ kind: "spawner", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
+      case "raised":
+        return this.record({ kind: "build", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
       case "spawn":
         return this.record({ kind: "spawn", ...item(e.item), ...base });
       case "refused":
@@ -869,15 +869,19 @@ export class GameScene implements Scene {
       case "locked":
         this.say(e.locked ? t("Locked in place") : t("Unlocked"));
         break;
-      case "merge":
-      case "spawner-made":
-        this.mark(e.to, e.kind === "merge" ? "merge" : "big");
-        if (e.kind === "merge") {
-          // Higher levels ring higher, up the pentatonic.
-          audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
-          if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
-        } else audio.play("spawner");
+      case "merge": {
+        // A plan is a big find: it opens a spawner in the build drawer.
+        const plan = this.world.cat.plan[e.item]! >= 0;
+        this.mark(e.to, plan ? "big" : "merge");
+        if (plan) {
+          audio.play("spawner");
+          if (e.found) this.say(t("{plan}: build it from the build menu", { plan: tr(this.world.cat.name[e.item]!) }));
+        }
+        // Higher levels ring higher, up the pentatonic.
+        else audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
+        if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
+      }
       case "move":
       case "swap":
         audio.play(e.kind === "move" ? "drop" : "swap");
@@ -979,6 +983,7 @@ export class GameScene implements Scene {
         break;
       }
       case "built":
+      case "raised":
         audio.play("buy");
         this.mark(e.at, "big");
         this.selected = e.at;
@@ -1651,9 +1656,11 @@ export class GameScene implements Scene {
     const w = this.world;
     const cat = w.cat;
     const r = refund(w, held.from);
-    const label = r ? t("Sell") : t("Can't be sold");
+    // A start spawner comes off for nothing and goes back for free.
+    const free = this.startSpawnerAt(held.from);
+    const label = free ? t("Remove") : r ? t("Sell") : t("Can't be sold");
     const chips: { coin: ReturnType<typeof coinIcon>; amount: number }[] = [];
-    if (r) {
+    if (r && !free) {
       r.money.forEach((amount, e) => {
         if (amount > 0) chips.push({ coin: coinIcon(cat.eras[e]!.id), amount });
       });
@@ -1664,7 +1671,7 @@ export class GameScene implements Scene {
     const items = r ? costItems(w, r.items).map((c) => ({ ...c, ok: true })) : [];
     const itemsW = itemCostWidth(gfx, items);
     const sw = Math.max(56, gfx.measureText(label) + 12, moneyW + 12, itemsW + 12);
-    const sh = r ? (items.length > 0 ? 46 : 32) : 22;
+    const sh = r && !free ? (items.length > 0 ? 46 : 32) : 22;
     const x = W - sw - 4;
     const y = bottom - sh - 4;
     this.sellSpot = { x, y, w: sw, h: sh };
@@ -1672,7 +1679,7 @@ export class GameScene implements Scene {
     if (over && r) buttonPanel(gfx, style, x, y, sw, sh);
     else framePanel(gfx, style, x, y, sw, sh, r ? 1 : 0.8);
     gfx.text(label, x + Math.floor(sw / 2), y + 6, { key: r ? style.text : style.shadow, shadow: r ? style.shadow : undefined, align: "center" });
-    if (!r) return;
+    if (!r || free) return;
     let cx = x + Math.floor((sw - moneyW) / 2);
     for (const c of chips) cx += price(gfx, style, c.coin, c.amount, cx, y + 18, true) + 4;
     if (items.length > 0) itemCost(gfx, style, items, x + Math.floor(sw / 2), y + 28, "center");
@@ -1786,12 +1793,20 @@ export class GameScene implements Scene {
     const cat = w.cat;
     const r = refund(w, at);
     if (!r) return null;
+    const dimmed = w.lockedAt(at.x, at.y);
+    if (this.startSpawnerAt(at)) return { label: t("Remove"), dim: dimmed, run: () => this.apply(sellAt(w, at)) };
     const paid = r.money.flatMap((amount, era) => (amount > 0 ? [{ coin: coinIcon(cat.eras[era]!.id), amount }] : []));
     const items = costItems(w, r.items).map((c) => ({ ...c, ok: true }));
     const dim = w.lockedAt(at.x, at.y);
     const run = () => this.apply(sellAt(w, at));
     if (paid.length <= 1 && items.length === 0) return { label: String(paid[0]?.amount ?? 0), icon: paid[0]?.coin ?? coinIcon(cat.eras[w.era]!.id), dim, run };
     return { label: t("Sell"), dim, run, extra: pricePart(gfx, style, paid, items) };
+  }
+
+  /** Whether a start spawner covers a tile: it comes off for nothing and goes back from the build drawer for free. */
+  private startSpawnerAt(at: At): boolean {
+    const i = this.world.spawnerAt(at.x, at.y);
+    return i >= 0 && this.world.cat.spawners[this.world.spawners[i]!.kind]!.start;
   }
 
   /** A spawner: its stock and refill rate. */

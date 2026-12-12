@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -24,6 +24,17 @@ function withItems(items: [number, number, string][]): World {
 }
 
 const at = (dx: number, dy: number) => ({ x: mid + dx, y: mid + dy });
+
+const quarry = cat.spawnerId("quarry")!;
+const quarryPlan = id("plan:quarry");
+
+/** Buys a quarry onto a tile relative to the centre, from a plan put down at (3, 3) and enough money. */
+function raiseQuarry(w: World, dx: number, dy: number): GameEvent {
+  w.discover(quarryPlan);
+  w.setItem(mid + 3, mid + 3, quarryPlan);
+  w.currencies[0]! += spawnerPrice(w, quarry);
+  return buildSpawner(w, quarry, at(dx, dy));
+}
 
 describe("a new game", () => {
   it("owns the middle 8 × 8 tiles and has the start spawner", () => {
@@ -65,11 +76,13 @@ describe("drag", () => {
     expect(drag(w, at(2, 0), at(3, 0)).kind).toBe("swap");
   });
 
-  it("makes a spawner from a recipe", () => {
+  it("makes a spawner's plan from a recipe, which opens the spawner for buying", () => {
     const w = withItems([[0, 0, "rock:3"], [1, 0, "tool:0"]]);
-    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "spawner-made", spawner: cat.spawnerId("quarry") });
-    expect(w.spawnerAt(mid + 1, mid)).toBe(1);
-    expect(w.spawners[1]!.stock).toBe(6);
+    expect(spawnerUnlocked(w, quarry)).toBe(false);
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: quarryPlan, recipe: true, found: true });
+    expect(w.itemAt(mid + 1, mid)).toBe(quarryPlan);
+    expect(w.spawners).toHaveLength(1);
+    expect(spawnerUnlocked(w, quarry)).toBe(true);
   });
 
   it("moves spawners onto free tiles only", () => {
@@ -1268,16 +1281,15 @@ describe("selling anything", () => {
     expect(w.itemAt(mid, mid)).toBe(-1);
   });
 
-  it("sells a made spawner for half what its ingredients sell for, but never a start spawner", () => {
-    const w = withItems([[0, 0, "rock:3"], [1, 0, "tool:0"], [2, 0, "rock:3"], [3, 0, "tool:0"]]);
-    drag(w, at(0, 0), at(1, 0));
-    drag(w, at(2, 0), at(3, 0));
+  it("sells a bought spawner for half of what buying it again costs (its plan at what it sells for)", () => {
+    const w = world();
+    raiseQuarry(w, 1, 0);
+    raiseQuarry(w, 3, 0);
     expect(w.spawners).toHaveLength(3);
-    const half = Math.floor((salePrice(w, id("rock:3")) + salePrice(w, id("tool:0"))) * SELL_BACK);
+    const half = Math.floor((Math.round(cat.spawners[quarry]!.price * MACHINE_PRICE_GROWTH) + salePrice(w, quarryPlan)) * SELL_BACK);
     expect(half).toBeGreaterThan(0);
-    expect(refund(w, at(-1, -1))).toBeNull(); // the start spawner
-    expect(sellAt(w, at(-1, -1))).toMatchObject({ kind: "refused", reason: { why: "unsellable" } });
     const before = w.currencies[0]!;
+    expect(refund(w, at(1, 0))).toEqual({ money: [half, 0], items: [] });
     expect(sellAt(w, at(1, 0))).toMatchObject({ kind: "dismantled", at: at(1, 0), key: "quarry", items: [] });
     expect(w.currencies[0]).toBe(before + half);
     expect(w.spawnerAt(mid + 1, mid)).toBe(-1);
@@ -1287,6 +1299,48 @@ describe("selling anything", () => {
     expect(tap(w, at(3, 0))).toMatchObject({ kind: "spawn", item: id("rock:1") });
     // The world still saves and loads the same.
     expect(World.fromSave(cat, w.toSave()).toSave()).toEqual(w.toSave());
+  });
+
+  it("takes a start spawner off for nothing and keeps its stock for when it is put back", () => {
+    const w = world();
+    const pile = cat.spawnerId("pile")!;
+    w.spawners[0]!.stock = 1;
+    w.spawners[0]!.timer = 7;
+    expect(refund(w, at(-1, -1))).toEqual({ money: [0, 0], items: [] });
+    const before = w.currencies[0]!;
+    expect(sellAt(w, at(-1, -1))).toMatchObject({ kind: "dismantled", key: "pile", money: [0, 0] });
+    expect(w.currencies[0]).toBe(before);
+    expect(w.spawners).toHaveLength(0);
+    // Saved while off the map.
+    const again = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect(again.parked.get(pile)).toEqual({ stock: 1, timer: 7 });
+    // Back for free, at most one, with the stock it left with.
+    expect(spawnerUnlocked(again, pile)).toBe(true);
+    expect(spawnerCost(again, pile)).toEqual(costIn(again, 0, 0));
+    expect(buildSpawner(again, pile, at(2, 2))).toMatchObject({ kind: "raised", spawner: pile, cost: 0 });
+    expect(again.spawners[0]).toMatchObject({ x: mid + 2, y: mid + 2, stock: 1, timer: 7 });
+    expect(again.parked.size).toBe(0);
+    expect(spawnerPlaced(again, pile)).toBe(true);
+    expect(buildSpawner(again, pile, at(3, 2))).toMatchObject({ kind: "refused", reason: { why: "one" } });
+    expect(buyNear(again, { type: "spawner", kind: pile }, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "one" } });
+  });
+
+  it("buys a spawner with its plan and money, the price growing with each one owned and falling again when one is sold", () => {
+    const w = world();
+    const base = cat.spawners[quarry]!.price;
+    expect(buildSpawner(w, quarry, at(1, 0)).kind).toBe("none"); // no plan made yet
+    w.discover(quarryPlan);
+    expect(spawnerCost(w, quarry)).toEqual(costIn(w, 0, base, [{ item: quarryPlan, count: 1 }]));
+    w.currencies[0] = base;
+    expect(buildSpawner(w, quarry, at(1, 0))).toMatchObject({ kind: "refused", reason: { why: "short" } });
+    w.setItem(mid + 3, mid + 3, quarryPlan);
+    expect(buildSpawner(w, quarry, at(1, 0))).toMatchObject({ kind: "raised", at: at(1, 0), spawner: quarry, cost: base });
+    expect(w.currencies[0]).toBe(0);
+    expect(itemsHeld(w, quarryPlan)).toBe(0);
+    expect(w.spawners[1]).toMatchObject({ kind: quarry, stock: 6 }); // comes full
+    expect(spawnerPrice(w, quarry)).toBe(Math.round(base * MACHINE_PRICE_GROWTH));
+    sellAt(w, at(1, 0));
+    expect(spawnerPrice(w, quarry)).toBe(base);
   });
 
   it("sells a machine for half of what building it again costs, giving back half its items and its inputs in full", () => {
@@ -1360,10 +1414,10 @@ describe("locks", () => {
   const box = cat.containerId("box")!;
 
   function setup(): World {
-    const w = withItems([[0, 0, "rock:3"], [1, 0, "tool:0"]]);
+    const w = world();
+    raiseQuarry(w, 1, 0);
     w.currencies[0] = 1000;
     w.discover(id("wood:0"));
-    drag(w, at(0, 0), at(1, 0)); // a quarry spawner on (1, 0)
     build(w, eater, at(-3, 2));
     buildContainer(w, box, at(2, 2));
     return w;

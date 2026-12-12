@@ -74,12 +74,14 @@ export interface GameState {
   recipes: string[];
   /** Recipes the player bought a hint for, keyed like `recipes`. */
   hints: string[];
+  /** Start spawners taken off the map, by kind: the stock and refill timer they come back with. */
+  parked: Record<string, { stock: number; timer: number }>;
   /** Top items researched, by chain id. */
   research: Record<string, number>;
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], research: {} };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], parked: {}, research: {} };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -109,6 +111,10 @@ export function parseState(raw: unknown): GameState | null {
   const research: Record<string, number> = {};
   if (isRecord(raw["research"])) {
     for (const [k, v] of Object.entries(raw["research"])) if (count(v) > 0) research[k] = count(v);
+  }
+  const parked: Record<string, { stock: number; timer: number }> = {};
+  if (isRecord(raw["parked"])) {
+    for (const [k, v] of Object.entries(raw["parked"])) if (isRecord(v)) parked[k] = { stock: count(v["stock"]), timer: count(v["timer"]) };
   }
   const plots = list(raw["plots"]).filter((p): p is number => typeof p === "number" && Number.isInteger(p) && p >= 0);
   const items: [number, string][] = [];
@@ -149,6 +155,7 @@ export function parseState(raw: unknown): GameState | null {
     discovered: strings(raw["discovered"]),
     recipes: strings(raw["recipes"]),
     hints: strings(raw["hints"]),
+    parked,
     research,
   };
 }

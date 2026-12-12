@@ -13,7 +13,7 @@ describe("item art", () => {
   const cat = gameCatalog();
 
   it("exists for every item, and only for items", () => {
-    const missing = cat.key.filter((k) => !ITEM_ART[k]);
+    const missing = cat.key.filter((k, id) => cat.plan[id]! < 0 && !ITEM_ART[k]);
     expect(missing).toEqual([]);
     const extra = Object.keys(ITEM_ART).filter((k) => cat.itemId(k) === undefined);
     expect(extra).toEqual([]);
@@ -75,6 +75,18 @@ describe("item art", () => {
   });
 });
 
+describe("plan art", () => {
+  const cat = gameCatalog();
+
+  it("draws every plan as the shared hide with its spawner on it, each one different", () => {
+    const plans = cat.key.flatMap((_, id) => (cat.plan[id]! >= 0 ? [id] : []));
+    expect(plans.length).toBe(cat.spawners.filter((s) => !s.start).length);
+    const looks = new Set(plans.map((id) => (itemSprite(cat, id) as unknown as { rows: string[] }).rows.join("")));
+    expect(looks.size).toBe(plans.length);
+    for (const id of plans) expect([itemSprite(cat, id).width, itemSprite(cat, id).height]).toEqual([16, 16]);
+  });
+});
+
 describe("centred item art", () => {
   it("moves the drawn pixels to the middle, an odd spare row below and column to the right", () => {
     expect(centred(["....", "....", "..#.", "..##"])).toEqual(["....", ".#..", ".##.", "...."]);
@@ -89,6 +101,7 @@ describe("centred item art", () => {
   it("puts every item's middle within half a pixel of its cell's middle", () => {
     const cat = gameCatalog();
     for (let id = 0; id < cat.key.length; id++) {
+      if (cat.plan[id]! >= 0) continue; // drawn from its spawner (see planArt)
       const rows = centred(ITEM_ART[cat.key[id]!]!.rows);
       const ys = rows.flatMap((r, y) => (/[^.]/.test(r) ? [y] : []));
       const mid = (ys[0]! + ys[ys.length - 1]! + 1) / 2;

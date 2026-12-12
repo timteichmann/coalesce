@@ -15,8 +15,10 @@ export interface ItemCost {
   readonly count: number;
 }
 
-/** What a merge of two items gives. */
-export type MergeResult = { readonly item: number } | { readonly spawner: number };
+/** What a merge of two items gives: an item (for a spawner recipe, the spawner's plan). */
+export interface MergeResult {
+  readonly item: number;
+}
 
 export interface SpawnerKind {
   readonly key: string;
@@ -28,6 +30,12 @@ export interface SpawnerKind {
   readonly stock: number;
   /** Ticks to refill one item. */
   readonly refillTicks: number;
+  /** Item id of its plan, or -1 for a start spawner. */
+  readonly plan: number;
+  /** Currency it costs besides its plan; 0 for a start spawner. */
+  readonly price: number;
+  /** Given, not bought: an era's start spawner, or the one its goal turns into. At most one on the map; free to put back. */
+  readonly start: boolean;
 }
 
 export interface MachineKind {
@@ -104,18 +112,21 @@ export interface Catalog {
   readonly key: readonly string[];
   readonly name: readonly Msg[];
   readonly era: readonly number[];
+  /** Level in its chain; -1 for a plan, which belongs to no chain. */
   readonly level: readonly number[];
   readonly price: readonly number[];
+  /** Spawner kind an item is the plan of, or -1 for a chain's item. Plans come after every chain's items. */
+  readonly plan: readonly number[];
   readonly spawners: readonly SpawnerKind[];
   readonly machines: readonly MachineKind[];
   readonly containers: readonly ContainerKind[];
   readonly recipes: readonly RecipeInfo[];
   readonly chains: readonly ChainInfo[];
-  /** Per item id: its chain's index in `chains`. */
+  /** Per item id: its chain's index in `chains`, or -1 for a plan. */
   readonly chain: readonly number[];
   /** Per item id: energy it gives an energy store, or 0 if it isn't fuel. */
   readonly fuel: readonly number[];
-  /** Per item id: whether something needs it besides merging: a building, upgrade or plot cost, energy, or an era goal. */
+  /** Per item id: whether something needs it besides merging: a building, upgrade or plot cost (plans included), energy, or an era goal. */
   readonly material: readonly boolean[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
@@ -191,16 +202,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
       return { item: item(c.item, where), count: c.count };
     });
 
-  const fuel = key.map(() => 0);
-  for (const e of eras) {
-    for (const f of e.fuel ?? []) {
-      const first = ids.get(`${f.chain}:0`);
-      if (first === undefined) throw new Error(`era "${e.id}" fuel: unknown chain "${f.chain}"`);
-      if (!(f.energy > 0)) throw new Error(`era "${e.id}" fuel "${f.chain}": energy must be > 0`);
-      for (let l = 0; l < LEVELS; l++) fuel[first + l] = f.energy * 2 ** l;
-    }
-  }
-
   const spawners: SpawnerKind[] = [];
   const spawnerIds = new Map<string, number>();
   eras.forEach((e, ei) => {
@@ -225,9 +226,53 @@ export function compile(eras: readonly EraDef[]): Catalog {
         cumulative: cumulative.map((c) => c / total),
         stock: s.stock,
         refillTicks: Math.max(1, Math.round(s.refill * TICKS_PER_SECOND)),
+        plan: -1,
+        price: 0,
+        start: false,
       });
     }
   });
+
+  // Plans: one item per spawner a recipe makes, after every chain's items.
+  // It sells for what the ingredients of its first recipe sell for.
+  const plan = key.map(() => -1);
+  const spawnerDefs = eras.flatMap((e) => e.spawners);
+  eras.forEach((e) => {
+    for (const r of e.recipes) {
+      if (!r.out.startsWith("spawner:")) continue;
+      const where = `recipe ${r.a} + ${r.b}`;
+      const kind = spawnerIds.get(r.out.slice(8));
+      if (kind === undefined) throw new Error(`${where}: unknown spawner "${r.out}"`);
+      const sp = spawners[kind]!;
+      if (sp.plan >= 0) continue;
+      const def = spawnerDefs[kind]!;
+      if (!def.plan) throw new Error(`spawner "${sp.key}" is made by a recipe but has no plan name`);
+      const value = price[item(r.a, where)]! + price[item(r.b, where)]!;
+      if (def.price !== undefined && !(def.price >= 0)) throw new Error(`spawner "${sp.key}" needs price ≥ 0`);
+      const id = key.length;
+      const k = `plan:${sp.key}`;
+      ids.set(k, id);
+      key.push(k);
+      name.push(def.plan);
+      era.push(sp.era);
+      level.push(-1);
+      chain.push(-1);
+      price.push(value);
+      plan.push(kind);
+      spawners[kind] = { ...sp, plan: id, price: def.price ?? Math.max(1, value) };
+    }
+  });
+
+
+  const fuel = key.map(() => 0);
+  for (const e of eras) {
+    for (const f of e.fuel ?? []) {
+      const first = ids.get(`${f.chain}:0`);
+      if (first === undefined) throw new Error(`era "${e.id}" fuel: unknown chain "${f.chain}"`);
+      if (!(f.energy > 0)) throw new Error(`era "${e.id}" fuel "${f.chain}": energy must be > 0`);
+      for (let l = 0; l < LEVELS; l++) fuel[first + l] = f.energy * 2 ** l;
+    }
+  }
 
   const recipes = new Map<number, MergeResult>();
   const recipeList: RecipeInfo[] = [];
@@ -239,12 +284,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const b = item(r.b, where);
       if (a === b) throw new Error(`${where}: same items merge into the next level by rule`);
       if (recipes.has(pair(a, b))) throw new Error(`${where}: defined twice`);
-      let out: MergeResult;
-      if (r.out.startsWith("spawner:")) {
-        const s = spawnerIds.get(r.out.slice(8));
-        if (s === undefined) throw new Error(`${where}: unknown spawner "${r.out}"`);
-        out = { spawner: s };
-      } else out = { item: item(r.out, where) };
+      const out: MergeResult = { item: r.out.startsWith("spawner:") ? spawners[spawnerIds.get(r.out.slice(8))!]!.plan : item(r.out, where) };
       recipes.set(pair(a, b), out);
       recipeList.push({ key: recipeKey(r.a, r.b), a, b, out, era: ei });
     }
@@ -358,6 +398,13 @@ export function compile(eras: readonly EraDef[]): Catalog {
     if (i === 0) throw new Error(`era "${e.id}": the first era has no goal before it`);
     return spawnerRef(e.fromGoal, `era "${e.id}" fromGoal`);
   });
+  for (const s of [...starts.flat(), ...fromGoal]) {
+    if (s < 0) continue;
+    const sp = spawners[s]!;
+    if (sp.plan >= 0) throw new Error(`spawner "${sp.key}" is given at an era's start and can't also be made by a recipe`);
+    spawners[s] = { ...sp, start: true };
+  }
+  for (const sp of spawners) if (!sp.start && sp.plan < 0) throw new Error(`spawner "${sp.key}" is neither given nor made by a recipe`);
   const goal = eras.map((e) => (e.goal ? item(e.goal, `era "${e.id}" goal`) : -1));
   const land = eras.map((e) => (e.land ? item(`${e.land}:0`, `era "${e.id}" land`) : -1));
   const material = fuel.map((f) => f > 0);
@@ -370,6 +417,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
   // Land costs a land chain's item from level 2 up (see plotItems in rules.ts).
   for (const first of land) if (first >= 0) for (let l = 2; l < LEVELS; l++) material[first + l] = true;
   for (const g of goal) if (g >= 0) material[g] = true;
+  for (const sp of spawners) if (sp.plan >= 0) material[sp.plan] = true;
 
   return {
     eras,
@@ -378,6 +426,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     era,
     level,
     price,
+    plan,
     spawners,
     machines,
     containers,
@@ -396,7 +445,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     machineId: (k) => machineIds.get(k),
     containerId: (k) => containerIds.get(k),
     merge(a, b) {
-      if (a === b) return level[a]! < LEVELS - 1 ? { item: a + 1 } : null;
+      if (a === b) return level[a]! >= 0 && level[a]! < LEVELS - 1 ? { item: a + 1 } : null;
       return recipes.get(pair(a, b)) ?? null;
     },
   };

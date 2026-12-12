@@ -127,6 +127,8 @@ export class World {
   readonly recipes: Set<string>;
   /** Recipe keys the player bought a hint for. */
   readonly hints: Set<string>;
+  /** Per start spawner kind taken off the map: its stock and refill timer, for when it is put back. */
+  readonly parked: Map<number, { stock: number; timer: number }>;
   /** Per chain: top items researched. Change through research() so the effects below follow. */
   readonly research: number[];
   /** What research makes of the content's numbers (see applyResearch). Per spawner kind: */
@@ -158,6 +160,11 @@ export class World {
     const known = new Set(cat.recipes.map((r) => r.key));
     this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
     this.hints = new Set(s.hints.filter((r) => known.has(r)));
+    this.parked = new Map();
+    for (const [k, p] of Object.entries(s.parked)) {
+      const kind = cat.spawnerId(k);
+      if (kind !== undefined && cat.spawners[kind]!.start) this.parked.set(kind, { stock: p.stock, timer: p.timer });
+    }
     this.research = cat.chains.map((_, i) => s.research[chainKey(cat, i)] ?? 0);
     this.refillTicks = cat.spawners.map((k) => k.refillTicks);
     this.maxStock = cat.spawners.map((k) => k.stock);
@@ -309,6 +316,7 @@ export class World {
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
       hints: [...this.hints].sort(),
+      parked: Object.fromEntries([...this.parked].sort((a, b) => a[0] - b[0]).map(([k, p]) => [this.cat.spawners[k]!.key, { ...p }])),
       research: Object.fromEntries(this.research.flatMap((n, i) => (n > 0 ? [[chainKey(this.cat, i), n]] : []))),
     };
   }

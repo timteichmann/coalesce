@@ -32,7 +32,6 @@ export type GameEvent =
       /** Tiles where spawners appeared because a new era opened. */
       readonly spawners: readonly At[];
     }
-  | { readonly kind: "spawner-made"; readonly from: At; readonly to: At; readonly spawner: number; readonly found: boolean }
   | { readonly kind: "spawn"; readonly from: At; readonly to: At; readonly item: number; readonly found: boolean }
   /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
   | { readonly kind: "refused"; readonly at: At | null; readonly reason: Reason }
@@ -57,6 +56,8 @@ export type GameEvent =
   /** The player locked (or unlocked) the structure on `at` in place. */
   | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
+  /** The player bought a spawner of a kind (or put a start spawner back) on `at`. */
+  | { readonly kind: "raised"; readonly at: At; readonly spawner: number; readonly cost: number }
   /** A workbench set to a new merge; what it held went onto the free tiles `to` (see outlet; `items`, in order), and `lost` more found no room at all. */
   | { readonly kind: "bench"; readonly machine: number; readonly output: number; readonly items: readonly number[]; readonly to: readonly At[]; readonly lost: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
@@ -67,14 +68,15 @@ export type GameEvent =
  * Why an action the player asked for can't be done: a spawner or container
  * is empty; there is no free tile nearby for what it gives; a cost can't be
  * paid (`short`, see shortOf); a structure is locked in place; a start
- * spawner can't be sold; or no free land of a structure's size is left.
+ * spawner is on the map already (`one`); or no free land of a structure's
+ * size is left.
  */
 export type Reason =
   | { readonly why: "empty"; readonly refills: boolean }
   | { readonly why: "full" }
   | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
   | { readonly why: "locked" }
-  | { readonly why: "unsellable" }
+  | { readonly why: "one" }
   | { readonly why: "noRoom"; readonly size: number };
 
 const NONE: GameEvent = { kind: "none" };
@@ -256,11 +258,6 @@ export function drag(w: World, from: At, to: At): GameEvent {
       found = true;
     }
   }
-  if ("spawner" in result) {
-    w.setItem(to.x, to.y, -1);
-    w.addSpawner(result.spawner, to.x, to.y, w.maxStock[result.spawner]!, 0);
-    return { kind: "spawner-made", from, to, spawner: result.spawner, found };
-  }
   if (w.discover(result.item)) found = true;
   w.setItem(to.x, to.y, result.item);
   let newEra = false;
@@ -407,10 +404,10 @@ function planClear(w: World, pick: (item: number) => boolean, keep: boolean): Cl
   return { tiles, money, kept };
 }
 
-/** Declutter's plan: every loose item up to `level` (at most DECLUTTER_MAX), keeping building materials if `keep`. */
+/** Declutter's plan: every loose chain item up to `level` (at most DECLUTTER_MAX; never a plan), keeping building materials if `keep`. */
 export function declutterPlan(w: World, level: number, keep: boolean): ClearPlan {
   const top = Math.min(level, DECLUTTER_MAX);
-  return planClear(w, (item) => w.cat.level[item]! <= top, keep);
+  return planClear(w, (item) => w.cat.level[item]! >= 0 && w.cat.level[item]! <= top, keep);
 }
 
 /** Sells what a plan clears, as planned now. */
@@ -485,19 +482,14 @@ function pay(w: World, cost: Cost): void {
 /** Share of what a spawner, machine or container cost that selling it pays back. */
 export const SELL_BACK = 0.5;
 
-/** The recipe that makes a spawner kind, or null for one that can't be made (a start spawner). */
-function spawnerRecipe(w: World, kind: number): RecipeInfo | null {
-  return w.cat.recipes.find((r) => "spawner" in r.out && r.out.spawner === kind) ?? null;
-}
-
 /**
  * What selling the thing on a tile would pay, or null when there is nothing
  * there to sell. An item pays its price. A spawner, machine or container pays
- * back SELL_BACK of its cost, rounded down: for a spawner what its two
- * ingredients sell for, for a machine or container what building it again
- * would cost (currency and items, upgrades included), so selling and buying
- * back never gains anything. Whatever it holds sells at full price. A start
- * spawner can't be sold: it can't be made again.
+ * back SELL_BACK of its cost, rounded down: what building it again would
+ * cost (currency and items, upgrades included; a spawner's plan counted at
+ * what it sells for), so selling and buying back never gains anything.
+ * Whatever it holds sells at full price. A start spawner pays nothing: it
+ * goes back on the map for free.
  */
 export function refund(w: World, at: At): Refund | null {
   const cat = w.cat;
@@ -519,10 +511,11 @@ export function refund(w: World, at: At): Refund | null {
   const s = w.structure(at.x, at.y);
   if (!s) return null;
   if (s.type === "spawner") {
-    const r = spawnerRecipe(w, s.thing.kind);
-    if (!r) return null;
-    cost[cat.era[r.a]!]! += salePrice(w, r.a);
-    cost[cat.era[r.b]!]! += salePrice(w, r.b);
+    const k = cat.spawners[s.thing.kind]!;
+    if (!k.start) {
+      cost[k.era]! += spawnerPriceAfter(w, s.thing.kind, spawnersOf(w, s.thing.kind) - 1);
+      cost[cat.era[k.plan]!]! += salePrice(w, k.plan);
+    }
   } else if (s.type === "machine") {
     const m = s.thing;
     const k = cat.machines[m.kind]!;
@@ -557,15 +550,16 @@ export function refund(w: World, at: At): Refund | null {
  * The player sells whatever is on a tile (see refund). A structure leaves
  * the map; items it gives back land as everything that comes out does (see
  * outlet), the tiles it covered first; any that find no room at all are
- * lost. One locked in place isn't sold.
+ * lost. One locked in place isn't sold. A start spawner keeps its stock
+ * and refill timer for when it is put back.
  */
 export function sellAt(w: World, at: At): GameEvent {
   if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
   const s = w.structure(at.x, at.y);
   if (!s) return NONE;
   if (s.thing.locked) return refused(at, { why: "locked" });
-  const r = refund(w, at);
-  if (!r) return refused(at, { why: "unsellable" });
+  const r = refund(w, at)!;
+  if (s.type === "spawner" && w.cat.spawners[s.thing.kind]!.start) w.parked.set(s.thing.kind, { stock: s.thing.stock, timer: s.thing.timer });
   const origin = { x: s.x, y: s.y };
   const { key, size } = s;
   w.removeStructure(s);
@@ -885,7 +879,7 @@ export function build(w: World, kind: number, at: At): GameEvent {
  */
 export function canMergeOnBench(w: World, a: number, b: number): boolean {
   const out = w.cat.merge(a, b);
-  if (!out || !("item" in out)) return false;
+  if (!out || w.cat.level[out.item]! < 0) return false;
   const made = a === b ? w.discovered[out.item] === 1 : w.recipes.has(recipeKey(w.cat.key[a]!, w.cat.key[b]!));
   return made && w.cat.level[out.item]! < LEVELS - 1 && w.discovered[out.item + 1] === 1;
 }
@@ -1253,15 +1247,69 @@ export function nearestFree(w: World, at: At): At | null {
   return null;
 }
 
-/** A structure the player can buy: a machine or container kind. */
+/** A structure the player can buy: a spawner, machine or container kind. */
 export interface Buyable {
-  readonly type: "machine" | "container";
+  readonly type: "spawner" | "machine" | "container";
   readonly kind: number;
 }
 
 /** What the next one of a buyable structure costs. */
 export function buyableCost(w: World, b: Buyable): Cost {
-  return b.type === "machine" ? machineCost(w, b.kind) : containerCost(w, b.kind);
+  return b.type === "spawner" ? spawnerCost(w, b.kind) : b.type === "machine" ? machineCost(w, b.kind) : containerCost(w, b.kind);
+}
+
+/**
+ * Whether the player may get a spawner kind from the build drawer: a start
+ * spawner once its era has opened, any other once its plan has been made.
+ */
+export function spawnerUnlocked(w: World, kind: number): boolean {
+  const k = w.cat.spawners[kind]!;
+  return k.era <= w.era && (k.start || w.discovered[k.plan] === 1);
+}
+
+function spawnersOf(w: World, kind: number): number {
+  let n = 0;
+  for (const s of w.spawners) if (s.kind === kind) n++;
+  return n;
+}
+
+/** Whether a start spawner of a kind is on the map already (only one may be). */
+export function spawnerPlaced(w: World, kind: number): boolean {
+  return w.cat.spawners[kind]!.start && spawnersOf(w, kind) > 0;
+}
+
+/** Price of a spawner of a kind with `owned` of them on the map; grows like a machine's. Nothing for a start spawner. */
+function spawnerPriceAfter(w: World, kind: number, owned: number): number {
+  const k = w.cat.spawners[kind]!;
+  return k.start ? 0 : Math.round(k.price * MACHINE_PRICE_GROWTH ** owned);
+}
+
+/** Price of the next spawner of a kind, in its era's currency. */
+export function spawnerPrice(w: World, kind: number): number {
+  return spawnerPriceAfter(w, kind, spawnersOf(w, kind));
+}
+
+/** What the next spawner of a kind costs: its price and one plan; a start spawner is free. */
+export function spawnerCost(w: World, kind: number): Cost {
+  const k = w.cat.spawners[kind]!;
+  return costIn(w, k.era, spawnerPrice(w, kind), k.start ? NO_ITEMS : [{ item: k.plan, count: 1 }]);
+}
+
+/**
+ * The player buys a spawner and places it on a free tile: a new one comes
+ * full; a start spawner comes back with the stock it was taken off with.
+ */
+export function buildSpawner(w: World, kind: number, at: At): GameEvent {
+  if (!spawnerUnlocked(w, kind) || !w.free(at.x, at.y)) return NONE;
+  if (spawnerPlaced(w, kind)) return refused(at, { why: "one" });
+  const cost = spawnerCost(w, kind);
+  const no = unpaid(w, cost, at);
+  if (no) return no;
+  pay(w, cost);
+  const parked = w.parked.get(kind);
+  w.parked.delete(kind);
+  w.addSpawner(kind, at.x, at.y, Math.min(parked?.stock ?? Infinity, w.maxStock[kind]!), parked ? Math.min(parked.timer, w.refillTicks[kind]! - 1) : 0);
+  return { kind: "raised", at, spawner: kind, cost: cost.money[w.cat.spawners[kind]!.era]! };
 }
 
 /**
@@ -1270,11 +1318,13 @@ export function buyableCost(w: World, b: Buyable): Cost {
  * can't be paid for, or no free land of its size is left.
  */
 export function buyNear(w: World, b: Buyable, near: { x: number; y: number }): GameEvent {
+  if (b.type === "spawner" && spawnerPlaced(w, b.kind)) return refused(null, { why: "one" });
   const no = unpaid(w, buyableCost(w, b));
   if (no) return no;
   const size = b.type === "machine" ? w.cat.machines[b.kind]!.size : 1;
   const spot = freeSpot(w, size, near);
   if (!spot) return refused(null, { why: "noRoom", size });
+  if (b.type === "spawner") return buildSpawner(w, b.kind, spot);
   return b.type === "machine" ? build(w, b.kind, spot) : buildContainer(w, b.kind, spot);
 }
 

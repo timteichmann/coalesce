@@ -9,7 +9,8 @@
 // was reached and how much of the time was spent waiting.
 //
 // The bot plays like a tidy, goal-minded player, not an optimal one:
-//   1. make a recipe whose result leads to the goal (spawner recipes first),
+//   1. make a recipe whose result leads to the goal (spawner plans first),
+//      and buy the spawner of a plan as soon as it can pay for it,
 //   2. merge the lowest useful pair,
 //   3. carry an item into a machine that takes it (see below),
 //   4. buy a useful machine it can afford, one of each kind,
@@ -36,7 +37,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buyPlot, canBuild, canBuyPlot, canMergeOnBench, drag, machinePrice, machineUnlocked, plotPrice, sell, setBench, step, tap, type At } from "../src/game/rules.ts";
+import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotPrice, sell, setBench, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -98,8 +99,9 @@ export interface SimReport {
 
 /**
  * Items worth keeping for the goal: the goal itself, the level below any
- * useful item, both inputs of recipes making a useful item, and the inputs
- * of recipes for spawners that spawn something useful. Run to a fixpoint.
+ * useful item, both inputs of recipes making a useful item, and the plans
+ * (and their inputs) of spawners that spawn something useful. Run to a
+ * fixpoint.
  */
 export function usefulItems(cat: Catalog, goal: number): Uint8Array {
   const useful = new Uint8Array(cat.key.length);
@@ -116,9 +118,10 @@ export function usefulItems(cat: Catalog, goal: number): Uint8Array {
       if (useful[id] && cat.level[id]! > 0 && mark(id - 1)) changed = true;
     }
     for (const r of cat.recipes) {
-      const out = r.out;
-      const wanted = "item" in out ? useful[out.item] === 1 : cat.spawners[out.spawner]!.items.some((i) => useful[i] === 1);
-      if (wanted && (mark(r.a) || mark(r.b))) changed = true;
+      const out = r.out.item;
+      const kind = cat.plan[out]!;
+      if (kind >= 0 && cat.spawners[kind]!.items.some((i) => useful[i] === 1) && mark(out)) changed = true;
+      if (useful[out] === 1 && (mark(r.a) || mark(r.b))) changed = true;
     }
   }
   return useful;
@@ -193,10 +196,14 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         seen(e.item);
         if (e.recipe) report.counts.recipes++;
         else report.counts.merges++;
-      } else if (e.kind === "spawner-made") {
-        report.counts.recipes++;
-        report.spawners.push({ key: cat.spawners[e.spawner]!.key, at: now() });
       } else if (e.kind === "fed") report.counts.feeds++;
+      continue;
+    }
+    const raise = nextRaise(w);
+    if (raise >= 0) {
+      spend(opts.pace.build);
+      const e = buyNear(w, { type: "spawner", kind: raise }, { x: MAP / 2, y: MAP / 2 });
+      if (e.kind === "raised") report.spawners.push({ key: cat.spawners[raise]!.key, at: now() });
       continue;
     }
     if (use !== "off") {
@@ -307,12 +314,21 @@ function scan(w: World, useful: Uint8Array): Board {
 /** Copies the bot keeps of an item that is only a recipe input. */
 const SPARES = 2;
 
-/** Whether merging two of an item leads somewhere useful. */
+/** Whether merging two of an item leads somewhere useful (never for a plan, which belongs to no chain). */
 function mergesOn(w: World, useful: Uint8Array, id: number): boolean {
-  return w.cat.level[id]! < LEVELS - 1 && useful[id + 1] === 1;
+  return w.cat.level[id]! >= 0 && w.cat.level[id]! < LEVELS - 1 && useful[id + 1] === 1;
 }
 
-/** The best recipe on the board: spawners first (up to `perKind` each), then the highest useful result. */
+/** A spawner kind whose plan the bot holds and whose price it can pay, or -1. */
+function nextRaise(w: World): number {
+  for (let kind = 0; kind < w.cat.spawners.length; kind++) {
+    const k = w.cat.spawners[kind]!;
+    if (k.plan >= 0 && itemsHeld(w, k.plan) > 0 && canPay(w, spawnerCost(w, kind))) return kind;
+  }
+  return -1;
+}
+
+/** The best recipe on the board: spawner plans first (up to `perKind` spawners each, plans held counted), then the highest useful result. */
 function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boolean[], perKind: number): { from: At; to: At } | null {
   let best: { from: At; to: At; score: number } | null = null;
   for (const r of w.cat.recipes) {
@@ -320,9 +336,9 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
     const b = board.byItem.get(r.b);
     if (!a || !b) continue;
     let score: number;
-    if ("spawner" in r.out) {
-      const kind = r.out.spawner;
-      if (!usefulSpawner[kind] || w.spawners.filter((s) => s.kind === kind).length >= perKind) continue;
+    const kind = w.cat.plan[r.out.item]!;
+    if (kind >= 0) {
+      if (!usefulSpawner[kind] || w.spawners.filter((s) => s.kind === kind).length + itemsHeld(w, r.out.item) >= perKind) continue;
       score = 100;
     } else {
       if (!useful[r.out.item]) continue;
@@ -382,6 +398,11 @@ function nextMachine(w: World, usefulMachine: boolean[]): { kind: number; at: At
 
 /** A useful, unlocked machine kind the bot has none of yet but can't afford. */
 function wanted(w: World, usefulMachine: boolean[]): { kind: number; era: number } | null {
+  // A spawner whose plan it holds comes first.
+  for (let kind = 0; kind < w.cat.spawners.length; kind++) {
+    const k = w.cat.spawners[kind]!;
+    if (k.plan >= 0 && itemsHeld(w, k.plan) > 0 && w.currencies[k.era]! < spawnerPrice(w, kind)) return { kind, era: k.era };
+  }
   for (let kind = 0; kind < w.cat.machines.length; kind++) {
     if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
     const k = w.cat.machines[kind]!;
