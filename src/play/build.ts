@@ -277,7 +277,7 @@ export class BuildDrawer implements Overlay {
     if (y + 2 >= top && y + 2 + INFO_SIZE <= bottom) this.hits.push(...info);
     const lines = wrap(g, name, CARD_W - 6);
     lines.forEach((line, i) => g.text(line, x + CARD_W / 2, y + 42 + i * 10 + (lines.length === 1 ? 5 : 0), { key: style.text, shadow: style.shadow, align: "center" }));
-    if (spawner?.start) g.text(placed ? t("On the map") : t("Free"), x + CARD_W / 2, y + 64, { key: style.text, shadow: style.shadow, align: "center" });
+    if (spawner?.start) g.text(placed ? t("On your land") : t("Free"), x + CARD_W / 2, y + 64, { key: style.text, shadow: style.shadow, align: "center" });
     else price(g, style, coin, cost, x + CARD_W / 2, y + 64, w.currencies[era]! >= cost, undefined, "center");
     if (items.length > 0) itemCost(g, style, costItems(w, items), x + CARD_W / 2, y + 74, "center");
     // A start spawner on the map has nothing to press.

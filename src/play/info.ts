@@ -66,31 +66,31 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     era(cat.era[id]!);
     const plan = cat.plan[id]!;
     if (plan >= 0) {
-      lines.push(t("A plan: buy the {spawner} with it from the build menu", { spawner: tr(cat.spawners[plan]!.name) }));
+      lines.push(t("Buy the {spawner} with it in the build menu", { spawner: tr(cat.spawners[plan]!.name) }));
     } else {
       const level = cat.level[id]!;
       lines.push(t("Level {n} of {top}", { n: level, top: LEVELS - 1 }));
-      if (level < LEVELS - 1) lines.push(t("Two make: {item}", { item: seen(w, id + 1) }));
+      if (level < LEVELS - 1) lines.push(t("Two merge into {item}", { item: seen(w, id + 1) }));
     }
     lines.push(t("Sells for {n}", { n: salePrice(w, id) }));
     for (const r of cat.recipes) {
       if ((r.a !== id && r.b !== id) || (!w.recipes.has(r.key) && !w.hints.has(r.key))) continue;
       const other = r.a === id ? r.b : r.a;
-      lines.push(t("With {other}: {out}", { other: seen(w, other), out: w.recipes.has(r.key) ? tr(cat.name[r.out.item]!) : "?" }));
+      lines.push(t("+ {other} → {out}", { other: seen(w, other), out: w.recipes.has(r.key) ? tr(cat.name[r.out.item]!) : "?" }));
     }
     if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: cat.fuel[id]! }));
-    if (cat.material[id] && plan < 0) lines.push(t("Needed for building"));
+    if (cat.material[id] && plan < 0) lines.push(t("Building material"));
     const chain = cat.chain[id]!;
     const perk = chain >= 0 ? cat.chains[chain]!.perk : null;
     if (perk && cat.level[id] === LEVELS - 1) {
       lines.push(t("Research: {perk}", { perk: tr(perk.text) }));
-      lines.push(t("Researched {n}: {p} so far", { n: w.research[chain]!, p: percent(perkBonus(perk.step, w.research[chain]!)) }));
+      lines.push(t("{n} researched: {p}", { n: w.research[chain]!, p: percent(perkBonus(perk.step, w.research[chain]!)) }));
     }
     cat.spawners.forEach((k, kind) => {
       const at = k.items.indexOf(id);
       if (at < 0 || !spawnerUnlocked(w, kind)) return;
       const chance = Math.round((k.cumulative[at]! - (k.cumulative[at - 1] ?? 0)) * 100);
-      lines.push(t("Dropped by {spawner} ({p}%)", { spawner: tr(k.name), p: chance }));
+      lines.push(t("Dropped by {spawner}: {p}%", { spawner: tr(k.name), p: chance }));
     });
     cat.machines.forEach((k, kind) => {
       if (k.output === id && machineUnlocked(w, kind)) lines.push(t("Made by {machine}", { machine: tr(k.name) }));
@@ -104,20 +104,21 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       const chance = Math.round((k.cumulative[i]! - (k.cumulative[i - 1] ?? 0)) * 100);
       lines.push(t("Drops {item}: {p}%", { item: seen(w, item), p: chance }));
     });
-    lines.push(t("Holds {n}", { n: w.maxStock[s.kind]! }) + (w.bonus.stock > 0 ? ` (${t("research")} ${percent(w.bonus.stock)})` : ""));
+    lines.push(t("Stock: up to {n}", { n: w.maxStock[s.kind]! }) + (w.bonus.stock > 0 ? ` (${t("research")} ${percent(w.bonus.stock)})` : ""));
     const refill = listedBonus(w, "spawner", s.kind);
     lines.push(t("+1 every {s} s", { s: secs(w.refillTicks[s.kind]!) }) + (refill > 0 ? ` (${t("research")} ${percent(refill)})` : ""));
-    if (w.bonus.upgrade > 0) lines.push(t("Chance of a drop a level higher: {p}", { p: percent(w.bonus.upgrade) }));
+    if (w.bonus.upgrade > 0) lines.push(t("Chance a drop is a level higher: {p}", { p: percent(w.bonus.upgrade) }));
     if (w.bonus.free > 0) lines.push(t("Chance a drop uses no stock: {p}", { p: percent(w.bonus.free) }));
-    lines.push(t("Drops only onto the 8 tiles around it"));
-    if (k.start) lines.push(t("Given with its era: remove it any time and put it back for free, one at most"));
-    else lines.push(t("Bought with its plan; on the map: {n}", { n: w.spawners.filter((sp) => sp.kind === s.kind).length }));
+    lines.push(t("Drops onto the 8 tiles around it"));
+    if (k.start) lines.push(t("Free to remove and place again"), t("Only one at a time"));
+    else lines.push(t("Bought with its plan"));
+    lines.push(t("On your land: {n}", { n: w.spawners.filter((sp) => sp.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
   if (s.type === "machine") {
     const k = cat.machines[s.kind]!;
     era(k.era);
-    if (k.store > 0) lines.push(t("Stores energy for the machines touching it, up to {n}", { n: k.store }));
+    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: k.store }));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand"));
     else {
       const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");
@@ -130,8 +131,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }));
     if (w.bonus.double > 0) lines.push(t("Chance a run makes two: {p}", { p: percent(w.bonus.double) }));
     lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
-    lines.push(t("Takes from and gives to the tiles straight next to it"));
-    lines.push(t("On the map: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
+    lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 * k.size }));
+    lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
   const k = cat.containers[s.kind]!;
@@ -139,7 +140,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
   if (k.upgrades > 0) lines.push(t("{n} upgrades, each doubling it", { n: k.upgrades }));
   lines.push(t("Machines next to it fill it and take from it"));
-  lines.push(t("On the map: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
+  lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
 }
 

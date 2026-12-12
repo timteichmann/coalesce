@@ -732,11 +732,11 @@ export class GameScene implements Scene {
       case "empty":
         return r.refills ? t("Empty: it refills over time") : t("Empty");
       case "full":
-        return t("No free space nearby");
+        return t("No free tile next to it");
       case "locked":
         return t("Unlock it to sell it");
       case "one":
-        return t("Already on the map");
+        return t("Already on your land");
       case "noRoom":
         return r.size > 1 ? t("No free land of its size") : t("No free tile left");
       case "short": {
@@ -878,7 +878,7 @@ export class GameScene implements Scene {
         this.mark(e.to, plan ? "big" : "merge");
         if (plan) {
           audio.play("spawner");
-          if (e.found) this.say(t("{plan}: build it from the build menu", { plan: tr(this.world.cat.name[e.item]!) }));
+          if (e.found) this.say(t("New plan: buy the {spawner} in the build menu", { spawner: tr(this.world.cat.spawners[this.world.cat.plan[e.item]!]!.name) }));
         }
         // Higher levels ring higher, up the pentatonic.
         else audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
