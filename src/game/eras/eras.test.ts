@@ -5,7 +5,10 @@
 // machine can be reached in play from the start spawners, era by era.
 
 import { describe, expect, it } from "vitest";
+import { newState } from "../../core/state.ts";
 import { LEVELS } from "../content.ts";
+import { setBench, step } from "../rules.ts";
+import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
 
 describe("eras", () => {
@@ -95,5 +98,30 @@ describe("eras", () => {
     expect(closed).toEqual([]);
     expect(missing).toEqual([]);
     expect(cat.spawners.filter((_, i) => !spawners.has(i)).map((s) => s.key)).toEqual([]);
+  });
+
+  it("run the Iron Age's first chain on its own around one camp, into a warehouse", () => {
+    // P B B H H   Ore pit, Bloomery, Warehouse for the steel
+    // W B B H H   workbench merging ore
+    // C C         camp
+    // C C
+    const id = (k: string) => cat.itemId(k)!;
+    const kind = (k: string) => cat.machineId(k)!;
+    const w = World.fromSave(cat, newState(1));
+    w.era = cat.eras.findIndex((e) => e.id === "iron");
+    for (const k of ["iron:0", "iron:1", "iron:2", "ash:1", "steel:1"]) w.discover(id(k));
+    const x = MAP / 2 - 4, y = MAP / 2 + 1; // clear of the start spawners
+    for (const [dx, dy] of [[1, 0], [2, 0], [1, 1], [2, 1]] as const) w.ground[(y + dy) * MAP + x + dx] = w.era + 1;
+    w.addSpawner(cat.spawners.findIndex((s) => s.key === "orepit"), x, y, 8, 0);
+    w.addMachine(kind("bloomery"), x + 1, y);
+    const bench = w.addMachine(kind("workbench"), x, y + 1);
+    w.machines[w.addMachine(kind("camp"), x, y + 2)]!.energy = 10_000;
+    const box = w.addContainer(cat.containers.findIndex((c) => c.key === "warehouse"), x + 3, y);
+    expect(setBench(w, bench, id("iron:0"), id("iron:0")).kind).toBe("bench");
+    let steel = 0;
+    for (let t = 0; t < 5 * 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("steel:1")) steel++;
+    // One pit feeds about seven runs a minute, and the steel goes into the warehouse.
+    expect(steel).toBeGreaterThanOrEqual(30);
+    expect(w.containers[box]!.count).toBe(steel);
   });
 });

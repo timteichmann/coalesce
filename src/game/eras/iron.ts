@@ -105,8 +105,10 @@ export const IRON: EraDef = {
   spawners: [
     { id: "pinewood", name: msg("Pinewood"), spawns: [{ item: "timber:0", weight: 75 }, { item: "amber:0", weight: 25 }], stock: 8, refill: 3 },
     { id: "cattle", name: msg("Cattle farm"), spawns: [{ item: "cheese:0", weight: 70 }, { item: "hide:0", weight: 30 }], stock: 8, refill: 3 },
-    // Ore with charcoal from the pit's fires: steel needs both.
-    { id: "orepit", name: msg("Ore pit"), spawns: [{ item: "iron:0", weight: 45 }, { item: "iron:1", weight: 25 }, { item: "ash:0", weight: 30 }], stock: 8, refill: 3 },
+    // Ore with charcoal from the pit's fires: steel needs both. It feeds the
+    // era's first chain: a workbench merging ore beside it and a Bloomery
+    // taking ore and charcoal, around one camp.
+    { id: "orepit", name: msg("Ore pit"), spawns: [{ item: "iron:0", weight: 50 }, { item: "iron:1", weight: 15 }, { item: "ash:1", weight: 35 }], stock: 8, refill: 3 },
     { id: "pineforest", name: msg("Pine forest"), plan: msg("Pine forest plan"), spawns: [{ item: "timber:0", weight: 60 }, { item: "timber:1", weight: 40 }], stock: 10, refill: 2 },
     { id: "herd", name: msg("Herd"), plan: msg("Herd plan"), spawns: [{ item: "cheese:0", weight: 60 }, { item: "cheese:1", weight: 40 }], stock: 10, refill: 2 },
     { id: "ironmine", name: msg("Iron mine"), plan: msg("Iron mine plan"), spawns: [{ item: "iron:1", weight: 60 }, { item: "iron:2", weight: 40 }], stock: 10, refill: 2 },
@@ -117,13 +119,14 @@ export const IRON: EraDef = {
     // Producers: level 2 at about a player's pace from a spawner.
     { id: "logger", name: msg("Logger"), inputs: [], output: "timber:2", time: 8, energy: 8, price: 50, items: [{ item: "ironware:1", count: 1 }] },
     { id: "oredigger", name: msg("Ore digger"), inputs: [], output: "iron:2", time: 8, energy: 8, price: 50, items: [{ item: "ironware:2", count: 1 }] },
-    // Roasted ore and charcoal make a bloom worked into an iron bar.
+    // Ore and charcoal make a bloom worked into an iron bar: twice what the
+    // hand recipe gives, at about the pace one Ore pit feeds it.
     {
       id: "bloomery",
       name: msg("Bloomery"),
-      inputs: [{ item: "iron:2", count: 2 }, { item: "ash:2", count: 1 }],
-      output: "steel:2",
-      time: 4,
+      inputs: [{ item: "iron:1", count: 1 }, { item: "ash:1", count: 1 }],
+      output: "steel:1",
+      time: 8,
       energy: 4,
       price: 150,
       size: 2,
