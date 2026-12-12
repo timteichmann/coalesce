@@ -357,6 +357,17 @@ export class World {
     return index;
   }
 
+  /** Takes a container off the map; the ones after it move down an index. */
+  removeContainer(index: number): void {
+    const c = this.containers[index]!;
+    this.cells[c.y * MAP + c.x] = 0;
+    this.containers.splice(index, 1);
+    for (let i = index; i < this.containers.length; i++) {
+      const o = this.containers[i]!;
+      this.cells[o.y * MAP + o.x] = -CONTAINER_BASE - i - 1;
+    }
+  }
+
   moveContainer(index: number, x: number, y: number): void {
     const c = this.containers[index]!;
     this.cells[c.y * MAP + c.x] = 0;
@@ -424,6 +435,13 @@ export class World {
     this.cover(index, -MACHINE_BASE - index - 1);
   }
 
+  /** Takes a machine off the map; the ones after it move down an index. */
+  removeMachine(index: number): void {
+    this.cover(index, 0);
+    this.machines.splice(index, 1);
+    for (let i = index; i < this.machines.length; i++) this.cover(i, -MACHINE_BASE - i - 1);
+  }
+
   private cover(index: number, cell: Cell): void {
     const m = this.machines[index]!;
     const size = this.cat.machines[m.kind]!.size;
@@ -441,6 +459,17 @@ export class World {
     this.spawners.push({ kind, x, y, stock, timer });
     this.cells[y * MAP + x] = -index - 1;
     return index;
+  }
+
+  /** Takes a spawner off the map; the ones after it move down an index. */
+  removeSpawner(index: number): void {
+    const s = this.spawners[index]!;
+    this.cells[s.y * MAP + s.x] = 0;
+    this.spawners.splice(index, 1);
+    for (let i = index; i < this.spawners.length; i++) {
+      const o = this.spawners[i]!;
+      this.cells[o.y * MAP + o.x] = -i - 1;
+    }
   }
 
   moveSpawner(index: number, x: number, y: number): void {

@@ -38,6 +38,8 @@ export type GameEvent =
   | { readonly kind: "full"; readonly at: At }
   /** `count` items sold together (more than one from a container). */
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
+  /** A spawner, machine or container sold off: `at` its top-left tile, `key` its catalog key, `items` where given-back items landed. */
+  | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly size: number; readonly money: readonly number[]; readonly items: readonly At[] }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` beside the spawner (machine -1), or was thrown away for want of room (machine -1, `to` equal to `from`). */
@@ -345,6 +347,136 @@ export function sellContainer(w: World, index: number): GameEvent {
 
 const NO_ITEMS: readonly ItemCost[] = [];
 
+/** What selling something pays: an amount of each era's currency (by era index), and items given back. */
+export interface Refund {
+  readonly money: readonly number[];
+  readonly items: readonly ItemCost[];
+}
+
+/** Share of what a spawner, machine or container cost that selling it pays back. */
+export const SELL_BACK = 0.5;
+
+/** The recipe that makes a spawner kind, or null for one that can't be made (a start spawner). */
+function spawnerRecipe(w: World, kind: number): RecipeInfo | null {
+  return w.cat.recipes.find((r) => "spawner" in r.out && r.out.spawner === kind) ?? null;
+}
+
+/**
+ * What selling the thing on a tile would pay, or null when there is nothing
+ * there to sell. An item pays its price. A spawner, machine or container pays
+ * back SELL_BACK of its cost, rounded down: for a spawner what its two
+ * ingredients sell for, for a machine or container what building it again
+ * would cost (currency and items, upgrades included), so selling and buying
+ * back never gains anything. Whatever it holds sells at full price. A start
+ * spawner can't be sold: it can't be made again.
+ */
+export function refund(w: World, at: At): Refund | null {
+  const cat = w.cat;
+  const item = w.itemAt(at.x, at.y);
+  const money = cat.eras.map(() => 0);
+  if (item >= 0) {
+    money[cat.era[item]!] = salePrice(w, item);
+    return { money, items: NO_ITEMS };
+  }
+  // The structure's cost, paid back in part; what it holds, in full.
+  const cost = cat.eras.map(() => 0);
+  const back = new Map<number, number>();
+  const costItems = (list: readonly ItemCost[]) => {
+    for (const c of list) back.set(c.item, (back.get(c.item) ?? 0) + c.count);
+  };
+  const held = (id: number, count: number) => {
+    if (id >= 0 && count > 0) money[cat.era[id]!]! += salePrice(w, id) * count;
+  };
+  const spawner = w.spawnerAt(at.x, at.y);
+  const machine = w.machineAt(at.x, at.y);
+  const box = w.containerAt(at.x, at.y);
+  if (spawner >= 0) {
+    const r = spawnerRecipe(w, w.spawners[spawner]!.kind);
+    if (!r) return null;
+    cost[cat.era[r.a]!]! += salePrice(w, r.a);
+    cost[cat.era[r.b]!]! += salePrice(w, r.b);
+  } else if (machine >= 0) {
+    const m = w.machines[machine]!;
+    const k = cat.machines[m.kind]!;
+    const others = machinesOf(w, m.kind) - 1;
+    cost[k.era]! += machinePriceAfter(w, m.kind, others);
+    if (others > 0) costItems(k.items);
+    m.inputs.forEach((id, i) => held(id, m.buffer[i]!));
+    // A finished run waiting for room.
+    if (m.output >= 0 && m.progress >= w.workTicks[m.kind]!) held(m.output, m.extra ? 2 : 1);
+  } else if (box >= 0) {
+    const c = w.containers[box]!;
+    const k = cat.containers[c.kind]!;
+    const others = containersOf(w, c.kind) - 1;
+    cost[k.era]! += containerPriceAfter(w, c.kind, others);
+    if (others > 0) costItems(k.items);
+    for (let l = 0; l < c.level; l++) {
+      cost[k.era]! += k.upgradePrice * 2 ** l;
+      costItems(k.upgradeItems[l] ?? NO_ITEMS);
+    }
+    held(c.item, c.count);
+  } else return null;
+  cost.forEach((c, e) => (money[e]! += Math.floor(c * SELL_BACK)));
+  const items: ItemCost[] = [];
+  for (const [id, count] of back) {
+    const n = Math.floor(count * SELL_BACK);
+    if (n > 0) items.push({ item: id, count: n });
+  }
+  return { money, items };
+}
+
+/**
+ * The player sells whatever is on a tile (see refund). A structure leaves
+ * the map; items it gives back land on the tiles it covered first, then on
+ * the nearest free tiles; any that find no room are lost.
+ */
+export function sellAt(w: World, at: At): GameEvent {
+  if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
+  const r = refund(w, at);
+  if (!r) return NONE;
+  const cat = w.cat;
+  const spawner = w.spawnerAt(at.x, at.y);
+  const machine = w.machineAt(at.x, at.y);
+  let origin: At;
+  let key: string;
+  let size = 1;
+  if (spawner >= 0) {
+    const s = w.spawners[spawner]!;
+    origin = { x: s.x, y: s.y };
+    key = cat.spawners[s.kind]!.key;
+    w.removeSpawner(spawner);
+  } else if (machine >= 0) {
+    const m = w.machines[machine]!;
+    origin = { x: m.x, y: m.y };
+    key = cat.machines[m.kind]!.key;
+    size = cat.machines[m.kind]!.size;
+    w.removeMachine(machine);
+  } else {
+    const box = w.containerAt(at.x, at.y);
+    const c = w.containers[box]!;
+    origin = { x: c.x, y: c.y };
+    key = cat.containers[c.kind]!.key;
+    w.removeContainer(box);
+  }
+  r.money.forEach((m, e) => (w.currencies[e]! += m));
+  const placed: At[] = [];
+  for (const c of r.items) {
+    for (let n = 0; n < c.count; n++) {
+      let to: At | null = null;
+      for (let i = 0; i < size * size && !to; i++) {
+        const x = origin.x + (i % size);
+        const y = origin.y + Math.floor(i / size);
+        if (w.free(x, y)) to = { x, y };
+      }
+      to ??= nearestFree(w, origin);
+      if (!to) break;
+      w.setItem(to.x, to.y, c.item);
+      placed.push(to);
+    }
+  }
+  return { kind: "dismantled", at: origin, key, size, money: r.money, items: placed };
+}
+
 /** How many of an item the player has: lying on their land and in containers. */
 export function itemsHeld(w: World, item: number): number {
   let n = 0;
@@ -425,8 +557,17 @@ export function containerUnlocked(w: World, kind: number): boolean {
 
 /** Price of the next container of a kind, in its era's currency; grows like a machine's. */
 export function containerPrice(w: World, kind: number): number {
-  let built = 0;
-  for (const c of w.containers) if (c.kind === kind) built++;
+  return containerPriceAfter(w, kind, containersOf(w, kind));
+}
+
+function containersOf(w: World, kind: number): number {
+  let n = 0;
+  for (const c of w.containers) if (c.kind === kind) n++;
+  return n;
+}
+
+/** Price of a container of a kind with `built` of them already on the map. */
+function containerPriceAfter(w: World, kind: number, built: number): number {
   return Math.round(w.cat.containers[kind]!.price * MACHINE_PRICE_GROWTH ** built);
 }
 
@@ -567,8 +708,17 @@ export function machineUnlocked(w: World, kind: number): boolean {
 
 /** Price of the next machine of a kind, in its era's currency. */
 export function machinePrice(w: World, kind: number): number {
-  let built = 0;
-  for (const m of w.machines) if (m.kind === kind) built++;
+  return machinePriceAfter(w, kind, machinesOf(w, kind));
+}
+
+function machinesOf(w: World, kind: number): number {
+  let n = 0;
+  for (const m of w.machines) if (m.kind === kind) n++;
+  return n;
+}
+
+/** Price of a machine of a kind with `built` of them already on the map. */
+function machinePriceAfter(w: World, kind: number, built: number): number {
   return Math.round((w.cat.machines[kind]!.price * MACHINE_PRICE_GROWTH ** built) / (1 + w.bonus.build));
 }
 

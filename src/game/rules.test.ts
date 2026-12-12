@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
+import { refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, plotPrice, sell, step, tap, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -982,5 +982,104 @@ describe("containers", () => {
     expect(again.toSave()).toEqual(w.toSave());
     expect(again.containers[0]).toMatchObject({ level: 1, count: 2, item: id("rock:0") });
     expect(again.containerAt(mid - 3, mid + 2)).toBe(0);
+  });
+});
+
+describe("selling anything", () => {
+  const eater = cat.machineId("eater")!;
+  const box = cat.containerId("box")!;
+
+  it("sells an item for its price, like the sell button", () => {
+    const w = withItems([[0, 0, "tool:1"]]);
+    const price = salePrice(w, id("tool:1"));
+    expect(refund(w, at(0, 0))!.money[0]).toBe(price);
+    expect(sellAt(w, at(0, 0))).toMatchObject({ kind: "sold", amount: price });
+    expect(w.itemAt(mid, mid)).toBe(-1);
+  });
+
+  it("sells a made spawner for half what its ingredients sell for, but never a start spawner", () => {
+    const w = withItems([[0, 0, "rock:3"], [1, 0, "tool:0"], [2, 0, "rock:3"], [3, 0, "tool:0"]]);
+    drag(w, at(0, 0), at(1, 0));
+    drag(w, at(2, 0), at(3, 0));
+    expect(w.spawners).toHaveLength(3);
+    const half = Math.floor((salePrice(w, id("rock:3")) + salePrice(w, id("tool:0"))) * SELL_BACK);
+    expect(half).toBeGreaterThan(0);
+    expect(refund(w, at(-1, -1))).toBeNull(); // the start spawner
+    expect(sellAt(w, at(-1, -1)).kind).toBe("none");
+    const before = w.currencies[0]!;
+    expect(sellAt(w, at(1, 0))).toMatchObject({ kind: "dismantled", at: at(1, 0), key: "quarry", items: [] });
+    expect(w.currencies[0]).toBe(before + half);
+    expect(w.spawnerAt(mid + 1, mid)).toBe(-1);
+    expect(w.free(mid + 1, mid)).toBe(true);
+    // The spawner after it keeps its tile under its new index, and still drops.
+    expect(w.spawnerAt(mid + 3, mid)).toBe(1);
+    expect(tap(w, at(3, 0))).toMatchObject({ kind: "spawn", item: id("rock:1") });
+    // The world still saves and loads the same.
+    expect(World.fromSave(cat, w.toSave()).toSave()).toEqual(w.toSave());
+  });
+
+  it("sells a machine for half of what building it again costs, giving back half its items and its inputs in full", () => {
+    const w = world();
+    w.currencies[0] = 1000;
+    w.discover(id("wood:0"));
+    w.discover(id("tool:1"));
+    const press = cat.machineId("press")!;
+    build(w, eater, at(-4, 2));
+    const pressPrice = machinePrice(w, press);
+    expect(build(w, press, at(-2, -3)).kind).toBe("built");
+    w.machines[1]!.buffer[0] = 2; // two rock:1 inside
+    w.setItem(mid - 4, mid - 4, id("rock:1"));
+    w.setItem(mid - 3, mid - 4, id("rock:1"));
+    const eaterPrice = machinePrice(w, eater);
+    expect(build(w, eater, at(1, 1)).kind).toBe("built"); // took both rock:1
+    // The press, alone of its kind: half its price and no items back, its inputs at full price.
+    let before = w.currencies[0]!;
+    expect(sellAt(w, at(-1, -2))).toMatchObject({ kind: "dismantled", at: at(-2, -3), key: "press", size: 2, items: [] });
+    expect(w.currencies[0]).toBe(before + Math.floor(pressPrice * SELL_BACK) + 2 * salePrice(w, id("rock:1")));
+    expect(w.machineAt(mid - 2, mid - 3)).toBe(-1);
+    expect(w.free(mid - 1, mid - 2)).toBe(true);
+    // The second eater: half its price and one of its two rock:1, on the tile it stood on.
+    before = w.currencies[0]!;
+    expect(sellAt(w, at(1, 1))).toMatchObject({ kind: "dismantled", items: [at(1, 1)] });
+    expect(w.currencies[0]).toBe(before + Math.floor(eaterPrice * SELL_BACK));
+    expect(w.itemAt(mid + 1, mid + 1)).toBe(id("rock:1"));
+    // The machine left keeps its tile under its new index.
+    expect(w.machines).toHaveLength(1);
+    expect(w.machineAt(mid - 4, mid + 2)).toBe(0);
+    expect(World.fromSave(cat, w.toSave()).toSave()).toEqual(w.toSave());
+  });
+
+  it("never gains from selling and buying back", () => {
+    const w = world();
+    w.currencies[0] = 1000;
+    w.discover(id("wood:0"));
+    for (let i = 0; i < 3; i++) {
+      build(w, eater, at(1, 1));
+      sellAt(w, at(1, 1));
+    }
+    expect(w.currencies[0]).toBeLessThan(1000);
+  });
+
+  it("sells a container for half its price and upgrades, and what it holds in full", () => {
+    const w = world();
+    w.currencies[0] = 1000;
+    buildContainer(w, box, at(0, 0));
+    upgradeContainer(w, 0);
+    upgradeContainer(w, 0);
+    w.containers[0]!.item = id("rock:2");
+    w.containers[0]!.count = 3;
+    const before = w.currencies[0]!;
+    const cost = 4 + 6 + 12;
+    expect(refund(w, at(0, 0))).toEqual({ money: [Math.floor(cost * SELL_BACK) + 3 * salePrice(w, id("rock:2")), 0], items: [] });
+    expect(sellAt(w, at(0, 0))).toMatchObject({ kind: "dismantled", key: "box" });
+    expect(w.currencies[0]).toBe(before + Math.floor(cost * SELL_BACK) + 3 * salePrice(w, id("rock:2")));
+    expect(w.containers).toHaveLength(0);
+    expect(w.free(mid, mid)).toBe(true);
+  });
+
+  it("finds nothing to sell on empty land", () => {
+    const w = world();
+    expect(refund(w, at(2, 2))).toBeNull();
+    expect(sellAt(w, at(2, 2)).kind).toBe("none");
   });
 });
