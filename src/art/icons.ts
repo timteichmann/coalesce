@@ -22,7 +22,7 @@ export const BOOK = sprite("icon:book", [
   ".0000000000.",
 ]);
 
-/** The view lock, shut: brass body, steel shackle. */
+/** A lock, shut (the view, or a structure locked in place): brass body, steel shackle. */
 export const LOCK_SHUT = sprite("icon:lock-shut", [
   "..........",
   "..........",
@@ -40,7 +40,7 @@ export const LOCK_SHUT = sprite("icon:lock-shut", [
   "..........",
 ]);
 
-/** The view lock, open: the shackle lifted, its left leg free. */
+/** A lock, open: the shackle lifted, its left leg free. */
 export const LOCK_OPEN = sprite("icon:lock-open", [
   "..0000....",
   ".035530...",
@@ -56,6 +56,25 @@ export const LOCK_OPEN = sprite("icon:lock-open", [
   "0yzzzzzyx0",
   "0000000000",
   "..........",
+]);
+
+/** The view free to pan: four arrows pointing out from the middle. */
+export const PAN = sprite("icon:pan", [
+  ".......0.......",
+  "......060......",
+  ".....06560.....",
+  "....0645440....",
+  "...0.00500.0...",
+  "..060.050.060..",
+  ".0650005000560.",
+  "065555555555540",
+  ".0540005000440.",
+  "..040.050.040..",
+  "...0.00500.0...",
+  "....0665640....",
+  ".....06540.....",
+  "......040......",
+  ".......0.......",
 ]);
 
 /** A tiny padlock, shut, marking a structure locked in place on the map. */

@@ -4,8 +4,10 @@
 // The game: the map with its items and spawners, and the bars around it.
 // One finger taps spawners, drags items to merge or move them, drags
 // spawners to move them and drags the ground to pan; two fingers zoom.
-// The lock button in the top bar freezes the view (no pan or zoom) so
-// presses can't slip into moving the map.
+// The view button in the bottom left switches between pan mode (arrows:
+// dragging the ground moves the map) and locked mode (padlock: one finger
+// never moves the map, so presses can't slip into panning). Two fingers
+// and the mouse wheel zoom (and pan) in both modes.
 // A lifted item floats above the finger and lands where it is drawn; while
 // it is held, a faint grid shows the tiles and the tile it would land on
 // lights up, brighter when the drop would merge.
@@ -19,7 +21,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { ARROW, BOOK, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, UP, coinIcon } from "../art/icons.ts";
+import { ARROW, BOOK, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
 import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
@@ -119,7 +121,7 @@ const PANEL_H = 48;
 const COLUMN_W = 100;
 /** Room kept between the column and a selection the camera slides out from under it, in logical pixels. */
 const NUDGE_MARGIN = 6;
-/** Side of the hammer button that opens the build drawer. */
+/** Side of the round buttons in the bottom corners: the hammer that opens the build drawer, and the view lock. */
 const FAB = 24;
 
 export class GameScene implements Scene {
@@ -512,7 +514,7 @@ export class GameScene implements Scene {
 
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.ambient.touch(this.clock());
-    if (!this.menu.open && !this.journal.open && !this.picker.open && !viewLockSetting.get()) this.cam.pinch(cx, cy, ratio, panX, panY);
+    if (!this.menu.open && !this.journal.open && !this.picker.open) this.cam.pinch(cx, cy, ratio, panX, panY);
   }
 
   wheel(cx: number, cy: number, steps: number): void {
@@ -521,7 +523,7 @@ export class GameScene implements Scene {
     if (this.picker.open) this.picker.wheel(steps);
     else if (this.journal.open) this.journal.wheel(steps);
     else if (this.drawer.contains({ x: cx / s, y: cy / s, dx: cx, dy: cy })) this.drawer.scrollBy(steps * 30);
-    else if (!this.menu.open && !viewLockSetting.get()) this.cam.wheel(cx, cy, steps);
+    else if (!this.menu.open) this.cam.wheel(cx, cy, steps);
   }
 
   /** Whether a lifted thing at pointer `p` is over the sell spot: the finger or the lifted thing itself. */
@@ -1196,12 +1198,8 @@ export class GameScene implements Scene {
       gfx.rect(bx - 5, 2, 3, 3, "A");
       gfx.rect(bx - 5, 2, 1, 1, "B");
     }
-    const locked = viewLockSetting.get();
-    iconButton(gfx, style, bx - 38, 2, 17, locked ? LOCK_SHUT : LOCK_OPEN, this.buttons, () =>
-      this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
-    );
     // The era's name, centred in the room left between the counter and the buttons.
-    const room = bx - 38 - 4 - (2 + chipW + 4);
+    const room = bx - 19 - 4 - (2 + chipW + 4);
     const name = clip(gfx, tr(era.name), room);
     gfx.text(name, 2 + chipW + 4 + Math.floor(room / 2), 6, { ...text, align: "center" });
 
@@ -1234,18 +1232,28 @@ export class GameScene implements Scene {
       }
     }
     const lifted = this.lifted();
+    // The bottom corners' buttons stand on this line.
+    const fy = Math.min(bottom, H) - FAB - 4;
     this.sellSpot = null;
     if (lifted) {
       // While something is lifted, the sell spot takes the hammer's corner.
       this.drawSellSpot(gfx, style, lifted, W, Math.min(bottom, H));
     } else if (this.drawer.any && !this.drawer.open && !hidden) {
       const fx = W - FAB - 4;
-      const fy = Math.min(bottom, H) - FAB - 4;
       iconButton(gfx, style, fx, fy, FAB, HAMMER, this.buttons, () => {
         this.selected = null;
         this.plot = null;
         this.drawer.open = true;
       });
+      if (W <= H) bottom = Math.min(bottom, fy);
+    }
+    if (!hidden) {
+      // The view lock in the bottom left, beside the info column if it shows: arrows while the map pans, a padlock while it doesn't.
+      const lx = (this.panelBox && column ? this.panelBox.w : 0) + 4;
+      const locked = viewLockSetting.get();
+      iconButton(gfx, style, lx, fy, FAB, locked ? LOCK_SHUT : PAN, this.buttons, () =>
+        this.say(viewLockSetting.toggle() ? t("View locked") : t("View unlocked")),
+      );
       if (W <= H) bottom = Math.min(bottom, fy);
     }
 
