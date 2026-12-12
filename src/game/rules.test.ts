@@ -560,11 +560,11 @@ describe("journal", () => {
     const w = withItems([[0, 0, "wood:1"], [1, 0, "rock:1"], [2, 0, "rock:0"], [3, 0, "rock:0"]]);
     expect(w.discovered[id("rock:1")]).toBe(1);
     expect(w.discovered[id("tool:0")]).toBe(0);
-    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", found: true });
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", found: true, newItem: true });
     expect(w.discovered[id("tool:0")]).toBe(1);
     expect([...w.recipes]).toEqual(["rock:1+wood:1"]);
     const e = drag(w, at(2, 0), at(3, 0));
-    expect(e).toMatchObject({ kind: "merge", found: false }); // rock:1 was already known
+    expect(e).toMatchObject({ kind: "merge", found: false, newItem: false }); // rock:1 was already known
     const saved = w.toSave();
     expect(saved.recipes).toEqual(["rock:1+wood:1"]);
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(saved)));

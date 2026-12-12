@@ -45,7 +45,9 @@ import type { Frame, Scene } from "../engine/scene.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { viewLockSetting } from "../engine/setting.ts";
 import { WorldPainter } from "../engine/world.ts";
+import { hash2 } from "../engine/rng.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
+import { LEVELS } from "../game/content.ts";
 import {
   buyHint,
   buyNear,
@@ -98,7 +100,7 @@ import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { InfoCard, type InfoSubject } from "./info.ts";
-import { Effects } from "./fx.ts";
+import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
@@ -124,6 +126,24 @@ const DROP_LOOK = {
   no: { fill: "s", fillAlpha: 0.22, edge: "s", edgeAlpha: 0.7 },
 } as const;
 
+/** Seconds between a top item's twinkles, and how long one lasts. */
+const TWINKLE_EVERY = 4.5;
+const TWINKLE_TIME = 0.45;
+/** At most this many top items on screen twinkle, so a screen full of them doesn't keep the loop awake. */
+const MAX_TWINKLERS = 8;
+
+/** How far through its twinkle a top item at `at` is (0 to 1), or -1 between twinkles. */
+function twinkleAt(at: At, now: number): number {
+  const phase = (now + hash2(at.x, at.y) * TWINKLE_EVERY) % TWINKLE_EVERY;
+  return phase < TWINKLE_TIME ? phase / TWINKLE_TIME : -1;
+}
+
+/** A dark rounded plate, 11 px tall, behind words floating over the map (logical pixels). */
+function plate(gfx: Frame["gfx"], x: number, y: number, w: number, alpha: number): void {
+  gfx.rect(x + 1, y, w - 2, 11, "0", 0.78 * alpha);
+  gfx.rect(x, y + 1, w, 9, "0", 0.78 * alpha);
+}
+
 /**
  * How far up to draw an item scaled by `scale` so it grows about the middle
  * of its tile, where its art stands, not about its bottom edge.
@@ -134,18 +154,24 @@ function midPivot(scale: number): number {
 /**
  * How strongly the map marks what happens on a tile, the same for every
  * event of a weight: a small change (a move, a drop, an item fed or given
- * back) just bumps it; a merge pops and sparkles; a big moment (anything
- * bought, built, upgraded or researched, a spawner made, a new era's
- * spawners) pops and sparkles more. `pop` is seconds.
+ * back) just bumps it; a merge pops with a squash and stretch, a white
+ * flash, a ring and sparks; a big moment (anything bought, built, upgraded
+ * or researched, a spawner made, a new find) does all that more; a chain's
+ * top item more still, in gold. `pop` and `flash` are seconds, `wobble`
+ * the squash and stretch, `ring` the radius a ring grows to (0: none),
+ * `shape` the sparks' shape (see Spark).
  */
 const MARKS = {
-  small: { pop: 0.12, sparks: "", count: 0 },
-  merge: { pop: 0.18, sparks: "AB*6", count: 8 },
-  big: { pop: 0.3, sparks: "AB*6zO", count: 16 },
+  small: { pop: 0.12, wobble: 0, flash: 0, ring: 0, ringKey: "", sparks: "", count: 0, shape: 0 },
+  merge: { pop: 0.34, wobble: 0.22, flash: 0.09, ring: 11, ringKey: "6", sparks: "AB*6", count: 8, shape: 1 },
+  big: { pop: 0.42, wobble: 0.26, flash: 0.12, ring: 16, ringKey: "B", sparks: "AB*6zO", count: 16, shape: 2 },
+  top: { pop: 0.5, wobble: 0.3, flash: 0.16, ring: 20, ringKey: "A", sparks: "zAB*", count: 24, shape: 2 },
 } as const;
 
 /** Seconds the drag grid takes to fade in or out. */
 const GRID_FADE = 0.15;
+/** Seconds a "+n" under the counter shows. */
+const GAIN_TIME = 1.1;
 const TICK = 1 / TICKS_PER_SECOND;
 /** Most ticks one frame steps through one by one when catching up; the rest wait for the next frame. */
 const CATCH_UP = 200;
@@ -211,6 +237,10 @@ export class GameScene implements Scene {
   private coins: { x: number; y: number; t: number; era: number }[] = [];
   /** Seconds the currency counter stays highlighted after a gain. */
   private counterFlash = 0;
+  /** Amounts paid, shown as "+n" under the counter once their coins arrive (`t` counts up from minus the flight time). */
+  private gains: { era: number; amount: number; t: number }[] = [];
+  /** Top items drawn last frame: they twinkle now and then while the game is in use (see drawTwinkles). */
+  private readonly twinklers: At[] = [];
   private sinceSave = 0;
   private lastScale = 1;
   /** Drag grid opacity, 0 to 1. */
@@ -371,6 +401,8 @@ export class GameScene implements Scene {
     if (this.coins.some((c) => c.t >= COIN_TIME && c.era === shown)) this.counterFlash = 0.35;
     this.coins = this.coins.filter((c) => c.t < COIN_TIME);
     this.counterFlash = Math.max(0, this.counterFlash - dt);
+    for (const g of this.gains) g.t += dt;
+    this.gains = this.gains.filter((g) => g.t < GAIN_TIME);
     const fade = dt / GRID_FADE;
     this.gridFade = this.lifted() ? Math.min(1, this.gridFade + fade) : Math.max(0, this.gridFade - fade);
   }
@@ -419,9 +451,9 @@ export class GameScene implements Scene {
     if (this.overlays.some((o) => o.busy) || this.toast || this.toastReveal.busy) return true;
     if (this.modal()) return false;
     const chunked = scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE;
-    if (this.ambient.busy(this.clock()) || this.eraChange) return true;
+    if (this.ambient.busy(this.clock()) || this.eraChange || this.twinkleState(this.clock()).busy) return true;
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
-    return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy || this.fx.busy || this.coins.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
+    return !!this.hold || this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy || this.fx.busy || this.coins.length > 0 || this.gains.length > 0 || this.counterFlash > 0 || (chunked && this.ground.busy());
   }
 
   /** Ends every menu's coming in or going out at once (for tests and screenshots, which draw without time passing). */
@@ -486,7 +518,7 @@ export class GameScene implements Scene {
   wakeIn(): number {
     const sim = Math.max(0, this.simWake() * TICK - this.acc);
     if (this.modal()) return sim;
-    return Math.min(sim, this.ambient.nextIn(this.clock()));
+    return Math.min(sim, this.ambient.nextIn(this.clock()), this.twinkleState(this.clock()).next);
   }
 
   /**
@@ -876,13 +908,18 @@ export class GameScene implements Scene {
       case "merge": {
         // A plan is a big find: it opens a spawner in the build drawer.
         const plan = this.world.cat.plan[e.item]! >= 0;
-        this.mark(e.to, plan ? "big" : "merge");
+        const level = this.world.cat.level[e.item]!;
+        const top = !plan && level >= LEVELS - 1;
+        this.mark(e.to, top ? "top" : plan || e.found ? "big" : "merge", level);
+        if (e.found && !plan) this.foundLabel(e.to, e.item, e.newItem);
         if (plan) {
           audio.play("spawner");
           if (e.found) this.say(t("New plan: buy the {spawner} in the build menu", { spawner: tr(this.world.cat.spawners[this.world.cat.plan[e.item]!]!.name) }));
         }
+        else if (top) audio.play("top");
+        else if (e.found) audio.play("found");
         // Higher levels ring higher, up the pentatonic.
-        else audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
+        else audio.play("merge", [0, 2, 4, 7, 9, 12, 14][level - 1] ?? 0);
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
       }
@@ -901,6 +938,10 @@ export class GameScene implements Scene {
         audio.play("spawn");
         this.fx.tapSpawner(e.from);
         this.fx.fly(e.item, e.from, e.to);
+        if (e.found) {
+          this.foundLabel(e.to, e.item);
+          audio.play("found");
+        }
         break;
       case "refused":
         audio.play("error");
@@ -986,7 +1027,10 @@ export class GameScene implements Scene {
         // Quiet: many machines would drown out the player's own merges.
         if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineMiddle(e.into));
         else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
-        else this.fx.fly(e.item, e.from, e.to);
+        else {
+          this.fx.fly(e.item, e.from, e.to);
+          if (e.found) this.foundLabel(e.to, e.item);
+        }
         break;
       }
       case "built":
@@ -1015,6 +1059,12 @@ export class GameScene implements Scene {
   private payout(money: readonly number[], spots: readonly { x: number; y: number }[], n: number): void {
     const eras = money.flatMap((m, e) => (m > 0 ? [e] : []));
     if (eras.length === 0 || spots.length === 0) return;
+    for (const era of eras) {
+      // A sale while the last "+n" of its currency is still fresh adds to it.
+      const last = this.gains.find((g) => g.era === era && g.t < 0.25);
+      if (last) last.amount += money[era]!;
+      else this.gains.push({ era, amount: money[era]!, t: -COIN_TIME });
+    }
     const scale = this.lastScale;
     const one = spots.length === 1;
     for (let i = 0; i < n; i++) {
@@ -1023,6 +1073,61 @@ export class GameScene implements Scene {
       const y = this.cam.toScreenY(p.y) / scale - (one ? i * 2 : 0);
       this.coins.push({ x, y, t: -i * 0.06, era: eras[i % eras.length]! });
     }
+  }
+
+  /**
+   * Names of new finds floating up over the map, in logical pixels: white
+   * words on a dark rounded plate with a gold spark at each end, kept on
+   * screen near the edges.
+   */
+  private drawLabels(gfx: Frame["gfx"]): void {
+    const scale = this.lastScale;
+    for (const l of this.fx.labels) {
+      const q = this.fx.labelNow(l);
+      const w = gfx.measureText(l.text) + 12;
+      const cx = this.cam.toScreenX(l.x) / scale;
+      const y = Math.round(this.cam.toScreenY(l.y) / scale - q.rise - 12);
+      const x = Math.round(Math.max(2, Math.min(gfx.width - w - 2, cx - w / 2)));
+      plate(gfx, x, y, w, q.alpha);
+      gfx.rect(x + 2, y + 5, 1, 1, "A", q.alpha);
+      gfx.rect(x + w - 3, y + 5, 1, 1, "A", q.alpha);
+      gfx.rect(x + 2, y + 4, 1, 3, "z", q.alpha * 0.6);
+      gfx.rect(x + w - 3, y + 4, 1, 3, "z", q.alpha * 0.6);
+      gfx.text(l.text, x + 6, y + 2, { key: "6", alpha: q.alpha });
+    }
+  }
+
+  /**
+   * Every chain's top item on screen glints now and then: a small star
+   * grows and fades over its top right, each on its own beat. Like the
+   * animals, it stops RESTLESS seconds after the last touch, so an idle
+   * game sleeps.
+   */
+  private drawTwinkles(p: WorldPainter, now: number): void {
+    if (!this.ambient.restless(now)) return;
+    for (const at of this.twinklers) {
+      const k = twinkleAt(at, now);
+      if (k < 0) continue;
+      const arm = k < 0.3 || k > 0.7 ? 1 : 2;
+      const x = at.x * TILE + 11;
+      const y = at.y * TILE + 4;
+      const a = Math.sin(k * Math.PI);
+      p.rect(x - arm, y, arm * 2 + 1, 1, "B", a);
+      p.rect(x, y - arm, 1, arm * 2 + 1, "B", a);
+      p.rect(x, y, 1, 1, "*", a);
+    }
+  }
+
+  /** Whether a twinkle is showing, and seconds until the next one starts (Infinity: none, or settled). */
+  private twinkleState(now: number): { busy: boolean; next: number } {
+    if (this.modal() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
+    let next = Infinity;
+    for (const at of this.twinklers) {
+      if (twinkleAt(at, now) >= 0) return { busy: true, next: 0 };
+      const phase = (now + hash2(at.x, at.y) * TWINKLE_EVERY) % TWINKLE_EVERY;
+      next = Math.min(next, TWINKLE_EVERY - phase);
+    }
+    return { busy: false, next };
   }
 
   /** The era whose look and currency the bars show: during an era change, the old one until the flash. */
@@ -1041,11 +1146,24 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Marks something happening on a tile: it pops, and sparkles for more than a small change (see MARKS). */
-  private mark(at: At, strength: keyof typeof MARKS): void {
+  /**
+   * Marks something happening on a tile: it pops, and for more than a small
+   * change flashes, rings and sparkles (see MARKS). `level` (of a merged
+   * item) adds a few sparks and a wider ring the higher it is.
+   */
+  private mark(at: At, strength: keyof typeof MARKS, level = 0): void {
     const m = MARKS[strength];
-    this.fx.pop(at, m.pop);
-    if (m.count > 0) this.fx.sparkle(at, m.sparks, m.count);
+    this.fx.pop(at, m.pop, m.wobble, m.flash);
+    if (m.ring > 0) {
+      this.fx.ring(at, 4, m.ring + level, m.ringKey);
+      if (strength === "top" || strength === "big") this.fx.ring(at, 2, Math.round((m.ring + level) * 0.6), "*", 0.28, 0.08);
+    }
+    if (m.count > 0) this.fx.sparkle(at, m.sparks, m.count + level * 2, m.shape, strength === "top" ? 1.3 : 1);
+  }
+
+  /** The name of a new find floats up from its tile; a merge that was only a new recipe says so. */
+  private foundLabel(at: At, item: number, newItem = true): void {
+    this.fx.label(at, newItem ? t("New: {item}", { item: tr(this.world.cat.name[item]!) }) : t("New recipe"));
   }
 
   /** Repaints the ground around a bought plot: mist and edges change beyond it too. */
@@ -1126,6 +1244,8 @@ export class GameScene implements Scene {
     // "under": rabbits and the marks beneath the items (plot, selection, grid, drop target).
     measure("under", since);
     since = mark();
+    const twinklers = this.twinklers;
+    twinklers.length = 0;
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -1141,15 +1261,22 @@ export class GameScene implements Scene {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
-        const scale = this.fx.scaleAt(x, y);
-        if (c > 0) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(scale), "normal", 1, scale);
-        else {
+        const look = this.fx.lookAt(x, y);
+        if (c > 0) {
+          if (cat.level[c - 1] === LEVELS - 1 && cat.plan[c - 1]! < 0 && twinklers.length < MAX_TWINKLERS) twinklers.push({ x, y });
+          const sprite = itemSprite(cat, c - 1);
+          const wy = y * TILE - midPivot(look.sy);
+          p.sprite(sprite, x * TILE, wy, "normal", 1, look.sx, false, look.sy);
+          if (look.flash > 0) p.sprite(sprite, x * TILE, wy, "white", look.flash * 0.85, look.sx, false, look.sy);
+        } else {
           // Drawn once, from its top-left tile.
           const s = w.structure(x, y)!;
-          if (s.x === x && s.y === y) this.drawStructure(p, s, x, y, scale);
+          if (s.x === x && s.y === y) this.drawStructure(p, s, x, y, look.sx);
         }
       }
     }
+
+    this.drawTwinkles(p, now);
 
     // The target's frame over what is there, so it shows on a structure too.
     if (target) this.drawTarget(p, target, "frame");
@@ -1191,7 +1318,25 @@ export class GameScene implements Scene {
       const lift = Math.sin(ec.t * 18) * ec.glow;
       p.sprite(itemSprite(cat, goal), ec.at.x * TILE, ec.at.y * TILE - lift, "normal", 1, 1 + 0.15 * ec.glow);
     }
-    for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
+    for (const r of this.fx.rings) {
+      const q = this.fx.ringNow(r);
+      if (!q || q.radius < 1) continue;
+      const ring = ringSprite(q.radius, r.key);
+      p.sprite(ring, r.x - q.radius - 0.5, r.y - q.radius - 0.5, "normal", q.alpha * 0.8);
+    }
+    for (const sp of this.fx.sparks) {
+      const a = Math.min(1, sp.life * 4);
+      const x = Math.round(sp.x);
+      const y = Math.round(sp.y);
+      if (sp.shape === 0) p.rect(x, y, 1, 1, sp.key, a);
+      else {
+        // A plus; a star has longer arms and a white heart while it is fresh.
+        const arm = sp.shape === 2 && sp.life > 0.25 ? 2 : 1;
+        p.rect(x - arm, y, arm * 2 + 1, 1, sp.key, a);
+        p.rect(x, y - arm, 1, arm * 2 + 1, sp.key, a);
+        if (arm === 2) p.rect(x, y, 1, 1, "*", a);
+      }
+    }
 
     // The held item follows the finger, centred under it.
     if (held) {
@@ -1229,7 +1374,7 @@ export class GameScene implements Scene {
       draws: this.painter?.draws ?? 0,
       chunks: this.ground.count,
       chunk_mb: this.ground.heldBytes / 1048576,
-      effects: fx.flights.length + fx.slides.length + fx.sparks.length + fx.pops.length + fx.squash.length,
+      effects: fx.count,
       animals: this.ambient.rabbits.length + this.ambient.butterflies.length + this.ambient.birds.length,
     };
   }
@@ -1514,14 +1659,30 @@ export class GameScene implements Scene {
     const H = gfx.height;
     const coin = coinIcon(era.id);
 
+    this.drawLabels(gfx);
+
     // ---- Top bar: the currency on the left, the era in the middle, buttons on the right. ----
     framePanel(gfx, style, -1, -1, W + 2, TOP + 1);
     const amount = String(w.currencies[shownEra]);
     const chipW = coin.width + 8 + gfx.measureText(amount);
     slot(gfx, style, 2, 3, chipW, 14);
-    gfx.sprite(coin, 5, 3 + Math.floor((14 - coin.height) / 2));
+    // The coin hops as coins land in it.
+    const hop = this.counterFlash > 0.22 ? 1 : 0;
+    gfx.sprite(coin, 5, 3 + Math.floor((14 - coin.height) / 2) - hop);
     gfx.text(amount, 5 + coin.width + 3, 6, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
     this.counterAt = { x: 5 + coin.width / 2, y: 10 };
+    // What was just paid, rising from under the counter and fading.
+    for (const g of this.gains) {
+      if (g.t < 0 || g.era !== shownEra) continue;
+      const k = g.t / GAIN_TIME;
+      const gain = `+${g.amount}`;
+      const gw = gfx.measureText(gain) + 6;
+      const gy = TOP + 6 - Math.round(6 * (1 - (1 - k) ** 3));
+      const ga = Math.min(1, (1 - k) / 0.35);
+      const gx = Math.max(1, 2 + Math.floor((chipW - gw) / 2));
+      plate(gfx, gx, gy, gw, ga);
+      gfx.text(gain, gx + 3, gy + 2, { key: "B", alpha: ga });
+    }
     // Tapping the counter lists every reached era's currency.
     this.buttons.push({ x: 2, y: 3, w: chipW, h: 14, run: () => this.menu.show("resources") });
     const bx = W - 19;

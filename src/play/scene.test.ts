@@ -951,6 +951,19 @@ describe("the world while the loop sleeps", () => {
     expect(scene.wakeIn()).toBeLessThan(5);
   });
 
+  it("lets a top item on screen twinkle while the game is in use, and sleep once it settles", () => {
+    let now = 1;
+    const { scene, world, draw } = setup(() => now);
+    world.setItem(MAP / 2, MAP / 2, world.cat.itemId("clay:6")!);
+    const twinkles = () => (scene as unknown as { twinkleState(now: number): { next: number } }).twinkleState(now).next;
+    draw();
+    expect(twinkles()).toBeLessThan(5);
+    now = 60;
+    draw();
+    expect(twinkles()).toBe(Infinity);
+    expect(scene.wakeIn()).toBe(Infinity);
+  });
+
   it("catches up on the time asleep exactly as if it had stepped every tick", () => {
     const a = running();
     const b = running();

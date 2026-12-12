@@ -112,7 +112,8 @@ export class Ambient {
     }
   }
 
-  private restless(now: number): boolean {
+  /** Whether the game was touched within RESTLESS seconds; idle motion (animals, twinkles) settles after that. */
+  restless(now: number): boolean {
     return now - this.touched < RESTLESS;
   }
 

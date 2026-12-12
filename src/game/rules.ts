@@ -30,6 +30,8 @@ export type GameEvent =
       readonly recipe: boolean;
       readonly newEra: boolean;
       readonly found: boolean;
+      /** The item made was never seen before (`found` alone may be only a new recipe). */
+      readonly newItem: boolean;
       /** Tiles where spawners appeared because a new era opened. */
       readonly spawners: readonly At[];
     }
@@ -316,7 +318,8 @@ export function drag(w: World, from: At, to: At): GameEvent {
       found = true;
     }
   }
-  if (w.discover(result.item)) found = true;
+  const newItem = w.discover(result.item);
+  if (newItem) found = true;
   w.setItem(to.x, to.y, result.item);
   let newEra = false;
   let spawners: At[] = [];
@@ -325,7 +328,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
     newEra = true;
     spawners = openEra(w, to);
   }
-  return { kind: "merge", from, to, item: result.item, recipe: a !== b, newEra, found, spawners };
+  return { kind: "merge", from, to, item: result.item, recipe: a !== b, newEra, found, newItem, spawners };
 }
 
 /**

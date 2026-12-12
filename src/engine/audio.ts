@@ -15,7 +15,7 @@
 import { compose, newComposer, type ComposerState, type NoteEvent, type Theme } from "./composer.ts";
 import { musicSetting, soundSetting } from "./setting.ts";
 
-export type Sfx = "tap" | "spawn" | "pick" | "drop" | "merge" | "swap" | "sell" | "buy" | "error" | "button" | "spawner";
+export type Sfx = "tap" | "spawn" | "pick" | "drop" | "merge" | "swap" | "sell" | "buy" | "error" | "button" | "spawner" | "found" | "top";
 
 const RATE = 44100;
 /** Bars rendered per music chunk. */
@@ -44,6 +44,8 @@ const LEVELS: Record<Sfx, number> = {
   error: 0.26,
   button: 0.2,
   spawner: 0.42,
+  found: 0.4,
+  top: 0.44,
 };
 
 function env(ctx: Ctx, at: number, attack: number, hold: number, release: number, peak: number): GainNode {
@@ -136,6 +138,18 @@ function buildSfx(ctx: Ctx, name: Sfx, detune: number): number {
       [392, 523, 659, 784].forEach((hz, i) => tone(ctx, out, "sine", hz * k, i * 0.06, 0.005, 0.04, 0.7, 0.4));
       burst(ctx, out, 0, 0.3, 900, 0.8, 0.12, 300);
       return 1.1;
+    case "found":
+      // A quick rising bell run with a shimmer on top: something new.
+      [659, 784, 988, 1319].forEach((hz, i) => tone(ctx, out, "triangle", hz * k, i * 0.055, 0.003, 0.02, 0.45, 0.4));
+      tone(ctx, out, "sine", 2637 * k, 0.2, 0.003, 0, 0.5, 0.12);
+      burst(ctx, out, 0.18, 0.25, 6000, 2, 0.06);
+      return 0.9;
+    case "top":
+      // A chain's top item: a warm chord swelling under a bright run.
+      [262, 330, 392, 523].forEach((hz) => tone(ctx, out, "sine", hz * k, 0, 0.06, 0.15, 1.0, 0.25));
+      [784, 988, 1175, 1568, 1976].forEach((hz, i) => tone(ctx, out, "triangle", hz * k, 0.08 + i * 0.06, 0.003, 0.02, 0.5, 0.32));
+      burst(ctx, out, 0.3, 0.4, 7000, 2, 0.06);
+      return 1.4;
   }
 }
 
