@@ -8,7 +8,11 @@
 // blends over one device pixel, so all pixels look the same size instead of
 // some being a pixel wider than others as with nearest-neighbour.
 // Edges are rounded from world positions, so neighbouring tiles share their
-// edges exactly: no seams, no overlaps.
+// edges exactly: no seams, no overlaps. Positions are rounded in world
+// space (world pixels × zoom) and then moved by one whole-pixel offset for
+// the view, so panning shifts everything by whole pixels: a cached layer
+// painted at the same zoom (see layer.ts) lines up with live drawing pixel
+// for pixel.
 
 import type { Camera } from "./camera.ts";
 import type { Draw2D } from "./gfx.ts";
@@ -20,7 +24,13 @@ const MAX_K = 8;
 
 export class WorldPainter {
   readonly ctx: Draw2D;
-  private cam: Camera | null = null;
+  private started = false;
+  private zoom = 1;
+  /** Device pixels added to the rounded world position. */
+  private ox = 0;
+  private oy = 0;
+  private viewW = 1;
+  private viewH = 1;
   private k = 1;
   /** drawImage calls this frame, for the perf overlay. */
   draws = 0;
@@ -31,27 +41,40 @@ export class WorldPainter {
 
   /** Starts a world frame for a camera. */
   begin(cam: Camera): void {
-    this.cam = cam;
-    this.k = Math.max(1, Math.min(MAX_K, Math.ceil(cam.zoom - 1e-6)));
+    this.beginAt(cam.zoom, viewOffset(cam.viewW, cam.x, cam.zoom), viewOffset(cam.viewH, cam.y, cam.zoom), cam.viewW, cam.viewH);
+  }
+
+  /** Starts a frame at `zoom` with the world origin `ox, oy` device pixels from the surface's corner, on a `w × h` surface. */
+  beginAt(zoom: number, ox: number, oy: number, w: number, h: number): void {
+    this.started = true;
+    this.zoom = zoom;
+    this.ox = ox;
+    this.oy = oy;
+    this.viewW = w;
+    this.viewH = h;
+    this.k = Math.max(1, Math.min(MAX_K, Math.ceil(zoom - 1e-6)));
     this.draws = 0;
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.globalAlpha = 1;
-    this.ctx.imageSmoothingEnabled = Math.abs(cam.zoom - Math.round(cam.zoom)) > 1e-6 || cam.zoom < 1;
+    this.ctx.imageSmoothingEnabled = Math.abs(zoom - Math.round(zoom)) > 1e-6 || zoom < 1;
   }
 
-  private get camera(): Camera {
-    if (!this.cam) throw new Error("WorldPainter.begin() not called");
-    return this.cam;
+  /** Device x of a world x: rounded in world space, then moved by the view's whole-pixel offset. */
+  screenX(wx: number): number {
+    if (!this.started) throw new Error("WorldPainter.begin() not called");
+    return Math.round(wx * this.zoom) + this.ox;
+  }
+
+  screenY(wy: number): number {
+    if (!this.started) throw new Error("WorldPainter.begin() not called");
+    return Math.round(wy * this.zoom) + this.oy;
   }
 
   /** Screen edges of a world rectangle, rounded so neighbours share them. */
   edges(wx: number, wy: number, ww: number, wh: number): [number, number, number, number] {
-    const c = this.camera;
-    const x0 = Math.round(c.toScreenX(wx));
-    const y0 = Math.round(c.toScreenY(wy));
-    const x1 = Math.round(c.toScreenX(wx + ww));
-    const y1 = Math.round(c.toScreenY(wy + wh));
-    return [x0, y0, x1 - x0, y1 - y0];
+    const x0 = this.screenX(wx);
+    const y0 = this.screenY(wy);
+    return [x0, y0, this.screenX(wx + ww) - x0, this.screenY(wy + wh) - y0];
   }
 
   /**
@@ -63,7 +86,7 @@ export class WorldPainter {
     const sw = s.width * scale;
     const sh = s.height * scaleY;
     const [x, y, w, h] = this.edges(wx + (s.width - sw) / 2, wy + (s.height - sh), sw, sh);
-    if (w <= 0 || h <= 0 || x >= this.camera.viewW || y >= this.camera.viewH || x + w <= 0 || y + h <= 0) return;
+    if (w <= 0 || h <= 0 || x >= this.viewW || y >= this.viewH || x + w <= 0 || y + h <= 0) return;
     this.ctx.globalAlpha = alpha;
     if (flip) this.ctx.setTransform(-1, 0, 0, 1, 2 * x + w, 0);
     this.ctx.drawImage(s.image(variant, this.k), x, y, w, h);
@@ -111,6 +134,11 @@ export class WorldPainter {
   clear(key = INK): void {
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.fillStyle = colour(key);
-    this.ctx.fillRect(0, 0, this.camera.viewW, this.camera.viewH);
+    this.ctx.fillRect(0, 0, this.viewW, this.viewH);
   }
+}
+
+/** Whole device pixels from the screen's edge to the world origin, for a view `view` pixels wide centred on world `centre`. */
+export function viewOffset(view: number, centre: number, zoom: number): number {
+  return Math.round(view / 2 - centre * zoom);
 }
