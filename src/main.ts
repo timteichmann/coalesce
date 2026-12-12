@@ -72,6 +72,7 @@ const loop: Loop = new Loop(
       perf?.frameStart(t);
     },
     slept: () => perf?.resetGap(),
+    resumed: (seconds) => scenes.resumed(seconds),
   },
   { lastInput: () => input.lastInput, neverSleep: experiments.nosleep },
 );
@@ -96,6 +97,7 @@ display.onResize((fit) => {
   loop.wake();
 });
 document.addEventListener("visibilitychange", () => {
+  loop.setHidden(document.hidden);
   if (!document.hidden) {
     recorder.invalidate();
     loop.wake();

@@ -30,6 +30,8 @@ export interface Scene extends InputHandler {
   animating?(): boolean;
   /** Seconds until something will move on its own again (Infinity: never). */
   wakeIn?(): number;
+  /** The loop slept this many seconds that update() didn't see; a clock that must not lose time catches up. */
+  resumed?(seconds: number): void;
   /** Figures for the ?perf overlay and log (items, draws…); read twice a second. */
   perfGauges?(): Record<string, number>;
   /** Takes a back press: true if it was used, false to let the next one leave the game. */
@@ -107,6 +109,10 @@ export class SceneManager implements InputHandler {
 
   wakeIn(): number {
     return this.current?.wakeIn?.() ?? Infinity;
+  }
+
+  resumed(seconds: number): void {
+    this.current?.resumed?.(seconds);
   }
 
   /** A back press goes to the scene; during a fade it is swallowed. */

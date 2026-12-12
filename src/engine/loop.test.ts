@@ -121,3 +121,72 @@ describe("Loop wake timer", () => {
     expect(h.timers[0]!.cancelled).toBe(true);
   });
 });
+
+describe("Loop time asleep", () => {
+  function host() {
+    let pending: ((t: number) => void) | null = null;
+    let clock = 0;
+    const resumed: number[] = [];
+    const loop = new Loop(
+      { update: () => {}, draw: () => {}, animating: () => false, resumed: (s) => void resumed.push(s) },
+      { requestFrame: (cb) => ((pending = cb), 1), now: () => clock, lastInput: () => -1e9 },
+    );
+    const at = (ms: number) => (clock = ms);
+    const frame = () => {
+      const cb = pending;
+      pending = null;
+      cb?.(clock);
+    };
+    return { loop, resumed, at, frame };
+  }
+
+  it("passes the time asleep, less the step the next frame runs, to the host", () => {
+    const h = host();
+    h.loop.start();
+    h.frame();
+    expect(h.loop.sleeping).toBe(true);
+    h.at(5000);
+    h.loop.wake();
+    h.frame();
+    expect(h.resumed).toHaveLength(1);
+    expect(h.resumed[0]).toBeCloseTo(5 - STEP, 9);
+  });
+
+  it("leaves out the time the page was hidden", () => {
+    const h = host();
+    h.loop.start();
+    h.frame();
+    h.at(1000);
+    h.loop.setHidden(true);
+    h.at(61000);
+    h.loop.setHidden(false);
+    h.at(63000);
+    h.loop.wake();
+    h.frame();
+    expect(h.resumed[0]).toBeCloseTo(3 - STEP, 9);
+  });
+
+  it("counts nothing after a wake while hidden that runs once the page is back", () => {
+    const h = host();
+    h.loop.start();
+    h.frame();
+    h.at(2000);
+    h.loop.setHidden(true);
+    h.loop.wake();
+    h.at(90000);
+    h.loop.setHidden(false);
+    h.frame();
+    expect(h.resumed[0]).toBeCloseTo(2 - STEP, 9);
+  });
+
+  it("reports nothing after a restart", () => {
+    const h = host();
+    h.loop.start();
+    h.frame();
+    h.loop.stop();
+    h.at(5000);
+    h.loop.start();
+    h.frame();
+    expect(h.resumed).toEqual([]);
+  });
+});

@@ -4,7 +4,9 @@
 // The frame loop: fixed 60 Hz update steps, one draw per presented frame.
 // When nothing moves on its own and there was no input for a while, the
 // loop sleeps instead of waking the CPU 60–120 times a second; input or
-// wake() starts it again at once. A frame cap (the battery saver) skips
+// wake() starts it again at once. Time asleep is not replayed as update
+// steps; hosts whose clocks must keep going get it through resumed().
+// Time while the page is hidden doesn't count. A frame cap (the battery saver) skips
 // display refreshes so 120 Hz screens run at 60.
 
 export const STEP = 1 / 60;
@@ -22,6 +24,8 @@ export interface LoopHost {
   frameStart?(t: number): void;
   /** Called when the loop goes to sleep. */
   slept?(): void;
+  /** Called on the first frame after a sleep, before its update, with the seconds asleep that update() steps don't cover (hidden time left out). */
+  resumed?(seconds: number): void;
 }
 
 export interface LoopOptions {
@@ -51,6 +55,13 @@ export class Loop {
   private last = -1;
   private lastPresent = -Infinity;
   private acc = 0;
+  /** Whether the last frame put the loop to sleep (until the next frame runs). */
+  private asleep = false;
+  /** When the loop went to sleep (its last frame's time) or the page came back while asleep (now()); -1 while hidden. */
+  private sleptAt = -1;
+  /** Milliseconds of this sleep already counted: the part of a step left over when it began, and time before the page was hidden. */
+  private banked = 0;
+  private hidden = false;
   /** Minimum milliseconds between presented frames (0 = every refresh). */
   minFrameMs = 0;
   /** Counters for the perf overlay. */
@@ -84,6 +95,7 @@ export class Loop {
 
   stop(): void {
     this.running = false;
+    this.asleep = false;
     this.cancelTimer?.();
     this.cancelTimer = null;
   }
@@ -95,6 +107,17 @@ export class Loop {
     this.cancelTimer = null;
     this.last = -1;
     this.schedule();
+  }
+
+  /** Tells the loop whether the page is hidden: time asleep while hidden isn't passed to resumed(). */
+  setHidden(hidden: boolean): void {
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    if (!this.asleep) return;
+    if (hidden) {
+      if (this.sleptAt >= 0) this.banked += this.now() - this.sleptAt;
+      this.sleptAt = -1;
+    } else this.sleptAt = this.now();
   }
 
   /** Caps presented frames per second (0 or Infinity = uncapped). */
@@ -117,6 +140,14 @@ export class Loop {
       return;
     }
     this.host.frameStart?.(t);
+    if (this.asleep) {
+      this.asleep = false;
+      const ms = this.banked + (this.sleptAt >= 0 ? Math.max(0, t - this.sleptAt) : 0);
+      this.banked = 0;
+      // The first update step below covers one STEP of it.
+      const seconds = ms / 1000 - STEP;
+      if (seconds > 0) this.host.resumed?.(seconds);
+    }
     if (this.last < 0) this.last = t - STEP * 1000;
     this.acc += Math.min((t - this.last) / 1000, STEP * MAX_STEPS);
     this.last = t;
@@ -134,7 +165,10 @@ export class Loop {
     const idle = this.now() - this.lastInput() > this.idleMs;
     if (idle && !this.neverSleep && !this.host.animating()) {
       this.stats.sleeps++;
+      this.asleep = true;
+      this.banked = this.acc * 1000;
       this.acc = 0;
+      this.sleptAt = this.hidden ? -1 : t;
       this.host.slept?.();
       const wakeIn = this.host.wakeIn?.() ?? Infinity;
       if (Number.isFinite(wakeIn)) this.cancelTimer = this.timer(Math.max(0, wakeIn * 1000), () => {
