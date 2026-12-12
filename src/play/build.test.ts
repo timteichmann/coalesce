@@ -21,4 +21,21 @@ describe("the build drawer's entries", () => {
     expect(types.indexOf("machine")).toBeGreaterThan(types.lastIndexOf("spawner"));
     expect(types.indexOf("container")).toBeGreaterThan(types.lastIndexOf("machine"));
   });
+
+  it("shows one section at a time, by default only the current era's", () => {
+    const w = World.fromSave(cat, newState(1));
+    w.era = 1;
+    const d = new BuildDrawer();
+    const keys = () => {
+      d.layout(w, 200, 300, 20);
+      return d.cards.map((e) => (e.type === "spawner" ? cat.spawners[e.kind]!.key : e.type === "machine" ? cat.machines[e.kind]!.key : cat.containers[e.kind]!.key));
+    };
+    expect(keys()).toEqual(["hearth", "pit"]);
+    d.eraOnly = false;
+    expect(keys()).toEqual(["pile", "hearth", "pit"]);
+    d.section = "container";
+    expect(keys()).toEqual(["box"]);
+    d.eraOnly = true;
+    expect(keys()).toEqual([]);
+  });
 });

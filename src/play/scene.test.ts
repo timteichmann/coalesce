@@ -43,7 +43,7 @@ function setup(clock: () => number = () => 0, landscape = false): { scene: GameS
 describe("the build drawer", () => {
   beforeAll(() => installFakeCanvas());
 
-  type Drawer = { open: boolean; scroller: { pos: number }; hits: { x: number; y: number; w: number; h: number; run(): void }[] };
+  type Drawer = { open: boolean; section: string; scroller: { pos: number }; hits: { x: number; y: number; w: number; h: number; run(): void }[] };
 
   /** Opens the drawer from the hammer in the bottom-right corner. */
   function openDrawer(scene: GameScene, f: Fit, draw: () => void, at: (x: number, y: number) => PointerAt): Drawer {
@@ -59,8 +59,8 @@ describe("the build drawer", () => {
     const { scene, world, f, draw, at } = setup();
     const drawer = openDrawer(scene, f, draw, at);
     expect(drawer.open).toBe(true);
-    // Machines come first, the jar last: its Buy button is the last button drawn (scroll down to it).
-    drawer.scroller.pos = 1e9;
+    // The jar is under Storage: its Buy button is the last button drawn there.
+    drawer.section = "container";
     draw();
     const b = drawer.hits[drawer.hits.length - 1]!;
     const p = at(b.x + b.w / 2, b.y + b.h / 2);

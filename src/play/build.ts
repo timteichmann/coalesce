@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The build drawer: what the player may buy (spawners, machines, then
-// containers),
+// The build drawer: what the player may buy, in sections (spawners,
+// machines, storage) under tabs, by default only the current era's,
 // as cards with the structure, its name, what it makes and its price. It
-// stays out of the way behind the hammer button and opens from the bottom
-// in portrait, from the right in landscape. Cards scroll when they don't
-// all fit. Each card's Buy button hands the entry to the scene, which puts
+// opens behind the hammer button and covers the screen below the top bar,
+// rising from the bottom. Cards scroll when they don't all fit. Each card's Buy button hands the entry to the scene, which puts
 // the structure on free land and selects it, to be dragged where wanted.
 
 import { containerSprite, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
@@ -21,10 +20,13 @@ import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, spa
 import type { World } from "../game/world.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { BUTTON_H, CLOSE_SIZE, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, CLOSE_SIZE, TAB_H, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, tabs, tickBox, tickBoxWidth, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers. */
 export type BuildEntry = Buyable;
+
+/** The drawer's sections, one per tab, by what they hold. */
+export const SECTIONS: readonly BuildEntry["type"][] = ["spawner", "machine", "container"];
 
 /** What the drawer's buttons do; the scene supplies them. */
 export interface DrawerActions {
@@ -36,24 +38,30 @@ const CARD_W = 54;
 const CARD_H = 108;
 const GAP = 3;
 const HEADER = 24;
-/** Share of the screen the drawer may cover in portrait. */
-const MAX_SHARE = 0.62;
 
 export class BuildDrawer implements Overlay {
   open = false;
-  /** The map beside it stays in play. */
-  readonly modal = false;
+  /** It covers the map, which takes no input while it is open. */
+  readonly modal = true;
   readonly scroller = new Scroller();
   private readonly list = new ListPress(this.scroller);
   /** Sliding in and out. */
   readonly reveal = new Reveal();
-  vertical = false;
   /** Where the drawer is on screen, set by layout(). */
   x = 0;
   y = 0;
   w = 0;
   h = 0;
+  /** Everything that may be bought now, in every section and era. */
+  private all: BuildEntry[] = [];
+  /** What the open section shows. */
   private entries: BuildEntry[] = [];
+  /** The section shown; kept between openings. */
+  section: BuildEntry["type"] = "spawner";
+  /** Only the current era's entries are shown. */
+  eraOnly = true;
+  /** Height of the tabs and tick box below the header, from the last draw. */
+  private controlsH = 2 * (TAB_H + 3);
   private cols = 1;
   private contentH = 0;
   private hits: Hit[] = [];
@@ -71,30 +79,50 @@ export class BuildDrawer implements Overlay {
 
   /** Places the drawer on a screen of the given logical size, below a top bar of `top` pixels. */
   layout(w: World, width: number, height: number, top: number): void {
-    this.entries = BuildDrawer.entries(w);
-    this.vertical = width > height;
-    if (this.vertical) {
-      this.cols = 2;
-      this.w = this.cols * CARD_W + (this.cols + 1) * GAP + 4;
-      this.x = width - this.w;
-      this.y = top;
-      this.h = height - top;
-    } else {
-      this.cols = Math.max(1, Math.floor((width - 4 - GAP) / (CARD_W + GAP)));
-      this.w = width;
-      this.x = 0;
-      const rows = Math.ceil(this.entries.length / this.cols);
-      const want = HEADER + rows * (CARD_H + GAP) + GAP + 3;
-      this.h = Math.min(want, Math.floor((height - top) * MAX_SHARE));
-      this.y = height - this.h;
-    }
+    this.all = BuildDrawer.entries(w);
+    this.entries = this.shown(w);
+    // The whole screen below the top bar, so the money stays in sight.
+    this.cols = Math.max(1, Math.floor((width - 4 - GAP) / (CARD_W + GAP)));
+    this.x = 0;
+    this.y = top;
+    this.w = width;
+    this.h = height - top;
     this.contentH = Math.ceil(this.entries.length / this.cols) * (CARD_H + GAP) + GAP;
-    this.scroller.setRange(this.contentH, this.h - HEADER - 5);
+    this.scroller.setRange(this.contentH, this.viewH());
+  }
+
+  /** What the open section shows now (see layout). */
+  get cards(): readonly BuildEntry[] {
+    return this.entries;
+  }
+
+  /** The open section's entries: of the current era only, while that is ticked. */
+  private shown(w: World): BuildEntry[] {
+    return this.all.filter((e) => e.type === this.section && (!this.eraOnly || this.era(w, e) === w.era));
+  }
+
+  /** Height of the scrolling cards. */
+  private viewH(): number {
+    return this.h - HEADER - this.controlsH - 5;
+  }
+
+  /** Turns to a section, at the top of its list. */
+  private showSection(w: World, section: BuildEntry["type"]): void {
+    if (section === this.section) return;
+    this.section = section;
+    this.refilter(w);
+  }
+
+  private refilter(w: World): void {
+    this.entries = this.shown(w);
+    this.contentH = Math.ceil(this.entries.length / this.cols) * (CARD_H + GAP) + GAP;
+    this.scroller.setRange(this.contentH, this.viewH());
+    this.scroller.reset();
   }
 
   /** Whether there is anything to build at all (the hammer button shows only then). */
   get any(): boolean {
-    return this.entries.length > 0;
+    return this.all.length > 0;
   }
 
   contains(p: PointerAt): boolean {
@@ -151,7 +179,7 @@ export class BuildDrawer implements Overlay {
   /** Top-left of the card grid on screen (before scrolling), centred in the drawer. */
   private grid(): { left: number; top: number } {
     const gridW = this.cols * CARD_W + (this.cols - 1) * GAP;
-    return { left: this.x + Math.floor((this.w - gridW) / 2), top: this.y + HEADER };
+    return { left: this.x + Math.floor((this.w - gridW) / 2), top: this.y + HEADER + this.controlsH };
   }
 
   draw(g: Gfx, style: EraStyle, w: World, actions: DrawerActions): void {
@@ -160,17 +188,39 @@ export class BuildDrawer implements Overlay {
     if (!r.visible) return;
     // Slides out from the bottom edge (the right edge in landscape), and back in as it shuts.
     const away = 1 - r.amount();
-    g.layer(this.vertical ? away * this.w : 0, this.vertical ? 0 : away * this.h, 1, () => this.drawCards(g, style, w, actions));
+    g.layer(0, away * this.h, 1, () => this.drawCards(g, style, w, actions));
     if (!this.open) this.hits = [];
   }
 
   private drawCards(g: Gfx, style: EraStyle, w: World, actions: DrawerActions): void {
     const text = { key: style.text, shadow: style.shadow };
-    framePanel(g, style, this.x - (this.vertical ? 0 : 1), this.y, this.w + (this.vertical ? 1 : 2), this.h + 1);
+    framePanel(g, style, this.x - 1, this.y, this.w + 2, this.h + 1);
     g.text(t("Build"), this.x + 7, this.y + 7, text);
     closeButton(g, style, this.x + this.w - 4, this.y + 3, this.hits, actions.close);
     style.skin.divider(g, this.x + Math.floor(this.w / 2), this.y + HEADER - 5, this.w - 2 * (CLOSE_SIZE + 8));
+    // Tabs, then the era tick box: beside them when it fits, else below.
+    const cx = this.x + 6;
+    const cw = this.w - 12;
+    const labels = [t("Spawners"), t("Machines"), t("Storage")];
+    let ch = tabs(g, style, labels, SECTIONS.indexOf(this.section), cx, this.y + HEADER, cw, this.hits, (i) => this.showSection(w, SECTIONS[i]!));
+    const tick = t("Current era only");
+    const lastRow = this.lastTabRight(g, labels, cx, cw);
+    const beside = ch === TAB_H && lastRow + 8 + tickBoxWidth(g, tick) <= cx + cw;
+    const ty = beside ? this.y + HEADER : this.y + HEADER + ch + 3;
+    tickBox(g, style, tick, this.eraOnly, beside ? cx + cw - tickBoxWidth(g, tick) : cx, ty, this.hits, () => {
+      this.eraOnly = !this.eraOnly;
+      this.refilter(w);
+    });
+    if (!beside) ch += TAB_H + 3;
+    const controlsH = ch + 4;
+    if (controlsH !== this.controlsH) {
+      this.controlsH = controlsH;
+      this.scroller.setRange(this.contentH, this.viewH());
+    }
     const { left, top } = this.grid();
+    if (this.entries.length === 0) {
+      g.text(t("Nothing to build here yet"), this.x + Math.floor(this.w / 2), top + 12, { ...text, align: "center", alpha: 0.7 });
+    }
     const viewBottom = this.y + this.h - 5;
     g.clip(this.x + 2, top, this.w - 4, viewBottom - top, () => {
       this.entries.forEach((e, i) => {
@@ -181,7 +231,18 @@ export class BuildDrawer implements Overlay {
       });
     });
     // A hint of more below: a soft shade at the bottom edge while it scrolls.
-    if (this.scroll < this.contentH - (this.h - HEADER - 5) - 1) g.rect(this.x + 3, this.y + this.h - 8, this.w - 6, 3, "0", 0.25);
+    if (this.scroll < this.contentH - this.viewH() - 1) g.rect(this.x + 3, this.y + this.h - 8, this.w - 6, 3, "0", 0.25);
+  }
+
+  /** Right edge of the tabs' last row, laid out as tabs() does. */
+  private lastTabRight(g: Gfx, labels: readonly string[], x: number, width: number): number {
+    let tx = x;
+    for (const label of labels) {
+      const tw = g.measureText(label) + 12;
+      if (tx > x && tx + tw > x + width) tx = x;
+      tx += tw + 3;
+    }
+    return tx - 3;
   }
 
   private era(w: World, e: BuildEntry): number {

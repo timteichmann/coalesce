@@ -25,7 +25,7 @@ import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { ButtonPress, clip, closeButton, hitAt, percent, wrap, type Hit } from "../play/widgets.ts";
+import { ButtonPress, TAB_H, clip, closeButton, hitAt, percent, tabs, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -33,7 +33,6 @@ const RECIPE_W = 71;
 /** Room between recipe columns; a standing divider runs down its middle. */
 const COL_GAP = 11;
 const HEADER = 19;
-const TAB_H = 13;
 /** Height of a chain's row on the research tab: perk and progress. */
 const PERK_H = 22;
 const FOOTER = 16;
@@ -185,18 +184,8 @@ export class Journal implements Overlay {
     this.head = [];
     closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.open = false));
 
-    // Tabs: the chosen one raised, the others sunk in.
-    let tx = px + 6;
     const ty = py + HEADER;
-    for (const tab of TABS) {
-      const label = tab === "chains" ? t("Chains") : t("Research");
-      const tw = g.measureText(label) + 12;
-      if (tab === this.tab) buttonPanel(g, style, tx, ty, tw, TAB_H);
-      else g.panel(tx, ty, tw, TAB_H, style.panel, "inset");
-      g.text(label, tx + tw / 2, ty + 3, { ...text, align: "center", alpha: tab === this.tab ? 1 : 0.7 });
-      this.head.push({ x: tx, y: ty, w: tw, h: TAB_H, run: () => this.showTab(tab) });
-      tx += tw + 3;
-    }
+    tabs(g, style, [t("Chains"), t("Research")], TABS.indexOf(this.tab), px + 6, ty, pw - 12, this.head, (i) => this.showTab(TABS[i]!));
 
     const top = ty + TAB_H + 4;
     const viewH = py + ph - FOOTER - 2 - top;

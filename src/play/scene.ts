@@ -1545,7 +1545,7 @@ export class GameScene implements Scene {
     let panelRight = 0;
     if (this.drawer.open) {
       this.drawer.draw(gfx, style, w, drawerActions);
-      bottom = this.drawer.vertical ? H : this.drawer.y;
+      bottom = H;
     } else {
       const shown = this.drawPanel(gfx, style, W, H, column);
       if (column) panelRight = shown;
@@ -1569,7 +1569,7 @@ export class GameScene implements Scene {
       });
       if (W <= H) bottom = Math.min(bottom, fy);
     }
-    if (!hidden) {
+    if (!hidden && !this.drawer.open) {
       // The view lock in the bottom left, beside the info column if it shows: arrows while the map pans, a padlock while it doesn't.
       const lx = panelRight + 4;
       const locked = viewLockSetting.get();
