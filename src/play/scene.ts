@@ -83,7 +83,7 @@ import {
   type At,
   type GameEvent,
 } from "../game/rules.ts";
-import { MAP, PLOT, perkBonus, type World } from "../game/world.ts";
+import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
@@ -138,6 +138,12 @@ type Hold =
   /** A press in the build drawer: a drag scrolls it, a tap presses a button there. */
   | { kind: "build"; start: PointerAt; at: PointerAt; moved: boolean; since: number };
 
+/**
+ * A selection is a thing, not a tile: a structure (wherever it is moved),
+ * or an item on a tile for as long as that item lies there.
+ */
+type Selection = { readonly kind: "item"; at: At; readonly item: number } | { readonly kind: "structure"; readonly thing: Spawner | Machine | Container };
+
 /** Height of the top bar, in logical pixels. */
 const TOP = 20;
 /** Height of the info panel for a selection. */
@@ -166,7 +172,8 @@ export class GameScene implements Scene {
   private painter: WorldPainter | null = null;
   private acc = 0;
   private hold: Hold | null = null;
-  private selected: At | null = null;
+  /** What the player selected: a structure itself, or the item on a tile; see `selected`. */
+  private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
   private buttons: Hit[] = [];
   private toast: { text: string; time: number } | null = null;
@@ -238,6 +245,37 @@ export class GameScene implements Scene {
     this.cam.x = (MAP / 2) * TILE;
     this.cam.y = (MAP / 2) * TILE;
     this.cam.minZoom = 0.5;
+  }
+
+  /**
+   * The tile of what is selected: the item's tile, or the structure's
+   * top-left; null when nothing is, or what was selected has gone (sold,
+   * merged, taken by a machine), which also ends the selection.
+   */
+  private get selected(): At | null {
+    const s = this.sel;
+    if (!s) return null;
+    const w = this.world;
+    if (s.kind === "item" ? w.itemAt(s.at.x, s.at.y) === s.item : w.structureAt(s.thing.x, s.thing.y) === s.thing) {
+      return s.kind === "item" ? s.at : { x: s.thing.x, y: s.thing.y };
+    }
+    this.sel = null;
+    return null;
+  }
+
+  /** Selects what is on a tile (nothing for an empty one), or clears the selection with null. */
+  private set selected(at: At | null) {
+    const w = this.world;
+    const thing = at ? w.structureAt(at.x, at.y) : null;
+    const item = at ? w.itemAt(at.x, at.y) : -1;
+    this.sel = thing ? { kind: "structure", thing } : item >= 0 ? { kind: "item", at: at!, item } : null;
+  }
+
+  /** Whether what is on a tile is the selection (any tile of a selected machine). */
+  private isSelected(at: At): boolean {
+    const s = this.sel;
+    if (!s || !this.selected) return false;
+    return s.kind === "item" ? this.same(s.at, at) : this.world.structureAt(at.x, at.y) === s.thing;
   }
 
   enter(fit: Fit): void {
@@ -562,7 +600,7 @@ export class GameScene implements Scene {
         if (w.machineAt(h.from.x, h.from.y) < 0) return this.apply(tap(w, h.from), held);
         // A machine: show what it does.
         this.plot = null;
-        this.selected = this.same(this.selected, h.from) ? null : h.from;
+        this.selected = this.isSelected(h.from) ? null : h.from;
         audio.play("button");
         return;
       }
@@ -570,7 +608,7 @@ export class GameScene implements Scene {
       const offered = this.plot;
       this.plot = null;
       if (h.kind === "item") {
-        this.selected = this.same(this.selected, at) ? null : at;
+        this.selected = this.isSelected(at) ? null : at;
         return;
       }
       this.selected = null;
@@ -803,7 +841,6 @@ export class GameScene implements Scene {
           audio.play("merge", [0, 2, 4, 7, 9, 12, 14][this.world.cat.level[e.item]! - 1] ?? 0);
           if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         } else audio.play("spawner");
-        this.selected = null;
         break;
       case "move":
       case "swap":
@@ -811,7 +848,7 @@ export class GameScene implements Scene {
         if (e.kind === "swap") {
           this.fx.slide(this.world.itemAt(e.from.x, e.from.y), e.to, e.from);
         } else this.fx.pop(e.to, 0.12);
-        if (this.selected && this.same(this.selected, e.from)) this.selected = e.to;
+        this.followItem(e.from, e.to, e.kind === "swap");
         break;
       case "spawn":
         audio.play("spawn");
@@ -830,13 +867,10 @@ export class GameScene implements Scene {
         audio.play("buy");
         this.fx.pop(e.at, 0.3);
         this.fx.sparkle(e.at, "AB*6zO", 16);
-        this.selected = null;
         this.say(t("{perk}: +{p} %", { perk: tr(this.world.cat.chains[e.chain]!.perk!.text), p: Math.round(perkBonus(this.world.cat.chains[e.chain]!.perk!.step, e.count) * 1000) / 10 }));
         break;
       case "sold": {
         audio.play("sell");
-        // A container stays selected when emptied; a sold item is gone.
-        if (e.count === 1 && this.world.containerAt(e.at.x, e.at.y) < 0) this.selected = null;
         const money = this.world.cat.eras.map(() => 0);
         money[this.world.cat.era[e.item]!] = e.amount;
         this.payout(money, [{ x: e.at.x * TILE + 8, y: e.at.y * TILE + 8 }], Math.min(e.count, 6));
@@ -844,7 +878,6 @@ export class GameScene implements Scene {
       }
       case "cleared": {
         audio.play("sell");
-        if (this.selected && e.tiles.some((at) => this.same(this.selected, at))) this.selected = null;
         // Coins stream to the counter from a handful of the cleared tiles.
         this.payout(
           e.money,
@@ -856,7 +889,6 @@ export class GameScene implements Scene {
       }
       case "dismantled": {
         audio.play("sell");
-        if (this.selected && this.selected.x >= e.at.x && this.selected.x < e.at.x + e.size && this.selected.y >= e.at.y && this.selected.y < e.at.y + e.size) this.selected = null;
         for (const to of e.items) this.fx.pop(to, 0.18);
         this.payout(e.money, [{ x: (e.at.x + e.size / 2) * TILE, y: (e.at.y + e.size / 2) * TILE }], 4);
         break;
@@ -865,7 +897,6 @@ export class GameScene implements Scene {
         audio.play("drop");
         this.fx.feed(e.item, e.from, e.to);
         this.fx.pop(e.to, 0.12);
-        if (this.selected && this.same(this.selected, e.from)) this.selected = null;
         break;
       case "taken":
         audio.play("spawn");
@@ -895,7 +926,6 @@ export class GameScene implements Scene {
       case "fed":
         audio.play("drop");
         this.fx.pop(e.to, 0.12);
-        if (this.selected && this.same(this.selected, e.from)) this.selected = null;
         break;
       case "pulled": {
         // Quiet, like "made". From a spawner it squashes as if tapped.
@@ -907,7 +937,6 @@ export class GameScene implements Scene {
         const m = this.world.machines[e.machine]!;
         const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
         this.fx.feed(e.item, e.from, { x: m.x + half, y: m.y + half });
-        if (this.selected && this.same(this.selected, e.from)) this.selected = null;
         break;
       }
       case "made": {
@@ -958,6 +987,14 @@ export class GameScene implements Scene {
   /** The era whose look and currency the bars show: during an era change, the old one until the flash. */
   private shownEra(): number {
     return this.eraChange ? this.eraChange.styleEra : this.world.era;
+  }
+
+  /** A selected item the player moved (or swapped) from `from` to `to` stays selected there; in a swap, so does one on `to`. */
+  private followItem(from: At, to: At, swap: boolean): void {
+    const s = this.sel;
+    if (s?.kind !== "item") return;
+    if (this.same(s.at, from)) s.at = to;
+    else if (swap && this.same(s.at, to)) s.at = from;
   }
 
   /** Repaints the ground around a bought plot: mist and edges change beyond it too. */
@@ -1635,7 +1672,7 @@ export class GameScene implements Scene {
   /**
    * What the info panel shows: the selection's machine, container, item or
    * spawner (-1 for the kinds it isn't), all -1 for the land on offer, or
-   * null for nothing. A selection that has gone (sold, merged away) is dropped.
+   * null for nothing.
    */
   private panelSubject(): { machine: number; box: number; item: number; spawner: number } | null {
     const w = this.world;
@@ -1644,10 +1681,7 @@ export class GameScene implements Scene {
     const box = sel ? w.containerAt(sel.x, sel.y) : -1;
     const item = sel ? w.itemAt(sel.x, sel.y) : -1;
     const spawner = sel ? w.spawnerAt(sel.x, sel.y) : -1;
-    if (sel && machine < 0 && box < 0 && item < 0 && spawner < 0) {
-      this.selected = null;
-      if (!this.plot) return null;
-    }
+    if (!sel && !this.plot) return null;
     return { machine, box, item, spawner };
   }
 

@@ -498,8 +498,9 @@ describe("a back press", () => {
   };
 
   it("shuts what is open, topmost first, a menu page at a time", () => {
-    const { scene } = setup();
+    const { scene, world } = setup();
     const s = scene as unknown as Inner;
+    world.setItem(64, 62, 0);
     s.selected = { x: 64, y: 62 };
     s.drawer.open = true;
     s.journal.open = true;
@@ -611,6 +612,62 @@ describe("a lifted machine", () => {
     expect(drawn.length).toBeGreaterThan(0);
     const last = drawn[drawn.length - 1]!;
     expect([Math.round(last.tx), Math.round(last.ty)]).toEqual([m.x, m.y]);
+  });
+});
+
+describe("a selection", () => {
+  beforeAll(() => installFakeCanvas());
+
+  const selected = (scene: GameScene) => (scene as unknown as { selected: unknown }).selected;
+
+  it("stays on a 2 × 2 machine dragged by another of its tiles", () => {
+    let now = 0;
+    const s = setup(() => now);
+    const w = s.world;
+    let x = 0;
+    let y = 0;
+    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
+    const camp = w.addMachine(w.cat.machineId("camp")!, x, y);
+    s.draw();
+    // Selected by its top-left tile with a long press, then dragged by its bottom-right one.
+    s.scene.pointerDown(s.tile(x, y));
+    now += 0.5;
+    s.scene.update(0.5);
+    s.scene.pointerUp(s.tile(x, y));
+    expect(selected(s.scene)).toEqual({ x, y });
+    s.scene.pointerDown(s.tile(x + 1, y + 1));
+    s.scene.pointerMove(s.tile(x + 4, y + 1, 10));
+    s.scene.pointerUp(s.tile(x + 4, y + 1, 10));
+    expect(w.machines[camp]!.x).toBe(x + 3);
+    expect(selected(s.scene)).toEqual({ x: x + 3, y });
+  });
+
+  it("stays when two other items are merged", () => {
+    const s = setup();
+    const w = s.world;
+    w.setItem(64, 62, w.cat.itemId("clay:2")!);
+    w.setItem(60, 66, 0);
+    w.setItem(61, 66, 0);
+    s.draw();
+    s.scene.pointerDown(s.tile(64, 62));
+    s.scene.pointerUp(s.tile(64, 62));
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    s.scene.pointerDown(s.tile(60, 66));
+    s.scene.pointerMove(s.tile(61, 66, 10));
+    s.scene.pointerUp(s.tile(61, 66, 10));
+    expect(w.itemAt(61, 66)).toBe(1);
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+  });
+
+  it("ends when its item is gone, even if another lands on its tile", () => {
+    const s = setup();
+    const w = s.world;
+    w.setItem(64, 62, w.cat.itemId("clay:2")!);
+    s.draw();
+    s.scene.pointerDown(s.tile(64, 62));
+    s.scene.pointerUp(s.tile(64, 62));
+    w.setItem(64, 62, w.cat.itemId("clay:1")!);
+    expect(selected(s.scene)).toBeNull();
   });
 });
 
