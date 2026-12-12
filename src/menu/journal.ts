@@ -24,7 +24,7 @@ import type { MergeResult, RecipeInfo } from "../game/catalog.ts";
 import { canPay, hintCost, hintPrice } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
-import { clip, closeButton, wrap, type Hit } from "../play/widgets.ts";
+import { clip, closeButton, percent, wrap, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -44,11 +44,6 @@ const SLOP = 3;
 export type JournalTab = "chains" | "research";
 
 const TABS: readonly JournalTab[] = ["chains", "research"];
-
-/** A bonus as a percentage with at most one decimal, e.g. "+18.3 %". */
-function percent(b: number): string {
-  return `+${Math.round(b * 1000) / 10} %`;
-}
 
 interface Entry {
   x: number;

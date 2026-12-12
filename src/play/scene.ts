@@ -24,14 +24,14 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { ARROW, BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
+import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
 import { containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
 import { ChunkLayer, scaleFor } from "../engine/chunks.ts";
 import type { Fit } from "../engine/display.ts";
-import { REGULAR, SMALL } from "../engine/font.ts";
+import { SMALL } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
@@ -75,6 +75,7 @@ import {
   upgradeContainer,
   type At,
   type GameEvent,
+  type MachineStatus,
 } from "../game/rules.ts";
 import { MAP, PLOT, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
@@ -88,7 +89,8 @@ import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { Effects } from "./fx.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, Stack, gauge, barPixels, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelButton, meter, nextBarStep, price, slot, wrap, type Hit } from "./widgets.ts";
+import { barPixels, clip, gauge, iconButton, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
+import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -139,10 +141,6 @@ type Selection = { readonly kind: "item"; at: At; readonly item: number } | { re
 
 /** Height of the top bar, in logical pixels. */
 const TOP = 20;
-/** Height of the info panel for a selection. */
-const PANEL_H = 48;
-/** Width of the info panel on a wide screen, where it is a column down the left edge. */
-const COLUMN_W = 100;
 /** Room kept between the column and a selection the camera slides out from under it, in logical pixels. */
 const NUDGE_MARGIN = 6;
 /** Side of the round buttons in the bottom corners: the hammer that opens the build drawer, and the view lock. */
@@ -858,7 +856,7 @@ export class GameScene implements Scene {
         audio.play("buy");
         this.fx.pop(e.at, 0.3);
         this.fx.sparkle(e.at, "AB*6zO", 16);
-        this.say(t("{perk}: +{p} %", { perk: tr(this.world.cat.chains[e.chain]!.perk!.text), p: Math.round(perkBonus(this.world.cat.chains[e.chain]!.perk!.step, e.count) * 1000) / 10 }));
+        this.say(t("{perk}: {p}", { perk: tr(this.world.cat.chains[e.chain]!.perk!.text), p: percent(perkBonus(this.world.cat.chains[e.chain]!.perk!.step, e.count)) }));
         break;
       case "sold": {
         audio.play("sell");
@@ -1444,7 +1442,6 @@ export class GameScene implements Scene {
     if (!this.drawer.any || hidden) this.drawer.open = false;
     // The info panel: a bar along the bottom, or on a wide screen a column down the left edge.
     const column = W > H;
-    const py = H - PANEL_H;
     let bottom = H;
     this.panelBox = null;
     const drawerActions = {
@@ -1459,12 +1456,14 @@ export class GameScene implements Scene {
       this.plot = null;
       this.drawer.draw(gfx, style, w, drawerActions);
       bottom = this.drawer.vertical ? H : this.drawer.y;
-    } else if (this.selected || this.plot) {
-      if (column) {
-        if (this.drawColumn(gfx, style, TOP, H - TOP)) this.panelBox = { x: 0, y: TOP, w: COLUMN_W, h: H - TOP };
-      } else if (this.drawPanel(gfx, style, W, py)) {
-        bottom = py;
-        this.panelBox = { x: 0, y: py, w: W, h: PANEL_H };
+    } else {
+      const spec = this.panelSpec(gfx, style);
+      if (spec && column) {
+        panelColumn(gfx, style, spec, this.buttons, TOP, H - TOP);
+        this.panelBox = { x: 0, y: TOP, w: COLUMN_W, h: H - TOP };
+      } else if (spec) {
+        bottom = panelBar(gfx, style, spec, this.buttons, W, H);
+        this.panelBox = { x: 0, y: bottom, w: W, h: H - bottom };
       }
     }
     // A shut drawer still slides away over what is beneath.
@@ -1588,439 +1587,174 @@ export class GameScene implements Scene {
   }
 
   /**
-   * The info panel for the selection (an item, machine or container) or
-   * the land on offer: a slot with its picture, its name and details, and
-   * its actions on the right. Returns false when there is nothing to show.
+   * What the info panel shows (see panel.ts): the selected item or
+   * structure, else the land on offer; null for nothing.
    */
-  private drawPanel(gfx: Frame["gfx"], style: EraStyle, pw: number, py: number): boolean {
-    const w = this.world;
-    const cat = w.cat;
-    const sel = this.selected;
-    const subject = this.panelSubject();
-    if (!subject) return false;
-    const { machine, box, item, spawner } = subject;
-    framePanel(gfx, style, -1, py, pw + 1, PANEL_H + 1);
-    const text = { key: style.text, shadow: style.shadow };
-    const sub = { key: style.accent, shadow: style.shadow };
-    const right = pw - 5;
-    // The picture, in a slot on the left.
-    slot(gfx, style, 4, py + 6, 36, 36);
-    const tx = 45;
-    if (machine >= 0 || box >= 0 || spawner >= 0) {
-      if (machine >= 0) this.drawMachinePanel(gfx, style, machine, py, right);
-      else if (box >= 0) this.drawContainerPanel(gfx, style, box, py, right);
-      else this.drawSpawnerPanel(gfx, style, spawner, py, right);
-      this.drawLockToggle(gfx, sel!, 4, py + 6);
-      return true;
-    }
-    if (item >= 0) {
-      fitSprite(gfx, itemSprite(cat, item), 6, py + 8, 32, 32);
-      const era = cat.eras[cat.era[item]!]!;
-      if (researchable(w, item)) {
-        // A top item: sell it, or research with it for its chain's perk.
-        const chain = cat.chain[item]!;
-        const perk = cat.chains[chain]!.perk!;
-        const n = w.research[chain]!;
-        const next = Math.round((perk.step / (n + 1)) * 1000) / 10;
-        const sellLeft = labelButton(gfx, style, String(salePrice(w, item)), right, py + 5, this.buttons, () => this.apply(sell(w, sel!)), { icon: coinIcon(era.id) });
-        // The research button says what the next step adds.
-        const researchLeft = labelButton(gfx, style, `+${next} %`, right, py + 7 + BUTTON_H, this.buttons, () => this.apply(research(w, sel!)), { icon: UP });
-        const width = Math.min(sellLeft, researchLeft) - tx - 4;
-        gfx.text(clip(gfx, tr(cat.name[item]!), width), tx, py + 5, text);
-        wrap(gfx, tr(perk.text), width, REGULAR, 3).forEach((line, i) => gfx.text(line, tx, py + 16 + i * 10, sub));
-        return true;
-      }
-      // With more copies lying about, a second button sells them all.
-      const copies = looseCount(w, item);
-      const single = () => this.apply(sell(w, sel!));
-      const coin = { icon: coinIcon(era.id) };
-      const left =
-        copies > 1
-          ? Math.min(
-              labelButton(gfx, style, String(salePrice(w, item)), right, py + 5, this.buttons, single, coin),
-              labelButton(gfx, style, t("Sell all {n}", { n: copies }), right, py + 7 + BUTTON_H, this.buttons, () => this.apply(sellAllLike(w, item))),
-            )
-          : labelButton(gfx, style, String(salePrice(w, item)), right, py + 16, this.buttons, single, coin);
-      gfx.text(clip(gfx, tr(cat.name[item]!), left - tx - 4), tx, py + 10, text);
-      gfx.text(t("Level {n}", { n: cat.level[item]! }), tx, py + 25, sub);
-      return true;
-    }
-    // Wild land on offer.
-    const plot = this.plot!;
-    const era = cat.eras[w.era]!;
-    const c = plotCost(w);
-    const cost = c.money[w.era]!;
-    const items = c.items;
-    gfx.sprite(HAMMER, 4 + Math.floor((36 - HAMMER.width) / 2), py + 6 + Math.floor((36 - HAMMER.height) / 2));
-    const left = labelButton(gfx, style, t("Buy {n}", { n: cost }), right, py + 16, this.buttons, () => this.apply(buyPlot(w, plot.px, plot.py)), {
-      icon: coinIcon(era.id),
-      dim: !canPay(w, c),
-    });
-    gfx.text(clip(gfx, t("Wild land"), left - tx - 4), tx, py + 10, text);
-    // What it costs in items, if anything, else how big it is.
-    if (items.length > 0) itemCost(gfx, style, costItems(w, items), tx, py + 21);
-    else gfx.text(t("{n} tiles", { n: PLOT * PLOT }), tx, py + 25, sub);
-    return true;
-  }
-
-  /**
-   * What the info panel shows: the selection's machine, container, item or
-   * spawner (-1 for the kinds it isn't), all -1 for the land on offer, or
-   * null for nothing.
-   */
-  private panelSubject(): { machine: number; box: number; item: number; spawner: number } | null {
+  private panelSpec(gfx: Frame["gfx"], style: EraStyle): PanelSpec | null {
     const w = this.world;
     const sel = this.selected;
-    const machine = sel ? w.machineAt(sel.x, sel.y) : -1;
-    const box = sel ? w.containerAt(sel.x, sel.y) : -1;
-    const item = sel ? w.itemAt(sel.x, sel.y) : -1;
-    const spawner = sel ? w.spawnerAt(sel.x, sel.y) : -1;
-    if (!sel && !this.plot) return null;
-    return { machine, box, item, spawner };
+    if (sel) {
+      const s = w.structure(sel.x, sel.y);
+      return s ? this.structureSpec(gfx, style, s) : this.itemSpec(w.itemAt(sel.x, sel.y), sel);
+    }
+    return this.plot ? this.plotSpec(gfx, style, this.plot) : null;
   }
 
-  /** A structure's picture slot (36 × 36 at `sx`, `sy`) is its lock: a padlock in the corner shows it shut or open, and tapping the slot turns it. */
-  private drawLockToggle(gfx: Frame["gfx"], at: At, sx: number, sy: number): void {
-    const w = this.world;
-    const locked = w.lockedAt(at.x, at.y);
-    const icon = locked ? LOCK_SHUT : LOCK_OPEN;
-    gfx.sprite(icon, sx + 36 - icon.width - 1, sy + 36 - icon.height - 1);
-    this.buttons.push({ x: sx, y: sy, w: 36, h: 36, run: () => this.apply(setLocked(w, at, !locked)) });
-  }
-
-  /** What a selected machine uses and makes, how full it is and what it is doing; a workbench can be set here. */
-  private drawMachinePanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
+  /** An item: its level and selling it (every loose copy too); a top item can be researched with instead, for its chain's perk. */
+  private itemSpec(item: number, at: At): PanelSpec {
     const w = this.world;
     const cat = w.cat;
-    const m = w.machines[index]!;
-    const kind = cat.machines[m.kind]!;
-    const text = { key: style.text, shadow: style.shadow };
-    fitSprite(gfx, machineSprite(cat, m.kind) ?? platformSprite(), 6, py + 8, 32, 32);
-    const tx = 45;
-    if (kind.store > 0) return this.drawStorePanel(gfx, style, index, py, right);
-    const status = machineStatus(w, index);
-    const label =
-      status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "noEnergy" ? t("Needs energy") : status === "working" ? t("Working") : t("No room");
-    let nameRight = right;
-    if (kind.workbench) nameRight = labelButton(gfx, style, t("Set"), right, py + 5, this.buttons, () => this.picker.show(index)) - 4;
-    gfx.text(clip(gfx, tr(kind.name), nameRight - tx), tx, py + 7, text);
-    // Inputs with how many it holds, an arrow, the output; then the status.
-    let x = tx;
-    const iy = py + 19;
-    m.inputs.forEach((id, i) => {
-      slot(gfx, style, x, iy, 20, 20);
-      gfx.sprite(itemSprite(cat, id), x + 2, iy + 2);
-      const n = `${m.buffer[i]}/${m.counts[i]! * m.runs}`;
-      gfx.text(n, x + 22, iy + 13, { ...text, font: SMALL });
-      x += 25 + gfx.measureText(n, SMALL);
-    });
-    if (m.inputs.length > 0) {
-      gfx.sprite(ARROW, x, iy + 6);
-      x += ARROW.width + 3;
+    const sale: Action = { label: String(salePrice(w, item)), icon: coinIcon(cat.eras[cat.era[item]!]!.id), run: () => this.apply(sell(w, at)) };
+    const base = { picture: itemSprite(cat, item), title: tr(cat.name[item]!) };
+    if (researchable(w, item)) {
+      const chain = cat.chain[item]!;
+      const perk = cat.chains[chain]!.perk!;
+      // The research button says what the next step adds.
+      const next: Action = { label: percent(perk.step / (w.research[chain]! + 1)), icon: UP, run: () => this.apply(research(w, at)) };
+      return { ...base, body: [{ kind: "text", text: tr(perk.text), lines: 3 }], actions: [next, sale] };
     }
-    if (m.output >= 0) {
-      slot(gfx, style, x, iy, 20, 20);
-      gfx.sprite(itemSprite(cat, m.output), x + 2, iy + 2);
-      x += 23;
-    }
-    // The run in progress, under the status.
-    const statusX = Math.max(x + 2, tx);
-    if (statusX + 30 <= right) {
-      gfx.text(clip(gfx, label, right - statusX), statusX, iy + 2, { ...text, key: status === "working" ? style.text : style.accent });
-      const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
-      meter(gfx, statusX, iy + 13, Math.min(right - statusX, 44), 5, fill, gauge(fill, "stuck"));
-    }
+    const copies = looseCount(w, item);
+    const all: Action[] = copies > 1 ? [{ label: t("Sell all {n}", { n: copies }), run: () => this.apply(sellAllLike(w, item)) }] : [];
+    return { ...base, body: [{ kind: "text", text: t("Level {n}", { n: cat.level[item]! }) }], actions: [...all, sale] };
   }
 
-  /** A selected energy store: its energy, and the fuel it takes (each fuel chain's first item). */
-  private drawStorePanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
+  /** Wild land on offer: how big it is, and buying it (its price and the items it costs). */
+  private plotSpec(gfx: Frame["gfx"], style: EraStyle, plot: { px: number; py: number }): PanelSpec {
     const w = this.world;
-    const cat = w.cat;
-    const m = w.machines[index]!;
-    const kind = cat.machines[m.kind]!;
-    const text = { key: style.text, shadow: style.shadow };
-    const tx = 45;
-    gfx.text(clip(gfx, tr(kind.name), right - tx), tx, py + 7, text);
-    const iy = py + 19;
-    let x = tx;
-    for (const c of cat.chains) {
-      if (cat.fuel[c.first]! <= 0 || x + 20 > right - 50) continue;
-      slot(gfx, style, x, iy, 20, 20);
-      gfx.sprite(itemSprite(cat, c.first), x + 2, iy + 2);
-      x += 22;
-    }
-    const gx = x + 4;
-    const label = t("Energy {n}", { n: m.energy });
-    gfx.text(clip(gfx, label, right - gx), gx, iy + 2, text);
-    meter(gfx, gx, iy + 13, Math.min(right - gx, 44), 5, Math.min(1, m.energy / kind.store), gauge(m.energy / kind.store, "full"));
+    const cost = plotCost(w);
+    const items = costItems(w, cost.items);
+    const buy: Action = {
+      label: t("Buy {n}", { n: cost.money[w.era]! }),
+      icon: coinIcon(w.cat.eras[w.era]!.id),
+      dim: !canPay(w, cost),
+      run: () => this.apply(buyPlot(w, plot.px, plot.py)),
+      extra: items.length > 0 ? pricePart(gfx, style, [], items) : undefined,
+    };
+    return { picture: HAMMER, pictureMax: 1, title: t("Wild land"), body: [{ kind: "text", text: t("{n} tiles", { n: PLOT * PLOT }) }], actions: [buy] };
   }
 
-  /**
-   * A selected spawner: its name, stock and refill rate, and selling it,
-   * which a start spawner can't be. The sell button shows the price when it
-   * is paid in one currency; else the currencies are listed under the name.
-   */
-  private drawSpawnerPanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
+  /** A structure: what it is doing; its picture slot is its lock, a padlock in the corner showing it shut or open. */
+  private structureSpec(gfx: Frame["gfx"], style: EraStyle, s: Structure): PanelSpec {
     const w = this.world;
-    const cat = w.cat;
-    const s = w.spawners[index]!;
     const at = { x: s.x, y: s.y };
-    const text = { key: style.text, shadow: style.shadow };
-    const sub = { key: style.accent, shadow: style.shadow };
-    // Without its own picture, a spawner shows the first item it drops.
-    fitSprite(gfx, spawnerSprite(cat, s.kind) ?? itemSprite(cat, cat.spawners[s.kind]!.items[0]!), 6, py + 8, 32, 32);
-    const tx = 45;
-    const r = refund(w, at);
-    const paid = r ? r.money.map((amount, era) => ({ era, amount })).filter((m) => m.amount > 0) : [];
-    let left = right;
-    if (r) {
-      const one = paid.length <= 1;
-      const era = one && paid[0] ? paid[0].era : w.era;
-      const label = one ? String(paid[0]?.amount ?? 0) : t("Sell");
-      left = labelButton(gfx, style, label, right, py + 16, this.buttons, () => this.apply(sellAt(w, { x: w.spawners[index]!.x, y: w.spawners[index]!.y })), one ? { icon: coinIcon(cat.eras[era]!.id), dim: s.locked } : { dim: s.locked });
-    }
-    const width = left - tx - 4;
-    gfx.text(clip(gfx, tr(cat.spawners[s.kind]!.name), width), tx, py + 5, text);
-    gfx.text(clip(gfx, t("Stock {n} of {max}", { n: s.stock, max: w.maxStock[s.kind]! }), width), tx, py + 16, sub);
-    const secs = Math.round((w.refillTicks[s.kind]! / TICKS_PER_SECOND) * 10) / 10;
-    gfx.text(clip(gfx, t("+1 every {s} s", { s: secs }), width), tx, py + 26, sub);
-    if (!r) gfx.text(clip(gfx, t("Can't be sold"), width), tx, py + 36, sub);
-    else if (paid.length > 1) {
-      let cx = tx;
-      for (const m of paid) cx += price(gfx, style, coinIcon(cat.eras[m.era]!.id), m.amount, cx, py + 35, true) + 4;
-    }
-  }
-
-  /** A selected container: what it holds and how full it is, selling all of it, and its next upgrade. */
-  private drawContainerPanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
-    const w = this.world;
-    const cat = w.cat;
-    const c = w.containers[index]!;
-    const kind = cat.containers[c.kind]!;
-    const text = { key: style.text, shadow: style.shadow };
-    fitSprite(gfx, containerSprite(cat, c.kind), 6, py + 8, 32, 32);
-    // Upgrades as pips along the bottom of the slot: lit for each one bought.
-    for (let i = 0; i < kind.upgrades; i++) {
-      const px = 22 - kind.upgrades * 2 + i * 4;
-      gfx.rect(px, py + 37, 3, 3, "0");
-      if (i < c.level) gfx.rect(px, py + 37, 3, 2, "A");
-    }
-    const tx = 45;
-    // Actions, stacked on the right: sell all, upgrade.
-    const upCost = upgradeCost(w, index);
-    const up = upCost ? upCost.money[kind.era]! : 0;
-    const upItems = upCost?.items ?? [];
-    let upLeft =
-      upCost
-        ? labelButton(gfx, style, String(up), right, py + 5, this.buttons, () => this.apply(upgradeContainer(w, index)), {
-            icon: UP,
-            dim: !canPay(w, upCost),
-          })
-        : right - gfx.measureText(t("Max")) - 6;
-    // The items the upgrade costs too, left of its button.
-    if (upCost && upItems.length > 0) upLeft -= itemCost(gfx, style, costItems(w, upItems), upLeft - 2, py + 5, "right") + 2;
-    if (!upCost) gfx.text(t("Max"), right - 3, py + 9, { ...text, key: style.accent, align: "right" });
-    const worth = c.count > 0 ? salePrice(w, c.item) * c.count : 0;
-    const sellLeft =
-      c.count > 0
-        ? labelButton(gfx, style, String(worth), right, py + 7 + BUTTON_H, this.buttons, () => this.apply(sellContainer(w, index)), {
-            icon: coinIcon(cat.eras[cat.era[c.item]!]!.id),
-          })
-        : right;
-    const nameRight = Math.min(upLeft, sellLeft) - 4;
-    gfx.text(clip(gfx, tr(kind.name), nameRight - tx), tx, py + 7, text);
-    // What it holds: the item in a slot, and a gauge of how full it is.
-    const iy = py + 19;
-    slot(gfx, style, tx, iy, 20, 20);
-    if (c.count > 0) gfx.sprite(itemSprite(cat, c.item), tx + 2, iy + 2);
-    const cap = w.capacity(index);
-    const gx = tx + 23;
-    const gw = Math.max(16, Math.min(sellLeft - 4 - gx, 60));
-    gfx.text(`${c.count}/${cap}`, gx, iy + 3, { ...text, font: SMALL });
-    meter(gfx, gx, iy + 11, gw, 6, c.count / cap, gauge(c.count / cap, "stuck"));
+    const locked = s.thing.locked;
+    const lock = locked ? LOCK_SHUT : LOCK_OPEN;
+    const base = {
+      overlay: (x: number, y: number) => gfx.sprite(lock, x + 36 - lock.width - 1, y + 36 - lock.height - 1),
+      onPicture: () => this.apply(setLocked(w, at, !locked)),
+    };
+    if (s.type === "spawner") return { ...base, ...this.spawnerSpec(gfx, style, s.index) };
+    if (s.type === "machine") return { ...base, ...this.machineSpec(gfx, style, s.index) };
+    const pips = this.containerSpec(gfx, style, s.index);
+    return { ...pips, overlay: (x, y) => (pips.overlay?.(x, y), base.overlay(x, y)), onPicture: base.onPicture };
   }
 
   /**
-   * The info panel on a wide screen: a column down the left edge, from
-   * `top` for `h` pixels. The picture sits in a slot at the top with the
-   * name and details under it; the actions stack up from the bottom, with
-   * selling always lowest. Returns false when there is nothing to show.
+   * Selling the structure on `at`, as a button: its price on it when paid in
+   * one currency, else "Sell" with what it pays beside it; dimmed while it
+   * is locked in place. Null for one that can't be sold.
    */
-  private drawColumn(gfx: Frame["gfx"], style: EraStyle, top: number, h: number): boolean {
-    const subject = this.panelSubject();
-    if (!subject) return false;
-    const { machine, box, item, spawner } = subject;
+  private sellAction(gfx: Frame["gfx"], style: EraStyle, at: At): Action | null {
     const w = this.world;
     const cat = w.cat;
-    const sel = this.selected;
-    framePanel(gfx, style, -1, top, COLUMN_W + 1, h + 1);
-    const sx = Math.floor((COLUMN_W - 36) / 2);
-    const sy = top + 5;
-    slot(gfx, style, sx, sy, 36, 36);
-    const s = new Stack(gfx, style, this.buttons, 7, COLUMN_W - 14, sy + 40, top + h - 5);
-    if (machine >= 0 || box >= 0 || spawner >= 0) {
-      if (machine >= 0) this.columnMachine(s, machine, sx, sy);
-      else if (box >= 0) this.columnContainer(s, box, sx, sy);
-      else this.columnSpawner(s, spawner, sx, sy);
-      this.drawLockToggle(gfx, sel!, sx, sy);
-      return true;
-    }
-    if (item >= 0) {
-      fitSprite(gfx, itemSprite(cat, item), sx + 2, sy + 2, 32, 32);
-      const coin = coinIcon(cat.eras[cat.era[item]!]!.id);
-      s.button(String(salePrice(w, item)), () => this.apply(sell(w, sel!)), { icon: coin });
-      if (researchable(w, item)) {
-        // A top item: research with it for its chain's perk; the button says what the next step adds.
-        const chain = cat.chain[item]!;
-        const perk = cat.chains[chain]!.perk!;
-        const next = Math.round((perk.step / (w.research[chain]! + 1)) * 1000) / 10;
-        s.button(`+${next} %`, () => this.apply(research(w, sel!)), { icon: UP });
-        s.text(tr(cat.name[item]!), false, 2);
-        s.gap(2);
-        s.text(tr(perk.text), true, 6);
-      } else {
-        const copies = looseCount(w, item);
-        if (copies > 1) s.button(t("Sell all {n}", { n: copies }), () => this.apply(sellAllLike(w, item)));
-        s.text(tr(cat.name[item]!), false, 2);
-        s.gap(2);
-        s.text(t("Level {n}", { n: cat.level[item]! }), true);
-      }
-      return true;
-    }
-    // Wild land on offer: its price, and what it costs in items if anything, else how big it is.
-    const plot = this.plot!;
-    const c = plotCost(w);
-    const cost = c.money[w.era]!;
-    const items = c.items;
-    gfx.sprite(HAMMER, sx + Math.floor((36 - HAMMER.width) / 2), sy + Math.floor((36 - HAMMER.height) / 2));
-    s.button(t("Buy {n}", { n: cost }), () => this.apply(buyPlot(w, plot.px, plot.py)), {
-      icon: coinIcon(cat.eras[w.era]!.id),
-      dim: !canPay(w, c),
-    });
-    s.text(t("Wild land"), false, 2);
-    s.gap(2);
-    if (items.length > 0) itemCost(gfx, style, costItems(w, items), s.cx, s.y, "center");
-    else s.text(t("{n} tiles", { n: PLOT * PLOT }), true);
-    return true;
+    const r = refund(w, at);
+    if (!r) return null;
+    const paid = r.money.flatMap((amount, era) => (amount > 0 ? [{ coin: coinIcon(cat.eras[era]!.id), amount }] : []));
+    const items = costItems(w, r.items).map((c) => ({ ...c, ok: true }));
+    const dim = w.lockedAt(at.x, at.y);
+    const run = () => this.apply(sellAt(w, at));
+    if (paid.length <= 1 && items.length === 0) return { label: String(paid[0]?.amount ?? 0), icon: paid[0]?.coin ?? coinIcon(cat.eras[w.era]!.id), dim, run };
+    return { label: t("Sell"), dim, run, extra: pricePart(gfx, style, paid, items) };
   }
 
-  /** A machine in the column: its inputs with how many it holds, an arrow and its output, then what it is doing; a workbench can be set. */
-  private columnMachine(s: Stack, index: number, sx: number, sy: number): void {
-    const w = this.world;
-    const cat = w.cat;
-    const m = w.machines[index]!;
-    const kind = cat.machines[m.kind]!;
-    const { g: gfx, style } = s;
-    const text = { key: style.text, shadow: style.shadow };
-    fitSprite(gfx, machineSprite(cat, m.kind) ?? platformSprite(), sx + 2, sy + 2, 32, 32);
-    if (kind.workbench) s.button(t("Set"), () => this.picker.show(index));
-    s.text(tr(kind.name), false, 2);
-    s.gap(3);
-    const itemSlot = (id: number) => ({
-      w: 20,
-      draw: (x: number, y: number) => {
-        slot(gfx, style, x, y, 20, 20);
-        gfx.sprite(itemSprite(cat, id), x + 2, y + 2);
-      },
-    });
-    if (kind.store > 0) {
-      // An energy store: the fuel it takes (each fuel chain's first item), and its energy.
-      s.row(cat.chains.filter((c) => cat.fuel[c.first]! > 0).map((c) => itemSlot(c.first)), 20, 2);
-      s.gap(1);
-      s.text(t("Energy {n}", { n: m.energy }));
-      meter(gfx, s.cx - 30, s.y, 60, 5, Math.min(1, m.energy / kind.store), gauge(m.energy / kind.store, "full"));
-      return;
-    }
-    const parts = m.inputs.map((id, i) => {
-      const n = `${m.buffer[i]}/${m.counts[i]! * m.runs}`;
-      const at = itemSlot(id);
-      return {
-        w: 22 + gfx.measureText(n, SMALL),
-        draw: (x: number, y: number) => {
-          at.draw(x, y);
-          gfx.text(n, x + 22, y + 13, { ...text, font: SMALL });
-        },
-      };
-    });
-    if (m.inputs.length > 0) parts.push({ w: ARROW.width, draw: (x, y) => gfx.sprite(ARROW, x, y + 6) });
-    if (m.output >= 0) parts.push(itemSlot(m.output));
-    s.row(parts, 20);
-    s.gap(1);
-    const status = machineStatus(w, index);
-    const label =
-      status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "noEnergy" ? t("Needs energy") : status === "working" ? t("Working") : t("No room");
-    s.text(label, status !== "working");
-    const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
-    meter(gfx, s.cx - 30, s.y, 60, 5, fill, gauge(fill, "stuck"));
-  }
-
-  /** A container in the column: what it holds and how full it is; selling all of it, and its next upgrade with what that costs. */
-  private columnContainer(s: Stack, index: number, sx: number, sy: number): void {
-    const w = this.world;
-    const cat = w.cat;
-    const c = w.containers[index]!;
-    const kind = cat.containers[c.kind]!;
-    const { g: gfx, style } = s;
-    fitSprite(gfx, containerSprite(cat, c.kind), sx + 2, sy + 2, 32, 32);
-    // Upgrades as pips along the bottom of the slot: lit for each one bought.
-    for (let i = 0; i < kind.upgrades; i++) {
-      const px = sx + 18 - kind.upgrades * 2 + i * 4;
-      gfx.rect(px, sy + 31, 3, 3, "0");
-      if (i < c.level) gfx.rect(px, sy + 31, 3, 2, "A");
-    }
-    if (c.count > 0) {
-      s.button(String(salePrice(w, c.item) * c.count), () => this.apply(sellContainer(w, index)), { icon: coinIcon(cat.eras[cat.era[c.item]!]!.id) });
-    }
-    const upCost = upgradeCost(w, index);
-    const upItems = upCost?.items ?? [];
-    if (upCost) {
-      s.button(String(upCost.money[kind.era]!), () => this.apply(upgradeContainer(w, index)), { icon: UP, dim: !canPay(w, upCost) });
-      // The items the upgrade costs too, over its button.
-      if (upItems.length > 0) s.above(16, (y) => itemCost(gfx, style, costItems(w, upItems), s.cx, y, "center"));
-    } else s.above(8, (y) => gfx.text(t("Max"), s.cx, y, { key: style.accent, shadow: style.shadow, align: "center" }));
-    s.text(tr(kind.name), false, 2);
-    s.gap(3);
-    // What it holds: the item in a slot, and a gauge of how full it is.
-    const cap = w.capacity(index);
-    const gw = Math.min(s.w - 23, 50);
-    const x = s.cx - Math.floor((23 + gw) / 2);
-    slot(gfx, style, x, s.y, 20, 20);
-    if (c.count > 0) gfx.sprite(itemSprite(cat, c.item), x + 2, s.y + 2);
-    gfx.text(`${c.count}/${cap}`, x + 23, s.y + 3, { key: style.text, shadow: style.shadow, font: SMALL });
-    meter(gfx, x + 23, s.y + 11, gw, 6, c.count / cap, gauge(c.count / cap, "stuck"));
-  }
-
-  /** A spawner in the column: its stock and refill rate, and selling it, which a start spawner can't be. */
-  private columnSpawner(s: Stack, index: number, sx: number, sy: number): void {
+  /** A spawner: its stock and refill rate, and selling it, which a start spawner can't be. */
+  private spawnerSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
     const w = this.world;
     const cat = w.cat;
     const sp = w.spawners[index]!;
-    const { g: gfx, style } = s;
-    // Without its own picture, a spawner shows the first item it drops.
-    fitSprite(gfx, spawnerSprite(cat, sp.kind) ?? itemSprite(cat, cat.spawners[sp.kind]!.items[0]!), sx + 2, sy + 2, 32, 32);
-    const r = refund(w, { x: sp.x, y: sp.y });
-    const paid = r ? r.money.map((amount, era) => ({ era, amount })).filter((m) => m.amount > 0) : [];
-    // Paid in one currency, the button shows the price; else the currencies are listed over it.
-    if (r && paid.length <= 1) {
-      const era = paid[0]?.era ?? w.era;
-      s.button(String(paid[0]?.amount ?? 0), () => this.apply(sellAt(w, { x: w.spawners[index]!.x, y: w.spawners[index]!.y })), { icon: coinIcon(cat.eras[era]!.id), dim: sp.locked });
-    } else if (r) {
-      s.button(t("Sell"), () => this.apply(sellAt(w, { x: w.spawners[index]!.x, y: w.spawners[index]!.y })), { dim: sp.locked });
-      const chips = paid.map((m) => {
-        const coin = coinIcon(cat.eras[m.era]!.id);
-        return { w: coin.width + 2 + gfx.measureText(String(m.amount), SMALL), draw: (x: number, y: number) => price(gfx, style, coin, m.amount, x, y, true) };
-      });
-      const top = s.y;
-      s.y = s.bottom - 8;
-      s.row(chips, 8, 4);
-      s.bottom -= 11;
-      s.y = top;
-    }
-    s.text(tr(cat.spawners[sp.kind]!.name), false, 2);
-    s.gap(2);
-    s.text(t("Stock {n} of {max}", { n: sp.stock, max: w.maxStock[sp.kind]! }), true);
+    const sale = this.sellAction(gfx, style, { x: sp.x, y: sp.y });
     const secs = Math.round((w.refillTicks[sp.kind]! / TICKS_PER_SECOND) * 10) / 10;
-    s.text(t("+1 every {s} s", { s: secs }), true);
-    if (!r) s.text(t("Can't be sold"), true, 2);
+    const body: Block[] = [
+      { kind: "text", text: t("Stock {n} of {max}", { n: sp.stock, max: w.maxStock[sp.kind]! }) },
+      { kind: "text", text: t("+1 every {s} s", { s: secs }) },
+    ];
+    if (!sale) body.push({ kind: "text", text: t("Can't be sold") });
+    return {
+      // Without its own picture, a spawner shows the first item it drops.
+      picture: spawnerSprite(cat, sp.kind) ?? itemSprite(cat, cat.spawners[sp.kind]!.items[0]!),
+      title: tr(cat.spawners[sp.kind]!.name),
+      body,
+      actions: sale ? [sale] : [],
+    };
+  }
+
+  /** A machine: what it uses and makes (inputs with how many it holds, an arrow, the output) and what it is doing; a workbench can be set. An energy store: the fuel it takes and its energy. */
+  private machineSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
+    const w = this.world;
+    const cat = w.cat;
+    const m = w.machines[index]!;
+    const kind = cat.machines[m.kind]!;
+    const base = { picture: machineSprite(cat, m.kind) ?? platformSprite(), title: tr(kind.name) };
+    if (kind.store > 0) {
+      // Each fuel chain's first item.
+      const fuels = cat.chains.filter((c) => cat.fuel[c.first]! > 0).map((c) => slotPart(gfx, style, itemSprite(cat, c.first)));
+      const fill = m.energy / kind.store;
+      const energy = gaugePart(gfx, style, t("Energy {n}", { n: m.energy }), fill, gauge(fill, "full"));
+      return { ...base, body: [{ kind: "row", parts: [...fuels, energy] }], actions: [] };
+    }
+    const parts: Part[] = m.inputs.map((id, i) => slotPart(gfx, style, itemSprite(cat, id), `${m.buffer[i]}/${m.counts[i]! * m.runs}`));
+    if (m.inputs.length > 0) parts.push(arrowPart(gfx));
+    if (m.output >= 0) parts.push(slotPart(gfx, style, itemSprite(cat, m.output)));
+    const status = machineStatus(w, index);
+    const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
+    parts.push(gaugePart(gfx, style, statusText(status), fill, gauge(fill, "stuck"), status !== "working"));
+    const set: Action[] = kind.workbench ? [{ label: t("Set"), run: () => this.picker.show(index) }] : [];
+    return { ...base, body: [{ kind: "row", parts }], actions: set };
+  }
+
+  /** A container: what it holds and how full it is, upgrade pips on its picture; its next upgrade, and selling what it holds. */
+  private containerSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
+    const w = this.world;
+    const cat = w.cat;
+    const c = w.containers[index]!;
+    const kind = cat.containers[c.kind]!;
+    const cap = w.capacity(index);
+    const up = upgradeCost(w, index);
+    const upItems = up ? costItems(w, up.items) : [];
+    const upgrade: Action = up
+      ? { label: String(up.money[kind.era]!), icon: UP, dim: !canPay(w, up), run: () => this.apply(upgradeContainer(w, index)), extra: upItems.length > 0 ? pricePart(gfx, style, [], upItems) : undefined }
+      : { label: t("Max") };
+    const contents: Action[] =
+      c.count > 0 ? [{ label: String(salePrice(w, c.item) * c.count), icon: coinIcon(cat.eras[cat.era[c.item]!]!.id), run: () => this.apply(sellContainer(w, index)) }] : [];
+    return {
+      picture: containerSprite(cat, c.kind),
+      // Upgrades as pips along the bottom of the slot: lit for each one bought.
+      overlay: (x, y) => {
+        for (let i = 0; i < kind.upgrades; i++) {
+          const px = x + 18 - kind.upgrades * 2 + i * 4;
+          gfx.rect(px, y + 31, 3, 3, "0");
+          if (i < c.level) gfx.rect(px, y + 31, 3, 2, "A");
+        }
+      },
+      title: tr(kind.name),
+      body: [{ kind: "row", parts: [slotPart(gfx, style, c.count > 0 ? itemSprite(cat, c.item) : null), gaugePart(gfx, style, `${c.count}/${cap}`, c.count / cap, gauge(c.count / cap, "stuck"))] }],
+      actions: [upgrade, ...contents],
+    };
+  }
+}
+
+/** What a machine's status is called in its panel. */
+function statusText(status: MachineStatus): string {
+  switch (status) {
+    case "unset":
+      return t("Not set");
+    case "waiting":
+      return t("Needs inputs");
+    case "noEnergy":
+      return t("Needs energy");
+    case "working":
+      return t("Working");
+    case "blocked":
+      return t("No room");
   }
 }
