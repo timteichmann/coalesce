@@ -543,6 +543,99 @@ const bronzeRule = rules((ctx, h) => {
 
 export const BRONZE_SKIN: Skin = { frame: BRONZE_FRAME, button: BRONZE_BUTTON, divider: bronzeDivider, rule: bronzeRule };
 
+// --- Iron Age: hammered iron plates bound with straps, square nail heads, a twisted bar. ---
+
+/** A square nail head, hammered flat, lit at the top left. */
+const NAIL = parseRows("ui:nail", [
+  "433",
+  "321",
+  "310",
+]);
+
+/** An iron corner bracket, nailed. */
+const BRACKET = parseRows("ui:bracket", [
+  "4444443",
+  "4322221",
+  "421....",
+  "421....",
+  "421....",
+  "421....",
+  "31.....",
+]);
+
+/** Hammer marks: soft dents, each lit on one side and dark on the other. */
+function hammered(ctx: Paint2D, x0: number, y0: number, x1: number, y1: number, key: string): void {
+  const dark = darker(key);
+  const light = lighter(key);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const n = noise(x * 0.35, y * 0.35, 3, 67);
+      if (n > 0.74) dot(ctx, x, y, dark, 0.18);
+      else if (n > 0.68) dot(ctx, x, y, light, 0.14);
+    }
+  }
+}
+
+/** An iron strap along a bar's edge, one pixel lit over one dark, nailed. */
+function strap(ctx: Paint2D, x0: number, x1: number, y: number): void {
+  run(ctx, x0, y, x1 - x0, 1, "4", 0.55);
+  run(ctx, x0, y + 1, x1 - x0, 1, "1", 0.6);
+  for (let x = x0 + 5; x + 5 < x1; x += 20) piece(ctx, NAIL, x, y - 1);
+}
+
+const IRON_FRAME: PanelDeco = {
+  id: "iron-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    hammered(ctx, 2, 2, w - 2, h - 2, key);
+    strap(ctx, 2, w - 2, 2);
+    strap(ctx, 2, w - 2, h - 4);
+    if (card) corners(ctx, BRACKET, w, h, 1);
+  },
+};
+
+const IRON_BUTTON: PanelDeco = {
+  id: "iron-button",
+  paint(ctx, w, h, key) {
+    // Cold steel: a blue-white edge along the top, a dark foot.
+    run(ctx, 3, 2, Math.floor((w - 6) * 0.6), 1, "W", 0.45);
+    dot(ctx, 3, 2, "*", 0.8);
+    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.45);
+    // Nail heads at the ends, clear of the label.
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 5]) piece(ctx, NAIL, x, y);
+    }
+  },
+};
+
+/** A bar of iron twisted along its length: light and dark turns in turn. */
+function twist(along: number, fade: number, put: (t: number, across: number, key: string, alpha: number) => void): void {
+  const turn = along % 4;
+  put(along, 1, turn < 2 ? "4" : "2", 0.85 * fade);
+  put(along, 2, turn < 2 ? "2" : "4", 0.85 * fade);
+  put(along, 3, "0", 0.25 * fade);
+}
+
+const ironDivider = dividers((ctx, w) => {
+  for (let x = 0; x < w; x++) {
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    twist(x, fade, (t, across, key, alpha) => dot(ctx, t, across, key, alpha));
+  }
+  piece(ctx, NAIL, Math.floor(w / 2) - 1, 0);
+});
+
+/** The divider's twisted bar, standing up. */
+const ironRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    twist(y, fade, (t, across, key, alpha) => dot(ctx, across, t, key, alpha));
+  }
+  for (let y = 8; y + 8 < h; y += 20) piece(ctx, NAIL, 1, y);
+});
+
+export const IRON_SKIN: Skin = { frame: IRON_FRAME, button: IRON_BUTTON, divider: ironDivider, rule: ironRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

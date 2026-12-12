@@ -160,9 +160,43 @@ function plankTile(variant: number): Sprite {
   return new Sprite(`planks${variant}`, g.map((r) => r.join("")));
 }
 
+/**
+ * A stone paving tile, the Iron Age's foundation: four courses of pale
+ * limestone setts laid in a running bond, each sett lit along its top,
+ * parted by dark joints, a few a shade darker or chipped. The courses line
+ * up across tiles; variants differ in shades and chips.
+ */
+function pavingTile(variant: number): Sprite {
+  const g: string[][] = Array.from({ length: TILE }, () => Array<string>(TILE).fill("e"));
+  for (let c = 0; c < 4; c++) {
+    const y = c * 4;
+    // Setts 8 wide, every other course shifted by half, so joints meet whole setts at tile edges.
+    const shift = c % 2 === 0 ? 0 : 4;
+    for (let s = -1; s < 2; s++) {
+      const x0 = s * 8 + shift;
+      const seed = variant * 37 + c * 11 + s * 5 + 50;
+      const dark = hash2(seed, 3) < 0.3;
+      for (let x = Math.max(0, x0); x < Math.min(TILE, x0 + 8); x++) {
+        g[y]![x] = dark ? "e" : "f";
+        g[y + 1]![x] = dark ? "d" : "e";
+        g[y + 2]![x] = dark ? "d" : "e";
+        g[y + 3]![x] = "c";
+      }
+      if (x0 >= 0 && x0 < TILE) for (let dy = 0; dy < 4; dy++) g[y + dy]![x0] = "c";
+      // A chip out of a corner, now and then.
+      if (hash2(seed, 7) < 0.35) {
+        const cx = x0 + 1 + Math.floor(hash2(seed, 9) * 6);
+        if (cx > 0 && cx < TILE) g[y + 2]![cx] = "c";
+      }
+    }
+  }
+  return new Sprite(`paving${variant}`, g.map((r) => r.join("")));
+}
+
 /** Foundation tiles by the id of the era that brings them. */
 const FLOORS: Readonly<Record<string, readonly Sprite[]>> = {
   bronze: Array.from({ length: 4 }, (_, v) => plankTile(v)),
+  iron: Array.from({ length: 4 }, (_, v) => pavingTile(v)),
 };
 
 /** The tiles of an era's foundation; eras without art of their own borrow the planks. */

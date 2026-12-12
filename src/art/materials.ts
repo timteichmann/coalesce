@@ -51,3 +51,15 @@ export const BRONZE: Material = { tones: "ijyzA", rim: "M", glint: "B" };
 export const TABLET: Material = { tones: "bcdef" };
 export const RUST: Material = { tones: "hipqk", rim: "r" };
 export const IRON: Material = { tones: "01234", rim: "r", glint: "5" };
+
+// Iron.
+export const STEEL: Material = { tones: "01235", rim: "V", glint: "*" };
+export const PINE: Material = { tones: "ijkzA" };
+export const BARK: Material = { tones: "hhijk" };
+export const LEATHER: Material = { tones: "aijkl", rim: "m" };
+export const LIMESTONE: Material = { tones: "cdefg", rim: "6" };
+export const CHEESE: Material = { tones: "yzzAB", rim: "B", glint: "*" };
+export const RIND: Material = { tones: "wxxyz" };
+export const MILK: Material = { tones: "456**", rim: "*" };
+export const AMBER: Material = { tones: "jkyzA", rim: "B", glint: "*" };
+export const SLATE: Material = { tones: "01234", rim: "5" };

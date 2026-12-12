@@ -6,6 +6,7 @@
 // as their footprint: 16 × 16 for one tile, 32 × 32 for 2 × 2.
 
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
+import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
 import { art } from "./fire-clay.ts";
 import { ASH, BRICK, CHARCOAL, CLAY, FIBRE, FIRE, GRAIN, HIDE, MALACHITE, POTTERY, SALT, STONE, STRAW, WATER, WOOD } from "./materials.ts";
 import type { ItemArt } from "./stone-age.ts";
@@ -141,6 +142,7 @@ export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
 /** Containers: a big terracotta storage jar with a wooden lid and a rope band. */
 export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_CONTAINER_ART,
+  ...IRON_CONTAINER_ART,
   jar: art(
     [POTTERY, WOOD, STRAW],
     `
@@ -164,6 +166,7 @@ export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
 
 export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_MACHINE_ART,
+  ...IRON_MACHINE_ART,
   // Two hide tents, a log bench and a fire in a stone ring: where the workers eat.
   camp: art(
     [HIDE, WOOD, STONE],

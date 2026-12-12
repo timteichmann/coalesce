@@ -21,6 +21,9 @@ const BOARD_WAX: Material = { tones: "vwwxx" };
 /** The oak frame around it. */
 const BOARD_OAK: Material = { tones: "hijkl" };
 
+/** Dark slate, so marks scratched with an iron point show light. */
+const SLATE_DARK: Material = { tones: "01122", rim: "3" };
+
 /** The hide, pegged out at its corners (wood). */
 const HIDE: readonly string[] = [
   "................",
@@ -81,6 +84,26 @@ const BOARD: readonly string[] = [
   "................",
 ];
 
+/** A slate: a flat, chipped-edged slab of dark stone. */
+const SLATE: readonly string[] = [
+  "................",
+  "................",
+  "..%%%%%%%%%%%%..",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%%",
+  ".%%%%%%%%%%%%%%%",
+  "%%%%%%%%%%%%%%%.",
+  "%%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%%",
+  ".%%%%%%%%%%%%%%.",
+  "..%%%%%%%%%%%%%.",
+  "...%%%%%%%%%%%..",
+  "................",
+];
+
 /** A pictogram (10 × 8, "." blank) put on a surface with its top-left at (3, 4). */
 function draw(surface: readonly string[], mats: readonly Material[], picto: readonly string[]): ItemArt {
   if (picto.length !== 8 || picto.some((r) => r.length !== 10)) throw new Error("a plan's pictogram is 10 × 8");
@@ -99,6 +122,9 @@ const tablet = (picto: readonly string[]) => draw(TABLET, [TABLET_CLAY], picto.m
 
 /** A Bronze Age plan: marks (A) scratched into a wax writing board. */
 const board = (picto: readonly string[]) => draw(BOARD, [BOARD_WAX, BOARD_OAK], picto.map((r) => r.replaceAll("a", "A")));
+
+/** An Iron Age plan: marks (5) scratched into a slate with an iron point. */
+const slate = (picto: readonly string[]) => draw(SLATE, [SLATE_DARK], picto.map((r) => r.replaceAll("a", "5")));
 
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
   // A hill of stone with a vein of flint.
@@ -309,5 +335,60 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     ".a..q..a..",
     "...q.q....",
     "aaaaaaaaaa",
+  ]),
+  // Pines, tall and pointed.
+  "plan:pineforest": slate([
+    "..a....a..",
+    ".aaa..aaa.",
+    "..a....a..",
+    ".aaa..aaa.",
+    "aaaaaaaaaa",
+    "..a....a..",
+    "..a....a..",
+    "aaaaaaaaaa",
+  ]),
+  // A cow, horned.
+  "plan:herd": slate([
+    "a.a.......",
+    ".aa.......",
+    ".aaaaaaaa.",
+    "..aaaaaaaa",
+    "..aaaaaaa.",
+    "..a.a..a.a",
+    "..a.a..a.a",
+    "aaaaaaaaaa",
+  ]),
+  // A pick over a shaft with ore in it.
+  "plan:ironmine": slate([
+    "aaaa......",
+    "...aa.....",
+    "....a.....",
+    "aaaaaaaaaa",
+    "...a..a...",
+    "...arra...",
+    "...a..a...",
+    "...aaaa...",
+  ]),
+  // Squared blocks stacked, with a chisel.
+  "plan:stoneyard": slate([
+    ".........a",
+    "........a.",
+    "aaaa...a..",
+    "a..a..a...",
+    "aaaaaaa...",
+    "a..a..a...",
+    "aaaaaaa...",
+    "aaaaaaaaaa",
+  ]),
+  // Waves on a shore with drops of amber.
+  "plan:ambershore": slate([
+    "..........",
+    "..z....z..",
+    "..........",
+    ".aa..aa..a",
+    "a..aa..aa.",
+    "..........",
+    "aaaaaaaaaa",
+    "..........",
   ]),
 };

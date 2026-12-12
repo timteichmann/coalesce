@@ -225,7 +225,19 @@ const RING = sprite("icon:coin-ring", [
   "..0000..",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING };
+/** An iron currency bar, the Iron Age's money: a flat bar with a pinched, folded end. */
+const BAR = sprite("icon:coin-bar", [
+  "........",
+  "......00",
+  ".....04V",
+  "00000430",
+  "0V443320",
+  "03322210",
+  ".0000000",
+  "........",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

@@ -226,7 +226,62 @@ function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "
       inner.drawer.section = "machine";
     }
     if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("cart")! });
-    if (open === "laying") (scene as unknown as { laying: boolean }).laying = true;
+    if (open === "laying") (scene as unknown as { laying: string }).laying = "foundation";
+    return scene;
+  };
+}
+
+/**
+ * The Iron Age under way: its spawners, a bloomery and forge on stone
+ * paving, a camp, and belts carrying ore from the ore pit to the
+ * bloomery; optionally a belt's panel, the build drawer or belt laying.
+ */
+function iron(open?: "belt" | "drawer" | "laying" | "warehouse"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(12));
+    world.era = 3;
+    world.currencies[2] = 30;
+    world.currencies[3] = 340;
+    for (const k of ["steel:3", "ironware:3", "timber:3", "leather:2", "rollers:3", "cutstone:3", "runes:4", "cheese:4", "amber:1", "iron:3"]) world.discover(cat.itemId(k)!);
+    const mid = 64;
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    spawner("pinewood", -3, -1);
+    spawner("cattle", -1, -1);
+    spawner("orepit", -4, 3);
+    const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
+    // Stone paving under the bloomery and forge.
+    for (let y = 1; y <= 4; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * 128 + mid + x] = 4;
+    const bloomery = world.machines[machine("bloomery", 0, 1)]!;
+    bloomery.buffer = [3, 1];
+    bloomery.progress = 30;
+    world.machines[machine("forge", 2, 3)]!.buffer = [1, 0];
+    world.machines[machine("camp", 2, 1)]!.energy = 22;
+    // Belts from the ore pit round to the bloomery.
+    const belt = (x: number, y: number, dir: number, load?: string, progress = 0) => {
+      const m = world.machines[machine("belt", x, y)]!;
+      m.dir = dir;
+      if (load) {
+        m.load = cat.itemId(load)!;
+        m.progress = progress;
+      }
+    };
+    belt(-3, 3, 1, "iron:1", 4);
+    belt(-2, 3, 1);
+    belt(-1, 3, 3, "iron:0", 7);
+    belt(-1, 2, 1, "iron:1", 2);
+    world.addContainer(cat.containerId("warehouse")!, -2 + mid - 2, mid - 4);
+    const items = ["steel:2", "timber:3", "cheese:3", "leather:1", "cutstone:2", "rollers:1", "runes:2", "amber:2"];
+    items.forEach((k, i) => world.setItem(mid + 1 + (i % 4), mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
+    const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; laying: string | null };
+    if (open === "belt") inner.selected = { x: mid - 1, y: mid + 2 };
+    if (open === "warehouse") inner.selected = { x: mid - 4, y: mid - 4 };
+    if (open === "drawer") {
+      inner.drawer.open = true;
+      inner.drawer.section = "machine";
+    }
+    if (open === "laying") inner.laying = "belt";
     return scene;
   };
 }
@@ -240,6 +295,11 @@ export const SCENES: Record<string, () => Scene> = {
   "bronze-drawer": bronze("drawer"),
   "bronze-info": bronze("info"),
   "bronze-laying": bronze("laying"),
+  iron: iron(),
+  "iron-belt": iron("belt"),
+  "iron-drawer": iron("drawer"),
+  "iron-laying": iron("laying"),
+  "iron-warehouse": iron("warehouse"),
   "fire-clay": fireClay(),
   "fire-clay-panel": fireClay("panel"),
   "fire-clay-picker": fireClay("picker"),

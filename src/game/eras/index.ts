@@ -7,9 +7,10 @@ import { compile, type Catalog } from "../catalog.ts";
 import type { EraDef } from "../content.ts";
 import { BRONZE } from "./bronze.ts";
 import { FIRE_CLAY } from "./fire-clay.ts";
+import { IRON } from "./iron.ts";
 import { STONE_AGE } from "./stone-age.ts";
 
-export const ERAS: readonly EraDef[] = [STONE_AGE, FIRE_CLAY, BRONZE];
+export const ERAS: readonly EraDef[] = [STONE_AGE, FIRE_CLAY, BRONZE, IRON];
 
 let catalog: Catalog | null = null;
 
