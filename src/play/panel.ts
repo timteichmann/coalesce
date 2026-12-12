@@ -13,7 +13,7 @@ import type { Gfx } from "../engine/gfx.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { ARROW } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, Stack, clip, fitSprite, itemCost, itemCostWidth, labelButton, meter, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, Stack, clip, fitSprite, itemCost, itemCostWidth, labelButton, labelWidth, meter, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Least height of the bar, in logical pixels. */
 export const PANEL_H = 48;
@@ -64,62 +64,83 @@ export interface PanelSpec {
   readonly actions: readonly Action[];
 }
 
-/** Height of the bar for a panel: tall enough for its stacked actions. */
-export function barHeight(spec: PanelSpec): number {
-  const n = spec.actions.length;
-  return Math.max(PANEL_H, n * BUTTON_H + (n - 1) * BUTTON_GAP + 10);
+/** Width an action takes in the bar: its button (or note) and what is shown beside it. */
+function actionWidth(g: Gfx, a: Action): number {
+  const own = a.run ? labelWidth(g, a.label, { icon: a.icon }) : g.measureText(a.label) + 6;
+  return own + (a.extra ? a.extra.w + GAP : 0);
+}
+
+/** Parts in lines no wider than `width`: each goes on the line so far if it fits, else starts the next; one wider than a whole line shrinks to it if it may (see Part.min), else is left out. */
+function rowLines(parts: readonly Part[], width: number): { part: Part; w: number }[][] {
+  const lines: { part: Part; w: number }[][] = [];
+  let line: { part: Part; w: number }[] = [];
+  let x = 0;
+  for (const part of parts) {
+    const w = Math.min(part.w, width);
+    if (w < (part.min ?? part.w)) continue;
+    if (line.length > 0 && x + GAP + w > width) {
+      lines.push(line);
+      line = [];
+      x = 0;
+    }
+    x += (line.length > 0 ? GAP : 0) + w;
+    line.push({ part, w });
+  }
+  if (line.length > 0) lines.push(line);
+  return lines;
 }
 
 /**
  * The panel as a bar `width` wide whose bottom is at `bottom`: the picture
  * on the left, the actions stacked on the right, the title and body
- * between them. Returns where the bar's top is.
+ * between them; rows that don't fit across go on over more lines. As tall
+ * as it takes, at least PANEL_H. Returns where the bar's top is.
  */
 export function panelBar(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], width: number, bottom: number): number {
-  const h = barHeight(spec);
+  // Measure first: the actions' room on the right, then the body in what is left.
+  const right = width - 5;
+  const n = spec.actions.length;
+  const left = right - Math.max(0, ...spec.actions.map((a) => actionWidth(g, a)));
+  const tx = 4 + PICTURE + 5;
+  const tw = (n > 0 ? left - 4 : right) - tx;
+  const blocks = spec.body.map((b) => {
+    if (b.kind === "text") {
+      const lines = wrap(g, b.text, tw, REGULAR, b.lines ?? 1);
+      return { text: lines, rows: [], h: lines.length * LINE };
+    }
+    const rows = rowLines(b.parts, tw);
+    return { text: [], rows, h: rows.reduce((sum, line) => sum + 4 + Math.max(...line.map((p) => p.part.h)), 0) };
+  });
+  const content = LINE + blocks.reduce((sum, b) => sum + b.h, 0);
+  const actionsH = n * BUTTON_H + (n - 1) * BUTTON_GAP;
+  const h = Math.max(PANEL_H, actionsH + 10, content + 8, PICTURE + 12);
   const py = bottom - h;
   framePanel(g, style, -1, py, width + 1, h + 1);
   picture(g, style, spec, hits, 4, py + 6);
-  // Actions, stacked down the right in their order, centred on the bar.
-  const right = width - 5;
-  const n = spec.actions.length;
-  let by = py + Math.floor((h - (n * BUTTON_H + (n - 1) * BUTTON_GAP)) / 2);
-  let left = right;
+  // Actions, stacked down the right in their order, centred on the bar; what each costs or pays left of it.
+  let by = py + Math.floor((h - actionsH) / 2);
   for (const a of spec.actions) {
-    let l = action(g, style, a, hits, right, by);
-    if (a.extra) {
-      a.extra.draw(l - GAP - a.extra.w, by + Math.floor((BUTTON_H - a.extra.h) / 2), a.extra.w);
-      l -= a.extra.w + GAP;
-    }
-    left = Math.min(left, l);
+    const l = action(g, style, a, hits, right, by);
+    if (a.extra) a.extra.draw(l - GAP - a.extra.w, by + Math.floor((BUTTON_H - a.extra.h) / 2), a.extra.w);
     by += BUTTON_H + BUTTON_GAP;
   }
-  // Title and body between the picture and the actions, centred on the bar.
-  const tx = 4 + PICTURE + 5;
-  const tw = (n > 0 ? left - 4 : right) - tx;
-  const blocks = spec.body.map((b) => (b.kind === "text" ? { b, lines: wrap(g, b.text, tw, REGULAR, b.lines ?? 1), h: 0 } : { b, lines: [], h: 4 + Math.max(0, ...b.parts.map((p) => p.h)) }));
-  const height = LINE + blocks.reduce((sum, k) => sum + (k.b.kind === "text" ? k.lines.length * LINE : k.h), 0);
-  let y = py + Math.max(4, Math.floor((h - height) / 2));
+  // Title and body, centred on the bar.
+  let y = py + Math.max(4, Math.floor((h - content) / 2));
   g.text(clip(g, spec.title, tw), tx, y, { key: style.text, shadow: style.shadow });
   y += LINE;
-  for (const k of blocks) {
-    if (k.b.kind === "text") {
-      for (const line of k.lines) {
-        g.text(line, tx, y + 1, { key: style.accent, shadow: style.shadow });
-        y += LINE;
+  for (const b of blocks) {
+    for (const line of b.text) {
+      g.text(line, tx, y + 1, { key: style.accent, shadow: style.shadow });
+      y += LINE;
+    }
+    for (const line of b.rows) {
+      let x = tx;
+      for (const { part, w } of line) {
+        part.draw(x, y + 4, w);
+        x += w + GAP;
       }
-      continue;
+      y += 4 + Math.max(...line.map((p) => p.part.h));
     }
-    // A row runs left to right; a part that doesn't fit shrinks to its least width, or the row ends.
-    let x = tx;
-    for (const p of k.b.parts) {
-      const room = tx + tw - x;
-      const pw = Math.min(p.w, room);
-      if (pw < (p.min ?? p.w)) break;
-      p.draw(x, y + 4, pw);
-      x += pw + GAP;
-    }
-    y += k.h;
   }
   return py;
 }

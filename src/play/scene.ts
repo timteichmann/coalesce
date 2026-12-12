@@ -1517,7 +1517,7 @@ export class GameScene implements Scene {
     const w = this.world;
     const cat = w.cat;
     const r = refund(w, held.from);
-    const label = r ? t("Sell") : t("Can't sell");
+    const label = r ? t("Sell") : t("Can't be sold");
     const chips: { coin: ReturnType<typeof coinIcon>; amount: number }[] = [];
     if (r) {
       r.money.forEach((amount, e) => {
@@ -1618,20 +1618,28 @@ export class GameScene implements Scene {
     return { picture: HAMMER, pictureMax: 1, title: t("Wild land"), body: [{ kind: "text", text: t("{n} tiles", { n: PLOT * PLOT }) }], actions: [buy] };
   }
 
-  /** A structure: what it is doing; its picture slot is its lock, a padlock in the corner showing it shut or open. */
+  /**
+   * A structure: what its type shows, then the same for every structure:
+   * its picture slot is its lock (a padlock in the corner shows it shut or
+   * open), and selling it is its last action, or it says it can't be sold.
+   */
   private structureSpec(gfx: Frame["gfx"], style: EraStyle, s: Structure): PanelSpec {
     const w = this.world;
     const at = { x: s.x, y: s.y };
     const locked = s.thing.locked;
     const lock = locked ? LOCK_SHUT : LOCK_OPEN;
-    const base = {
-      overlay: (x: number, y: number) => gfx.sprite(lock, x + 36 - lock.width - 1, y + 36 - lock.height - 1),
+    const own = s.type === "spawner" ? this.spawnerSpec(s.index) : s.type === "machine" ? this.machineSpec(gfx, style, s.index) : this.containerSpec(gfx, style, s.index);
+    const sale = this.sellAction(gfx, style, at);
+    return {
+      ...own,
+      overlay: (x, y) => {
+        own.overlay?.(x, y);
+        gfx.sprite(lock, x + 36 - lock.width - 1, y + 36 - lock.height - 1);
+      },
       onPicture: () => this.apply(setLocked(w, at, !locked)),
+      body: sale ? own.body : [...own.body, { kind: "text", text: t("Can't be sold") }],
+      actions: sale ? [...own.actions, sale] : own.actions,
     };
-    if (s.type === "spawner") return { ...base, ...this.spawnerSpec(gfx, style, s.index) };
-    if (s.type === "machine") return { ...base, ...this.machineSpec(gfx, style, s.index) };
-    const pips = this.containerSpec(gfx, style, s.index);
-    return { ...pips, overlay: (x, y) => (pips.overlay?.(x, y), base.overlay(x, y)), onPicture: base.onPicture };
   }
 
   /**
@@ -1652,24 +1660,22 @@ export class GameScene implements Scene {
     return { label: t("Sell"), dim, run, extra: pricePart(gfx, style, paid, items) };
   }
 
-  /** A spawner: its stock and refill rate, and selling it, which a start spawner can't be. */
-  private spawnerSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
+  /** A spawner: its stock and refill rate. */
+  private spawnerSpec(index: number): PanelSpec {
     const w = this.world;
     const cat = w.cat;
     const sp = w.spawners[index]!;
-    const sale = this.sellAction(gfx, style, { x: sp.x, y: sp.y });
     const secs = Math.round((w.refillTicks[sp.kind]! / TICKS_PER_SECOND) * 10) / 10;
     const body: Block[] = [
       { kind: "text", text: t("Stock {n} of {max}", { n: sp.stock, max: w.maxStock[sp.kind]! }) },
       { kind: "text", text: t("+1 every {s} s", { s: secs }) },
     ];
-    if (!sale) body.push({ kind: "text", text: t("Can't be sold") });
     return {
       // Without its own picture, a spawner shows the first item it drops.
       picture: spawnerSprite(cat, sp.kind) ?? itemSprite(cat, cat.spawners[sp.kind]!.items[0]!),
       title: tr(cat.spawners[sp.kind]!.name),
       body,
-      actions: sale ? [sale] : [],
+      actions: [],
     };
   }
 
@@ -1697,7 +1703,7 @@ export class GameScene implements Scene {
     return { ...base, body: [{ kind: "row", parts }], actions: set };
   }
 
-  /** A container: what it holds and how full it is, upgrade pips on its picture; its next upgrade, and selling what it holds. */
+  /** A container: what it holds and how full it is, upgrade pips on its picture; its next upgrade, and selling everything in it. */
   private containerSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
     const w = this.world;
     const cat = w.cat;
@@ -1709,8 +1715,8 @@ export class GameScene implements Scene {
     const upgrade: Action = up
       ? { label: String(up.money[kind.era]!), icon: UP, dim: !canPay(w, up), run: () => this.apply(upgradeContainer(w, index)), extra: upItems.length > 0 ? pricePart(gfx, style, [], upItems) : undefined }
       : { label: t("Max") };
-    const contents: Action[] =
-      c.count > 0 ? [{ label: String(salePrice(w, c.item) * c.count), icon: coinIcon(cat.eras[cat.era[c.item]!]!.id), run: () => this.apply(sellContainer(w, index)) }] : [];
+    // Selling what it holds reads like selling every copy of an item, so it isn't taken for selling the container.
+    const contents: Action[] = c.count > 0 ? [{ label: t("Sell all {n}", { n: c.count }), run: () => this.apply(sellContainer(w, index)) }] : [];
     return {
       picture: containerSprite(cat, c.kind),
       // Upgrades as pips along the bottom of the slot: lit for each one bought.

@@ -703,6 +703,36 @@ describe("a tap and a long press", () => {
   });
 });
 
+describe("every structure's panel", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Button = { x: number; y: number; w: number; h: number };
+
+  it("sells it with its lowest button, a machine and a jar alike", () => {
+    for (const place of [(w: World) => w.addMachine(w.cat.machineId("kiln")!, 64, 62), (w: World) => w.addContainer(0, 64, 62)]) {
+      let now = 0;
+      const s = setup(() => now);
+      place(s.world);
+      s.world.currencies[1] = 500;
+      s.draw();
+      s.scene.pointerDown(s.tile(64, 62));
+      now += 0.5;
+      s.scene.update(0.5);
+      s.scene.pointerUp(s.tile(64, 62));
+      s.draw();
+      const panel = (s.scene as unknown as { buttons: Button[]; panelBox: Button }).panelBox;
+      const buttons = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= panel.y && b.x > 40);
+      const lowest = buttons.reduce((a, b) => (b.y > a.y ? b : a));
+      const before = s.world.currencies[1]!;
+      const p = s.at(lowest.x + 2, lowest.y + 2);
+      s.scene.pointerDown(p);
+      s.scene.pointerUp(p);
+      expect(s.world.structure(64, 62)).toBeNull();
+      expect(s.world.currencies[1]).toBeGreaterThan(before);
+    }
+  });
+});
+
 describe("an item dropped into something", () => {
   beforeAll(() => installFakeCanvas());
 
