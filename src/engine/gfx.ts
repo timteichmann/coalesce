@@ -69,6 +69,10 @@ export class Gfx {
   width = 0;
   height = 0;
   private readonly panels = new Map<string, Baked>();
+  /** Offset (whole logical pixels) and opacity of the layer being drawn; see layer(). */
+  private ox = 0;
+  private oy = 0;
+  private fade = 1;
 
   constructor(ctx: Draw2D) {
     this.ctx = ctx;
@@ -79,14 +83,38 @@ export class Gfx {
     this.scale = scale;
     this.width = width;
     this.height = height;
+    this.ox = 0;
+    this.oy = 0;
+    this.fade = 1;
     this.ctx.setTransform(scale, 0, 0, scale, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.globalAlpha = 1;
   }
 
+  /**
+   * Draws `fn` moved by (dx, dy), rounded to whole logical pixels so pixel
+   * art stays sharp, and faded to `alpha`: a panel sliding and fading in.
+   * Layers nest; offsets add up and opacities multiply.
+   */
+  layer(dx: number, dy: number, alpha: number, fn: () => void): void {
+    const { ox, oy, fade } = this;
+    this.ox += Math.round(dx);
+    this.oy += Math.round(dy);
+    this.fade *= Math.max(0, Math.min(1, alpha));
+    this.ctx.setTransform(this.scale, 0, 0, this.scale, this.ox * this.scale, this.oy * this.scale);
+    try {
+      fn();
+    } finally {
+      this.ox = ox;
+      this.oy = oy;
+      this.fade = fade;
+      this.ctx.setTransform(this.scale, 0, 0, this.scale, ox * this.scale, oy * this.scale);
+    }
+  }
+
   rect(x: number, y: number, w: number, h: number, key: string, alpha = 1): void {
     if (w <= 0 || h <= 0 || alpha <= 0) return;
-    this.ctx.globalAlpha = alpha;
+    this.ctx.globalAlpha = alpha * this.fade;
     this.ctx.fillStyle = colour(key);
     this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     this.ctx.globalAlpha = 1;
@@ -95,13 +123,13 @@ export class Gfx {
   /** A soft code-cast shadow: an ink ellipse of `w × h` centred on (cx, cy). */
   shadow(cx: number, cy: number, w: number, h: number, alpha = 0.25): void {
     const img = this.ellipse(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
-    this.ctx.globalAlpha = alpha;
+    this.ctx.globalAlpha = alpha * this.fade;
     this.ctx.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy - img.height / 2), img.width, img.height);
     this.ctx.globalAlpha = 1;
   }
 
   image(img: Baked, x: number, y: number, alpha = 1): void {
-    this.ctx.globalAlpha = alpha;
+    this.ctx.globalAlpha = alpha * this.fade;
     this.ctx.drawImage(img, Math.round(x), Math.round(y), img.width, img.height);
     this.ctx.globalAlpha = 1;
   }
@@ -113,10 +141,10 @@ export class Gfx {
     const h = s.height * k;
     const dx = Math.round(opts.center ? x - w / 2 : x);
     const dy = Math.round(opts.center ? y - h / 2 : y);
-    this.ctx.globalAlpha = opts.alpha ?? 1;
+    this.ctx.globalAlpha = (opts.alpha ?? 1) * this.fade;
     if (opts.flipX) {
       this.ctx.save();
-      this.ctx.setTransform(-this.scale, 0, 0, this.scale, (dx + w) * this.scale, 0);
+      this.ctx.setTransform(-this.scale, 0, 0, this.scale, (dx + w + this.ox) * this.scale, this.oy * this.scale);
       this.ctx.drawImage(img, 0, dy, w, h);
       this.ctx.restore();
     } else {
