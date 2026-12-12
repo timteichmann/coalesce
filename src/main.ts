@@ -95,7 +95,10 @@ const loop: Loop = new Loop(
     },
     resumed: (seconds) => scenes.resumed(seconds),
   },
-  { lastInput: () => input.lastInput, neverSleep: experiments.nosleep },
+  // Half a second after the last touch the loop may sleep: whatever still moves (a held
+  // finger, effects, menus, toasts…) keeps it awake by itself, and a touch wakes it at
+  // once. The power log showed the former 2 s keeping it awake through all of normal play.
+  { lastInput: () => input.lastInput, neverSleep: experiments.nosleep, idleMs: 500 },
 );
 // Back (and Android's edge swipe) goes to the game; put up on input, when browsers allow it.
 const backGuard = new BackGuard(browserHistoryHost(), () => {
