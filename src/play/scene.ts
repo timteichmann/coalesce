@@ -1202,7 +1202,7 @@ export class GameScene implements Scene {
     if (kind.camp > 0) return this.drawCampPanel(gfx, style, index, py, right);
     const status = machineStatus(w, index);
     const label =
-      status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "hungry" ? t("Needs energy") : status === "working" ? t("Working") : t("No room");
+      status === "unset" ? t("Not set") : status === "waiting" ? t("Needs inputs") : status === "noEnergy" ? t("Needs energy") : status === "working" ? t("Working") : t("No room");
     let nameRight = right;
     if (kind.workbench) nameRight = labelButton(gfx, style, t("Set"), right, py + 5, this.buttons, () => this.picker.show(index)) - 4;
     gfx.text(clip(gfx, tr(kind.name), nameRight - tx), tx, py + 7, text);

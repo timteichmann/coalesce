@@ -737,7 +737,7 @@ describe("energy", () => {
   it("stops a machine that needs energy with no camp touching it", () => {
     const w = setup();
     expect(run(w, 40).some((e) => e.kind === "made")).toBe(false);
-    expect(machineStatus(w, 0)).toBe("hungry");
+    expect(machineStatus(w, 0)).toBe("noEnergy");
   });
 
   it("runs a machine on a camp's energy, a run's worth at a time", () => {
@@ -748,7 +748,7 @@ describe("energy", () => {
     const made = run(w, 2 * TICKS_PER_SECOND + 1).filter((e) => e.kind === "made");
     expect(made).toHaveLength(2);
     expect(w.machines[1]!.energy).toBe(0);
-    expect(machineStatus(w, 0)).toBe("hungry");
+    expect(machineStatus(w, 0)).toBe("noEnergy");
   });
 
   it("feeds a camp food lying next to it, but nothing else, until it is full", () => {

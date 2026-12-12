@@ -137,8 +137,8 @@ function wantsInput(w: World, index: number): boolean {
   return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
 }
 
-/** The first camp straight next to a machine holding at least `energy`, or -1. */
-function feedingCamp(w: World, index: number, energy: number): number {
+/** The first energy source (a camp) straight next to a machine holding at least `energy`, or -1. */
+function energySource(w: World, index: number, energy: number): number {
   const m = w.machines[index]!;
   const size = w.cat.machines[m.kind]!.size;
   for (let i = 0; i < 4 * size; i++) {
@@ -621,13 +621,13 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   return { kind: "bench", machine: index, output: m.output };
 }
 
-/** What a machine is doing: unset (a workbench, or a camp), waiting for inputs, hungry (inputs there, no camp touching it with energy enough), working, or done with no free tile for its output. */
-export type MachineStatus = "unset" | "waiting" | "hungry" | "working" | "blocked";
+/** What a machine is doing: unset (a workbench, or a camp), waiting for inputs, noEnergy (inputs there, no energy source touching it with enough), working, or done with no free tile for its output. */
+export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "blocked";
 
 export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
   if (m.output < 0) return "unset";
-  if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "hungry" : "waiting";
+  if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "noEnergy" : "waiting";
   return m.progress >= w.workTicks[m.kind]! ? "blocked" : "working";
 }
 
@@ -679,11 +679,11 @@ function work(w: World, index: number): GameEvent | null {
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
     if (!hasInputs(m)) return null;
-    // Workers eat: a run takes its energy from a camp touching the machine.
+    // A run takes its energy from an energy source touching the machine.
     if (kind.energy > 0) {
-      const camp = feedingCamp(w, index, kind.energy);
-      if (camp < 0) return null;
-      w.machines[camp]!.energy -= kind.energy;
+      const source = energySource(w, index, kind.energy);
+      if (source < 0) return null;
+      w.machines[source]!.energy -= kind.energy;
     }
     for (let i = 0; i < m.inputs.length; i++) m.buffer[i]! -= m.counts[i]!;
     m.progress = 0;
