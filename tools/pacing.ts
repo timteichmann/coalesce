@@ -38,7 +38,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotPrice, sell, setBench, spawnerCost, spawnerOutlet, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
+import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotPrice, sell, setBench, outlet, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -373,7 +373,7 @@ function nextSpawner(w: World, usefulSpawner: boolean[], lastTap: number[]): num
   let best = -1;
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i]!;
-    if (!usefulSpawner[s.kind] || s.stock <= 0 || !spawnerOutlet(w, s)) continue;
+    if (!usefulSpawner[s.kind] || s.stock <= 0 || !outlet(w, s, 1)) continue;
     if (best < 0 || (lastTap[i] ?? -1) < (lastTap[best] ?? -1)) best = i;
   }
   return best;
@@ -388,7 +388,7 @@ function nextSpawner(w: World, usefulSpawner: boolean[], lastTap: number[]): num
 function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before: number): { from: At; to: At } | null {
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i]!;
-    if (!usefulSpawner[s.kind] || s.stock <= 0 || spawnerOutlet(w, s) || (lastTap[i] ?? -1) >= before) continue;
+    if (!usefulSpawner[s.kind] || s.stock <= 0 || outlet(w, s, 1) || (lastTap[i] ?? -1) >= before) continue;
     let from: At | null = null;
     for (let dy = -1; dy <= 1 && !from; dy++) for (let dx = -1; dx <= 1 && !from; dx++) if (w.itemAt(s.x + dx, s.y + dy) >= 0) from = { x: s.x + dx, y: s.y + dy };
     if (!from) continue;

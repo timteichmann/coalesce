@@ -1197,6 +1197,20 @@ describe("containers", () => {
     expect(drag(w, at(3, 0), at(0, 0)).kind).toBe("stored");
   });
 
+  it("give items out only onto the 8 tiles touching them, corners last", () => {
+    const w = withItems([[1, 0, "rock:0"], [2, 0, "rock:0"]]);
+    w.currencies[0] = 10;
+    buildContainer(w, box, at(0, 0));
+    drag(w, at(1, 0), at(0, 0));
+    drag(w, at(2, 0), at(0, 0));
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]] as const) w.setItem(mid + dx, mid + dy, id("wood:3"));
+    expect(tap(w, at(0, 0))).toMatchObject({ kind: "taken", to: at(-1, 1) });
+    for (const [dx, dy] of [[1, 1], [-1, -1], [1, -1]] as const) w.setItem(mid + dx, mid + dy, id("wood:3"));
+    // All 8 taken: nothing comes out, though there is free land further away.
+    expect(tap(w, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "full" } });
+    expect(w.containers[0]!.count).toBe(1);
+  });
+
   it("move with what they hold", () => {
     const w = withItems([[1, 0, "rock:0"]]);
     w.currencies[0] = 10;
