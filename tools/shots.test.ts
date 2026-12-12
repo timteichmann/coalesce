@@ -67,7 +67,7 @@ function journalHint(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | MenuPage): () => Scene {
+function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -116,6 +116,12 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     inner.selected = { x: mid + 3, y: mid - 3 };
   }
   if (open === "drawer") inner.drawer.open = true;
+  // A made spawner paid back in two currencies, or a start spawner, opened by a long press.
+  if (open === "spawner") {
+    spawner("greenhill", 3, -1);
+    inner.selected = { x: mid + 3, y: mid - 1 };
+  }
+  if (open === "start") inner.selected = { x: mid + 1, y: mid - 1 };
   if (open === "sell") {
     // The jar lifted a little up and left, with the sell spot showing what it would pay.
     const cam = (scene as unknown as { cam: { toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
@@ -132,7 +138,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     (scene as unknown as { hold: unknown }).hold = { kind: "structure", from: { x: mid + 3, y: mid + 3 }, start: finger, at: finger, moved: true, since: 0 };
   }
   if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell") (scene as unknown as { menu: Menu }).menu.show(open);
+  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -147,6 +153,8 @@ const SCENES: Record<string, () => Scene> = {
   "fire-clay-top": fireClay("top"),
   "fire-clay-camp": fireClay("camp"),
   "fire-clay-sell": fireClay("sell"),
+  "fire-clay-spawner": fireClay("spawner"),
+  "fire-clay-start": fireClay("start"),
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
   title: () => new TitleScene(),

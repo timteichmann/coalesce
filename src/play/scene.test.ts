@@ -14,12 +14,12 @@ import { GameScene } from "./scene.ts";
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
 
 /** A Fire & Clay game with tokens to spend, on a portrait phone. */
-function setup(): { scene: GameScene; world: World; f: Fit; draw: () => void; at: (x: number, y: number) => PointerAt; tile: (tx: number, ty: number, lift?: number) => PointerAt } {
+function setup(clock: () => number = () => 0): { scene: GameScene; world: World; f: Fit; draw: () => void; at: (x: number, y: number) => PointerAt; tile: (tx: number, ty: number, lift?: number) => PointerAt } {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(3));
   world.era = 1;
   world.currencies[1] = 500;
-  const scene = new GameScene(world, () => {}, actions, () => 0);
+  const scene = new GameScene(world, () => {}, actions, clock);
   const f = fit(412, 915, 2.625);
   scene.enter(f);
   const canvas = new FakeCanvas(f.deviceW, f.deviceH);
@@ -133,5 +133,63 @@ describe("the sell spot", () => {
     dropOnSellSpot(s, start.x, start.y);
     expect(s.world.spawners).toHaveLength(count);
     expect(s.world.spawnerAt(start.x, start.y)).toBe(0);
+  });
+});
+
+describe("a long press on a spawner", () => {
+  beforeAll(() => installFakeCanvas());
+
+  function withQuarry() {
+    let now = 0;
+    const s = setup(() => now);
+    const quarry = s.world.addSpawner(s.world.cat.spawnerId("quarry")!, 64, 62, 3, 0);
+    s.draw();
+    return { ...s, quarry, wait: (secs: number) => ((now += secs), s.scene.update(secs)) };
+  }
+  const selected = (scene: GameScene) => (scene as unknown as { selected: unknown }).selected;
+
+  it("opens its panel instead of dropping an item, and the panel sells it", () => {
+    const s = withQuarry();
+    const p = s.tile(64, 62);
+    s.scene.pointerDown(p);
+    s.wait(0.5);
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    s.scene.pointerUp(p);
+    expect(s.world.spawners[s.quarry]!.stock).toBe(3); // no tap
+    s.draw();
+    // The panel's only button: sell, for half of what the quarry's ingredients sell for.
+    const hits = (s.scene as unknown as { buttons: { x: number; y: number; w: number; h: number }[] }).buttons;
+    const sell = hits.filter((b) => b.y >= s.f.height - 48);
+    expect(sell).toHaveLength(1);
+    const before = s.world.currencies[0]!;
+    const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
+    s.scene.pointerDown(b);
+    s.scene.pointerUp(b);
+    expect(s.world.spawnerAt(64, 62)).toBe(-1);
+    expect(s.world.currencies[0]).toBeGreaterThan(before);
+    expect(selected(s.scene)).toBeNull();
+  });
+
+  it("shows a start spawner without a sell button", () => {
+    const s = withQuarry();
+    const start = s.world.spawners[0]!;
+    const p = s.tile(start.x, start.y);
+    s.scene.pointerDown(p);
+    s.wait(0.5);
+    s.scene.pointerUp(p);
+    s.draw();
+    const hits = (s.scene as unknown as { buttons: { y: number }[] }).buttons;
+    expect(selected(s.scene)).toEqual({ x: start.x, y: start.y });
+    expect(hits.filter((b) => b.y >= s.f.height - 48)).toHaveLength(0);
+  });
+
+  it("is still a tap when short", () => {
+    const s = withQuarry();
+    const p = s.tile(64, 62);
+    s.scene.pointerDown(p);
+    s.wait(0.1);
+    s.scene.pointerUp(p);
+    expect(s.world.spawners[s.quarry]!.stock).toBe(2);
+    expect(selected(s.scene)).toBeNull();
   });
 });

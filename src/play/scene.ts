@@ -84,6 +84,8 @@ import { BUTTON_H, clip, fitSprite, iconButton, itemCost, itemCostWidth, labelBu
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
+/** Seconds a finger rests on a spawner before it opens the spawner's panel instead of tapping it. */
+const LONG_PRESS = 0.4;
 /** Device pixels a press may move and still count as a tap. */
 const TAP_SLOP = 12;
 /** World pixels the centre of a lifted item floats above the finger. */
@@ -100,7 +102,8 @@ export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInpu
 /** `since` is the clock time the finger went down. */
 type Hold =
   | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
+  /** `long`: a long press on a spawner opened its panel, so letting go doesn't tap it. */
+  | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
   | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number }
   /** A press in the build drawer: scrolls it, or drags `entry` out to place it. */
   | { kind: "build"; entry: BuildEntry | null; start: PointerAt; at: PointerAt; moved: boolean; since: number; placing: boolean };
@@ -212,6 +215,7 @@ export class GameScene implements Scene {
       }
     }
     if (this.eraChange) this.updateEraChange(dt);
+    this.checkLongPress();
     if (this.toast && (this.toast.time -= dt) <= 0) this.toast = null;
     this.fx.update(dt);
     const animals = mark();
@@ -235,6 +239,18 @@ export class GameScene implements Scene {
     const w = this.world;
     if (w.machines.some((m) => m.progress >= 0 && m.progress < w.workTicks[m.kind]!)) return true;
     return w.spawners.some((s) => s.stock < w.maxStock[s.kind]!);
+  }
+
+  /** A finger resting on a spawner long enough selects it, showing its panel. */
+  private checkLongPress(): void {
+    const h = this.hold;
+    if (!h || h.kind !== "structure" || h.moved || h.long || this.clock() - h.since < LONG_PRESS) return;
+    if (this.world.spawnerAt(h.from.x, h.from.y) < 0) return;
+    h.long = true;
+    this.drawer.open = false;
+    this.plot = null;
+    this.selected = h.from;
+    audio.play("button");
   }
 
   /** Runs the era change: sparks while the light builds, the switch at the flash, then the new spawners one by one. */
@@ -373,6 +389,8 @@ export class GameScene implements Scene {
       const at = this.tileAt(p);
       if (h.kind === "structure") {
         this.drawer.open = false;
+        // A long press already opened the spawner's panel.
+        if (h.long) return;
         // A container: take one out, and show it.
         if (w.containerAt(h.from.x, h.from.y) >= 0) {
           this.plot = null;
@@ -1211,7 +1229,8 @@ export class GameScene implements Scene {
     const machine = sel ? w.machineAt(sel.x, sel.y) : -1;
     const box = sel ? w.containerAt(sel.x, sel.y) : -1;
     const item = sel ? w.itemAt(sel.x, sel.y) : -1;
-    if (sel && machine < 0 && box < 0 && item < 0) {
+    const spawner = sel ? w.spawnerAt(sel.x, sel.y) : -1;
+    if (sel && machine < 0 && box < 0 && item < 0 && spawner < 0) {
       this.selected = null;
       if (!this.plot) return false;
     }
@@ -1224,6 +1243,7 @@ export class GameScene implements Scene {
     const tx = 45;
     if (machine >= 0) return this.drawMachinePanel(gfx, style, machine, py, right), true;
     if (box >= 0) return this.drawContainerPanel(gfx, style, box, py, right), true;
+    if (spawner >= 0) return this.drawSpawnerPanel(gfx, style, spawner, py, right), true;
     if (item >= 0) {
       fitSprite(gfx, itemSprite(cat, item), 6, py + 8, 32, 32);
       const era = cat.eras[cat.era[item]!]!;
@@ -1331,6 +1351,42 @@ export class GameScene implements Scene {
     const label = t("Energy {n}", { n: m.energy });
     gfx.text(clip(gfx, label, right - gx), gx, iy + 2, text);
     meter(gfx, gx, iy + 13, Math.min(right - gx, 44), 5, Math.min(1, m.energy / kind.store), m.energy > 0 ? "A" : "s");
+  }
+
+  /**
+   * A selected spawner: its name, stock and refill rate, and selling it,
+   * which a start spawner can't be. The sell button shows the price when it
+   * is paid in one currency; else the currencies are listed under the name.
+   */
+  private drawSpawnerPanel(gfx: Frame["gfx"], style: EraStyle, index: number, py: number, right: number): void {
+    const w = this.world;
+    const cat = w.cat;
+    const s = w.spawners[index]!;
+    const at = { x: s.x, y: s.y };
+    const text = { key: style.text, shadow: style.shadow };
+    const sub = { key: style.accent, shadow: style.shadow };
+    // Without its own picture, a spawner shows the first item it drops.
+    fitSprite(gfx, spawnerSprite(cat, s.kind) ?? itemSprite(cat, cat.spawners[s.kind]!.items[0]!), 6, py + 8, 32, 32);
+    const tx = 45;
+    const r = refund(w, at);
+    const paid = r ? r.money.map((amount, era) => ({ era, amount })).filter((m) => m.amount > 0) : [];
+    let left = right;
+    if (r) {
+      const one = paid.length <= 1;
+      const era = one && paid[0] ? paid[0].era : w.era;
+      const label = one ? String(paid[0]?.amount ?? 0) : t("Sell");
+      left = labelButton(gfx, style, label, right, py + 16, this.buttons, () => this.apply(sellAt(w, at)), one ? { icon: coinIcon(cat.eras[era]!.id) } : {});
+    }
+    const width = left - tx - 4;
+    gfx.text(clip(gfx, tr(cat.spawners[s.kind]!.name), width), tx, py + 5, text);
+    gfx.text(clip(gfx, t("Stock {n} of {max}", { n: s.stock, max: w.maxStock[s.kind]! }), width), tx, py + 16, sub);
+    const secs = Math.round((w.refillTicks[s.kind]! / TICKS_PER_SECOND) * 10) / 10;
+    gfx.text(clip(gfx, t("+1 every {s} s", { s: secs }), width), tx, py + 26, sub);
+    if (!r) gfx.text(clip(gfx, t("Can't be sold"), width), tx, py + 36, sub);
+    else if (paid.length > 1) {
+      let cx = tx;
+      for (const m of paid) cx += price(gfx, style, coinIcon(cat.eras[m.era]!.id), m.amount, cx, py + 35, true) + 4;
+    }
   }
 
   /** A selected container: what it holds and how full it is, selling all of it, and its next upgrade. */
