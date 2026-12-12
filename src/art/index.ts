@@ -8,13 +8,14 @@ import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
 import { BRONZE_ART } from "./bronze.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
+import { IRON_ART } from "./iron.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
 import { STONE_AGE_ART, type ItemArt } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt): Sprite {
   return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);
@@ -61,6 +62,7 @@ const feet = new Map<number, number>();
 const spawners = new Map<number, Sprite | null>();
 const machines = new Map<number, Sprite | null>();
 const containers = new Map<number, Sprite>();
+const belts = new Map<number, Sprite>();
 let platform: Sprite | null = null;
 
 /** The sprite of an item. */
@@ -109,6 +111,34 @@ export function containerSprite(cat: Catalog, kind: number): Sprite {
     if (!art) throw new Error(`no art for container "${key}"`);
     s = make(`container:${key}`, art);
     containers.set(kind, s);
+  }
+  return s;
+}
+
+/**
+ * A mask turned to a belt's heading (0 down, 1 right, 2 left, 3 up), from
+ * one drawn facing right: mirrored for left, its rows and columns swapped
+ * for down, and both for up. Turned before shading, so the light still
+ * comes from the top left.
+ */
+export function turned(rows: readonly string[], dir: number): string[] {
+  const n = rows.length;
+  const at = (x: number, y: number) => rows[y]![x]!;
+  return Array.from({ length: n }, (_, y) =>
+    Array.from({ length: n }, (_, x) => (dir === 1 ? at(x, y) : dir === 2 ? at(n - 1 - x, y) : dir === 0 ? at(y, x) : at(n - 1 - y, x))).join(""),
+  );
+}
+
+/** A belt's sprite for its heading (see turned); its art faces right. */
+export function beltSprite(cat: Catalog, kind: number, dir: number): Sprite {
+  const id = kind * 4 + dir;
+  let s = belts.get(id);
+  if (!s) {
+    const key = cat.machines[kind]!.key;
+    const art = MACHINE_ART[key];
+    if (!art) throw new Error(`no art for belt "${key}"`);
+    s = make(`belt:${key}:${dir}`, { mats: art.mats, rows: turned(art.rows, dir) });
+    belts.set(id, s);
   }
   return s;
 }

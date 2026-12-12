@@ -31,7 +31,7 @@
 // long the finger was down and how far the drag went.
 
 import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, PADLOCK, PAN, UP, coinIcon } from "../art/icons.ts";
-import { containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { beltSprite, containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -95,6 +95,8 @@ import {
   tap,
   tappable,
   turnCart,
+  build,
+  machineCost,
   CART_DX,
   CART_DY,
   upgradeContainer,
@@ -234,7 +236,10 @@ export class GameScene implements Scene {
   private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
   /** Laying mode (from the build drawer's foundation card): taps on the land lay the current foundation or take it off, until Done. */
-  private laying = false;
+  /** What taps on the land lay, until Done: a foundation, or belts (see layAt). */
+  private laying: "foundation" | "belt" | null = null;
+  /** The heading the next belt laid faces: the last one placed or turned (see CART_DX). */
+  private beltDir = 1;
   private buttons: Hit[] = [];
   /** A press on one of `buttons`, which fires on letting go. */
   private readonly button = new ButtonPress<Hit>();
@@ -550,6 +555,8 @@ export class GameScene implements Scene {
       const ticks = w.workTicks[m.kind]!;
       // A cart on its way moves about a world pixel a tick.
       if (kind.cart > 0 && m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * ticks)) next = 1;
+      // So does what a belt carries.
+      if (kind.belt && m.load >= 0 && m.progress < ticks) next = 1;
       if (kind.store > 0 || m.output < 0 || m.progress < 0 || m.progress >= ticks) continue;
       next = Math.min(next, i === selected ? 1 : nextBarStep(m.progress, ticks, machineBar(kind.size)) - m.progress);
     }
@@ -758,7 +765,7 @@ export class GameScene implements Scene {
     if (this.overlays.some((o) => o.back())) {
       // The topmost open one shut, or went up a page.
     } else if (this.laying) {
-      this.laying = false;
+      this.laying = null;
     } else if (this.selected || this.plot) {
       this.selected = null;
       this.plot = null;
@@ -770,12 +777,41 @@ export class GameScene implements Scene {
     return true;
   }
 
-  /** A tap while laying: on the player's land it lays the current foundation, or takes it off where it lies already. */
+  /**
+   * A tap while laying: on the player's land it lays the current foundation,
+   * or takes it off where it lies already. Laying belts, it places one on a
+   * free tile facing the way the last one did, or turns the belt tapped.
+   */
   private layAt(at: At, held: number): void {
     const w = this.world;
     if (!w.owned(at.x, at.y)) return;
+    if (this.laying === "belt") {
+      const index = w.machineAt(at.x, at.y);
+      if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
+        const e = turnCart(w, at);
+        if (e.kind === "turned") this.beltDir = e.dir;
+        return this.apply(e, held);
+      }
+      if (!w.free(at.x, at.y)) return;
+      const e = build(w, this.beltKind(), at);
+      if (e.kind === "built") w.machines[e.machine]!.dir = this.beltDir;
+      this.apply(e, held);
+      // Laying goes on: the belt stays unselected.
+      if (e.kind === "built") this.selected = null;
+      return;
+    }
     const floor = foundationEra(w);
     this.apply(w.groundAt(at.x, at.y) >= floor ? removeFoundation(w, at) : layFoundation(w, at), held);
+  }
+
+  /** The belt kind laid: the newest of the eras reached. */
+  private beltKind(): number {
+    const cat = this.world.cat;
+    let kind = -1;
+    cat.machines.forEach((m, i) => {
+      if (m.belt && m.era <= this.world.era) kind = i;
+    });
+    return kind;
   }
 
   /**
@@ -784,12 +820,13 @@ export class GameScene implements Scene {
    * structure is selected, so the player can drag it where they want it.
    */
   private buy(entry: BuildEntry): void {
-    if (entry.type === "foundation") {
+    const belt = entry.type === "machine" && this.world.cat.machines[entry.kind]!.belt;
+    if (entry.type === "foundation" || belt) {
       // Laying starts: taps on the land lay it, until Done.
       this.drawer.open = false;
       this.selected = null;
       this.plot = null;
-      this.laying = true;
+      this.laying = belt ? "belt" : "foundation";
       return;
     }
     const e = buyNear(this.world, entry, { x: this.cam.x / TILE, y: this.cam.y / TILE });
@@ -937,6 +974,7 @@ export class GameScene implements Scene {
         return this.record({ kind: "upgrade", item: cat.containers[w.containers[e.container]!.kind]!.key, level: w.containers[e.container]!.level, ...base });
       case "pulled":
       case "made":
+      case "conveyed":
         return; // the machine's doing, not the player's
       case "locked":
         return; // changes nothing in play
@@ -1076,6 +1114,10 @@ export class GameScene implements Scene {
         this.fx.feed(e.item, e.from, this.machineMiddle(e.machine));
         break;
       }
+      case "conveyed":
+        // The belt draws what it carries; from a spawner, it squashes as if tapped.
+        if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
+        break;
       case "made": {
         // Quiet: many machines would drown out the player's own merges.
         if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineMiddle(e.into));
@@ -1312,9 +1354,9 @@ export class GameScene implements Scene {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
-        // A machine casts its shadow from the bottom row of its footprint only.
+        // A machine casts its shadow from the bottom row of its footprint only; a belt lies flat.
         const m = w.machineAt(x, y);
-        if (m >= 0 && y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1) continue;
+        if (m >= 0 && (y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1 || w.cat.machines[w.machines[m]!.kind]!.belt)) continue;
         p.shadow(SHADOW, x * TILE + 2, y * TILE + (c > 0 ? itemFoot(cat, c - 1) : TILE) - 4, 12, 5, 0.28);
       }
     }
@@ -1342,6 +1384,7 @@ export class GameScene implements Scene {
     // The target's frame over what is there, so it shows on a structure too.
     if (target) this.drawTarget(p, target, "frame");
 
+    this.drawBeltLoads(p, isLifted);
     this.drawCarts(p, isLifted);
 
     measure("tiles", since);
@@ -1641,6 +1684,12 @@ export class GameScene implements Scene {
       if (m.locked) this.drawPadlock(p, tx, ty, 1);
       return;
     }
+    if (kind.belt) {
+      // What it carries is drawn over the map's structures (see drawBeltLoads).
+      p.sprite(beltSprite(w.cat, m.kind, m.dir), x, y, "normal", 1, scale);
+      if (m.locked) this.drawPadlock(p, tx, ty, 1);
+      return;
+    }
     const own = machineSprite(w.cat, m.kind);
     if (own) {
       p.sprite(own, x, y, "normal", 1, scale);
@@ -1700,6 +1749,26 @@ export class GameScene implements Scene {
     // It stops in front of the end of its way, whole world pixels at a time.
     const d = Math.round(done * (m.dist - 1) * TILE);
     return { x: CART_DX[m.dir]! * d, y: CART_DY[m.dir]! * d };
+  }
+
+  /**
+   * What belts carry, a little smaller than an item lying on the ground,
+   * moving from the back edge of the belt's tile to its front edge in its
+   * work time, so it goes on straight over the next belt.
+   */
+  private drawBeltLoads(p: WorldPainter, isLifted: (x: number, y: number) => boolean): void {
+    const w = this.world;
+    const size = 12;
+    for (let i = 0; i < w.machines.length; i++) {
+      const m = w.machines[i]!;
+      if (m.load < 0 || !w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
+      const done = Math.min(1, Math.max(0, m.progress) / w.workTicks[m.kind]!);
+      const d = Math.round((done - 0.5) * TILE);
+      const x = m.x * TILE + (TILE - size) / 2 + CART_DX[m.dir]! * d;
+      const y = m.y * TILE + (TILE - size) / 2 + CART_DY[m.dir]! * d;
+      p.shadow(SHADOW, x + 1, y + size - 3, size - 2, 4, 0.25);
+      this.drawIcon(p, m.load, x, y - (TILE - size) / 2, size / TILE);
+    }
   }
 
   /** Carts on their way, over the items they drive past. */
@@ -1874,7 +1943,7 @@ export class GameScene implements Scene {
       iconButton(gfx, style, fx, fy, FAB, HAMMER, this.buttons, () => {
         this.selected = null;
         this.plot = null;
-        this.laying = false;
+        this.laying = null;
         this.drawer.open = true;
       });
       if (W <= H) bottom = Math.min(bottom, fy);
@@ -1933,18 +2002,21 @@ export class GameScene implements Scene {
     const h = 8 + 2 * LINE;
     const y = TOP + 2;
     framePanel(gfx, style, 2, y, W - 4, h);
-    const cost = foundationCost(w, era).items[0]!;
-    const held = itemsHeld(w, cost.item);
+    // The item the next tile costs (a belt's first costs none: its picture stands in).
+    const belts = this.laying === "belt";
+    const cost = belts ? machineCost(w, this.beltKind()).items[0] : foundationCost(w, era).items[0]!;
+    const held = cost ? itemsHeld(w, cost.item) : 1;
     slot(gfx, style, 6, y + Math.floor((h - 20) / 2), 20, 20);
-    gfx.sprite(itemSprite(w.cat, cost.item), 8, y + Math.floor((h - 20) / 2) + 2, { alpha: held > 0 ? 1 : 0.6 });
+    const picture = cost ? itemSprite(w.cat, cost.item) : (machineSprite(w.cat, this.beltKind()) ?? platformSprite());
+    gfx.sprite(picture, 8, y + Math.floor((h - 20) / 2) + 2, { alpha: held > 0 ? 1 : 0.6 });
     const count = String(held);
-    gfx.text(count, 25 - gfx.measureText(count, SMALL), y + Math.floor((h - 20) / 2) + 14, { key: held > 0 ? style.text : "s", shadow: style.shadow, font: SMALL });
+    if (cost) gfx.text(count, 25 - gfx.measureText(count, SMALL), y + Math.floor((h - 20) / 2) + 14, { key: held > 0 ? style.text : "s", shadow: style.shadow, font: SMALL });
     const done = t("Done");
     const left = labelButton(gfx, style, done, W - 6, y + Math.floor((h - BUTTON_H) / 2), this.buttons, () => {
-      this.laying = false;
+      this.laying = null;
     });
     const tx = 30;
-    const say = t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
+    const say = belts ? t("Tap your land to place belts, a belt to turn it") : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
     // One line sits in the middle.
     const lines = wrap(gfx, say, left - 4 - tx).length;
     textLines(gfx, say, tx, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - 4 - tx, text);
@@ -2191,6 +2263,15 @@ export class GameScene implements Scene {
       const label = status === "waiting" ? t("Nothing to bring") : statusText(status);
       const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
       const turn: Action = { label: t("Turn"), dim: m.progress >= 0, run: () => this.apply(turnCart(w, { x: m.x, y: m.y })) };
+      return { ...base, body: [{ kind: "row", parts }], actions: [turn] };
+    }
+    if (kind.belt) {
+      // What it carries, and a quarter turn clockwise.
+      const status = machineStatus(w, index);
+      const fill = m.load < 0 ? 0 : Math.min(1, Math.max(0, m.progress) / w.workTicks[m.kind]!);
+      const label = status === "waiting" ? t("Nothing to carry") : statusText(status);
+      const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
+      const turn: Action = { label: t("Turn"), run: () => this.apply(turnCart(w, { x: m.x, y: m.y })) };
       return { ...base, body: [{ kind: "row", parts }], actions: [turn] };
     }
     if (kind.store > 0) {

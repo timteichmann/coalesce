@@ -130,7 +130,7 @@ describe("laying a foundation", () => {
     world.setItem(mid + 2, mid + 2, world.cat.itemId("copper:0")!);
     const inner = scene as unknown as { buy(e: { type: "foundation"; era: number }): void; laying: boolean; buttons: { x: number; y: number; w: number; h: number }[] };
     inner.buy({ type: "foundation", era: 2 });
-    expect(inner.laying).toBe(true);
+    expect(inner.laying).toBe("foundation");
     draw();
     const tap = (p: PointerAt) => {
       scene.pointerDown(p);
@@ -149,7 +149,7 @@ describe("laying a foundation", () => {
     // Done is the last button drawn in the bar.
     const done = inner.buttons.find((b) => b.y > 20 && b.y < 40 && b.x > f.width / 2)!;
     tap(at(done.x + done.w / 2, done.y + done.h / 2));
-    expect(inner.laying).toBe(false);
+    expect(inner.laying).toBe(null);
   });
 });
 

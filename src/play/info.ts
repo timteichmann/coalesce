@@ -126,6 +126,14 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
+    if (k.belt) {
+      lines.push(t("Carries one item at a time from behind it to the tile ahead"), t("Takes from items, containers, spawners and machines behind it"), t("Hands over to belts, machines and containers, or drops on free land"));
+      const speed = listedBonus(w, "machine", s.kind);
+      lines.push(t("{s} s a tile", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
+      lines.push(t("Needs no energy and no foundation"));
+      lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
+      return { title: tr(k.name), lines };
+    }
     if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap(s.kind) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand, once you have merged two of what it makes"));
     else {
