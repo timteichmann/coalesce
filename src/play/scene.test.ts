@@ -104,7 +104,7 @@ describe("the build drawer", () => {
     expect(drawer.open).toBe(true);
   });
 
-  it("selects a tapped container, taking one item out", () => {
+  it("takes one item out of a tapped container, without selecting it, like a spawner", () => {
     const { scene, world, draw, tile } = setup();
     const jar = world.addContainer(0, 64, 62);
     world.containers[jar]!.item = world.cat.itemId("clay:2")!;
@@ -114,7 +114,7 @@ describe("the build drawer", () => {
     scene.pointerDown(p);
     scene.pointerUp(p);
     expect(world.containers[jar]!.count).toBe(2);
-    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: 64, y: 62 });
+    expect((scene as unknown as { selected: unknown }).selected).toBeNull();
   });
 });
 
@@ -123,9 +123,7 @@ describe("the info panel", () => {
 
   it("keeps a press on its background off the map under it", () => {
     const { scene, world, f, draw, at, tile } = setup();
-    const jar = world.addContainer(0, 64, 62);
-    world.containers[jar]!.item = world.cat.itemId("clay:2")!;
-    world.containers[jar]!.count = 3;
+    world.setItem(64, 62, world.cat.itemId("clay:2")!);
     draw();
     scene.pointerDown(tile(64, 62));
     scene.pointerUp(tile(64, 62));
@@ -668,6 +666,40 @@ describe("a selection", () => {
     s.scene.pointerUp(s.tile(64, 62));
     w.setItem(64, 62, w.cat.itemId("clay:1")!);
     expect(selected(s.scene)).toBeNull();
+  });
+});
+
+describe("a tap and a long press", () => {
+  beforeAll(() => installFakeCanvas());
+
+  const selected = (scene: GameScene) => (scene as unknown as { selected: unknown }).selected;
+
+  it("select an item or machine and unselect it again; a long press selects an item too", () => {
+    let now = 0;
+    const s = setup(() => now);
+    const w = s.world;
+    w.setItem(60, 66, w.cat.itemId("clay:2")!);
+    w.addMachine(w.cat.machineId("kiln")!, 64, 62);
+    s.draw();
+    const tap = (x: number, y: number) => {
+      s.scene.pointerDown(s.tile(x, y));
+      s.scene.pointerUp(s.tile(x, y));
+    };
+    tap(65, 63);
+    expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
+    tap(64, 62); // another tile of the same machine
+    expect(selected(s.scene)).toBeNull();
+    tap(60, 66);
+    expect(selected(s.scene)).toEqual({ x: 60, y: 66 });
+    tap(60, 66);
+    expect(selected(s.scene)).toBeNull();
+    // A long press selects it while the finger is still down, and letting go keeps it selected.
+    s.scene.pointerDown(s.tile(60, 66));
+    now += 0.5;
+    s.scene.update(0.5);
+    expect(selected(s.scene)).toEqual({ x: 60, y: 66 });
+    s.scene.pointerUp(s.tile(60, 66));
+    expect(selected(s.scene)).toEqual({ x: 60, y: 66 });
   });
 });
 

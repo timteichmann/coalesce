@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The game: the map with its items and spawners, and the bars around it.
-// One finger taps spawners, drags items to merge or move them, drags
-// spawners to move them and drags the ground to pan; two fingers zoom.
+// One rule for every tap: a tap does a thing's own action if it has one
+// (a spawner drops an item, a container gives one back), and otherwise
+// selects it, showing its panel, or unselects it. A long press always
+// selects, whatever a tap would do. One finger drags items to merge or
+// move them, structures to move them, and the ground to pan; two fingers
+// zoom.
 // The view button in the bottom left switches between pan mode (arrows:
 // dragging the ground moves the map) and locked mode (padlock: one finger
 // never moves the map, so presses can't slip into panning). Two fingers
@@ -18,10 +22,10 @@
 // A drag that starts on an empty tile just beside an item or structure
 // lifts that instead of panning, so a finger that lands a little off its
 // target still gets it; a tap there stays a tap on the empty tile.
-// Tapping an item selects it (to sell it); tapping wild land next to yours
-// offers it for sale. Around the land lies the wild (ground.ts), with
-// animals roaming it (ambient.ts). The simulation runs in fixed ticks while the game is
-// open; the scene only turns input into rule calls and draws the world.
+// Tapping wild land next to yours offers it for sale. Around the land
+// lies the wild (ground.ts), with animals roaming it (ambient.ts). The
+// simulation runs in fixed ticks while the game is open; the scene only
+// turns input into rule calls and draws the world.
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
@@ -73,6 +77,7 @@ import {
   skip,
   step,
   tap,
+  tappable,
   upgradeContainer,
   type At,
   type GameEvent,
@@ -138,9 +143,8 @@ export type GameActions = Omit<MenuActions, "click"> & { record?(input: StatInpu
 
 /** `since` is the clock time the finger went down. */
 type Hold =
-  | { kind: "item"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number }
-  /** `long`: a long press opened the structure's panel, so letting go doesn't tap it. */
-  | { kind: "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
+  /** `long`: a long press selected it, so letting go doesn't tap it. */
+  | { kind: "item" | "structure"; from: At; start: PointerAt; at: PointerAt; moved: boolean; since: number; long?: boolean }
   /** `near`: an item or structure just beside the press, which a drag lifts instead of panning. */
   | { kind: "pan"; start: PointerAt; at: PointerAt; moved: boolean; since: number; near?: At };
 
@@ -386,16 +390,20 @@ export class GameScene implements Scene {
     for (const o of this.overlays) o.reveal.settle(o.open);
   }
 
-  /** A finger resting on a structure (spawner, container or machine) long enough selects it, showing its panel. */
+  /** A finger resting on anything (an item or a structure) long enough selects it, showing its panel, whatever a tap on it would do. */
   private checkLongPress(): void {
     const h = this.hold;
-    if (!h || h.kind !== "structure" || h.moved || h.long || this.clock() - h.since < LONG_PRESS) return;
-    const w = this.world;
-    if (!w.structure(h.from.x, h.from.y)) return;
+    if (!h || h.kind === "pan" || h.moved || h.long || this.clock() - h.since < LONG_PRESS) return;
+    if (this.world.cell(h.from.x, h.from.y) === 0) return;
     h.long = true;
+    this.select(h.from);
+  }
+
+  /** Selects what is on a tile (null: nothing), shutting the drawer and any land offer; with a click. */
+  private select(at: At | null): void {
     this.drawer.open = false;
     this.plot = null;
-    this.selected = h.from;
+    this.selected = at;
     audio.play("button");
   }
 
@@ -571,32 +579,19 @@ export class GameScene implements Scene {
     const w = this.world;
     const held = Math.round((this.clock() - h.since) * 1000);
     if (!h.moved) {
-      // A tap.
-      const at = this.tileAt(p);
-      if (h.kind === "structure") {
-        this.drawer.open = false;
-        // A long press already opened the structure's panel.
+      // A tap: on anything with an action of its own (a spawner drops an item, a container gives one back), that;
+      // on anything else, select it, or unselect it when it already is. A long press has already selected it.
+      if (h.kind !== "pan") {
         if (h.long) return;
-        // A container: take one out, and show it.
-        if (w.containerAt(h.from.x, h.from.y) >= 0) {
-          this.plot = null;
-          this.selected = h.from;
-          return this.apply(tap(w, h.from), held);
-        }
-        if (w.machineAt(h.from.x, h.from.y) < 0) return this.apply(tap(w, h.from), held);
-        // A machine: show what it does.
+        this.drawer.open = false;
         this.plot = null;
-        this.selected = this.isSelected(h.from) ? null : h.from;
-        audio.play("button");
-        return;
+        if (tappable(w, h.from)) return this.apply(tap(w, h.from), held);
+        return this.select(this.isSelected(h.from) ? null : h.from);
       }
+      const at = this.tileAt(p);
       this.drawer.open = false;
       const offered = this.plot;
       this.plot = null;
-      if (h.kind === "item") {
-        this.selected = this.isSelected(at) ? null : at;
-        return;
-      }
       this.selected = null;
       const px = Math.floor(at.x / PLOT);
       const py = Math.floor(at.y / PLOT);

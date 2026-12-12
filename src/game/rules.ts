@@ -284,6 +284,11 @@ function openEra(w: World, at: At): At[] {
   return placed;
 }
 
+/** Whether a tap on a tile does something of its own: a spawner drops an item, a container gives one back. */
+export function tappable(w: World, at: At): boolean {
+  return w.spawnerAt(at.x, at.y) >= 0 || w.containerAt(at.x, at.y) >= 0;
+}
+
 /** The player taps a spawner or container: one item from its stock lands on the nearest free tile. */
 export function tap(w: World, at: At): GameEvent {
   const box = w.containerAt(at.x, at.y);
