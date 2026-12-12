@@ -20,6 +20,8 @@ export interface Skin {
   readonly button: PanelDeco;
   /** Draws a divider `w` wide centred on `cx`, with its top at `y` (5 pixels tall). */
   divider(g: Gfx, cx: number, y: number, w: number): void;
+  /** Draws a standing divider `h` tall centred on `cx`, with its top at `y` (5 pixels wide), to part columns. */
+  rule(g: Gfx, cx: number, y: number, h: number): void;
 }
 
 /** Panels at least this big in both directions are cards and get corner pieces; smaller ones are bars. */
@@ -86,6 +88,21 @@ function dividers(paint: (ctx: Paint2D, w: number) => void): (g: Gfx, cx: number
       cache.set(dw, img);
     }
     g.image(img, Math.round(cx - dw / 2), y);
+  };
+}
+
+/** Standing dividers baked per height. */
+function rules(paint: (ctx: Paint2D, h: number) => void): (g: Gfx, cx: number, y: number, h: number) => void {
+  const cache = new Map<number, Baked>();
+  return (g, cx, y, h) => {
+    const dh = Math.max(5, Math.round(h));
+    let img = cache.get(dh);
+    if (!img) {
+      if (cache.size > 32) cache.clear();
+      img = bake(5, dh, (ctx) => paint(ctx, dh));
+      cache.set(dh, img);
+    }
+    g.image(img, Math.round(cx) - 2, y);
   };
 }
 
@@ -266,6 +283,19 @@ const stoneDivider = dividers((ctx, w) => {
   }
 });
 
+/** A twisted cord hanging between two bone beads. */
+const stoneRule = rules((ctx, h) => {
+  for (let y = 2; y < h - 2; y++) {
+    dot(ctx, 2, y, y % 3 === 0 ? "d" : y % 3 === 1 ? "f" : "e");
+    dot(ctx, 3, y, "0", 0.3);
+  }
+  for (const y of [0, h - 2]) {
+    run(ctx, 1, y, 3, 2, "f");
+    dot(ctx, 1, y, "g");
+    dot(ctx, 3, y + 1, "d");
+  }
+});
+
 // --- Fire & Clay: fired clay plaques, incised and stamped. ---
 
 /** A stamped rosette for the corners of a card (its top-left pixel stays clear for the cut corner). */
@@ -377,6 +407,17 @@ const clayDivider = dividers((ctx, w) => {
   piece(ctx, FLAME, mid - 2, 0);
 });
 
+/** The divider's incised zigzag, standing up, fading out at both ends. */
+const clayRule = rules((ctx, h) => {
+  const cols = [3, 2, 1, 2];
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 4);
+    const c = cols[y % 4]!;
+    dot(ctx, c, y, "g", fade);
+    dot(ctx, c + 1, y, "m", 0.5 * fade);
+  }
+});
+
 // --- No era look yet. ---
 
 const NONE: PanelDeco = { id: "", paint() {} };
@@ -385,7 +426,11 @@ const plainDivider = dividers((ctx, w) => {
   run(ctx, 0, 2, w, 1, "0", 0.4);
 });
 
-export const STONE_SKIN: Skin = { frame: STONE_FRAME, button: STONE_BUTTON, divider: stoneDivider };
-export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider };
+const plainRule = rules((ctx, h) => {
+  run(ctx, 2, 0, 1, h, "0", 0.4);
+});
 
-export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider };
+export const STONE_SKIN: Skin = { frame: STONE_FRAME, button: STONE_BUTTON, divider: stoneDivider, rule: stoneRule };
+export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
+
+export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

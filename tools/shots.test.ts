@@ -66,6 +66,18 @@ function journalHint(): Scene {
   return scene;
 }
 
+/** The journal in Fire & Clay with every recipe of both eras made: full recipe columns with their dividers. */
+function journalFull(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const cat = world.cat;
+  world.era = 1;
+  for (const c of cat.chains) if (c.era <= 1) for (let l = 0; l < 4; l++) world.discover(c.first + l);
+  for (const r of cat.recipes) if (r.era <= 1) world.recipes.add(r.key);
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  (scene as unknown as { journal: { show(): void } }).journal.show();
+  return scene;
+}
+
 /** The journal's research tab: a few top items researched, some chains' top items not found yet. */
 function journalResearch(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
@@ -187,6 +199,7 @@ const SCENES: Record<string, () => Scene> = {
   game: startedGame(),
   "journal-hint": journalHint,
   "journal-research": journalResearch,
+  "journal-full": journalFull,
   "menu-stats": startedGame("stats"),
   "menu-reset": startedGame("reset"),
   "menu-about": startedGame("about"),
@@ -196,7 +209,7 @@ describe.runIf(process.env["SHOTS"])("shots", () => {
   it("renders every scene on every screen", () => {
     installFakeCanvas();
     mkdirSync("shots", { recursive: true });
-    for (const [name, make] of Object.entries(SCENES)) {
+    for (const [name, make] of Object.entries(SCENES).filter(([n]) => !process.env["ONLY"] || n.startsWith(process.env["ONLY"]))) {
       for (const screen of SCREENS) {
         const f = fit(screen.w, screen.h, screen.dpr);
         const canvas = new FakeCanvas(f.deviceW, f.deviceH);

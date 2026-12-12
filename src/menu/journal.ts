@@ -25,7 +25,10 @@ import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import { clip, wrap } from "../play/widgets.ts";
 
 const CELL = 18;
-const RECIPE_W = 78;
+/** Width of one recipe, "a + b → c". */
+const RECIPE_W = 71;
+/** Room between recipe columns; a standing divider runs down its middle. */
+const COL_GAP = 11;
 const HEADER = 19;
 const TAB_H = 13;
 /** Height of a chain's row on the research tab: perk and progress. */
@@ -252,13 +255,20 @@ export class Journal {
         }
       }
       y += 12;
-      const cols = Math.max(1, Math.floor(innerW / RECIPE_W));
-      const colX = left + Math.floor((innerW - cols * RECIPE_W) / 2);
+      const pitch = RECIPE_W + COL_GAP;
+      const cols = Math.max(1, Math.floor((innerW + COL_GAP) / pitch));
+      const colX = left + Math.floor((innerW - cols * pitch + COL_GAP) / 2);
       // Made recipes first, then hinted ones with their result hidden.
       const shown = [...made, ...hinted];
+      // Dividers between the columns, as tall as the rows they part.
+      const rowsH = Math.ceil(shown.length / cols) * CELL;
+      const ry0 = top + y - this.scroll;
+      if (shown.length > 1 && ry0 < top + viewH && ry0 + rowsH > top) {
+        for (let c = 1; c < Math.min(cols, shown.length); c++) style.skin.rule(g, colX + c * pitch - Math.ceil(COL_GAP / 2), ry0 + 1, rowsH - 2);
+      }
       shown.forEach((r, i) => {
         const known = i < made.length;
-        const rx = colX + (i % cols) * RECIPE_W;
+        const rx = colX + (i % cols) * pitch;
         const ry = top + y + Math.floor(i / cols) * CELL - this.scroll;
         if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry, known);
         this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known) });
