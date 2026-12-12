@@ -63,6 +63,7 @@ export const TEST_ERAS: readonly EraDef[] = [
     ],
     start: ["pit"],
     fromGoal: "hearth",
+    foundation: { name: msg("Floor"), item: "clay:2" },
     machines: [{ id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" }],
   },
 ];

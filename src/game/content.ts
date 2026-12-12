@@ -177,6 +177,12 @@ export interface ContainerDef {
   readonly upgradeItems?: readonly (readonly IngredientDef[])[];
 }
 
+/** A foundation (see EraDef.foundation): its name and the item one tile of it costs. */
+export interface FoundationDef {
+  readonly name: Msg;
+  readonly item: string;
+}
+
 export interface EraDef {
   readonly id: string;
   readonly name: Msg;
@@ -194,6 +200,12 @@ export interface EraDef {
   readonly goal?: string;
   /** Chain whose items land plots cost from this era on (see rules.ts plotItems). */
   readonly land?: string;
+  /**
+   * The foundation this era brings: ground laid tile by tile on the
+   * player's land, one `item` per tile, which this era's machines and those
+   * of later eras without one of their own must stand on.
+   */
+  readonly foundation?: FoundationDef;
   /** Chains whose items fuel energy stores. */
   readonly fuel?: readonly FuelDef[];
   /** Shells (or this era's currency) for one level-1 item; level-0 items sell for nothing. */

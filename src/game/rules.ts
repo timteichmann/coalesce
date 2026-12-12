@@ -45,6 +45,8 @@ export type GameEvent =
   /** A spawner, machine or container sold off: `at` its top-left tile, `key` its catalog key, `items` where given-back items landed. */
   | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly size: number; readonly money: readonly number[]; readonly items: readonly At[] }
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly cost: number }
+  /** The player laid a foundation of era `era` on `at`, or took one off (`era` -1); what was given back (an older foundation replaced, or the one taken off) is `item` on `to`, or -1 and null. */
+  | { readonly kind: "ground"; readonly at: At; readonly era: number; readonly item: number; readonly to: At | null }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` (see outlet; machine -1), or was thrown away for want of any room (machine -1, `to` equal to `from`). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
@@ -84,7 +86,11 @@ export type Reason =
   | { readonly why: "one" }
   | { readonly why: "noRoom"; readonly size: number }
   /** A cart on its way can't be turned. */
-  | { readonly why: "busy" };
+  | { readonly why: "busy" }
+  /** A machine must stand on a foundation of era `era` or later. */
+  | { readonly why: "foundation"; readonly era: number }
+  /** A machine that needs the foundation stands on it. */
+  | { readonly why: "standing" };
 
 const NONE: GameEvent = { kind: "none" };
 
@@ -116,8 +122,9 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y) || w.lockedAt(from.x, from.y)) return "none";
   const s = w.structure(from.x, from.y);
   if (s) {
-    const pushed = shoves(w, s, dropOrigin(s, from, to));
-    return pushed === null ? "none" : pushed.length > 0 ? "swap" : "move";
+    const o = dropOrigin(s, from, to);
+    const pushed = shoves(w, s, o);
+    return pushed === null || groundShort(w, s, o) >= 0 ? "none" : pushed.length > 0 ? "swap" : "move";
   }
   const a = w.itemAt(from.x, from.y);
   if (a < 0) return "none";
@@ -269,7 +276,14 @@ function unstore(w: World, index: number): number {
 /** The player drags whatever is on `from` onto `to` (see dropKind). */
 export function drag(w: World, from: At, to: At): GameEvent {
   const kind = dropKind(w, from, to);
-  if (kind === "none") return NONE;
+  if (kind === "none") {
+    // A machine that would fit but for its foundation says so.
+    const s = from.x === to.x && from.y === to.y ? null : w.structure(from.x, from.y);
+    if (!s || s.thing.locked || !w.owned(to.x, to.y)) return NONE;
+    const o = dropOrigin(s, from, to);
+    const era = shoves(w, s, o) ? groundShort(w, s, o) : -1;
+    return era >= 0 ? refused(to, { why: "foundation", era }) : NONE;
+  }
   const s = w.structure(from.x, from.y);
   if (s) {
     const o = dropOrigin(s, from, to);
@@ -824,6 +838,88 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
 }
 
 /**
+ * The foundation the player lays now: the newest era reached that brings
+ * one, or -1 before any. Laying it over an older one replaces that.
+ */
+export function foundationEra(w: World): number {
+  for (let e = w.era; e >= 0; e--) if (w.cat.foundation[e]! >= 0) return e;
+  return -1;
+}
+
+/** What one tile of an era's foundation costs: one of its item, no money. */
+export function foundationCost(w: World, era: number): Cost {
+  return costIn(w, era, 0, [{ item: w.cat.foundation[era]!, count: 1 }]);
+}
+
+/** Whether a machine of a kind could stand with its top-left tile at (x, y): every tile has its foundation or a later one. */
+export function grounded(w: World, kind: number, x: number, y: number): boolean {
+  const k = w.cat.machines[kind]!;
+  if (k.ground < 0) return true;
+  for (let dy = 0; dy < k.size; dy++) for (let dx = 0; dx < k.size; dx++) if (w.groundAt(x + dx, y + dy) < k.ground) return false;
+  return true;
+}
+
+/**
+ * The foundation a structure moving to top-left `o` lacks there, as the
+ * era it needs, or -1 when it has what it needs: a machine needs its
+ * foundation under its new footprint, and one it trades places with (see
+ * shoves) needs it where the mover was.
+ */
+function groundShort(w: World, s: Structure, o: At): number {
+  if (s.type === "machine" && !grounded(w, s.thing.kind, o.x, o.y)) return w.cat.machines[s.thing.kind]!.ground;
+  const other = w.structure(o.x, o.y);
+  if (other && other.thing !== s.thing && other.type === "machine" && !grounded(w, other.thing.kind, s.x, s.y)) return w.cat.machines[other.thing.kind]!.ground;
+  return -1;
+}
+
+/** The item taking an era's foundation off a tile gives back: its item one level down, half its worth. */
+export function foundationBack(w: World, era: number): number {
+  return w.cat.foundation[era]! - 1;
+}
+
+/** Puts what a foundation taken off `at` gives back on the tile itself if it is free, else beside it (see outlet); null when there is no room. */
+function giveBack(w: World, at: At, item: number): At | null {
+  const to = w.free(at.x, at.y) ? at : outlet(w, at, 1);
+  if (to) w.setItem(to.x, to.y, item);
+  return to;
+}
+
+/**
+ * The player lays the current foundation (see foundationEra) on a tile of
+ * their land, whatever lies or stands on it, paying its item. An older
+ * foundation there is replaced and gives back what taking it off would.
+ */
+export function layFoundation(w: World, at: At): GameEvent {
+  const era = foundationEra(w);
+  const old = w.groundAt(at.x, at.y);
+  if (era < 0 || !w.owned(at.x, at.y) || old >= era) return NONE;
+  const cost = foundationCost(w, era);
+  const no = unpaid(w, cost, at);
+  if (no) return no;
+  pay(w, cost);
+  w.ground[at.y * MAP + at.x] = era + 1;
+  const item = old >= 0 ? foundationBack(w, old) : -1;
+  const to = item >= 0 ? giveBack(w, at, item) : null;
+  return { kind: "ground", at, era, item: to ? item : -1, to };
+}
+
+/**
+ * The player takes the foundation off a tile: it gives back its item one
+ * level down (see foundationBack), on the tile or beside it, lost when
+ * there is no room. Not from under a machine that needs it.
+ */
+export function removeFoundation(w: World, at: At): GameEvent {
+  const old = w.groundAt(at.x, at.y);
+  if (old < 0) return NONE;
+  const m = w.machineAt(at.x, at.y);
+  if (m >= 0 && w.cat.machines[w.machines[m]!.kind]!.ground >= 0) return refused(at, { why: "standing" });
+  w.ground[at.y * MAP + at.x] = 0;
+  const item = foundationBack(w, old);
+  const to = giveBack(w, at, item);
+  return { kind: "ground", at, era: -1, item: to ? item : -1, to };
+}
+
+/**
  * Price of the next hint for an era's recipes: what its two ingredients sell
  * for, in that era's currency, so easy recipes are cheap and deep ones dear;
  * at least 1, as level-0 ingredients sell for nothing. It doesn't grow with
@@ -917,7 +1013,7 @@ function machinePriceAfter(w: World, kind: number, built: number): number {
 
 /** Whether a machine could be placed with its top-left tile at `at`. */
 export function canBuild(w: World, kind: number, at: At): boolean {
-  return machineUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.machines[kind]!.size);
+  return machineUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.machines[kind]!.size) && grounded(w, kind, at.x, at.y);
 }
 
 /** What the next machine of a kind costs: its price in its era's currency, and items (none for the first). */
@@ -1582,18 +1678,20 @@ export function buyNear(w: World, b: Buyable, near: { x: number; y: number }): G
   const no = unpaid(w, buyableCost(w, b));
   if (no) return no;
   const size = b.type === "machine" ? w.cat.machines[b.kind]!.size : b.type === "container" ? w.cat.containers[b.kind]!.size : 1;
-  const spot = freeSpot(w, size, near);
-  if (!spot) return refused(null, { why: "noRoom", size });
+  const ground = b.type === "machine" ? w.cat.machines[b.kind]!.ground : -1;
+  const spot = freeSpot(w, size, near, ground < 0 ? undefined : (x, y) => grounded(w, b.kind, x, y));
+  if (!spot) return refused(null, ground >= 0 && freeSpot(w, size, near) ? { why: "foundation", era: ground } : { why: "noRoom", size });
   if (b.type === "spawner") return buildSpawner(w, b.kind, spot);
   return b.type === "machine" ? build(w, b.kind, spot) : buildContainer(w, b.kind, spot);
 }
 
 /**
  * Top-left tile of the free owned land of `size` × `size` tiles whose
- * middle is nearest to `near` (in tiles, fractions allowed), or null when
- * none is left. Ties go to the first in reading order.
+ * middle is nearest to `near` (in tiles, fractions allowed) and, given
+ * `ok`, that it accepts; null when none is left. Ties go to the first in
+ * reading order.
  */
-export function freeSpot(w: World, size: number, near: { x: number; y: number }): At | null {
+export function freeSpot(w: World, size: number, near: { x: number; y: number }, ok?: (x: number, y: number) => boolean): At | null {
   let best: At | null = null;
   let bestD = Infinity;
   for (let y = 0; y + size <= MAP; y++) {
@@ -1601,7 +1699,7 @@ export function freeSpot(w: World, size: number, near: { x: number; y: number })
       const dx = x + size / 2 - near.x;
       const dy = y + size / 2 - near.y;
       const d = dx * dx + dy * dy;
-      if (d < bestD && w.fits(x, y, size)) {
+      if (d < bestD && w.fits(x, y, size) && (!ok || ok(x, y))) {
         best = { x, y };
         bestD = d;
       }

@@ -61,6 +61,8 @@ export interface MachineKind {
   readonly cart: number;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
+  /** Era index of the foundation it must stand on (that one or a later one), or -1 if it may stand anywhere. */
+  readonly ground: number;
 }
 
 export interface ContainerKind {
@@ -130,7 +132,7 @@ export interface Catalog {
   readonly chain: readonly number[];
   /** Per item id: energy it gives an energy store, or 0 if it isn't fuel. */
   readonly fuel: readonly number[];
-  /** Per item id: whether something needs it besides merging: a building, upgrade or plot cost (plans included), energy, or an era goal. */
+  /** Per item id: whether something needs it besides merging: a building, upgrade, plot or foundation cost (plans included), energy, or an era goal. */
   readonly material: readonly boolean[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
@@ -148,6 +150,8 @@ export interface Catalog {
   readonly goal: readonly number[];
   /** Per era: level 0 of the chain land plots cost items of, or -1 (the last era before with one applies). */
   readonly land: readonly number[];
+  /** Per era: the item one tile of its foundation costs, or -1 when it brings none (see EraDef.foundation). */
+  readonly foundation: readonly number[];
 }
 
 /** Simulation ticks per second (see rules.ts). */
@@ -294,6 +298,16 @@ export function compile(eras: readonly EraDef[]): Catalog {
     }
   });
 
+  const foundation = eras.map((e) => {
+    if (!e.foundation) return -1;
+    const id = item(e.foundation.item, `era "${e.id}" foundation`);
+    // Taking one off gives back the level below (half its worth), so level 0 can't be one.
+    if (level[id]! < 1) throw new Error(`era "${e.id}" foundation: "${e.foundation.item}" must be level 1 or higher`);
+    return id;
+  });
+  // Per era: the foundation its machines stand on, the newest up to it.
+  const groundOf: number[] = [];
+  foundation.forEach((f, ei) => groundOf.push(f >= 0 ? ei : ei > 0 ? groundOf[ei - 1]! : -1));
   const machines: MachineKind[] = [];
   const machineIds = new Map<string, number>();
   eras.forEach((e, ei) => {
@@ -346,6 +360,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         store,
         cart,
         items: costs(m.items, where),
+        ground: groundOf[ei]!,
       });
     }
   });
@@ -429,6 +444,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
   }
   // Land costs a land chain's item from level 2 up (see plotItems in rules.ts).
   for (const first of land) if (first >= 0) for (let l = 2; l < LEVELS; l++) material[first + l] = true;
+  for (const f of foundation) if (f >= 0) material[f] = true;
   for (const g of goal) if (g >= 0) material[g] = true;
   for (const sp of spawners) if (sp.plan >= 0) material[sp.plan] = true;
 
@@ -453,6 +469,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     fromGoal,
     goal,
     land,
+    foundation,
     itemId: (k) => ids.get(k),
     spawnerId: (k) => spawnerIds.get(k),
     machineId: (k) => machineIds.get(k),

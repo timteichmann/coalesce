@@ -156,10 +156,10 @@ export const FIRE_CLAY: EraDef = {
       time: 4,
       energy: 4,
       price: 20,
-      items: [{ item: "shelter:2", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "shelter:2", count: 1 }],
     },
-    { id: "dryingrack", name: msg("Drying rack"), inputs: [], output: "clay:2", time: 8, energy: 8, price: 15, items: [{ item: "brick:0", count: 1 }] },
-    { id: "clayworker", name: msg("Clay pit worker"), inputs: [], output: "clay:3", time: 16, energy: 16, price: 30, items: [{ item: "brick:0", count: 1 }] },
+    { id: "dryingrack", name: msg("Drying rack"), inputs: [], output: "clay:2", time: 8, energy: 8, price: 15 },
+    { id: "clayworker", name: msg("Clay pit worker"), inputs: [], output: "clay:3", time: 16, energy: 16, price: 30 },
     {
       id: "clamp",
       name: msg("Charcoal clamp"),
@@ -168,7 +168,7 @@ export const FIRE_CLAY: EraDef = {
       time: 1.5,
       energy: 2,
       price: 60,
-      items: [{ item: "clay:4", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "clay:4", count: 1 }],
     },
     {
       id: "quern",
@@ -178,7 +178,7 @@ export const FIRE_CLAY: EraDef = {
       time: 1,
       energy: 1,
       price: 25,
-      items: [{ item: "grain:2", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "grain:2", count: 1 }],
     },
     {
       id: "brickmould",
@@ -189,7 +189,6 @@ export const FIRE_CLAY: EraDef = {
       energy: 2,
       price: 25,
       size: 2,
-      items: [{ item: "brick:0", count: 4 }],
     },
     {
       id: "wheel",
@@ -200,7 +199,6 @@ export const FIRE_CLAY: EraDef = {
       energy: 2,
       price: 25,
       size: 2,
-      items: [{ item: "brick:0", count: 4 }],
     },
     {
       id: "oven",
@@ -211,7 +209,7 @@ export const FIRE_CLAY: EraDef = {
       energy: 2,
       price: 90,
       size: 2,
-      items: [{ item: "clay:4", count: 1 }, { item: "brick:0", count: 4 }],
+      items: [{ item: "clay:4", count: 1 }],
     },
     {
       id: "crusher",
@@ -222,7 +220,7 @@ export const FIRE_CLAY: EraDef = {
       energy: 2,
       price: 90,
       size: 2,
-      items: [{ item: "brick:3", count: 1 }, { item: "brick:0", count: 4 }],
+      items: [{ item: "brick:3", count: 1 }],
     },
     {
       id: "kiln",
@@ -233,7 +231,7 @@ export const FIRE_CLAY: EraDef = {
       energy: 3,
       price: 180,
       size: 2,
-      items: [{ item: "clay:4", count: 1 }, { item: "brick:0", count: 4 }],
+      items: [{ item: "clay:4", count: 1 }],
     },
     // Relief for the Stone Age, so the old chains feed the new ones.
     {
@@ -244,7 +242,7 @@ export const FIRE_CLAY: EraDef = {
       time: 8,
       energy: 8,
       price: 15,
-      items: [{ item: "tools:1", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "tools:1", count: 1 }],
     },
     {
       id: "twigpile",
@@ -254,7 +252,7 @@ export const FIRE_CLAY: EraDef = {
       time: 8,
       energy: 8,
       price: 15,
-      items: [{ item: "tools:1", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "tools:1", count: 1 }],
     },
     {
       id: "knapper",
@@ -264,7 +262,7 @@ export const FIRE_CLAY: EraDef = {
       time: 1.25,
       energy: 2,
       price: 60,
-      items: [{ item: "tools:2", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "tools:2", count: 1 }],
     },
     {
       id: "ropewalk",
@@ -274,7 +272,7 @@ export const FIRE_CLAY: EraDef = {
       time: 1.5,
       energy: 2,
       price: 240,
-      items: [{ item: "tools:4", count: 1 }, { item: "brick:0", count: 1 }],
+      items: [{ item: "tools:4", count: 1 }],
     },
   ],
   // Fuel: food for camps, energy of level 0, doubling per level. [proposal: numbers]
@@ -298,8 +296,7 @@ export const FIRE_CLAY: EraDef = {
   ],
   // Land plots cost brick items from now on.
   land: "brick",
-  // Machines cost items besides tokens from the second of a kind on: a tool or part, and one mud brick per tile of
-  // footprint as its foundation. [proposal]
+  // Machines cost items besides tokens from the second of a kind on: a tool or part. [proposal]
   start: ["riverbank", "wildgrass"],
   fromGoal: "hearth",
   goal: "ore:6",

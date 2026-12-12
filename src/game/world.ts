@@ -125,6 +125,8 @@ export class World {
   /** Currency held, per era index. */
   readonly currencies: number[];
   readonly plots: Uint8Array;
+  /** Per tile: the foundation laid there, as its era index + 1, or 0 for bare ground. */
+  readonly ground: Uint8Array;
   readonly cells: Int32Array;
   readonly spawners: Spawner[];
   readonly machines: Machine[];
@@ -156,6 +158,7 @@ export class World {
     this.era = Math.min(s.era, cat.eras.length - 1);
     this.currencies = cat.eras.map((e) => s.currencies[e.id] ?? 0);
     this.plots = new Uint8Array(PLOTS * PLOTS);
+    this.ground = new Uint8Array(MAP * MAP);
     this.cells = new Int32Array(MAP * MAP);
     this.spawners = [];
     this.machines = [];
@@ -231,6 +234,11 @@ export class World {
       w.startGame();
       return w;
     }
+    for (const [id, tiles] of Object.entries(s.ground)) {
+      const era = cat.eras.findIndex((e) => e.id === id);
+      if (era < 0 || cat.foundation[era]! < 0) continue;
+      for (const i of tiles) if (i < w.ground.length && w.owned(i % MAP, Math.floor(i / MAP))) w.ground[i] = era + 1;
+    }
     for (const sp of s.spawners) {
       const kind = cat.spawnerId(sp.kind);
       if (kind === undefined || !w.free(sp.x, sp.y)) continue;
@@ -300,6 +308,10 @@ export class World {
     this.plots.forEach((v, i) => {
       if (v) plots.push(i);
     });
+    const ground: Record<string, number[]> = {};
+    this.ground.forEach((g, i) => {
+      if (g > 0) (ground[this.cat.eras[g - 1]!.id] ??= []).push(i);
+    });
     const items: [number, string][] = [];
     this.cells.forEach((c, i) => {
       if (c > 0) items.push([i, this.cat.key[c - 1]!]);
@@ -311,6 +323,7 @@ export class World {
       era: this.era,
       currencies,
       plots,
+      ground,
       items,
       spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...locked(s) })),
       machines: this.machines.map((m) => ({
@@ -361,6 +374,11 @@ export class World {
 
   owned(x: number, y: number): boolean {
     return this.inMap(x, y) && this.plots[(y >> 2) * PLOTS + (x >> 2)] === 1;
+  }
+
+  /** The era index of the foundation laid on a tile, or -1 for bare ground (or off the map). */
+  groundAt(x: number, y: number): number {
+    return this.inMap(x, y) ? this.ground[y * MAP + x]! - 1 : -1;
   }
 
   cell(x: number, y: number): Cell {

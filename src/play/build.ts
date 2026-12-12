@@ -16,24 +16,30 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
-import { buyableCost, canPay, containerUnlocked, itemsHeld, machineUnlocked, spawnerPlaced, spawnerUnlocked, type Buyable } from "../game/rules.ts";
+import { buyableCost, canPay, containerUnlocked, foundationCost, foundationEra, itemsHeld, machineUnlocked, spawnerPlaced, spawnerUnlocked, type Buyable } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
+import { floorTiles } from "./ground.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
 import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TAB_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, tabs, textLines, tickBox, tickBoxWidth, wrap, type CostItem, type Hit } from "./widgets.ts";
 
-/** Something the drawer offers. */
-export type BuildEntry = Buyable;
+/** Something the drawer offers: a structure, or an era's foundation (laid tile by tile, see the scene's laying mode). */
+export type BuildEntry = Buyable | { readonly type: "foundation"; readonly era: number };
 
 /** The drawer's sections, one per tab, by what they hold. */
-export const SECTIONS: readonly BuildEntry["type"][] = ["spawner", "machine", "container"];
+export const SECTIONS: readonly Buyable["type"][] = ["spawner", "machine", "container"];
+
+/** The section an entry shows in: a foundation with the machines that stand on it. */
+function sectionOf(e: BuildEntry): Buyable["type"] {
+  return e.type === "foundation" ? "machine" : e.type;
+}
 
 /** What the drawer's buttons do; the scene supplies them. */
 export interface DrawerActions {
   close(): void;
   buy(entry: BuildEntry): void;
-  /** Opens the info card about an entry's kind. */
-  info(entry: BuildEntry): void;
+  /** Opens the info card about a structure's kind. */
+  info(entry: Buyable): void;
 }
 
 const CARD_W = 54;
@@ -59,7 +65,7 @@ export class BuildDrawer implements Overlay {
   /** What the open section shows. */
   private entries: BuildEntry[] = [];
   /** The section shown; kept between openings. */
-  section: BuildEntry["type"] = "spawner";
+  section: Buyable["type"] = "spawner";
   /** Only the current era's entries are shown. */
   eraOnly = true;
   /** Height of the tabs and tick box below the header, from the last draw. */
@@ -68,12 +74,14 @@ export class BuildDrawer implements Overlay {
   private contentH = 0;
   private hits: Hit[] = [];
 
-  /** What may be bought now: every unlocked spawner (bought ones before start ones), machine, then container, in content order. */
+  /** What may be bought now: every unlocked spawner (bought ones before start ones), the current foundation, every machine, then container, in content order. */
   static entries(w: World): BuildEntry[] {
     const out: BuildEntry[] = [];
+    const floor = foundationEra(w);
     for (const start of [false, true]) {
       for (let k = 0; k < w.cat.spawners.length; k++) if (w.cat.spawners[k]!.start === start && spawnerUnlocked(w, k)) out.push({ type: "spawner", kind: k });
     }
+    if (floor >= 0) out.push({ type: "foundation", era: floor });
     for (let k = 0; k < w.cat.machines.length; k++) if (machineUnlocked(w, k)) out.push({ type: "machine", kind: k });
     for (let k = 0; k < w.cat.containers.length; k++) if (containerUnlocked(w, k)) out.push({ type: "container", kind: k });
     return out;
@@ -100,7 +108,7 @@ export class BuildDrawer implements Overlay {
 
   /** The open section's entries: of the current era only, while that is ticked. */
   private shown(w: World): BuildEntry[] {
-    return this.all.filter((e) => e.type === this.section && (!this.eraOnly || this.era(w, e) === w.era));
+    return this.all.filter((e) => sectionOf(e) === this.section && (!this.eraOnly || this.era(w, e) === w.era));
   }
 
   /** Height of the scrolling cards. */
@@ -109,7 +117,7 @@ export class BuildDrawer implements Overlay {
   }
 
   /** Turns to a section, at the top of its list. */
-  private showSection(w: World, section: BuildEntry["type"]): void {
+  private showSection(w: World, section: Buyable["type"]): void {
     if (section === this.section) return;
     this.section = section;
     this.refilter(w);
@@ -248,11 +256,13 @@ export class BuildDrawer implements Overlay {
   }
 
   private era(w: World, e: BuildEntry): number {
+    if (e.type === "foundation") return e.era;
     return e.type === "spawner" ? w.cat.spawners[e.kind]!.era : e.type === "machine" ? w.cat.machines[e.kind]!.era : w.cat.containers[e.kind]!.era;
   }
 
   /** One card; its Buy button reacts only while wholly in view (between `top` and `bottom`), so a half-hidden one is never pressed by mistake. */
   private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
+    if (e.type === "foundation") return this.floorCard(g, style, w, e, x, y, top, bottom, actions);
     const cat = w.cat;
     const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
     const c = buyableCost(w, e);
@@ -289,6 +299,28 @@ export class BuildDrawer implements Overlay {
     const by = y + CARD_H - BUTTON_H - 3;
     const hits: Hit[] = [];
     labelButton(g, style, label, x + Math.floor((CARD_W + labelWidth(g, label)) / 2), by, hits, () => actions.buy(e), { dim: !afford });
+    if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
+  }
+
+  /** A foundation's card: a patch of it, its name, the item one tile costs; Buy starts laying it. */
+  private floorCard(g: Gfx, style: EraStyle, w: World, e: { readonly era: number }, x: number, y: number, top: number, bottom: number, actions: DrawerActions): void {
+    const cost = foundationCost(w, e.era);
+    const afford = canPay(w, cost);
+    g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
+    const sx = x + Math.floor((CARD_W - 36) / 2);
+    slot(g, style, sx, y + 3, 36, 36);
+    const tiles = floorTiles(w.cat.eras[e.era]!.id);
+    for (let i = 0; i < 4; i++) g.sprite(tiles[i % tiles.length]!, sx + 2 + (i % 2) * 16, y + 5 + Math.floor(i / 2) * 16, { alpha: afford ? 1 : 0.5 });
+    const room = CARD_W - 6;
+    const name = tr(w.cat.eras[e.era]!.foundation!.name);
+    const one = wrap(g, name, room).length === 1;
+    textLines(g, name, x + CARD_W / 2, y + 42 + (one ? 5 : 0), room, { key: style.text, shadow: style.shadow, align: "center" });
+    textLines(g, t("Per tile"), x + CARD_W / 2, y + 64, room, { key: style.text, shadow: style.shadow, align: "center" });
+    itemCost(g, style, costItems(w, cost.items), x + CARD_W / 2, y + 74, "center");
+    const label = t("Buy");
+    const by = y + CARD_H - BUTTON_H - 3;
+    const hits: Hit[] = [];
+    labelButton(g, style, label, x + Math.floor((CARD_W + labelWidth(g, label)) / 2), by, hits, () => actions.buy(e as BuildEntry), { dim: !afford });
     if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
   }
 }

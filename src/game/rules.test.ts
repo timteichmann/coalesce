@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1838,5 +1838,105 @@ describe("carts", () => {
     const again = World.fromSave(big, JSON.parse(JSON.stringify(w.toSave())));
     expect(again.machines[0]).toMatchObject({ load: rock(0), dist: 3, progress: w.machines[0]!.progress, dir: 0 });
     expect(refund(again, at(2, -2))!.money[0]).toBeGreaterThanOrEqual(salePrice(again, rock(0)));
+  });
+});
+
+describe("foundations", () => {
+  const late = cat.machineId("late")!;
+  const floor = id("clay:2");
+  /** A world in era two with `n` floor items lying in the top-left corner of the land, and coins for machines. */
+  function eraTwo(n: number): World {
+    const w = world();
+    w.era = 1;
+    w.discover(id("rock:0"));
+    w.discover(id("rock:1"));
+    w.currencies[1] = 1000;
+    for (let i = 0; i < n; i++) w.setItem(mid - 4 + i, mid - 4, floor);
+    return w;
+  }
+
+  it("come with the era that brings one, and its machines and later ones stand on it", () => {
+    expect(cat.foundation).toEqual([-1, floor]);
+    expect(cat.machines[late]!.ground).toBe(1);
+    expect(cat.machines[cat.machineId("digger")!]!.ground).toBe(-1);
+    const w = world();
+    expect(foundationEra(w)).toBe(-1);
+    expect(layFoundation(w, at(0, 0))).toEqual({ kind: "none" });
+    w.era = 1;
+    expect(foundationEra(w)).toBe(1);
+  });
+
+  it("are laid tile by tile for one item each, under whatever is there", () => {
+    const w = eraTwo(1);
+    w.setItem(mid, mid, id("rock:0"));
+    expect(layFoundation(w, at(1, 1))).toEqual({ kind: "ground", at: at(1, 1), era: 1, item: -1, to: null });
+    expect(w.groundAt(mid + 1, mid + 1)).toBe(1);
+    expect(itemsHeld(w, floor)).toBe(0);
+    // Laid already, and nothing left to pay with.
+    expect(layFoundation(w, at(1, 1))).toEqual({ kind: "none" });
+    expect(layFoundation(w, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "short", short: { item: { item: floor } } } });
+    // Not on wild land.
+    w.setItem(mid - 4, mid - 4, floor);
+    expect(layFoundation(w, at(10, 0))).toEqual({ kind: "none" });
+    // Under an item, which stays.
+    expect(layFoundation(w, at(0, 0)).kind).toBe("ground");
+    expect(w.itemAt(mid, mid)).toBe(id("rock:0"));
+  });
+
+  it("must lie under the machines that need them, to build or move them there", () => {
+    const w = eraTwo(1);
+    expect(canBuild(w, late, at(1, 1))).toBe(false);
+    expect(buyNear(w, { type: "machine", kind: late }, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+    layFoundation(w, at(1, 1));
+    expect(canBuild(w, late, at(1, 1))).toBe(true);
+    expect(buyNear(w, { type: "machine", kind: late }, { x: mid, y: mid })).toMatchObject({ kind: "built", at: at(1, 1) });
+    // Older machines stand anywhere.
+    expect(canBuild(w, cat.machineId("digger")!, at(2, 2))).toBe(true);
+    // Off its floor it can't go, and says why; onto another floor tile it can.
+    expect(dropKind(w, at(1, 1), at(2, 1))).toBe("none");
+    expect(drag(w, at(1, 1), at(2, 1))).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+    w.setItem(mid - 4, mid - 4, floor);
+    layFoundation(w, at(2, 1));
+    expect(drag(w, at(1, 1), at(2, 1)).kind).toBe("move");
+  });
+
+  it("keep a machine from trading places with one that would leave its floor", () => {
+    const w = eraTwo(1);
+    layFoundation(w, at(1, 1));
+    build(w, late, at(1, 1));
+    w.currencies[0] = 1000;
+    build(w, cat.machineId("digger")!, at(2, 2));
+    // The digger may go anywhere, but the late machine can't go where it stood.
+    expect(dropKind(w, at(2, 2), at(1, 1))).toBe("none");
+    expect(drag(w, at(2, 2), at(1, 1))).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+  });
+
+  it("come off for their item one level down, but not from under a machine that needs them", () => {
+    const w = eraTwo(2);
+    layFoundation(w, at(1, 1));
+    layFoundation(w, at(2, 2));
+    build(w, late, at(1, 1));
+    expect(removeFoundation(w, at(1, 1))).toMatchObject({ kind: "refused", reason: { why: "standing" } });
+    expect(removeFoundation(w, at(3, 3))).toEqual({ kind: "none" });
+    // On the tile itself when it is free, else beside it.
+    expect(removeFoundation(w, at(2, 2))).toEqual({ kind: "ground", at: at(2, 2), era: -1, item: id("clay:1"), to: at(2, 2) });
+    expect(w.groundAt(mid + 2, mid + 2)).toBe(-1);
+    expect(w.itemAt(mid + 2, mid + 2)).toBe(id("clay:1"));
+    w.setItem(mid - 4, mid - 4, floor);
+    layFoundation(w, at(2, 2));
+    const e = removeFoundation(w, at(2, 2));
+    expect(e).toMatchObject({ kind: "ground", era: -1, item: id("clay:1") });
+    expect(e.kind === "ground" && e.to).not.toEqual(at(2, 2));
+  });
+
+  it("save and load, on owned land only", () => {
+    const w = eraTwo(1);
+    layFoundation(w, at(1, 1));
+    const s = w.toSave();
+    expect(s.ground).toEqual({ two: [(mid + 1) * MAP + mid + 1] });
+    s.ground["two"]!.push(0);
+    s.ground["one"] = [mid * MAP + mid];
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(s)));
+    expect(again.toSave().ground).toEqual({ two: [(mid + 1) * MAP + mid + 1] });
   });
 });

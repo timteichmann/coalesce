@@ -185,7 +185,7 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
  * a storehouse and a cart on its way to the furnace; optionally a panel,
  * the build drawer or the cart's info card open.
  */
-function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "info"): () => Scene {
+function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "info" | "laying"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(11));
@@ -199,6 +199,8 @@ function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "
     spawner("tinstream", 2, -1);
     spawner("oakwood", -2, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
+    // A plank floor under the machines that need it, and a little more.
+    for (const [x, y] of [[-2, 1], [0, 1], [1, 1], [0, 2], [1, 2], [2, 1], [2, 2], [2, 3], [1, 3], [-1, 1]] as const) world.ground[(mid + y) * 128 + mid + x] = 3;
     // The furnace, fed from the storehouse by a cart; a camp powers both.
     const furnace = world.machines[machine("furnace", 0, 1)]!;
     furnace.buffer = [1, 2, 1];
@@ -224,6 +226,7 @@ function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "
       inner.drawer.section = "machine";
     }
     if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("cart")! });
+    if (open === "laying") (scene as unknown as { laying: boolean }).laying = true;
     return scene;
   };
 }
@@ -236,6 +239,7 @@ export const SCENES: Record<string, () => Scene> = {
   "bronze-storehouse": bronze("storehouse"),
   "bronze-drawer": bronze("drawer"),
   "bronze-info": bronze("info"),
+  "bronze-laying": bronze("laying"),
   "fire-clay": fireClay(),
   "fire-clay-panel": fireClay("panel"),
   "fire-clay-picker": fireClay("picker"),

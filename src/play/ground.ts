@@ -122,6 +122,54 @@ const FRINGE = [0, 1, 2, 3].map((side) =>
   }),
 );
 
+/**
+ * A plank floor tile, the Bronze Age's foundation: four oak planks running
+ * across, each lit along its top edge and parted from the next by a dark
+ * seam, with a butt joint at a different place in each plank, short grain
+ * streaks and the odd peg. Variants differ in joints, grain and pegs.
+ */
+function plankTile(variant: number): Sprite {
+  const g: string[][] = Array.from({ length: TILE }, () => Array<string>(TILE).fill("j"));
+  for (let p = 0; p < 4; p++) {
+    const y = p * 4;
+    const seed = variant * 31 + p * 7;
+    // Some planks a shade warmer: lit edge lighter.
+    const warm = hash2(seed, 3) < 0.4;
+    for (let x = 0; x < TILE; x++) {
+      g[y]![x] = warm ? "l" : "k";
+      g[y + 3]![x] = "h";
+    }
+    // A butt joint: a dark gap with the next board's lit end beside it.
+    const joint = 2 + Math.floor(hash2(seed, 5) * 12);
+    for (let dy = 0; dy < 3; dy++) g[y + dy]![joint] = "h";
+    g[y]![joint + 1] = warm ? "m" : "l";
+    g[y + 1]![joint + 1] = "k";
+    // Grain: a short darker streak or two along the plank.
+    for (let i = 0; i < 2; i++) {
+      if (hash2(seed, 11 + i) < 0.3) continue;
+      const gx = Math.floor(hash2(seed, 13 + i) * (TILE - 4));
+      const gy = y + 1 + (i % 2);
+      for (let dx = 0; dx < 3; dx++) if (g[gy]![gx + dx] === "j") g[gy]![gx + dx] = "i";
+    }
+    // A peg near a joint, now and then.
+    if (hash2(seed, 17) < 0.45) {
+      const px = joint + (hash2(seed, 19) < 0.5 ? -2 : 3);
+      if (px > 0 && px < TILE - 1 && g[y + 1]![px] !== "h") g[y + 1]![px] = "d";
+    }
+  }
+  return new Sprite(`planks${variant}`, g.map((r) => r.join("")));
+}
+
+/** Foundation tiles by the id of the era that brings them. */
+const FLOORS: Readonly<Record<string, readonly Sprite[]>> = {
+  bronze: Array.from({ length: 4 }, (_, v) => plankTile(v)),
+};
+
+/** The tiles of an era's foundation; eras without art of their own borrow the planks. */
+export function floorTiles(eraId: string): readonly Sprite[] {
+  return FLOORS[eraId] ?? FLOORS["bronze"]!;
+}
+
 /** Smooth value noise in [0, 1) with features about `scale` tiles across. */
 function noise(x: number, y: number, scale: number, seed: number): number {
   const fx = x / scale;
@@ -315,6 +363,8 @@ export class Terrain {
     const w = this.world;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) pen.sprite(this.baseTile(x, y), x * TILE, y * TILE);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (w.owned(x, y)) this.paintEdge(pen, x, y);
+    // Foundations over the grass, from one row up: one's shadow falls on the row below it.
+    for (let y = y0 - 1; y <= y1; y++) for (let x = x0; x <= x1; x++) if (w.groundAt(x, y) >= 0) this.paintFloor(pen, x, y, y >= y0, y + 1 <= y1);
     for (let y = y0; y <= y1 + 1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dec = this.decorAt(x, y);
@@ -323,6 +373,31 @@ export class Terrain {
         else if (dec.sprite.height === TILE) pen.shadow(x * TILE + dec.dx + 2, y * TILE + dec.dy + 12, 12, 4, 0.22);
         pen.sprite(dec.sprite, x * TILE + dec.dx, y * TILE + dec.dy);
       }
+    }
+  }
+
+  /**
+   * A foundation tile (`tile`: drawn here; `below`: its shadow too), raised
+   * a little over the grass: where no foundation of the same era goes on,
+   * its edge is a dark rim, and at the bottom the boards' ends show, casting
+   * a short shadow on the ground below.
+   */
+  private paintFloor(pen: GroundPen, x: number, y: number, tile: boolean, below: boolean): void {
+    const w = this.world;
+    const era = w.groundAt(x, y);
+    const same = (dx: number, dy: number) => w.groundAt(x + dx, y + dy) === era;
+    const wx = x * TILE;
+    const wy = y * TILE;
+    if (below && !same(0, 1)) pen.rect(wx, wy + TILE, TILE, 2, "0", 0.28);
+    if (!tile) return;
+    const tiles = floorTiles(w.cat.eras[era]!.id);
+    pen.sprite(tiles[Math.floor(hash2(x * 5 + 3, y * 3 + 1) * tiles.length)]!, wx, wy);
+    if (!same(0, -1)) pen.rect(wx, wy, TILE, 1, "h", 0.55);
+    if (!same(-1, 0)) pen.rect(wx, wy, 1, TILE, "h", 0.55);
+    if (!same(1, 0)) pen.rect(wx + TILE - 1, wy, 1, TILE, "h", 0.55);
+    if (!same(0, 1)) {
+      pen.rect(wx, wy + TILE - 2, TILE, 2, "h", 1);
+      pen.rect(wx, wy + TILE - 1, TILE, 1, "h", 0.6);
     }
   }
 

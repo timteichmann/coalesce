@@ -70,6 +70,8 @@ export interface GameState {
   currencies: Record<string, number>;
   /** Indices of owned land plots; empty means a new game. */
   plots: number[];
+  /** Foundations laid, by the id of the era they belong to: tile indices. */
+  ground: Record<string, number[]>;
   /** Loose items: [tile index, item key]. */
   items: [number, string][];
   spawners: SavedSpawner[];
@@ -88,7 +90,7 @@ export interface GameState {
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], parked: {}, research: {} };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, plots: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], parked: {}, research: {} };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -123,7 +125,15 @@ export function parseState(raw: unknown): GameState | null {
   if (isRecord(raw["parked"])) {
     for (const [k, v] of Object.entries(raw["parked"])) if (isRecord(v)) parked[k] = { stock: count(v["stock"]), timer: count(v["timer"]) };
   }
-  const plots = list(raw["plots"]).filter((p): p is number => typeof p === "number" && Number.isInteger(p) && p >= 0);
+  const index = (p: unknown): p is number => typeof p === "number" && Number.isInteger(p) && p >= 0;
+  const plots = list(raw["plots"]).filter(index);
+  const ground: Record<string, number[]> = {};
+  if (isRecord(raw["ground"])) {
+    for (const [k, v] of Object.entries(raw["ground"])) {
+      const tiles = [...new Set(list(v).filter(index))];
+      if (tiles.length > 0) ground[k] = tiles;
+    }
+  }
   const items: [number, string][] = [];
   for (const it of list(raw["items"])) {
     if (Array.isArray(it) && typeof it[0] === "number" && Number.isInteger(it[0]) && it[0] >= 0 && typeof it[1] === "string") {
@@ -160,6 +170,7 @@ export function parseState(raw: unknown): GameState | null {
     era: count(raw["era"]),
     currencies,
     plots: [...new Set(plots)],
+    ground,
     items,
     spawners,
     machines,

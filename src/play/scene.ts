@@ -52,6 +52,12 @@ import {
   buyHint,
   buyNear,
   buyPlot,
+  foundationCost,
+  foundationEra,
+  layFoundation,
+  removeFoundation,
+  itemsHeld,
+  type Buyable,
   type Reason,
   canPay,
   plotCost,
@@ -107,7 +113,7 @@ import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, nextBarStep, percent, price, slot, type Hit } from "./widgets.ts";
+import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, percent, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
 import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
@@ -224,6 +230,8 @@ export class GameScene implements Scene {
   /** What the player selected: a structure itself, or the item on a tile; see `selected`. */
   private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
+  /** Laying mode (from the build drawer's foundation card): taps on the land lay the current foundation or take it off, until Done. */
+  private laying = false;
   private buttons: Hit[] = [];
   /** A press on one of `buttons`, which fires on letting go. */
   private readonly button = new ButtonPress<Hit>();
@@ -336,7 +344,7 @@ export class GameScene implements Scene {
 
   /** What the info panel shows now: the selection, else the land on offer; nothing while the build drawer is open. */
   private panelSubject(): PanelSubject | null {
-    if (this.drawer.open) return null;
+    if (this.drawer.open || this.laying) return null;
     if (this.sel && this.selected) return { kind: "selection", sel: this.sel };
     return this.plot ? { kind: "plot", ...this.plot } : null;
   }
@@ -585,7 +593,9 @@ export class GameScene implements Scene {
     this.ambient.touch(this.clock());
     this.ambient.startle(this.cam.toWorldX(p.dx), this.cam.toWorldY(p.dy), this.clock());
     const since = this.clock();
-    if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false, since };
+    // While laying, a press is a tap on the ground or a pan: nothing is lifted.
+    if (this.laying) this.hold = { kind: "pan", start: p, at: p, moved: false, since };
+    else if (w.itemAt(at.x, at.y) >= 0) this.hold = { kind: "item", from: at, start: p, at: p, moved: false, since };
     else if (w.cell(at.x, at.y) < 0) this.hold = { kind: "structure", from: at, start: p, at: p, moved: false, since };
     else this.hold = { kind: "pan", start: p, at: p, moved: false, since, near: this.nearTarget(p) ?? undefined };
     return true;
@@ -672,6 +682,7 @@ export class GameScene implements Scene {
         return this.select(this.isSelected(h.from) ? null : h.from);
       }
       const at = this.tileAt(p);
+      if (this.laying) return this.layAt(at, held);
       this.drawer.open = false;
       const offered = this.plot;
       this.plot = null;
@@ -741,6 +752,8 @@ export class GameScene implements Scene {
     this.pressed = null;
     if (this.overlays.some((o) => o.back())) {
       // The topmost open one shut, or went up a page.
+    } else if (this.laying) {
+      this.laying = false;
     } else if (this.selected || this.plot) {
       this.selected = null;
       this.plot = null;
@@ -752,12 +765,28 @@ export class GameScene implements Scene {
     return true;
   }
 
+  /** A tap while laying: on the player's land it lays the current foundation, or takes it off where it lies already. */
+  private layAt(at: At, held: number): void {
+    const w = this.world;
+    if (!w.owned(at.x, at.y)) return;
+    const floor = foundationEra(w);
+    this.apply(w.groundAt(at.x, at.y) >= floor ? removeFoundation(w, at) : layFoundation(w, at), held);
+  }
+
   /**
    * Buys a structure from the build drawer: it goes on the free land
    * nearest the middle of the screen, the drawer shuts and the new
    * structure is selected, so the player can drag it where they want it.
    */
   private buy(entry: BuildEntry): void {
+    if (entry.type === "foundation") {
+      // Laying starts: taps on the land lay it, until Done.
+      this.drawer.open = false;
+      this.selected = null;
+      this.plot = null;
+      this.laying = true;
+      return;
+    }
     const e = buyNear(this.world, entry, { x: this.cam.x / TILE, y: this.cam.y / TILE });
     if (e.kind !== "refused") this.drawer.open = false;
     this.apply(e);
@@ -779,6 +808,10 @@ export class GameScene implements Scene {
         return r.size > 1 ? t("No free land of its size") : t("No free tile left");
       case "busy":
         return t("Wait until it is back");
+      case "foundation":
+        return t("Lay {foundation} first", { foundation: tr(w.cat.eras[r.era]!.foundation!.name) });
+      case "standing":
+        return t("Move the machine off first");
       case "short": {
         const s = r.short;
         if ("era" in s) return t("Not enough {currency}", { currency: tr(w.cat.eras[s.era]!.currency) });
@@ -879,6 +912,8 @@ export class GameScene implements Scene {
         return this.record({ kind: "sell", ...(e.items.every((id) => id === e.items[0]) ? item(e.items[0]!) : { item: "declutter", level: -1 }), ...base });
       case "plot":
         return this.record({ kind: "plot", item: `${e.px},${e.py}`, level: -1, ...base });
+      case "ground":
+        return this.record({ kind: e.era >= 0 ? "build" : "sell", item: `floor:${cat.eras[e.era >= 0 ? e.era : w.era]!.id}`, level: -1, ...base });
       case "fed":
         return this.record({ kind: "feed", ...item(e.item), ...base });
       case "built":
@@ -1014,6 +1049,12 @@ export class GameScene implements Scene {
         this.fx.sparkle({ x: (e.px + 0.5) * PLOT - 0.5, y: (e.py + 0.5) * PLOT - 0.5 }, MARKS.big.sparks, MARKS.big.count);
         this.plot = null;
         this.landChanged(e.px, e.py);
+        break;
+      case "ground":
+        audio.play(e.era >= 0 ? "drop" : "pick");
+        this.mark(e.at, "small");
+        if (e.to) this.mark(e.to, "small");
+        this.groundChanged(e.at);
         break;
       case "fed":
         audio.play("drop");
@@ -1184,6 +1225,14 @@ export class GameScene implements Scene {
     const c1y = Math.min(last, Math.floor(((py + 1) * PLOT + r) / CHUNK));
     for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) this.ground.invalidate(cx, cy);
     this.ambient.populate(this.clock());
+  }
+
+  /** Repaints the chunks around a tile whose foundation changed: its neighbours' rims and shadows change too. */
+  private groundChanged(at: At): void {
+    const last = MAP / CHUNK - 1;
+    for (let cy = Math.max(0, Math.floor((at.y - 1) / CHUNK)); cy <= Math.min(last, Math.floor((at.y + 1) / CHUNK)); cy++) {
+      for (let cx = Math.max(0, Math.floor((at.x - 1) / CHUNK)); cx <= Math.min(last, Math.floor((at.x + 1) / CHUNK)); cx++) this.ground.invalidate(cx, cy);
+    }
   }
 
   private say(text: string): void {
@@ -1776,6 +1825,7 @@ export class GameScene implements Scene {
     const room = bx - 38 - 4 - (2 + chipW + 4);
     const name = clip(gfx, tr(era.name), room);
     gfx.text(name, 2 + chipW + 4 + Math.floor(room / 2), 6, { ...text, align: "center" });
+    if (this.laying && !this.drawer.open) this.drawLaying(gfx, style, W);
 
     // ---- Bottom: the build drawer, or the info panel for a selection, and the hammer button. ----
     const hidden = !!this.eraChange && !this.eraChange.switched;
@@ -1790,7 +1840,7 @@ export class GameScene implements Scene {
         this.drawer.open = false;
       },
       buy: (e: BuildEntry) => this.buy(e),
-      info: (e: BuildEntry) => {
+      info: (e: Buyable) => {
         audio.play("button");
         this.info.show(e);
       },
@@ -1819,6 +1869,7 @@ export class GameScene implements Scene {
       iconButton(gfx, style, fx, fy, FAB, HAMMER, this.buttons, () => {
         this.selected = null;
         this.plot = null;
+        this.laying = false;
         this.drawer.open = true;
       });
       if (W <= H) bottom = Math.min(bottom, fy);
@@ -1864,6 +1915,34 @@ export class GameScene implements Scene {
         gfx.text(clip(gfx, toast, tw - 10), left + Math.floor(room / 2), ty + 5, { ...text, align: "center" });
       });
     }
+  }
+
+  /**
+   * While laying, a bar under the top bar: the item one tile costs with how
+   * many the player has, what to do, and Done.
+   */
+  private drawLaying(gfx: Frame["gfx"], style: EraStyle, W: number): void {
+    const w = this.world;
+    const era = foundationEra(w);
+    const text = { key: style.text, shadow: style.shadow };
+    const h = 8 + 2 * LINE;
+    const y = TOP + 2;
+    framePanel(gfx, style, 2, y, W - 4, h);
+    const cost = foundationCost(w, era).items[0]!;
+    const held = itemsHeld(w, cost.item);
+    slot(gfx, style, 6, y + Math.floor((h - 20) / 2), 20, 20);
+    gfx.sprite(itemSprite(w.cat, cost.item), 8, y + Math.floor((h - 20) / 2) + 2, { alpha: held > 0 ? 1 : 0.6 });
+    const count = String(held);
+    gfx.text(count, 25 - gfx.measureText(count, SMALL), y + Math.floor((h - 20) / 2) + 14, { key: held > 0 ? style.text : "s", shadow: style.shadow, font: SMALL });
+    const done = t("Done");
+    const left = labelButton(gfx, style, done, W - 6, y + Math.floor((h - BUTTON_H) / 2), this.buttons, () => {
+      this.laying = false;
+    });
+    const tx = 30;
+    const say = t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
+    // One line sits in the middle.
+    const lines = wrap(gfx, say, left - 4 - tx).length;
+    textLines(gfx, say, tx, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - 4 - tx, text);
   }
 
   /**

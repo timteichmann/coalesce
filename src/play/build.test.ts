@@ -13,7 +13,7 @@ describe("the build drawer's entries", () => {
 
   it("offers spawners once their plan is made, bought ones before start ones, then machines and containers", () => {
     const w = World.fromSave(cat, newState(1));
-    const spawners = () => BuildDrawer.entries(w).filter((e) => e.type === "spawner").map((e) => cat.spawners[e.kind]!.key);
+    const spawners = () => BuildDrawer.entries(w).flatMap((e) => (e.type === "spawner" ? [cat.spawners[e.kind]!.key] : []));
     expect(spawners()).toEqual(["pile"]);
     w.discover(cat.itemId("plan:quarry")!);
     expect(spawners()).toEqual(["quarry", "pile"]);
@@ -28,9 +28,13 @@ describe("the build drawer's entries", () => {
     const d = new BuildDrawer();
     const keys = () => {
       d.layout(w, 200, 300, 20);
-      return d.cards.map((e) => (e.type === "spawner" ? cat.spawners[e.kind]!.key : e.type === "machine" ? cat.machines[e.kind]!.key : cat.containers[e.kind]!.key));
+      return d.cards.map((e) => (e.type === "foundation" ? `floor:${e.era}` : e.type === "spawner" ? cat.spawners[e.kind]!.key : e.type === "machine" ? cat.machines[e.kind]!.key : cat.containers[e.kind]!.key));
     };
     expect(keys()).toEqual(["hearth", "pit"]);
+    // The era's foundation goes with its machines (none of era two is unlocked).
+    d.section = "machine";
+    expect(keys()).toEqual(["floor:1"]);
+    d.section = "spawner";
     d.eraOnly = false;
     expect(keys()).toEqual(["pile", "hearth", "pit"]);
     d.section = "container";

@@ -5,15 +5,14 @@
 // and at last the First Iron. Currency: rings. The First Copper becomes the
 // Smelter. New logistics: the Furnace, the first machine with three inputs
 // (copper + tin + charcoal), and carts that drive items from a container to
-// a structure a few tiles ahead. Machines stand on oak planks (one per
-// tile of footprint, as their foundation); land is paid in clay tablets.
+// a structure a few tiles ahead. Its machines stand on a plank floor, the
+// first foundation, laid with one oak plank per tile; land is paid in clay
+// tablets.
 // Chains that start from recipes are worth half as much again. Numbers are
 // proposals, to be tuned with the pacing simulator.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
-
-const OAK = "oak:3";
 
 export const BRONZE: EraDef = {
   id: "bronze",
@@ -124,9 +123,9 @@ export const BRONZE: EraDef = {
   ],
   machines: [
     // Producers, like Fire & Clay's: level 2 at about a player's pace from a spawner.
-    { id: "copperminer", name: msg("Copper miner"), inputs: [], output: "copper:2", time: 8, energy: 8, price: 40, items: [{ item: "arms:0", count: 1 }, { item: OAK, count: 1 }] },
-    { id: "forester", name: msg("Forester"), inputs: [], output: "oak:2", time: 8, energy: 8, price: 40, items: [{ item: "arms:1", count: 1 }, { item: OAK, count: 1 }] },
-    { id: "tinwasher", name: msg("Tin washer"), inputs: [], output: "tin:2", time: 8, energy: 8, price: 40, items: [{ item: "pottery:1", count: 1 }, { item: OAK, count: 1 }] },
+    { id: "copperminer", name: msg("Copper miner"), inputs: [], output: "copper:2", time: 8, energy: 8, price: 40, items: [{ item: "arms:0", count: 1 }] },
+    { id: "forester", name: msg("Forester"), inputs: [], output: "oak:2", time: 8, energy: 8, price: 40, items: [{ item: "arms:1", count: 1 }] },
+    { id: "tinwasher", name: msg("Tin washer"), inputs: [], output: "tin:2", time: 8, energy: 8, price: 40, items: [{ item: "pottery:1", count: 1 }] },
     // The first machine with three inputs: copper + tin + fuel make bronze, a bead (two drops' worth) so the charcoal pays off.
     {
       id: "furnace",
@@ -137,7 +136,7 @@ export const BRONZE: EraDef = {
       energy: 3,
       price: 120,
       size: 2,
-      items: [{ item: "brick:3", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "brick:3", count: 1 }],
     },
     {
       id: "caster",
@@ -148,7 +147,7 @@ export const BRONZE: EraDef = {
       energy: 3,
       price: 160,
       size: 2,
-      items: [{ item: "clay:4", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "clay:4", count: 1 }],
     },
     {
       id: "smithy",
@@ -159,7 +158,7 @@ export const BRONZE: EraDef = {
       energy: 4,
       price: 200,
       size: 2,
-      items: [{ item: "arms:2", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "arms:2", count: 1 }],
     },
     {
       id: "wheelwright",
@@ -170,7 +169,7 @@ export const BRONZE: EraDef = {
       energy: 3,
       price: 100,
       size: 2,
-      items: [{ item: "arms:1", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "arms:1", count: 1 }],
     },
     {
       id: "scribe",
@@ -180,7 +179,7 @@ export const BRONZE: EraDef = {
       time: 1.5,
       energy: 2,
       price: 40,
-      items: [{ item: "reed:2", count: 1 }, { item: OAK, count: 1 }],
+      items: [{ item: "reed:2", count: 1 }],
     },
     {
       id: "press",
@@ -191,7 +190,7 @@ export const BRONZE: EraDef = {
       energy: 3,
       price: 120,
       size: 2,
-      items: [{ item: "stone:4", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "stone:4", count: 1 }],
     },
     {
       id: "loom",
@@ -202,7 +201,7 @@ export const BRONZE: EraDef = {
       energy: 3,
       price: 120,
       size: 2,
-      items: [{ item: "wood:3", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "wood:3", count: 1 }],
     },
     {
       id: "roaster",
@@ -213,7 +212,7 @@ export const BRONZE: EraDef = {
       energy: 3,
       price: 200,
       size: 2,
-      items: [{ item: "arms:3", count: 1 }, { item: OAK, count: 4 }],
+      items: [{ item: "arms:3", count: 1 }],
     },
     // The era's new logistics: a cart drives one item at a time from the container behind it to a structure ahead.
     {
@@ -225,7 +224,7 @@ export const BRONZE: EraDef = {
       energy: 1,
       price: 40,
       unlock: "wheel:3",
-      items: [{ item: "wheel:3", count: 1 }, { item: OAK, count: 1 }],
+      items: [{ item: "wheel:3", count: 1 }],
     },
   ],
   // Food for camps: olives and honey join berries, herbs and bread.
@@ -247,6 +246,8 @@ export const BRONZE: EraDef = {
       upgradeItems: [[{ item: "tablets:4", count: 1 }], [{ item: "tablets:5", count: 1 }], [{ item: "tablets:6", count: 1 }]],
     },
   ],
+  // The first foundation: machines from now on stand on planks.
+  foundation: { name: msg("Plank floor"), item: "oak:3" },
   // Land plots cost clay tablets from now on: the land's records.
   land: "tablets",
   start: ["tinstream", "oakwood"],

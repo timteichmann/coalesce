@@ -308,7 +308,7 @@ export function clip(g: Gfx, text: string, width: number, font: Font = REGULAR):
 }
 
 /** Line height of wrapped regular text. */
-const LINE = 10;
+export const LINE = 10;
 
 /**
  * A narrow panel filled from both ends: centred text and rows stack down

@@ -73,6 +73,7 @@ describe("compile", () => {
     const cat = compile(TEST_ERAS);
     const material = (k: string) => cat.material[cat.itemId(k)!];
     expect(["rock:0", "rock:1", "wood:2", "wood:6", "tool:2"].map(material)).toEqual([true, true, true, true, true]);
+    expect(material("clay:2")).toBe(true); // era two's foundation
     expect(["wood:0", "wood:1", "tool:0", "tool:3", "clay:1"].map(material)).toEqual([false, false, false, false, false]);
   });
 
@@ -81,6 +82,7 @@ describe("compile", () => {
     const broken = (patch: Partial<EraDef>) => () => compile([{ ...base, ...patch }]);
     expect(broken({ recipes: [{ a: "rock:1", b: "nope:1", out: "tool:0" }] })).toThrow('recipe rock:1 + nope:1: unknown item "nope:1"');
     expect(broken({ recipes: [{ a: "rock:1", b: "rock:1", out: "tool:0" }] })).toThrow(/same items/);
+    expect(broken({ foundation: { name: msg("Floor"), item: "rock:0" } })).toThrow(/foundation: "rock:0" must be level 1 or higher/);
     expect(
       broken({
         recipes: [
