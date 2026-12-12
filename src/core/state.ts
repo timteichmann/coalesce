@@ -39,6 +39,8 @@ export interface SavedMachine {
   /** The item key a cart carries, and how many tiles off its trip's end is; left out when it carries nothing / is home. */
   load?: string;
   dist?: number;
+  /** The edge tile of the container it last put its output into (see Machine.last); left out when none. */
+  last?: number;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
 }
@@ -138,11 +140,12 @@ export function parseState(raw: unknown): GameState | null {
     if (!isRecord(m) || typeof m["kind"] !== "string") continue;
     const progress = typeof m["progress"] === "number" && Number.isInteger(m["progress"]) && m["progress"] >= -1 ? m["progress"] : -1;
     const merge = typeof m["merge"] === "string" ? m["merge"] : "";
-    const cart: Partial<SavedMachine> = {};
-    if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) cart.dir = m["dir"];
-    if (typeof m["load"] === "string" && m["load"]) cart.load = m["load"];
-    if (count(m["dist"]) > 0) cart.dist = count(m["dist"]);
-    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...cart, ...locked(m) });
+    const optional: Partial<SavedMachine> = {};
+    if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) optional.dir = m["dir"];
+    if (typeof m["load"] === "string" && m["load"]) optional.load = m["load"];
+    if (count(m["dist"]) > 0) optional.dist = count(m["dist"]);
+    if (typeof m["last"] === "number" && Number.isInteger(m["last"]) && m["last"] >= 0) optional.last = m["last"];
+    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...optional, ...locked(m) });
   }
   const containers: SavedContainer[] = [];
   for (const c of list(raw["containers"])) {

@@ -1364,6 +1364,35 @@ describe("containers", () => {
     expect(run(w, 1).some((e) => e.kind === "made")).toBe(true);
   });
 
+  it("next to a machine are filled one at a time: the one it last put into, else the first with room, the row below first", () => {
+    const made = (w: World) => {
+      for (;;) {
+        const e = step(w).find((e) => e.kind === "made");
+        if (e) return e;
+      }
+    };
+    // Two new containers: the one below first.
+    const w = setup([-3, 2]);
+    buildContainer(w, box, at(-4, 3));
+    expect(made(w)).toMatchObject({ container: 1, to: at(-4, 3) });
+    // Started on the right, it stays there after one is added below, until full.
+    const v = setup([-3, 2]);
+    expect(made(v)).toMatchObject({ to: at(-3, 2) });
+    buildContainer(v, box, at(-4, 3));
+    expect(made(v)).toMatchObject({ to: at(-3, 2) });
+    expect(made(v)).toMatchObject({ to: at(-4, 3) });
+    // Emptying the first doesn't draw it back while the one below has room.
+    tap(v, at(-3, 2));
+    tap(v, at(-3, 2));
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(v.toSave())));
+    expect(again.machines[0]!.last).toBe(0);
+    expect(made(again)).toMatchObject({ to: at(-4, 3) });
+    expect(made(again)).toMatchObject({ to: at(-3, 2) });
+    // Moved, it starts afresh: the one below first.
+    v.moveMachine(0, mid - 1, mid + 2);
+    expect(v.machines[0]!.last).toBe(-1);
+  });
+
   it("holding something else are passed over: output goes onto the ground", () => {
     const w = withItems([[0, 0, "wood:0"]]);
     w.currencies[0] = 1000;

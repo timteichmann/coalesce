@@ -76,6 +76,8 @@ export interface Machine {
   load: number;
   /** How many tiles ahead a cart's trip ends (its progress counts ticks there and back); 0 while it is home. */
   dist: number;
+  /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1. */
+  last: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
 }
@@ -259,6 +261,7 @@ export class World {
         machine.progress = machine.dist > 0 ? Math.min(m.progress, 2 * machine.dist * w.workTicks[kind]!) : -1;
         if (machine.progress < 0) machine.dist = 0;
       }
+      machine.last = m.last !== undefined && m.last < 4 * k.size ? m.last : -1;
       machine.locked = m.locked === true;
     }
     for (const c of s.containers) {
@@ -321,6 +324,7 @@ export class World {
         ...(m.dir ? { dir: m.dir } : {}),
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
         ...(m.dist > 0 ? { dist: m.dist } : {}),
+        ...(m.last >= 0 ? { last: m.last } : {}),
         ...locked(m),
       })),
       containers: this.containers.map((c) => ({
@@ -526,6 +530,7 @@ export class World {
       dir: 0,
       load: -1,
       dist: 0,
+      last: -1,
       locked: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);
@@ -551,6 +556,8 @@ export class World {
     this.cover(index, 0);
     m.x = x;
     m.y = y;
+    // Somewhere else, it starts afresh with the containers there.
+    m.last = -1;
     this.cover(index, -MACHINE_BASE - index - 1);
   }
 

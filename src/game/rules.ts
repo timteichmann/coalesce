@@ -1144,8 +1144,10 @@ function work(w: World, index: number): GameEvent | null {
   m.progress = m.extra ? ticks : -1;
   const found = w.discover(m.output);
   if (out.into >= 0) put(w, out.into, room(w, out.into, m.output), m.output);
-  else if (out.container >= 0) store(w, out.container, m.output);
-  else w.setItem(out.at.x, out.at.y, m.output);
+  else if (out.container >= 0) {
+    store(w, out.container, m.output);
+    m.last = out.slot;
+  } else w.setItem(out.at.x, out.at.y, m.output);
   return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found };
 }
 
@@ -1346,17 +1348,23 @@ function edgeTile(m: At, size: number, i: number): At {
  * Where a machine's output goes, straight next to its footprint (see
  * edgeTile): straight into a machine there that uses it and has room, so
  * machines placed side by side work as a chain. Else into a container
- * there that holds its output or is empty, the first with room. Such a
+ * there that holds its output or is empty: the one it last put into while
+ * that has room, else the first with room (the row below first). Such a
  * container claims the output: when all of them are full the machine
  * waits rather than drop it on the ground. With no such container, onto
- * the first free tile.
+ * the first free tile. `slot` is the edge tile used (see Machine.last).
  */
-function outputTarget(w: World, index: number, size: number): { at: At; into: number; container: number } | null {
+function outputTarget(w: World, index: number, size: number): { at: At; into: number; container: number; slot: number } | null {
   const m = w.machines[index]!;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
     const next = w.machineAt(t.x, t.y);
-    if (next >= 0 && next !== index && room(w, next, m.output) >= 0) return { at: t, into: next, container: -1 };
+    if (next >= 0 && next !== index && room(w, next, m.output) >= 0) return { at: t, into: next, container: -1, slot: i };
+  }
+  if (m.last >= 0) {
+    const t = edgeTile(m, size, m.last);
+    const box = w.containerAt(t.x, t.y);
+    if (box >= 0 && accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: m.last };
   }
   let claimed = false;
   for (let i = 0; i < 4 * size; i++) {
@@ -1366,12 +1374,12 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
     const c = w.containers[box]!;
     if (c.count > 0 && c.item !== m.output) continue;
     claimed = true;
-    if (accepts(w, box, m.output)) return { at: t, into: -1, container: box };
+    if (accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: i };
   }
   if (claimed) return null;
   for (let i = 0; i < 4 * size; i++) {
     const t = edgeTile(m, size, i);
-    if (w.free(t.x, t.y)) return { at: t, into: -1, container: -1 };
+    if (w.free(t.x, t.y)) return { at: t, into: -1, container: -1, slot: i };
   }
   return null;
 }
