@@ -104,7 +104,7 @@ import {
   type GameEvent,
   type MachineStatus,
 } from "../game/rules.ts";
-import { MAP, PLOT, START, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { MAP, PLOT, PLOTS, START, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { experiments } from "../engine/experiments.ts";
 import { WorldLayer } from "../engine/layer.ts";
 import { colour } from "../engine/palette.ts";
@@ -228,6 +228,8 @@ const LAYING_H = 8 + 2 * LINE;
 const EDGE = 24;
 /** How far two fingers must spread (or close) beyond the input's dead zone for a pinch to step one zoom level. */
 const PINCH_STEP = 1.2;
+/** At most this share of the screen, across and down, shows the solid mist past the open land. */
+const OVERHANG = 0.25;
 
 /** Width of the bar under a machine of `size` tiles on the map, in world pixels. */
 function machineBar(size: number): number {
@@ -351,7 +353,8 @@ export class GameScene implements Scene {
       // Plain wild grass, where a chunk shows before anything of it is baked.
       placeholder: colour(":"),
     });
-    this.cam.setBounds({ x: 0, y: 0, w: MAP * TILE, h: MAP * TILE });
+    this.cam.overhang = OVERHANG;
+    this.openLand();
     this.cam.x = (MAP / 2) * TILE;
     this.cam.y = (MAP / 2) * TILE;
     this.cam.minZoom = ZOOM_LEVELS[0]!;
@@ -558,6 +561,7 @@ export class GameScene implements Scene {
       const id = this.world.cat.eras[ec.to]!.id;
       this.terrain.fogKey = eraStyle(id).fog;
       this.terrain.update();
+      this.openLand();
       this.ground.invalidateAll();
       this.groundVersion++;
       audio.setTheme(eraTheme(id));
@@ -1328,6 +1332,14 @@ export class GameScene implements Scene {
   /** The name of a new find floats up from its tile; a merge that was only a new recipe says so. */
   private foundLabel(at: At, item: number, newItem = true): void {
     this.fx.label(at, newItem ? t("New: {item}", { item: tr(this.world.cat.name[item]!) }) : t("New recipe"));
+  }
+
+  /** Keeps the view on the land open in this era (owned or for sale), the rest being solid mist. */
+  private openLand(): void {
+    const rings = Math.min(this.world.era + 1, (PLOTS - START) / 2);
+    const at = ((PLOTS - START) / 2 - rings) * PLOT * TILE;
+    const size = (START + 2 * rings) * PLOT * TILE;
+    this.cam.setBounds({ x: at, y: at, w: size, h: size });
   }
 
   /** Repaints the ground around a bought plot: mist and edges change beyond it too. */

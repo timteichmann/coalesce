@@ -10,6 +10,7 @@ import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
 import { sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
+import type { Camera } from "../engine/camera.ts";
 import { GameScene } from "./scene.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
@@ -197,6 +198,11 @@ describe("the info panel", () => {
 
     it("slides the camera to bring a selection out from under it", () => {
       const s = setup(() => 0, true);
+      // All the land open, as in the last era, so the camera may slide anywhere on the map.
+      const era = s.world.era;
+      s.world.era = 99;
+      (s.scene as unknown as { openLand(): void }).openLand();
+      s.world.era = era;
       // The leftmost whole tile on screen: the column will cover it.
       let tx = 0;
       while (cam(s.scene).toScreenX(tx * 16) < 0) tx++;
@@ -1100,6 +1106,27 @@ describe("zoom", () => {
   beforeAll(() => installFakeCanvas());
 
   type Cam = { zoom: number; x: number; viewW: number };
+
+  it("keeps at most a quarter of the screen past the open land when panning", () => {
+    const { scene, world } = setup();
+    const cam = (scene as unknown as { cam: Camera }).cam;
+    cam.zoomTo(11, cam.viewW / 2, cam.viewH / 2);
+    // The start land (tiles 26 to 33) and a 2-tile ring per era open so far.
+    const rings = world.era + 1;
+    const open = { from: (26 - 2 * rings) * 16, to: (34 + 2 * rings) * 16 };
+    cam.pan(1e6, 1e6);
+    const v = cam.visible();
+    expect(v.x).toBeCloseTo(open.from - v.w / 4);
+    expect(v.y).toBeCloseTo(open.from - v.h / 4);
+    cam.pan(-1e6, -1e6);
+    const u = cam.visible();
+    expect(u.x + u.w).toBeCloseTo(open.to + u.w / 4);
+    // Zoomed out past half a screen of open land, it stays in the middle.
+    cam.zoomTo(1, cam.viewW / 2, cam.viewH / 2);
+    cam.pan(500, 500);
+    expect(cam.x).toBe(30 * 16);
+    expect(cam.y).toBe(30 * 16);
+  });
 
   it("starts at a whole-number level that fits the start land clear of the screen's edges", () => {
     const { scene, f } = setup();

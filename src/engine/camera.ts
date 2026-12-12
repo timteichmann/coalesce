@@ -5,7 +5,8 @@
 // tile is 16 of them) at a free zoom, measured in device pixels per world
 // pixel. Pinch and wheel zoom about the fingers or the cursor, so the point
 // under them stays put. The view is kept on the map: the camera's centre
-// stays inside the map's bounds, so the map can't be lost off screen.
+// stays inside the map's bounds, so the map can't be lost off screen; with
+// an overhang set, the view itself stays on it but for that share of it.
 
 export interface Bounds {
   readonly x: number;
@@ -29,6 +30,12 @@ export class Camera {
   viewW = 1;
   viewH = 1;
   bounds: Bounds = { x: 0, y: 0, w: 0, h: 0 };
+  /**
+   * When set, the share of the view (per axis) that may show past the
+   * bounds; where the bounds are too small for that, they stay centred.
+   * When null, only the camera's centre is kept inside them.
+   */
+  overhang: number | null = null;
 
   setView(w: number, h: number): void {
     this.viewW = Math.max(1, w);
@@ -105,7 +112,20 @@ export class Camera {
 
   private clamp(): void {
     const b = this.bounds;
-    this.x = Math.max(b.x, Math.min(b.x + b.w, this.x));
-    this.y = Math.max(b.y, Math.min(b.y + b.h, this.y));
+    const o = this.overhang;
+    if (o === null) {
+      this.x = Math.max(b.x, Math.min(b.x + b.w, this.x));
+      this.y = Math.max(b.y, Math.min(b.y + b.h, this.y));
+      return;
+    }
+    this.x = clampSpan(this.x, b.x, b.w, (this.viewW / this.zoom) * (0.5 - o));
+    this.y = clampSpan(this.y, b.y, b.h, (this.viewH / this.zoom) * (0.5 - o));
   }
+}
+
+/** A centre kept at least `inset` inside the span [start, start + size], or the span's middle when it is too small. */
+function clampSpan(c: number, start: number, size: number, inset: number): number {
+  const lo = start + inset;
+  const hi = start + size - inset;
+  return lo > hi ? start + size / 2 : Math.max(lo, Math.min(hi, c));
 }

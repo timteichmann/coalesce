@@ -59,4 +59,22 @@ describe("Camera", () => {
     const c = camera();
     expect(c.visible()).toEqual({ x: 35, y: -90, w: 250, h: 500 });
   });
+
+  it("with an overhang, shows at most that share of the view past the bounds", () => {
+    const cam = new Camera();
+    cam.setView(400, 800);
+    cam.zoom = 2; // 200 × 400 world pixels visible
+    cam.overhang = 0.25;
+    cam.setBounds({ x: 0, y: 0, w: 1000, h: 1000 });
+    cam.pan(1e6, 1e6); // drag far right and down: the view goes up and left
+    expect(cam.visible().x).toBe(-50);
+    expect(cam.visible().y).toBe(-100);
+    cam.pan(-1e6, -1e6);
+    expect(cam.visible().x + cam.visible().w).toBe(1050);
+    expect(cam.visible().y + cam.visible().h).toBe(1100);
+    // Bounds narrower than half the view: held in the middle.
+    cam.setBounds({ x: 0, y: 0, w: 60, h: 1000 });
+    cam.pan(300, 0);
+    expect(cam.x).toBe(30);
+  });
 });
