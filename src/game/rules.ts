@@ -313,7 +313,7 @@ export function tap(w: World, at: At): GameEvent {
   if (index < 0) return NONE;
   const s = w.spawners[index]!;
   if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
-  const to = outlet(w, at, 1);
+  const to = spawnerOutlet(w, at);
   if (!to) return refused(at, { why: "full" });
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
@@ -1164,7 +1164,7 @@ function pull(w: World, index: number): GameEvent | null {
     put(w, index, slot, item);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
   }
-  const spill = outlet(w, t, 1);
+  const spill = spawnerOutlet(w, t);
   if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
   w.setItem(spill.x, spill.y, item);
   return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
@@ -1196,9 +1196,9 @@ function pullSource(w: World, index: number): { readonly from: "item" | "contain
 
 /**
  * Where the next thing coming out of a structure (top-left `corner`,
- * `size` tiles square) lands, the same for everything that comes out: an
- * item tapped from a spawner or container, a spawner's drop a machine
- * can't use, what a workbench held when it is set anew, and what a sold
+ * `size` tiles square) lands, the same for everything that comes out
+ * except a spawner's drops (see spawnerOutlet): an item tapped from a
+ * container, what a workbench held when it is set anew, and what a sold
  * structure gives back. First the tiles of its own footprint if it has
  * just left them (`own`), then the free tiles straight next to it (see
  * edgeTile: the row below, in front of it, first), then the nearest free
@@ -1217,6 +1217,22 @@ export function outlet(w: World, corner: At, size: number, own = false): At | nu
     if (w.free(t.x, t.y)) return t;
   }
   return nearestFree(w, corner);
+}
+
+/** The 8 tiles around a spawner in the order its drops take them: straight neighbours (as edgeTile), then the corners. */
+const AROUND: readonly (readonly [number, number])[] = [[0, 1], [1, 0], [-1, 0], [0, -1], [-1, 1], [1, 1], [-1, -1], [1, -1]];
+
+/**
+ * Where a spawner on `at` drops its next item, tapped or spilled beside a
+ * machine: only the 8 tiles touching it, straight neighbours first, so a
+ * spawner never scatters items across the land. Null when all are taken.
+ */
+export function spawnerOutlet(w: World, at: At): At | null {
+  for (const [dx, dy] of AROUND) {
+    const t = { x: at.x + dx, y: at.y + dy };
+    if (w.free(t.x, t.y)) return t;
+  }
+  return null;
 }
 
 /** Offsets around a tile, nearest first; ties in reading order. */

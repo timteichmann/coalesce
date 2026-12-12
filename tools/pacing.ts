@@ -16,7 +16,8 @@
 //   4. buy a useful machine it can afford, one of each kind,
 //   5. sell useless items when the board gets crowded or to save up for
 //      a machine, and buy land when crowded,
-//   6. tap a useful spawner, taking turns,
+//   6. tap a useful spawner, taking turns, or carry an item away from one
+//      that has no free tile around it left (it drops only beside itself),
 //   7. otherwise wait for a refill or a machine.
 // "Useful" means on the way to the goal, or to a spawner that makes
 // something useful (see usefulItems). A machine is useful when it makes
@@ -37,7 +38,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotPrice, sell, setBench, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
+import { build, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, itemsHeld, machinePrice, machineUnlocked, plotPrice, sell, setBench, spawnerCost, spawnerOutlet, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -247,6 +248,13 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       }
     }
     const s = nextSpawner(w, usefulSpawner, lastTap);
+    // A spawner boxed in that has waited longer than the one to tap gets room first.
+    const room = board.free > 0 ? makeRoom(w, usefulSpawner, lastTap, s < 0 ? Infinity : (lastTap[s] ?? -1)) : null;
+    if (room) {
+      spend(opts.pace.merge);
+      drag(w, room.from, room.to);
+      continue;
+    }
     if (s >= 0 && board.free > 0) {
       spend(opts.pace.tap);
       lastTap[s] = ticks;
@@ -365,10 +373,37 @@ function nextSpawner(w: World, usefulSpawner: boolean[], lastTap: number[]): num
   let best = -1;
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i]!;
-    if (!usefulSpawner[s.kind] || s.stock <= 0) continue;
+    if (!usefulSpawner[s.kind] || s.stock <= 0 || !spawnerOutlet(w, s)) continue;
     if (best < 0 || (lastTap[i] ?? -1) < (lastTap[best] ?? -1)) best = i;
   }
   return best;
+}
+
+/**
+ * A useful spawner with stock but every tile around it taken, last tapped
+ * before `before` (so it isn't skipped for one that can drop): one item
+ * beside it carried to the nearest free tile touching no spawner, so it can
+ * drop again; null when there is none or nowhere to carry it.
+ */
+function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before: number): { from: At; to: At } | null {
+  for (let i = 0; i < w.spawners.length; i++) {
+    const s = w.spawners[i]!;
+    if (!usefulSpawner[s.kind] || s.stock <= 0 || spawnerOutlet(w, s) || (lastTap[i] ?? -1) >= before) continue;
+    let from: At | null = null;
+    for (let dy = -1; dy <= 1 && !from; dy++) for (let dx = -1; dx <= 1 && !from; dx++) if (w.itemAt(s.x + dx, s.y + dy) >= 0) from = { x: s.x + dx, y: s.y + dy };
+    if (!from) continue;
+    let to: At | null = null;
+    let best = Infinity;
+    for (let y = 0; y < MAP; y++) {
+      for (let x = 0; x < MAP; x++) {
+        if (!w.free(x, y) || w.spawners.some((o) => Math.max(Math.abs(x - o.x), Math.abs(y - o.y)) < 2)) continue;
+        const d = (x - s.x) ** 2 + (y - s.y) ** 2;
+        if (d < best) [to, best] = [{ x, y }, d];
+      }
+    }
+    if (to) return { from, to };
+  }
+  return null;
 }
 
 /** An item on the board that a useful machine has room for, and the machine to carry it to. */

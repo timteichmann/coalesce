@@ -336,14 +336,29 @@ describe("research", () => {
 });
 
 describe("spawners", () => {
-  it("drop items straight beside them until their stock runs out, the tile below first", () => {
+  it("drop items beside them until their stock runs out, the tile below first", () => {
     const w = world();
     const events = Array.from({ length: 5 }, () => tap(w, at(-1, -1)));
     expect(events.slice(0, 4).every((e) => e.kind === "spawn")).toBe(true);
     expect(events[4]).toMatchObject({ kind: "refused", reason: { why: "empty", refills: true } });
-    // The four tiles straight beside it, as for everything that comes out (see outlet): below, right, left, up.
+    // The four tiles straight beside it first: below, right, left, up.
     const spots = events.slice(0, 4).map((e) => (e.kind === "spawn" ? [e.to.x - mid, e.to.y - mid] : null));
     expect(spots).toEqual([[-1, 0], [0, -1], [-2, -1], [-1, -2]]);
+  });
+
+  it("drop only onto the 8 tiles touching them, corners after the straight ones", () => {
+    const w = world();
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]] as const) w.setItem(mid - 1 + dx, mid - 1 + dy, id("wood:3"));
+    const corners: [number, number][] = [];
+    for (let i = 0; i < 4; i++) {
+      const e = tap(w, at(-1, -1));
+      if (e.kind === "spawn") corners.push([e.to.x - mid, e.to.y - mid]);
+    }
+    expect(corners).toEqual([[-2, 0], [0, 0], [-2, -2], [0, -2]]);
+    // All 8 taken: nothing comes out, though there is free land further away.
+    w.spawners[0]!.stock = 1;
+    expect(tap(w, at(-1, -1))).toMatchObject({ kind: "refused", reason: { why: "full" } });
+    expect(nearestFree(w, at(-1, -1))).not.toBeNull();
   });
 
   it("pick items by weight, reproducibly from the seed", () => {
@@ -809,7 +824,7 @@ describe("workbenches", () => {
     expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
   });
 
-  it("spill what they can't use from a spawner further out when the tiles beside it are taken", () => {
+  it("spill what they can't use from a spawner onto its corners when the tiles straight beside it are taken, never further", () => {
     const w = world();
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
@@ -817,13 +832,14 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     // Every tile straight beside the pile but the bench taken.
     for (const t of reach(w, at(-1, -1))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
-    const spilled = run(w, ticks(20)).filter((e) => e.kind === "pulled" && e.machine < 0);
-    expect(spilled.length).toBeGreaterThan(0);
-    for (const e of spilled) {
+    const spilled = run(w, ticks(60)).filter((e) => e.kind === "pulled" && e.machine < 0);
+    const landed = spilled.filter((e) => e.kind === "pulled" && (e.to.x !== e.from.x || e.to.y !== e.from.y));
+    expect(landed.length).toBeGreaterThan(0);
+    for (const e of landed) {
       if (e.kind !== "pulled") continue;
-      expect(e.to).not.toEqual(e.from);
-      expect(w.itemAt(e.to.x, e.to.y)).toBe(e.item);
+      expect([Math.abs(e.to.x - e.from.x), Math.abs(e.to.y - e.from.y)]).toEqual([1, 1]);
     }
+    expect(landed.length).toBeLessThanOrEqual(4);
   });
 
   it("throw away what they can't use from a spawner only when there is no room at all, and keep working", () => {
