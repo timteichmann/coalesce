@@ -67,6 +67,8 @@ export interface ContainerKind {
   readonly era: number;
   readonly price: number;
   readonly capacity: number;
+  /** Side of its square footprint in tiles. */
+  readonly size: number;
   readonly upgrades: number;
   readonly upgradePrice: number;
   /** Items it costs besides its price, from the second one on. */
@@ -348,6 +350,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (containerIds.has(c.id) || machineIds.has(c.id)) throw new Error(`${where} defined twice`);
       if (!Number.isInteger(c.capacity) || c.capacity < 1) throw new Error(`${where}: capacity must be ≥ 1`);
       if (!Number.isInteger(c.upgrades) || c.upgrades < 0) throw new Error(`${where}: upgrades must be ≥ 0`);
+      const size = c.size ?? 1;
+      if (!Number.isInteger(size) || size < 1) throw new Error(`${where}: size must be ≥ 1`);
       if (!(c.price >= 0) || !(c.upgradePrice >= 0)) throw new Error(`${where}: prices must be ≥ 0`);
       containerIds.set(c.id, containers.length);
       if (c.upgradeItems && c.upgradeItems.length !== c.upgrades) throw new Error(`${where}: one upgradeItems list per upgrade`);
@@ -357,6 +361,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         era: ei,
         price: c.price,
         capacity: c.capacity,
+        size,
         upgrades: c.upgrades,
         upgradePrice: c.upgradePrice,
         items: costs(c.items, where),

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, plotItems, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus } from "./world.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1293,6 +1293,28 @@ describe("containers", () => {
     expect(w.containerAt(mid + 2, mid + 2)).toBe(0);
     expect(w.containers[0]!.count).toBe(1);
     expect(w.cell(mid, mid)).toBe(0);
+  });
+
+  it("may be bigger than a tile: the whole footprint is the container", () => {
+    const big = compile(TEST_ERAS.map((e) => ({ ...e, containers: e.containers?.map((c) => ({ ...c, size: 2 })) })));
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    w.setItem(mid + 3, mid, big.itemId("rock:0")!);
+    const kind = big.containerId("box")!;
+    expect(buyNear(w, { type: "container", kind }, { x: mid + 1, y: mid + 1 })).toMatchObject({ kind: "placed", at: at(0, 0) });
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) expect(w.containerAt(mid + dx, mid + dy)).toBe(0);
+    expect(w.structure(mid + 1, mid + 1)).toMatchObject({ type: "container", size: 2, x: mid, y: mid });
+    expect(drag(w, at(3, 0), at(1, 1))).toMatchObject({ kind: "stored" });
+    // A tap anywhere on it gives out onto the tiles touching its footprint, the row below first.
+    expect(tap(w, at(1, 0))).toMatchObject({ kind: "taken", to: at(0, 2) });
+    expect(canPlaceContainer(w, kind, at(1, 1))).toBe(false);
+    expect(drag(w, at(0, 0), at(2, 2)).kind).toBe("move");
+    expect(w.cell(mid, mid)).toBe(0);
+    expect(w.containerAt(mid + 3, mid + 3)).toBe(0);
+    const again = World.fromSave(big, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.containerAt(mid + 3, mid + 3)).toBe(0);
+    expect(sellAt(again, at(2, 2)).kind).toBe("dismantled");
+    expect(again.containerAt(mid + 3, mid + 3)).toBe(-1);
   });
 
   it("sell all they hold at once", () => {

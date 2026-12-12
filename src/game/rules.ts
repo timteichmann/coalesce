@@ -361,8 +361,9 @@ export function tappable(w: World, at: At): boolean {
 export function tap(w: World, at: At): GameEvent {
   const box = w.containerAt(at.x, at.y);
   if (box >= 0) {
-    if (w.containers[box]!.count <= 0) return refused(at, { why: "empty", refills: false });
-    const to = outlet(w, at, 1);
+    const c = w.containers[box]!;
+    if (c.count <= 0) return refused(at, { why: "empty", refills: false });
+    const to = outlet(w, c, w.cat.containers[c.kind]!.size);
     if (!to) return refused(at, { why: "full" });
     const item = unstore(w, box);
     w.setItem(to.x, to.y, item);
@@ -747,7 +748,7 @@ export function containerCost(w: World, kind: number): Cost {
 }
 
 export function canPlaceContainer(w: World, kind: number, at: At): boolean {
-  return containerUnlocked(w, kind) && w.free(at.x, at.y);
+  return containerUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.containers[kind]!.size);
 }
 
 /** The player buys a container and places it on a free tile. */
@@ -1386,7 +1387,7 @@ export function buyNear(w: World, b: Buyable, near: { x: number; y: number }): G
   if (b.type === "spawner" && spawnerPlaced(w, b.kind)) return refused(null, { why: "one" });
   const no = unpaid(w, buyableCost(w, b));
   if (no) return no;
-  const size = b.type === "machine" ? w.cat.machines[b.kind]!.size : 1;
+  const size = b.type === "machine" ? w.cat.machines[b.kind]!.size : b.type === "container" ? w.cat.containers[b.kind]!.size : 1;
   const spot = freeSpot(w, size, near);
   if (!spot) return refused(null, { why: "noRoom", size });
   if (b.type === "spawner") return buildSpawner(w, b.kind, spot);

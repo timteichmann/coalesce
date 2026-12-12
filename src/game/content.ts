@@ -152,6 +152,8 @@ export interface ContainerDef {
   readonly price: number;
   /** Items held before any upgrade. */
   readonly capacity: number;
+  /** Side of its square footprint in tiles; 1 by default. */
+  readonly size?: number;
   /** How many times it can be upgraded. */
   readonly upgrades: number;
   /** Price of the first upgrade; each further one costs twice the last. */

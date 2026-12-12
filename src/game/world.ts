@@ -248,8 +248,9 @@ export class World {
     }
     for (const c of s.containers) {
       const kind = cat.containerId(c.kind);
-      if (kind === undefined || !w.free(c.x, c.y)) continue;
+      if (kind === undefined) continue;
       const k = cat.containers[kind]!;
+      if (!w.fits(c.x, c.y, k.size)) continue;
       const index = w.addContainer(kind, c.x, c.y);
       const box = w.containers[index]!;
       box.level = Math.min(c.level, k.upgrades);
@@ -391,7 +392,8 @@ export class World {
     }
     const b = this.containerAt(x, y);
     const thing = this.containers[b]!;
-    return { type: "container", thing, index: b, x: thing.x, y: thing.y, size: 1, key: cat.containers[thing.kind]!.key };
+    const k = cat.containers[thing.kind]!;
+    return { type: "container", thing, index: b, x: thing.x, y: thing.y, size: k.size, key: k.key };
   }
 
   /** The spawner, machine or container object covering a tile, or null for an item or empty ground. */
@@ -446,27 +448,29 @@ export class World {
   addContainer(kind: number, x: number, y: number): number {
     const index = this.containers.length;
     this.containers.push({ kind, x, y, item: -1, count: 0, level: 0, locked: false });
-    this.cells[y * MAP + x] = -CONTAINER_BASE - index - 1;
+    this.coverBox(index, -CONTAINER_BASE - index - 1);
     return index;
   }
 
   /** Takes a container off the map; the ones after it move down an index. */
   removeContainer(index: number): void {
-    const c = this.containers[index]!;
-    this.cells[c.y * MAP + c.x] = 0;
+    this.coverBox(index, 0);
     this.containers.splice(index, 1);
-    for (let i = index; i < this.containers.length; i++) {
-      const o = this.containers[i]!;
-      this.cells[o.y * MAP + o.x] = -CONTAINER_BASE - i - 1;
-    }
+    for (let i = index; i < this.containers.length; i++) this.coverBox(i, -CONTAINER_BASE - i - 1);
   }
 
   moveContainer(index: number, x: number, y: number): void {
     const c = this.containers[index]!;
-    this.cells[c.y * MAP + c.x] = 0;
+    this.coverBox(index, 0);
     c.x = x;
     c.y = y;
-    this.cells[y * MAP + x] = -CONTAINER_BASE - index - 1;
+    this.coverBox(index, -CONTAINER_BASE - index - 1);
+  }
+
+  private coverBox(index: number, cell: Cell): void {
+    const c = this.containers[index]!;
+    const size = this.cat.containers[c.kind]!.size;
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) this.cells[(c.y + dy) * MAP + c.x + dx] = cell;
   }
 
   /**

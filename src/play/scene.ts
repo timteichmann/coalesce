@@ -1616,14 +1616,19 @@ export class GameScene implements Scene {
   private drawContainer(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
     const w = this.world;
     const c = w.containers[index]!;
+    const size = w.cat.containers[c.kind]!.size;
+    const span = size * TILE;
     const x = tx * TILE;
     const y = ty * TILE;
     p.sprite(containerSprite(w.cat, c.kind), x, y, "normal", 1, scale);
-    // What it holds peeks out of its mouth.
-    if (c.count > 0) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
+    // What it holds peeks out of a jar's mouth, or hangs as a sign over a bigger store's door.
+    if (c.count > 0) {
+      if (size === 1) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
+      else this.drawIcon(p, c.item, x + span / 2 - TILE * 0.4, y + 1, scale * 0.8);
+    }
     const fill = c.count / w.capacity(index);
-    this.drawBar(p, x + 2, y + 15, 12, 12 * fill, gauge(fill, "stuck"));
-    if (c.locked) this.drawPadlock(p, tx, ty, 1);
+    this.drawBar(p, x + 2, y + span - 1, span - 4, (span - 4) * fill, gauge(fill, "stuck"));
+    if (c.locked) this.drawPadlock(p, tx, ty, size);
   }
 
   private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
