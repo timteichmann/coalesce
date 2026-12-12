@@ -12,7 +12,8 @@
 // dragging the ground moves the map) and locked mode (padlock: one finger
 // never moves the map, so presses can't slip into panning). Two fingers
 // and the mouse wheel zoom (and pan) in both modes.
-// A lifted item floats above the finger and lands where it is drawn; while
+// A lifted item sits centred under the finger (or mouse) and lands where it
+// is drawn, the tile under the pointer; while
 // it is held, a faint grid shows the tiles and the tile it would land on
 // lights up, brighter when the drop would merge.
 // Dragging anything (an item, spawner, machine or container) onto the sell
@@ -110,8 +111,6 @@ const LONG_PRESS = 0.4;
 const GRAB_SLOP = 28;
 /** The most world pixels a drag may start beside its target, so the middle of an empty tile always pans. */
 const GRAB_MAX = 4;
-/** World pixels the centre of a lifted item floats above the finger. */
-const LIFT = 10;
 /** Size of a lifted item. */
 const HELD_SCALE = 1.15;
 /** Seconds a lifted thing takes to slide back home from a drop that can't be. */
@@ -510,9 +509,9 @@ export class GameScene implements Scene {
     return { x: Math.floor(this.cam.toWorldX(p.dx) / TILE), y: Math.floor(this.cam.toWorldY(p.dy) / TILE) };
   }
 
-  /** World point at the centre of a lifted item: above the finger, so it stays visible. */
+  /** World point at the centre of a lifted item: right under the finger or mouse. */
   private heldCentre(p: PointerAt): { x: number; y: number } {
-    return { x: this.cam.toWorldX(p.dx), y: this.cam.toWorldY(p.dy) - LIFT };
+    return { x: this.cam.toWorldX(p.dx), y: this.cam.toWorldY(p.dy) };
   }
 
   /** The tile a lifted item would land on: the one under its centre. */
@@ -1183,7 +1182,7 @@ export class GameScene implements Scene {
     }
     for (const sp of this.fx.sparks) p.rect(sp.x - 0.75, sp.y - 0.75, 1.5, 1.5, sp.key, Math.min(1, sp.life * 4));
 
-    // The held item follows the finger, lifted.
+    // The held item follows the finger, centred under it.
     if (held) {
       const centre = this.heldCentre(held.at);
       // A structure is held by the tile it was picked up at: draw its footprint from there, as it would land.

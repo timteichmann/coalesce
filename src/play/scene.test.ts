@@ -31,7 +31,7 @@ function setup(clock: () => number = () => 0, landscape = false): { scene: GameS
   };
   const at = (x: number, y: number): PointerAt => ({ x, y, dx: x * f.scale, dy: y * f.scale });
   const cam = (scene as unknown as { cam: { toScreenX(x: number): number; toScreenY(y: number): number } }).cam;
-  // A pointer on a tile's centre; for a drag, `lift` world pixels below, so the lifted thing lands on it.
+  // A pointer on a tile's centre, or `lift` world pixels below it.
   const tile = (tx: number, ty: number, lift = 0): PointerAt => {
     const dx = cam.toScreenX(tx * 16 + 8);
     const dy = cam.toScreenY(ty * 16 + 8 + lift);
@@ -456,8 +456,8 @@ describe("locking a structure", () => {
     expect(s.world.lockedAt(64, 62)).toBe(false);
     s.draw();
     s.scene.pointerDown(s.tile(64, 62));
-    s.scene.pointerMove(s.tile(66, 62, 10));
-    s.scene.pointerUp(s.tile(66, 62, 10));
+    s.scene.pointerMove(s.tile(66, 62));
+    s.scene.pointerUp(s.tile(66, 62));
     expect(s.world.spawnerAt(66, 62)).toBeGreaterThanOrEqual(0);
   });
 });
@@ -554,8 +554,8 @@ describe("a drag that starts just beside something", () => {
     const s = withItem();
     // 2 world pixels into the empty tile right of the item.
     s.scene.pointerDown(s.point((s.x + 1) * 16 + 2, s.y * 16 + 8));
-    s.scene.pointerMove(s.tile(s.x + 2, s.y, 10));
-    s.scene.pointerUp(s.tile(s.x + 2, s.y, 10));
+    s.scene.pointerMove(s.tile(s.x + 2, s.y));
+    s.scene.pointerUp(s.tile(s.x + 2, s.y));
     expect(s.world.itemAt(s.x, s.y)).toBe(-1);
     expect(s.world.itemAt(s.x + 2, s.y)).toBe(0);
   });
@@ -604,9 +604,9 @@ describe("a lifted machine", () => {
     };
     // Picked up by its bottom-right tile, dropped one footprint plus a tile to the right.
     s.scene.pointerDown(s.tile(x + 1, y + 1));
-    s.scene.pointerMove(s.tile(x + 4, y + 1, 10));
+    s.scene.pointerMove(s.tile(x + 4, y + 1));
     s.draw();
-    s.scene.pointerUp(s.tile(x + 4, y + 1, 10));
+    s.scene.pointerUp(s.tile(x + 4, y + 1));
     const m = w.machines[w.machineAt(x + 3, y)]!;
     expect([m.x, m.y]).toEqual([x + 3, y]);
     expect(drawn.length).toBeGreaterThan(0);
@@ -636,8 +636,8 @@ describe("a selection", () => {
     s.scene.pointerUp(s.tile(x, y));
     expect(selected(s.scene)).toEqual({ x, y });
     s.scene.pointerDown(s.tile(x + 1, y + 1));
-    s.scene.pointerMove(s.tile(x + 4, y + 1, 10));
-    s.scene.pointerUp(s.tile(x + 4, y + 1, 10));
+    s.scene.pointerMove(s.tile(x + 4, y + 1));
+    s.scene.pointerUp(s.tile(x + 4, y + 1));
     expect(w.machines[camp]!.x).toBe(x + 3);
     expect(selected(s.scene)).toEqual({ x: x + 3, y });
   });
@@ -653,8 +653,8 @@ describe("a selection", () => {
     s.scene.pointerUp(s.tile(64, 62));
     expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
     s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(61, 66, 10));
-    s.scene.pointerUp(s.tile(61, 66, 10));
+    s.scene.pointerMove(s.tile(61, 66));
+    s.scene.pointerUp(s.tile(61, 66));
     expect(w.itemAt(61, 66)).toBe(1);
     expect(selected(s.scene)).toEqual({ x: 64, y: 62 });
   });
@@ -788,8 +788,8 @@ describe("an item dropped into something", () => {
     w.addContainer(0, 64, 62);
     s.draw();
     s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(64, 62, 10));
-    s.scene.pointerUp(s.tile(64, 62, 10));
+    s.scene.pointerMove(s.tile(64, 62));
+    s.scene.pointerUp(s.tile(64, 62));
     expect(w.containers[0]!.count).toBe(1);
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
@@ -806,8 +806,8 @@ describe("an item dropped into something", () => {
     w.setItem(60, 66, input);
     s.draw();
     s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(65, 63, 10));
-    s.scene.pointerUp(s.tile(65, 63, 10));
+    s.scene.pointerMove(s.tile(65, 63));
+    s.scene.pointerUp(s.tile(65, 63));
     expect(w.machines[m]!.buffer[0]).toBe(1);
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
@@ -894,8 +894,8 @@ describe("a drop that can't be", () => {
     expect(w.owned(far.x, far.y)).toBe(false);
     s.draw();
     s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(far.x, far.y, 10));
-    s.scene.pointerUp(s.tile(far.x, far.y, 10));
+    s.scene.pointerMove(s.tile(far.x, far.y));
+    s.scene.pointerUp(s.tile(far.x, far.y));
     expect(w.itemAt(60, 66)).toBe(clay);
     expect(slides(s.scene)).toHaveLength(1);
     const sl = slides(s.scene)[0]!;
@@ -911,8 +911,8 @@ describe("a drop that can't be", () => {
     const size = w.cat.machines[w.machines[m]!.kind]!.size;
     s.draw();
     s.scene.pointerDown(s.tile(65, 63));
-    s.scene.pointerMove(s.tile(65, 30, 10));
-    s.scene.pointerUp(s.tile(65, 30, 10));
+    s.scene.pointerMove(s.tile(65, 30));
+    s.scene.pointerUp(s.tile(65, 30));
     expect(w.machineAt(64, 62)).toBe(m);
     expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 64, y: 62 }, size })]);
   });
@@ -923,9 +923,9 @@ describe("a drop that can't be", () => {
     w.setItem(60, 66, w.cat.itemId("clay:2")!);
     s.draw();
     s.scene.pointerDown(s.tile(60, 66));
-    s.scene.pointerMove(s.tile(62, 66, 10));
-    s.scene.pointerMove(s.tile(60, 66, 10));
-    s.scene.pointerUp(s.tile(60, 66, 10));
+    s.scene.pointerMove(s.tile(62, 66));
+    s.scene.pointerMove(s.tile(60, 66));
+    s.scene.pointerUp(s.tile(60, 66));
     expect(slides(s.scene)).toHaveLength(0);
   });
 });
