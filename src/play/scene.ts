@@ -890,7 +890,10 @@ export class GameScene implements Scene {
       case "swap":
         audio.play(e.kind === "move" ? "drop" : "swap");
         if (e.kind === "swap") {
-          for (const p of e.items) this.fx.slide(this.world.itemAt(p.to.x, p.to.y), p.from, p.to);
+          for (const p of e.items) {
+            const item = this.world.itemAt(p.to.x, p.to.y);
+            this.fx.slide(item >= 0 ? item : null, p.from, p.to, footprint(this.world, p.to)?.size ?? 1);
+          }
         } else this.mark(e.to, "small");
         this.followItem(e.from, e.to, e.kind === "swap" ? e.items : []);
         break;

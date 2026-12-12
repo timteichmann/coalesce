@@ -406,6 +406,14 @@ export class World {
     else this.moveContainer(s.index, x, y);
   }
 
+  /** Two structures of the same size trade places. */
+  swapStructures(a: Structure, b: Structure): void {
+    // Moving a onto b's tiles overwrites b there, and moving b then clears them; stamping a again puts it back.
+    this.moveStructure(a, b.x, b.y);
+    this.moveStructure(b, a.x, a.y);
+    this.moveStructure(a, b.x, b.y);
+  }
+
   /** Takes a structure off the map; the ones of its type after it move down an index. */
   removeStructure(s: Structure): void {
     if (s.type === "spawner") this.removeSpawner(s.index);

@@ -99,11 +99,17 @@ describe("drag", () => {
     expect(w.itemAt(mid - 1, mid - 1)).toBe(id("rock:0"));
   });
 
-  it("doesn't drop a spawner onto another structure", () => {
+  it("swaps a spawner with another one it is dropped on, unless that one is locked", () => {
     const w = world();
     raiseQuarry(w, 1, 1);
+    setLocked(w, at(1, 1), true);
     expect(drag(w, at(-1, -1), at(1, 1)).kind).toBe("none");
-    expect(w.spawners[0]).toMatchObject({ x: mid - 1, y: mid - 1 });
+    setLocked(w, at(1, 1), false);
+    expect(drag(w, at(-1, -1), at(1, 1))).toEqual({ kind: "swap", from: at(-1, -1), to: at(1, 1), items: [{ from: at(1, 1), to: at(-1, -1) }] });
+    expect(w.spawners[0]).toMatchObject({ x: mid + 1, y: mid + 1 });
+    expect(w.spawners[1]).toMatchObject({ x: mid - 1, y: mid - 1, kind: quarry });
+    expect(w.spawnerAt(mid + 1, mid + 1)).toBe(0);
+    expect(w.spawnerAt(mid - 1, mid - 1)).toBe(1);
   });
 
   it("does nothing off owned land or onto a spawner", () => {
@@ -744,6 +750,23 @@ describe("machines", () => {
     expect(w.itemAt(mid + 1, mid)).toBe(id("rock:1"));
     expect(w.free(mid + 1, mid + 1)).toBe(true);
     expect(w.free(mid + 2, mid)).toBe(true);
+  });
+
+  it("swap places with one of their size lying exactly where they land, nothing else", () => {
+    const w = rich("tool:1");
+    build(w, press, at(-3, -3));
+    build(w, press, at(0, 0));
+    // Partly over the other: refused, and so is any spot over a smaller structure (the start spawner).
+    expect(dropKind(w, at(-3, -3), at(-1, -1))).toBe("none");
+    expect(dropKind(w, at(0, 0), at(-1, -1))).toBe("none");
+    expect(dropKind(w, at(0, 0), at(-2, -2))).toBe("none");
+    // A small one onto the big one doesn't fit either.
+    expect(dropKind(w, at(-1, -1), at(0, 0))).toBe("none");
+    // Exactly over it, held by any of its tiles: they trade places.
+    expect(drag(w, at(-2, -2), at(1, 1))).toEqual({ kind: "swap", from: at(-2, -2), to: at(1, 1), items: [{ from: at(0, 0), to: at(-3, -3) }] });
+    expect(w.machines[0]).toMatchObject({ x: mid, y: mid });
+    expect(w.machines[1]).toMatchObject({ x: mid - 3, y: mid - 3 });
+    for (const [x, y, m] of [[0, 0, 0], [1, 1, 0], [-3, -3, 1], [-2, -2, 1]] as const) expect(w.machineAt(mid + x, mid + y)).toBe(m);
   });
 
   it("are saved and loaded with their buffer and progress", () => {

@@ -20,7 +20,7 @@ export interface At {
 export type GameEvent =
   | { readonly kind: "none" }
   | { readonly kind: "move"; readonly from: At; readonly to: At }
-  /** Swapped places with items: `items` lists where each one went, from the tile the dragged thing now covers. */
+  /** Swapped places with what was there: `items` lists where each item or structure (by its top-left tile) went, from the tile the dragged thing now covers. */
   | { readonly kind: "swap"; readonly from: At; readonly to: At; readonly items: readonly Shove[] }
   | {
       readonly kind: "merge";
@@ -100,8 +100,8 @@ export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
  * merges (same items up a level, different ones by recipe) or swaps; a
  * structure (spawner, machine or container, with what it holds) moves,
  * held by the tile it was picked up at, onto owned tiles for its whole
- * footprint, free or with items on them (which swap places with it, see
- * shoves), but no other structure; an item dropped on a machine that uses it and has room is fed to it,
+ * footprint: free, with items on them, or exactly covering one unlocked
+ * structure of its size, which swap places with it (see shoves); an item dropped on a machine that uses it and has room is fed to it,
  * and onto a container that takes it and has room is stored. A structure
  * locked in place doesn't move at all. Changes nothing, so the scene can
  * show it while the player is still dragging.
@@ -164,13 +164,22 @@ export interface Shove {
 }
 
 /**
- * Where the items under a structure's new footprint (top-left `o`) go when
- * it moves there: each goes the way back the structure came, through it,
- * to the first tile it no longer covers. For one tile that is a plain
- * swap; for a bigger one every item gets one of the tiles it leaves. Null
- * when the footprint can't take it: land not owned or another structure.
+ * What a structure moving to a new footprint (top-left `o`) pushes aside,
+ * one for one as items swap. Another structure only when it is unlocked,
+ * of the same size and lies exactly under the new footprint: the two trade
+ * places (its shove goes from `o` to the mover's top-left). Else the items
+ * there, each the way back the structure came, through it, to the first
+ * tile it no longer covers: for one tile a plain swap, for a bigger one
+ * every item gets one of the tiles it leaves. Null when the footprint
+ * can't take it: land not owned, a structure locked, of another size or
+ * partly covered, or more than one.
  */
 export function shoves(w: World, s: Structure, o: At): Shove[] | null {
+  const other = w.structure(o.x, o.y);
+  if (other && other.thing !== s.thing) {
+    const clean = other.size === s.size && other.x === o.x && other.y === o.y && !other.thing.locked;
+    return clean ? [{ from: o, to: { x: s.x, y: s.y } }] : null;
+  }
   const dx = o.x - s.x;
   const dy = o.y - s.y;
   const covers = (x: number, y: number) => x >= o.x && x < o.x + s.size && y >= o.y && y < o.y + s.size;
@@ -261,6 +270,11 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (s) {
     const o = dropOrigin(s, from, to);
     const pushed = shoves(w, s, o)!;
+    const other = w.structure(o.x, o.y);
+    if (other && other.thing !== s.thing) {
+      w.swapStructures(s, other);
+      return { kind: "swap", from, to, items: pushed };
+    }
     const items = pushed.map((p) => w.itemAt(p.from.x, p.from.y));
     for (const p of pushed) w.setItem(p.from.x, p.from.y, -1);
     w.moveStructure(s, o.x, o.y);
