@@ -301,7 +301,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
     machinePlanOf.push(-1);
     return id;
   };
-  eras.forEach((e) => {
+  // A machine plan belongs to the era whose recipe makes it (the Furnace plan to Fire & Clay), not its machine's.
+  eras.forEach((e, ei) => {
     for (const r of e.recipes) {
       if (!r.out.startsWith("machine:")) continue;
       const mid = r.out.slice(8);
@@ -310,7 +311,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (machinePlanIds.has(mid)) continue;
       if (!found.def.plan) throw new Error(`machine "${mid}" is made by a recipe but has no plan name`);
       const where = `recipe ${r.a} + ${r.b}`;
-      machinePlanIds.set(mid, synthetic(`plan:${mid}`, found.def.plan, found.era, price[item(r.a, where)]! + price[item(r.b, where)]!));
+      machinePlanIds.set(mid, synthetic(`plan:${mid}`, found.def.plan, ei, price[item(r.a, where)]! + price[item(r.b, where)]!));
     }
   });
   for (const [mid, { def }] of machineDefs) if (def.plan && !machinePlanIds.has(mid)) throw new Error(`machine "${mid}" has a plan name but no recipe makes it`);
