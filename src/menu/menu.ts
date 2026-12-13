@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The in-game menu: sound and music on or off, saves (export, import,
+// The in-game menu: settings (sound, music, animations, pinch to zoom), saves (export, import,
 // reset progress), play stats, the power log and About; also the list of every reached
 // era's currency, opened from the counter in the top bar. It is an overlay drawn over the
 // map in the current era's style; while open it takes all input.
@@ -12,7 +12,7 @@ import type { PowerSummary } from "../core/power.ts";
 import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { musicSetting, powerLogSetting, soundSetting } from "../engine/setting.ts";
+import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soundSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
@@ -46,7 +46,7 @@ export interface Resource {
   amount: number;
 }
 
-export type MenuPage = "main" | "saves" | "import" | "reset" | "stats" | "power" | "about" | "resources" | "declutter";
+export type MenuPage = "main" | "settings" | "saves" | "import" | "reset" | "stats" | "power" | "about" | "resources" | "declutter";
 
 /** What Declutter would sell: how many items, what they pay per currency, and how many building materials it keeps. */
 export interface DeclutterPreview {
@@ -79,7 +79,7 @@ const BUTTON_H = 18;
 const GAP = 4;
 
 /** The page each page's Back button leads to; pages without one close. */
-const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "saves", saves: "main", stats: "main", power: "main", about: "main" };
+const BACK_TO: Partial<Record<MenuPage, MenuPage>> = { import: "saves", reset: "saves", settings: "main", saves: "main", stats: "main", power: "main", about: "main" };
 
 /** How far (logical pixels) a menu slides up as it comes in. */
 export const MENU_SLIDE = 14;
@@ -214,6 +214,8 @@ export class Menu implements Overlay {
     switch (this.page) {
       case "about":
         return t("About");
+      case "settings":
+        return t("Settings");
       case "saves":
         return t("Saves");
       case "import":
@@ -351,6 +353,14 @@ export class Menu implements Overlay {
           },
           back("main"),
         ];
+      case "settings":
+        return [
+          { label: soundSetting.get() ? t("Sound: on") : t("Sound: off"), run: () => void soundSetting.toggle() },
+          { label: musicSetting.get() ? t("Music: on") : t("Music: off"), run: () => void musicSetting.toggle() },
+          { label: animationSetting.get() ? t("Animations: on") : t("Animations: off"), run: () => void animationSetting.toggle() },
+          { label: pinchZoomSetting.get() ? t("Pinch to zoom: on") : t("Pinch to zoom: off"), run: () => void pinchZoomSetting.toggle() },
+          back("main"),
+        ];
       case "about":
         return [{ label: t("Source code"), run: () => this.actions.openSource() }, back("main")];
       case "resources":
@@ -376,8 +386,7 @@ export class Menu implements Overlay {
       }
       case "main":
         return [
-          { label: soundSetting.get() ? t("Sound: on") : t("Sound: off"), run: () => void soundSetting.toggle() },
-          { label: musicSetting.get() ? t("Music: on") : t("Music: off"), run: () => void musicSetting.toggle() },
+          { label: t("Settings"), run: () => this.go("settings") },
           { label: t("Saves"), run: () => this.go("saves") },
           { label: t("Play stats"), run: () => this.go("stats") },
           { label: t("Power log"), run: () => this.go("power") },

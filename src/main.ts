@@ -25,7 +25,7 @@ import { PowerMeter, fanOut, type PowerRow } from "./engine/power.ts";
 import { Recorder } from "./engine/recorder.ts";
 import { setSheets } from "./engine/sheet.ts";
 import { SceneManager } from "./engine/scene.ts";
-import { musicSetting, powerLogSetting, soundSetting } from "./engine/setting.ts";
+import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soundSetting } from "./engine/setting.ts";
 import { openStorage } from "./engine/storage.ts";
 import { ScreenAwake, browserWakeLockHost } from "./engine/wakelock.ts";
 import { gameCatalog } from "./game/eras/index.ts";
@@ -226,6 +226,8 @@ function powerRow(): void {
   row["canvas_h"] = display.current.deviceH;
   row["sound"] = soundSetting.get() ? 1 : 0;
   row["music"] = musicSetting.get() ? 1 : 0;
+  row["animations"] = animationSetting.get() ? 1 : 0;
+  row["pinch_zoom"] = pinchZoomSetting.get() ? 1 : 0;
   row["audio_running"] = audio.running ? 1 : 0;
   if (battery) {
     row["battery_pct"] = Math.round(battery.level * 100);

@@ -12,6 +12,7 @@ import { sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import { GameScene } from "./scene.ts";
+import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
 
@@ -571,6 +572,9 @@ describe("a back press", () => {
     expect(s.menu.page).toBe("saves");
     expect(scene.back()).toBe(true);
     expect(s.menu.page).toBe("main");
+    s.menu.show("settings");
+    expect(scene.back()).toBe(true);
+    expect(s.menu.page).toBe("main");
     expect(scene.back()).toBe(true);
     expect(s.menu.open).toBe(false);
     expect(s.journal.open).toBe(true);
@@ -1068,6 +1072,29 @@ describe("the world while the loop sleeps", () => {
     expect(scene.wakeIn()).toBe(Infinity);
   });
 
+  it("with animations off, no item hops or glints, and nothing wakes the loop for them", () => {
+    const now = 1;
+    const { scene, world, draw } = setup(() => now);
+    for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
+    world.setItem(MAP / 2, MAP / 2, world.cat.itemId("clay:6")!);
+    const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
+    cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
+    const inner = scene as unknown as { bobbers: unknown[]; bobNext(now: number): number; twinkleState(now: number): { next: number } };
+    animationSetting.set(false);
+    try {
+      draw();
+      draw();
+      expect(inner.bobbers).toEqual([]);
+      expect(inner.bobNext(now)).toBe(Infinity);
+      expect(inner.twinkleState(now).next).toBe(Infinity);
+    } finally {
+      animationSetting.set(true);
+    }
+    draw();
+    expect(inner.bobbers.length).toBeGreaterThan(0);
+    expect(inner.twinkleState(now).next).toBeLessThan(Infinity);
+  });
+
   it("picks other bobbing items only when the items layer repaints anyway, and none starts mid-hop", () => {
     let now = 1;
     const { scene, world, draw } = setup(() => now);
@@ -1249,4 +1276,19 @@ describe("zoom", () => {
     expect(cam.x).toBeGreaterThan(x);
   });
 
+  it("with pinch to zoom off, two fingers only move your land", () => {
+    const { scene } = setup();
+    const cam = (scene as unknown as { cam: Cam }).cam;
+    const start = cam.zoom;
+    const x = cam.x;
+    pinchZoomSetting.set(false);
+    try {
+      scene.pinchStart();
+      for (let i = 0; i < 5; i++) scene.pinch(500, 500, 1.2, -10, 0);
+      expect(cam.zoom).toBe(start);
+      expect(cam.x).toBeGreaterThan(x);
+    } finally {
+      pinchZoomSetting.set(true);
+    }
+  });
 });

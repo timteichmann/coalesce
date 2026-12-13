@@ -51,5 +51,9 @@ export function toggleSetting(name: string, fallback: boolean): Toggle {
 export const soundSetting = toggleSetting("sound", true);
 /** Music on or off. */
 export const musicSetting = toggleSetting("music", true);
+/** Idle animations on or off: items that hop now and then, and the glint on top items. */
+export const animationSetting = toggleSetting("animations", true);
+/** Whether spreading or closing two fingers zooms; off, two fingers only move your land. */
+export const pinchZoomSetting = toggleSetting("pinchZoom", true);
 /** The power log (what drains the battery and causes lag) on or off; on by default. */
 export const powerLogSetting = toggleSetting("powerLog", true);

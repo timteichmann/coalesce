@@ -106,6 +106,7 @@ import {
 } from "../game/rules.ts";
 import { MAP, PLOT, PLOTS, START, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { experiments } from "../engine/experiments.ts";
+import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { WorldLayer } from "../engine/layer.ts";
 import { colour } from "../engine/palette.ts";
 import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
@@ -962,11 +963,12 @@ export class GameScene implements Scene {
     this.spread = 1;
   }
 
-  /** Two fingers pan the map; spreading or closing them far enough steps one zoom level, about the fingers. */
+  /** Two fingers pan the map; spreading or closing them far enough steps one zoom level, about the fingers (unless pinch to zoom is off). */
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.ambient.touch(this.clock());
     if (this.modal()) return;
     this.cam.pan(panX, panY);
+    if (!pinchZoomSetting.get()) return;
     this.spread *= ratio;
     if (this.spread >= PINCH_STEP || this.spread <= 1 / PINCH_STEP) {
       this.zoomStep(this.spread > 1 ? 1 : -1, cx, cy);
@@ -1316,7 +1318,7 @@ export class GameScene implements Scene {
    * game sleeps.
    */
   private drawTwinkles(p: WorldPainter, now: number): void {
-    if (!this.ambient.restless(now)) return;
+    if (!animationSetting.get() || !this.ambient.restless(now)) return;
     for (const at of this.twinklers) {
       const k = twinkleAt(at, now);
       if (k < 0) continue;
@@ -1384,7 +1386,7 @@ export class GameScene implements Scene {
 
   /** Whether a twinkle is showing, and seconds until the next one starts (Infinity: none, or settled). */
   private twinkleState(now: number): { busy: boolean; next: number } {
-    if (this.modal() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
+    if (this.modal() || !animationSetting.get() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
     let next = Infinity;
     for (const at of this.twinklers) {
       if (twinkleAt(at, now) >= 0) return { busy: true, next: 0 };
@@ -1544,7 +1546,7 @@ export class GameScene implements Scene {
     live.clear();
     if (held && held.kind === "item") live.add(held.from.y * MAP + held.from.x);
     this.fx.tilesInPlay(live, (x, y) => y * MAP + x);
-    this.bobbing = scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE;
+    this.bobbing = animationSetting.get() && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE;
     const layered = !experiments.nolayer && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => {
       this.newBobRound();
       this.drawStillItems(lp, a, b, c, d);

@@ -328,6 +328,7 @@ export const SCENES: Record<string, () => Scene> = {
   "menu-stats": startedGame("stats"),
   "menu-power": startedGame("power"),
   "menu-reset": startedGame("reset"),
+  "menu-settings": startedGame("settings"),
   "menu-about": startedGame("about"),
 };
 
