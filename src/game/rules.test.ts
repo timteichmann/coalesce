@@ -1522,6 +1522,41 @@ describe("selling anything", () => {
     expect(buyNear(again, { type: "spawner", kind: pile }, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "one" } });
   });
 
+  it("takes a start spawner off once a bought spawner stands for every chain it drops, and only then", () => {
+    // The Pile drops rock and wood; the Quarry drops rock, a Wood lot (made like the Quarry) wood.
+    const big = compile(
+      TEST_ERAS.map((e, i) =>
+        i > 0
+          ? e
+          : {
+              ...e,
+              recipes: [...e.recipes, { a: "wood:3", b: "tool:0", out: "spawner:woodlot" }],
+              spawners: [...e.spawners, { id: "woodlot", name: e.name, plan: e.name, spawns: [{ item: "wood:1", weight: 1 }], stock: 6, refill: 1 }],
+            },
+      ),
+    );
+    const [p, q, l] = (["pile", "quarry", "woodlot"] as const).map((k) => big.spawnerId(k)!);
+    expect(big.spawners[p!]!.outgrownBy).toEqual([[q], [l]]);
+    expect(cat.spawners[cat.spawnerId("pile")!]!.outgrownBy).toEqual([]); // no bought spawner drops wood
+    const w = World.fromSave(big, newState(1));
+    w.currencies[0] = 1000;
+    for (const s of [q!, l!]) w.discover(big.spawners[s]!.plan);
+    w.spawners[0]!.stock = 2;
+    // One plan of each to pay with.
+    const plans = () => [q!, l!].forEach((s, i) => w.setItem(mid + 3, mid + 3 - i, big.spawners[s]!.plan));
+    plans();
+    expect(buildSpawner(w, q!, at(1, 0))).toMatchObject({ kind: "raised", retired: [] });
+    expect(w.spawnerAt(mid - 1, mid - 1)).toBe(0);
+    expect(buildSpawner(w, l!, at(2, 0))).toMatchObject({ kind: "raised", retired: [{ at: at(-1, -1), spawner: p }] });
+    expect(w.spawners.map((s) => s.kind)).toEqual([q, l]);
+    expect(w.parked.get(p!)?.stock).toBe(2);
+    // Put back, it stays until another spawner that outgrows it is bought.
+    expect(buildSpawner(w, p!, at(-1, -1))).toMatchObject({ kind: "raised", retired: [] });
+    plans();
+    expect(buildSpawner(w, q!, at(1, 1))).toMatchObject({ kind: "raised", retired: [{ spawner: p }] });
+    expect(w.parked.has(p!)).toBe(true);
+  });
+
   it("buys a spawner with its plan and money, the price growing with each one owned and falling again when one is sold", () => {
     const w = world();
     const base = cat.spawners[quarry]!.price;

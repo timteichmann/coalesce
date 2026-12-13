@@ -69,7 +69,7 @@ export type GameEvent =
   | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   /** The player bought a spawner of a kind (or put a start spawner back) on `at`. */
-  | { readonly kind: "raised"; readonly at: At; readonly spawner: number; readonly cost: number }
+  | { readonly kind: "raised"; readonly at: At; readonly spawner: number; readonly cost: number; readonly retired: readonly Retired[] }
   /** A workbench set to a new merge; what it held went onto the free tiles `to` (see outlet; `items`, in order), and `lost` more found no room at all. */
   | { readonly kind: "bench"; readonly machine: number; readonly output: number; readonly items: readonly number[]; readonly to: readonly At[]; readonly lost: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
@@ -1857,9 +1857,41 @@ export function spawnerCost(w: World, kind: number): Cost {
   return costIn(w, k.era, spawnerPrice(w, kind), k.start ? NO_ITEMS : [{ item: k.plan, count: 1 }]);
 }
 
+/** Whether a start spawner kind is outgrown: one of every spawner kind it is outgrown by stands (see SpawnerKind.outgrownBy). */
+export function outgrown(w: World, kind: number): boolean {
+  const lists = w.cat.spawners[kind]!.outgrownBy;
+  return lists.length > 0 && lists.every((l) => l.some((k) => spawnersOf(w, k) > 0));
+}
+
+/** A start spawner taken off the map because it was outgrown (see retireOutgrown). */
+export interface Retired {
+  readonly at: At;
+  readonly spawner: number;
+}
+
+/**
+ * Takes the start spawners that a newly bought spawner kind helps outgrow
+ * off the map: those with one of every spawner kind they are outgrown by
+ * standing (see SpawnerKind.outgrownBy). Like one the player removes, each
+ * keeps its stock for when it is put back from the build menu; one put back
+ * stays until the next spawner that outgrows it is bought.
+ */
+function retireOutgrown(w: World, bought: number): Retired[] {
+  const retired: Retired[] = [];
+  for (const sp of [...w.spawners]) {
+    if (!w.cat.spawners[sp.kind]!.outgrownBy.some((l) => l.includes(bought)) || !outgrown(w, sp.kind)) continue;
+    const s = w.structure(sp.x, sp.y)!;
+    w.parked.set(sp.kind, { stock: sp.stock, timer: sp.timer });
+    w.removeStructure(s);
+    retired.push({ at: { x: s.x, y: s.y }, spawner: sp.kind });
+  }
+  return retired;
+}
+
 /**
  * The player buys a spawner and places it on a free tile: a new one comes
  * full; a start spawner comes back with the stock it was taken off with.
+ * A bought one may make start spawners outgrown (see retireOutgrown).
  */
 export function buildSpawner(w: World, kind: number, at: At): GameEvent {
   if (!spawnerUnlocked(w, kind) || !w.free(at.x, at.y)) return NONE;
@@ -1871,7 +1903,8 @@ export function buildSpawner(w: World, kind: number, at: At): GameEvent {
   const parked = w.parked.get(kind);
   w.parked.delete(kind);
   w.addSpawner(kind, at.x, at.y, Math.min(parked?.stock ?? Infinity, w.maxStock[kind]!), parked ? Math.min(parked.timer, w.refillTicks[kind]! - 1) : 0);
-  return { kind: "raised", at, spawner: kind, cost: cost.money[w.cat.spawners[kind]!.era]! };
+  const retired = w.cat.spawners[kind]!.start ? [] : retireOutgrown(w, kind);
+  return { kind: "raised", at, spawner: kind, cost: cost.money[w.cat.spawners[kind]!.era]!, retired };
 }
 
 /**

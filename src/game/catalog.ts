@@ -36,6 +36,13 @@ export interface SpawnerKind {
   readonly price: number;
   /** Given, not bought: an era's start spawner, or the one its goal turns into. At most one on the map; free to put back. */
   readonly start: boolean;
+  /**
+   * For a start spawner: per chain it drops, the bought spawners that drop
+   * that chain too. Once one of every list stands it is outgrown and leaves
+   * the map (see retireOutgrown). Empty when it never is: some chain it
+   * drops has no such spawner, so that drop stays rare.
+   */
+  readonly outgrownBy: readonly (readonly number[])[];
 }
 
 export interface MachineKind {
@@ -248,6 +255,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         plan: -1,
         price: 0,
         start: false,
+        outgrownBy: [],
       });
     }
   });
@@ -499,6 +507,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
     spawners[s] = { ...sp, start: true };
   }
   for (const sp of spawners) if (!sp.start && sp.plan < 0) throw new Error(`spawner "${sp.key}" is neither given nor made by a recipe`);
+  // A start spawner is outgrown by the bought spawners dropping its chains.
+  spawners.forEach((sp, i) => {
+    if (!sp.start) return;
+    const lists = [...new Set(sp.items.map((id) => chain[id]!))].map((c) =>
+      spawners.flatMap((other, j) => (!other.start && other.items.some((id) => chain[id] === c) ? [j] : [])),
+    );
+    if (lists.every((l) => l.length > 0)) spawners[i] = { ...sp, outgrownBy: lists };
+  });
   const goal = eras.map((e) => (e.goal ? item(e.goal, `era "${e.id}" goal`) : -1));
   const material = fuel.map((f) => f > 0);
   const need = (list: readonly ItemCost[]) => list.forEach((c) => (material[c.item] = true));

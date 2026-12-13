@@ -1271,6 +1271,10 @@ export class GameScene implements Scene {
         audio.play("buy");
         this.mark(e.at, "big");
         this.selected = e.at;
+        if (e.kind === "raised" && e.retired.length > 0) {
+          for (const r of e.retired) this.mark(r.at, "small");
+          this.say(t("{spawner} is outgrown and left your land", { spawner: tr(this.world.cat.spawners[e.retired[0]!.spawner]!.name) }));
+        }
         break;
       case "bench": {
         const m = this.world.machines[e.machine]!;

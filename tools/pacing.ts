@@ -45,7 +45,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, machineStatus, itemsHeld, machinePrice, machineUnlocked, plotCost, sell, setBench, outlet, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, step, tap, type At } from "../src/game/rules.ts";
+import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, machineStatus, itemsHeld, machinePrice, machineUnlocked, outgrown, plotCost, sell, setBench, outlet, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World, type Machine, type Spawner } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -850,7 +850,8 @@ function nextRaise(w: World): number {
   for (let kind = 0; kind < w.cat.spawners.length; kind++) {
     const k = w.cat.spawners[kind]!;
     if (k.plan >= 0 && itemsHeld(w, k.plan) > 0 && canPay(w, spawnerCost(w, kind))) return kind;
-    if (k.start && spawnerUnlocked(w, kind) && !spawnerPlaced(w, kind) && canPay(w, spawnerCost(w, kind))) return kind;
+    // An outgrown start spawner stays off, as a player would leave it.
+    if (k.start && spawnerUnlocked(w, kind) && !spawnerPlaced(w, kind) && !outgrown(w, kind) && canPay(w, spawnerCost(w, kind))) return kind;
   }
   return -1;
 }
