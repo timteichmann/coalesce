@@ -968,15 +968,23 @@ export function removeFoundation(w: World, at: At): GameEvent {
   return { kind: "ground", at, era: -1, item: to ? item : -1, to };
 }
 
+/** What a hint costs per level of its two ingredients, in its era's currency. [proposal] */
+export const HINT_PER_LEVEL = 2;
+
 /**
- * Price of the next hint for an era's recipes: what its two ingredients sell
- * for, in that era's currency, so easy recipes are cheap and deep ones dear;
- * at least 1, as level-0 ingredients sell for nothing. It doesn't grow with
- * hints bought. 0 if there is no hint to buy.
+ * Price of the next hint for an era's recipes, in that era's currency:
+ * HINT_PER_LEVEL for each level of its two ingredients, so deep recipes cost
+ * more, but only in step with their depth. Not what the ingredients sell for:
+ * sale prices triple per level, which made hints for plans that need a top
+ * item cost several times the spawner they lead to. At least 1, as two
+ * level-0 ingredients add up to nothing. It doesn't grow with hints bought.
+ * 0 if there is no hint to buy.
  */
 export function hintPrice(w: World, era: number): number {
   const r = nextHint(w, era);
-  return r ? Math.max(1, Math.round((w.cat.price[r.a]! + w.cat.price[r.b]!) / (1 + w.bonus.hints))) : 0;
+  if (!r) return 0;
+  const levels = w.cat.level[r.a]! + w.cat.level[r.b]!;
+  return Math.max(1, Math.round((HINT_PER_LEVEL * levels) / (1 + w.bonus.hints)));
 }
 
 /**

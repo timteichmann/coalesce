@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -1058,10 +1058,10 @@ describe("recipe hints", () => {
   it("offer a recipe whose ingredients the owned spawners reach", () => {
     const w = world();
     expect(nextHint(w, 0)?.key).toBe("rock:1+wood:1");
-    expect(hintPrice(w, 0)).toBe(w.cat.price[w.cat.itemId("rock:1")!]! + w.cat.price[w.cat.itemId("wood:1")!]!);
+    expect(hintPrice(w, 0)).toBe(HINT_PER_LEVEL * 2);
   });
 
-  it("need the currency, then reveal the recipe and price the next by its ingredients", () => {
+  it("need the currency, then reveal the recipe and price the next by its ingredients' levels", () => {
     const w = world();
     const price = hintPrice(w, 0);
     expect(buyHint(w, 0)).toMatchObject({ kind: "refused", reason: { why: "short" } });
@@ -1070,7 +1070,15 @@ describe("recipe hints", () => {
     expect(w.currencies[0]).toBe(100 - price);
     expect(w.hints.has("rock:1+wood:1")).toBe(true);
     const next = nextHint(w, 0);
-    expect(hintPrice(w, 0)).toBe(next ? w.cat.price[next.a]! + w.cat.price[next.b]! : 0);
+    expect(hintPrice(w, 0)).toBe(next ? Math.max(1, HINT_PER_LEVEL * (w.cat.level[next.a]! + w.cat.level[next.b]!)) : 0);
+  });
+
+  it("cost less with the hints perk, but at least 1", () => {
+    const w = world();
+    w.bonus.hints = 1;
+    expect(hintPrice(w, 0)).toBe(Math.max(1, Math.round(HINT_PER_LEVEL)));
+    w.bonus.hints = 100;
+    expect(hintPrice(w, 0)).toBe(1);
   });
 
   it("count an item only once it has been made, not when its recipe was hinted", () => {
