@@ -6,13 +6,9 @@
 // (cracks, moss, leaves, glyphs). Each chain keeps its own shape language
 // and materials so its items read as one family; items grow with level.
 
-import type { Material } from "../engine/shade.ts";
 import { BERRY, FIBRE, FIRE, FLINT, OBSIDIAN, STONE, STRAW, WOOD } from "./materials.ts";
 
-export interface ItemArt {
-  readonly mats: readonly Material[];
-  readonly rows: readonly string[];
-}
+import type { ItemArt } from "./mask.ts";
 
 export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
   "stone:0": {

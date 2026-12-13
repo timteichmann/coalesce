@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { shadeMask } from "../engine/shade.ts";
 import { parseRows } from "../engine/sprites.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { MACHINE_ART } from "./fire-clay-structures.ts";
+import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
+import { OVERHANG, type ItemArt } from "./mask.ts";
 import { SPAWNER_ART } from "./spawners.ts";
 import { ITEM_ART, centred, itemFoot, itemSprite } from "./index.ts";
 
@@ -23,12 +24,27 @@ describe("item art", () => {
     expect(cat.spawners.map((s) => s.key).filter((k) => !SPAWNER_ART[k])).toEqual([]);
   });
 
-  it("exists for every machine, as big as its footprint", () => {
+  it("exists for every machine, as wide as its footprint and at most OVERHANG taller", () => {
     expect(cat.machines.map((m) => m.key).filter((k) => !MACHINE_ART[k])).toEqual([]);
     for (const m of cat.machines) {
       const art = MACHINE_ART[m.key]!;
       const p = parseRows(m.key, shadeMask(art.rows, art.mats));
-      expect([p.width, p.height], m.key).toEqual([m.size * 16, m.size * 16]);
+      expect(p.width, m.key).toBe(m.size * 16);
+      expect(p.height, m.key).toBeGreaterThanOrEqual(m.size * 16);
+      expect(p.height, m.key).toBeLessThanOrEqual(m.size * 16 + (m.belt ? 0 : OVERHANG));
+    }
+  });
+
+  it("draws spawners and containers as wide as their footprint and at most OVERHANG taller", () => {
+    const sized: [string, ItemArt, number][] = [
+      ...Object.entries(SPAWNER_ART).map(([k, a]): [string, ItemArt, number] => [k, a, 16]),
+      ...cat.containers.map((c): [string, ItemArt, number] => [c.key, CONTAINER_ART[c.key]!, c.size * 16]),
+    ];
+    for (const [key, art, span] of sized) {
+      const p = parseRows(key, shadeMask(art.rows, art.mats));
+      expect(p.width, key).toBe(span);
+      expect(p.height, key).toBeGreaterThanOrEqual(span);
+      expect(p.height, key).toBeLessThanOrEqual(span + OVERHANG);
     }
   });
 
@@ -67,7 +83,7 @@ describe("item art", () => {
   });
 
   it("shades into valid 16 × 16 sprites", () => {
-    for (const [key, art] of [...Object.entries(ITEM_ART), ...Object.entries(SPAWNER_ART)]) {
+    for (const [key, art] of Object.entries(ITEM_ART)) {
       const rows = art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows;
       const p = parseRows(key, rows);
       expect([p.width, p.height], key).toEqual([16, 16]);

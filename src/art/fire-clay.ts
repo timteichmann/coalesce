@@ -9,7 +9,6 @@
 // with pale mortar, pale dough baking brown, terracotta figures with gold
 // and violet offerings, and green malachite turning into glowing copper.
 
-import type { Material } from "../engine/shade.ts";
 import {
   ASH,
   CHARCOAL,
@@ -25,19 +24,8 @@ import {
   WATER,
   WOOD,
 } from "./materials.ts";
-import type { ItemArt } from "./stone-age.ts";
+import { art, type ItemArt } from "./mask.ts";
 
-/**
- * Art from rows drawn bottom-aligned: rows missing at the top are empty.
- * Leading spaces are ignored, so the rows can be indented in the source.
- */
-export function art(mats: readonly Material[], body: string, size = 16): ItemArt {
-  const lines = body
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  return { mats, rows: [...Array<string>(size - lines.length).fill(".".repeat(size)), ...lines] };
-}
 
 export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Clay: soft, rounded, getting wetter and wider. ----

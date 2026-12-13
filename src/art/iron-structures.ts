@@ -5,7 +5,7 @@
 // the items: pine timber on stone footings, dark steel, clay shafts
 // glowing at the mouth, tan leather belts.
 
-import { art } from "./bronze.ts";
+import { art } from "./mask.ts";
 import {
   AMBER,
   BARK,
@@ -21,7 +21,7 @@ import {
   STONE,
   WOOD,
 } from "./materials.ts";
-import type { ItemArt } from "./stone-age.ts";
+import type { ItemArt } from "./mask.ts";
 
 export const IRON_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   // Two pines, a drop of amber resin at the foot of one.

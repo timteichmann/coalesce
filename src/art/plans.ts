@@ -8,7 +8,7 @@
 // is a hand-drawn pictogram of what the plan builds.
 
 import type { Material } from "../engine/shade.ts";
-import type { ItemArt } from "./stone-age.ts";
+import type { ItemArt } from "./mask.ts";
 
 /** A pale scraped hide, light enough for charcoal to show. */
 const SCRAPED_HIDE: Material = { tones: "cdeff" };

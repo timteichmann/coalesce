@@ -4,7 +4,7 @@
 // Spawners, machines and the storehouse of the Bronze Age, drawn like the
 // items: oak timber, clay furnaces glowing at the mouth, bronze fittings.
 
-import { art } from "./bronze.ts";
+import { art } from "./mask.ts";
 import {
   BRONZE,
   CLAY,
@@ -18,7 +18,7 @@ import {
   WATER,
   WOOD,
 } from "./materials.ts";
-import type { ItemArt } from "./stone-age.ts";
+import type { ItemArt } from "./mask.ts";
 
 export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   // A clay shaft furnace glowing at its mouth, a copper bead cooling beside it.

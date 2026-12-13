@@ -43,6 +43,7 @@ import { t, tr } from "../engine/i18n.ts";
 import { beyondTap, type PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import type { Frame, Scene } from "../engine/scene.ts";
+import type { Sprite } from "../engine/sprites.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { hash2 } from "../engine/rng.ts";
@@ -203,6 +204,11 @@ function plate(gfx: Frame["gfx"], x: number, y: number, w: number, alpha: number
  * How far up to draw an item scaled by `scale` so it grows about the middle
  * of its tile, where its art stands, not about its bottom edge.
  */
+/** How far a structure's sprite stands up out of its footprint `span` pixels tall (see OVERHANG). */
+function rise(s: Sprite, span: number): number {
+  return s.height - span;
+}
+
 function midPivot(scale: number): number {
   return (TILE / 2) * (1 - scale);
 }
@@ -1939,7 +1945,7 @@ export class GameScene implements Scene {
     }
     const own = machineSprite(w.cat, m.kind);
     if (own) {
-      p.sprite(own, x, y, "normal", 1, scale);
+      p.sprite(own, x, y - rise(own, span), "normal", 1, scale);
       // A workbench shows what it is set to make.
       if (kind.workbench && m.output >= 0) this.drawIcon(p, m.output, x + 4, y - 6, scale * 0.6);
     } else {
@@ -1982,7 +1988,8 @@ export class GameScene implements Scene {
   private drawCart(p: WorldPainter, index: number, x: number, y: number, scale: number): void {
     const w = this.world;
     const m = w.machines[index]!;
-    p.sprite(machineSprite(w.cat, m.kind) ?? platformSprite(), x, y, "normal", 1, scale);
+    const s = machineSprite(w.cat, m.kind) ?? platformSprite();
+    p.sprite(s, x, y - rise(s, TILE), "normal", 1, scale);
     if (m.load >= 0) this.drawIcon(p, m.load, x + 4, y - 3, scale * 0.6);
   }
 
@@ -2062,7 +2069,8 @@ export class GameScene implements Scene {
     const span = size * TILE;
     const x = tx * TILE;
     const y = ty * TILE;
-    p.sprite(containerSprite(w.cat, c.kind), x, y, "normal", 1, scale);
+    const sprite = containerSprite(w.cat, c.kind);
+    p.sprite(sprite, x, y - rise(sprite, span), "normal", 1, scale);
     // What it holds peeks out of a jar's mouth, or hangs as a sign over a bigger store's door.
     if (c.count > 0) {
       if (size === 1) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
@@ -2080,7 +2088,7 @@ export class GameScene implements Scene {
     const own = spawnerSprite(w.cat, s.kind);
     const x = tx * TILE;
     const y = ty * TILE;
-    if (own) p.sprite(own, x, y, "normal", 1, scale);
+    if (own) p.sprite(own, x, y - rise(own, TILE), "normal", 1, scale);
     else {
       p.sprite(platformSprite(), x, y, "normal", 1, scale);
       this.drawIcon(p, kind.items[0]!, x, y - 4, scale * 0.8);

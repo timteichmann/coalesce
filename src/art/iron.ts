@@ -8,9 +8,9 @@
 // hafts, warm tan leather, pale limestone cut ever squarer, wooden rollers
 // bound in iron, grey stones painted with red runes, and deep orange amber.
 
-import { art } from "./bronze.ts";
+import { art } from "./mask.ts";
 import { BARK, CHEESE, IRON, LIMESTONE, MILK, PINE, POTTERY, RIND, STEEL, WATER, WOOD } from "./materials.ts";
-import type { ItemArt } from "./stone-age.ts";
+import type { ItemArt } from "./mask.ts";
 
 export const IRON_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Timber: pine chips to squared beams and a house frame; pale cut wood, dark bark. ----

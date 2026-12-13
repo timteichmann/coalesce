@@ -10,7 +10,6 @@
 // wheels with bronze tyres, grey clay tablets full of marks, and rust-red
 // bog ore roasted and hammered into glowing iron.
 
-import type { Material } from "../engine/shade.ts";
 import {
   BRONZE,
   FIRE,
@@ -24,21 +23,8 @@ import {
   TIN_ORE,
   WOOD,
 } from "./materials.ts";
-import type { ItemArt } from "./stone-age.ts";
+import { art, type ItemArt } from "./mask.ts";
 
-/**
- * Art from rows drawn bottom-aligned: rows missing at the top are empty,
- * and short rows are filled up with empty pixels on the right (items are
- * centred when drawn). Leading spaces are ignored.
- */
-export function art(mats: readonly Material[], body: string, size = 16): ItemArt {
-  const lines = body
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-  if (lines.length > size || lines.some((l) => l.length > size)) throw new Error(`art too big:\n${body}`);
-  return { mats, rows: [...Array<string>(size - lines.length).fill(".".repeat(size)), ...lines.map((l) => l.padEnd(size, "."))] };
-}
 
 export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Copper: warm metal, beads to ingots, with green patina. ----

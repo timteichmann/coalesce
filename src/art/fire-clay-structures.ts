@@ -7,9 +7,9 @@
 
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
-import { art } from "./fire-clay.ts";
+import { art } from "./mask.ts";
 import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, WATER, WOOD } from "./materials.ts";
-import type { ItemArt } from "./stone-age.ts";
+import type { ItemArt } from "./mask.ts";
 
 export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   hearth: art(
