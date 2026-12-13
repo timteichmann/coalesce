@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Era 3, Bronze: the first machine. The Furnace plan from Fire & Clay
-// builds the Furnace, and bronze comes only from it: copper and tin from
-// the spawners touching it, energy from a camp touching it. Bronze makes
+// builds the Furnace, and bronze comes only from it: malachite from the
+// Green hill (Fire & Clay's copper ore, which runs on into this era) and
+// tin from the spawners touching it, energy from a camp touching it. Bronze makes
 // arms, arms make cut stone and wheels, and the First Column opens the
 // Iron Age. Every structure is still 1 × 1. Currency: rings.
-// Copper and tin belong to this era only. Chains that start from recipes
+// Tin belongs to this era only. Chains that start from recipes
 // are worth half as much again. Numbers are proposals, to be tuned with
 // the pacing simulator.
 
@@ -19,11 +20,6 @@ export const BRONZE: EraDef = {
   currency: msg("rings"),
   baseValue: 1,
   chains: [
-    {
-      id: "copper",
-      names: [msg("copper bead"), msg("copper nugget"), msg("copper lump"), msg("copper bar"), msg("oxhide ingot"), msg("ingot stack"), msg("copper hoard")],
-      perk: { kind: "refill", spawners: ["smelter", "coppermine"], text: msg("Smelter and Copper mine refill faster") },
-    },
     {
       id: "tin",
       names: [msg("tin sand"), msg("tin pebble"), msg("cassiterite"), msg("tin lump"), msg("tin bar"), msg("tin ingots"), msg("tin trove")],
@@ -69,32 +65,33 @@ export const BRONZE: EraDef = {
     { a: "bronze:1", b: "wood:2", out: "arms:0" },
     { a: "stone:2", b: "arms:0", out: "cutstone:0" },
     { a: "oak:3", b: "arms:0", out: "wheel:0" },
-    { a: "copper:6", b: "clay:3", out: "spawner:coppermine" },
+    // First Copper, shored with oak: a Bronze input, so it can't be merged in Fire & Clay.
+    { a: "ore:6", b: "oak:3", out: "spawner:coppermine" },
     { a: "tin:6", b: "pottery:2", out: "spawner:tinmine" },
     { a: "oak:6", b: "water:3", out: "spawner:oakgrove" },
   ],
   spawners: [
-    // The Furnace takes its copper and tin straight from the spawners touching it.
-    { id: "smelter", name: msg("Smelter"), spawns: [{ item: "copper:0", weight: 70 }, { item: "ash:0", weight: 30 }], stock: 8, refill: 3 },
+    // The Furnace takes its malachite and tin straight from the spawners touching it.
     { id: "tinstream", name: msg("Tin stream"), spawns: [{ item: "tin:0", weight: 1 }], stock: 8, refill: 3 },
     { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 1 }], stock: 8, refill: 3 },
-    { id: "coppermine", name: msg("Copper mine"), plan: msg("Copper mine plan"), spawns: [{ item: "copper:0", weight: 60 }, { item: "copper:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
+    { id: "coppermine", name: msg("Copper mine"), plan: msg("Copper mine plan"), spawns: [{ item: "ore:0", weight: 60 }, { item: "ore:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
     { id: "tinmine", name: msg("Tin mine"), plan: msg("Tin mine plan"), spawns: [{ item: "tin:0", weight: 60 }, { item: "tin:1", weight: 40 }], stock: 10, refill: 2, price: 14 },
     { id: "oakgrove", name: msg("Oak grove"), plan: msg("Oak grove plan"), spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }], stock: 10, refill: 2, price: 18 },
   ],
   machines: [
-    // The first machine, from its plan: copper and tin from the spawners touching it make
+    // The first machine, from its plan: malachite and tin from the spawners touching it make
     // bronze drops; a workbench beside it can merge them on.
     {
       id: "furnace",
       name: msg("Furnace"),
       plan: msg("Furnace plan"),
-      inputs: [{ item: "copper:0", count: 1 }, { item: "tin:0", count: 1 }],
+      inputs: [{ item: "ore:0", count: 1 }, { item: "tin:0", count: 1 }],
       output: "bronze:0",
       time: 2,
       energy: 1,
       price: 60,
-      items: [{ item: "arms:1", count: 1 }],
+      // A clay furnace: more of them take a clay coil besides the sickle.
+      items: [{ item: "clay:3", count: 1 }, { item: "arms:1", count: 1 }],
     },
     // Set to any merge made by hand; beside a spawner it merges the drops for the machine next to it.
     { id: "workbench", name: msg("Workbench"), inputs: [], workbench: true, time: 4, energy: 4, price: 20, items: [{ item: "bronze:2", count: 1 }] },
@@ -121,7 +118,7 @@ export const BRONZE: EraDef = {
       upgradeItems: [[{ item: "wheel:3", count: 1 }], [{ item: "wheel:4", count: 1 }], [{ item: "wheel:5", count: 1 }]],
     },
   ],
-  start: ["smelter", "tinstream", "oakwood"],
+  start: ["tinstream", "oakwood"],
   // The goal one level short of the chain's top, so the era is shorter than Iron.
   goal: "cutstone:5",
 };

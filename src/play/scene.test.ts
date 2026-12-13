@@ -129,7 +129,7 @@ describe("laying a foundation", () => {
     const sett = world.cat.itemId("cutstone:2")!;
     const mid = MAP / 2;
     world.setItem(mid - 4, mid - 4, sett);
-    world.setItem(mid + 2, mid + 2, world.cat.itemId("copper:0")!);
+    world.setItem(mid + 2, mid + 2, world.cat.itemId("ore:0")!);
     const inner = scene as unknown as { buy(e: { type: "foundation"; era: number }): void; laying: boolean; buttons: { x: number; y: number; w: number; h: number }[] };
     inner.buy({ type: "foundation", era: 3 });
     expect(inner.laying).toBe("foundation");
@@ -141,7 +141,7 @@ describe("laying a foundation", () => {
     // Laid under an item, which is neither lifted nor selected.
     tap(tile(mid + 2, mid + 2));
     expect(world.groundAt(mid + 2, mid + 2)).toBe(3);
-    expect(world.itemAt(mid + 2, mid + 2)).toBe(world.cat.itemId("copper:0"));
+    expect(world.itemAt(mid + 2, mid + 2)).toBe(world.cat.itemId("ore:0"));
     expect((scene as unknown as { selected: unknown }).selected).toBe(null);
     // Again: it comes off, giving back a cobble beside the item.
     tap(tile(mid + 2, mid + 2));

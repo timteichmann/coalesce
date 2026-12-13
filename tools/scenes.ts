@@ -174,7 +174,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
 }
 
 /**
- * The Bronze Age under way: the Furnace between the Smelter and the Tin
+ * The Bronze Age under way: the Furnace between the Green hill and the Tin
  * stream, a workbench merging its bronze, camps powering both, a Mason and
  * a storehouse; optionally a panel, the workbench picker, the build drawer
  * or the Furnace's info card open.
@@ -186,28 +186,28 @@ function bronze(open?: "furnace" | "picker" | "mason" | "camp" | "storehouse" | 
     world.era = 2;
     world.currencies[1] = 40;
     world.currencies[2] = 260;
-    for (const k of ["copper:0", "copper:1", "copper:2", "tin:0", "tin:1", "bronze:0", "bronze:1", "bronze:2", "arms:1", "wheel:2", "oak:1", "cutstone:1"]) world.discover(cat.itemId(k)!);
+    for (const k of ["ore:0", "ore:1", "ore:2", "tin:0", "tin:1", "bronze:0", "bronze:1", "bronze:2", "arms:1", "wheel:2", "oak:1", "cutstone:1"]) world.discover(cat.itemId(k)!);
     world.recipes.add("bronze:1+wood:2");
     const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
-    spawner("smelter", 1, -1);
+    spawner("greenhill", 1, -1);
     spawner("tinstream", 2, 0);
     spawner("oakwood", -2, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-    // The Furnace takes copper and tin from the spawners touching it; a workbench beside it merges its bronze.
+    // The Furnace takes malachite and tin from the spawners touching it; a workbench beside it merges its bronze.
     const furnace = world.machines[machine("furnace", 1, 0)]!;
     furnace.buffer = [1, 1];
     furnace.progress = 20;
     machine("workbench", 0, 0);
     world.machines[machine("camp", 1, 1)]!.energy = 31;
     world.machines[machine("camp", 0, 1)]!.energy = 12;
-    // A Mason with its own camp, and a storehouse of copper.
+    // A Mason with its own camp, and a storehouse of malachite.
     world.machines[machine("mason", -2, 2)]!.buffer = [1, 0];
     world.machines[machine("camp", -2, 3)]!.energy = 8;
     const box = world.addContainer(cat.containerId("storehouse")!, mid - 4, mid + 1);
-    world.containers[box]!.item = cat.itemId("copper:1")!;
+    world.containers[box]!.item = cat.itemId("ore:1")!;
     world.containers[box]!.count = 12;
-    const items = ["copper:2", "tin:1", "oak:3", "bronze:1", "arms:1", "arms:2", "cutstone:1", "wheel:0", "pottery:2", "ash:0"];
+    const items = ["ore:2", "tin:1", "oak:3", "bronze:1", "arms:1", "arms:2", "cutstone:1", "wheel:0", "pottery:2", "ash:0"];
     items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
     const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };

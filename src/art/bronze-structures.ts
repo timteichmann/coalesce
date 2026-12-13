@@ -8,9 +8,9 @@ import { tall } from "./mask.ts";
 import {
   BRONZE,
   CLAY,
-  COPPER,
   FIRE,
   LEAF,
+  MALACHITE,
   OAK,
   STONE,
   TIN,
@@ -21,30 +21,6 @@ import {
 import type { ItemArt } from "./mask.ts";
 
 export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
-  // A clay shaft furnace glowing at its mouth, a copper bead cooling beside it.
-  smelter: tall(
-    [CLAY, FIRE, COPPER],
-    `
-    .....^^^^^......
-    .....^000^......
-    .....%%%%%......
-    .....%%%%%......
-    .....%%%%%......
-    .....%%%%%......
-    ....^^%%%%%.....
-    ....%%%%%%%.....
-    ...^^%%%%%%%....
-    ...%%%%%%%%%....
-    ..^^%%%%%%%%%...
-    ..%%%%&&&%%%%...
-    ..%%%&&&&&%%%...
-    .%%%%&&&&&%%%%..
-    .%%%%&&&&&%%%%..
-    %%%%%%%%%%%%%%.?
-    %%%%%%%%%%%%%%?@
-    .%%%%%%%%%%%%%.@
-    `,
-  ),
   // A stream over dark tin pebbles.
   tinstream: tall(
     [WATER, TIN_ORE],
@@ -81,9 +57,9 @@ export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     ..&&&&....&&&&..
     `,
   ),
-  // A hill with a timbered mine mouth and a copper vein.
+  // A hill with a timbered mine mouth and a green malachite vein, like the Green hill's.
   coppermine: tall(
-    [STONE, OAK, COPPER],
+    [STONE, OAK, MALACHITE],
     `
     ......^^^^......
     ....^^^^^^^^....

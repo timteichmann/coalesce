@@ -78,7 +78,58 @@ const SMALL_MAP: Step = {
   },
 };
 
-export const STEPS: readonly Step[] = [SMALL_MAP];
+/**
+ * 2026-12-13: the Bronze Age's copper chain merged into Fire & Clay's ore
+ * (malachite) chain, and the Smelter, which looked like a machine, was
+ * dropped: the Green hill is the Furnace's copper source. Copper items
+ * become ore items of the same level, wherever they are; a Smelter on the
+ * map becomes a Green hill (a parked one is gone); copper research counts
+ * for ore. The Copper mine's recipe, made or hinted, is kept under its new
+ * inputs.
+ */
+const ONE_COPPER: Step = {
+  to: 3,
+  date: "2026-12-13",
+  run: (raw) => {
+    const key = (k: unknown) => (typeof k === "string" && k.startsWith("copper:") ? `ore:${k.slice(7)}` : k);
+    // "a+b" with the keys sorted, as recipes and workbench merges are kept.
+    // The Copper mine's recipe took a clay coil; now an oak plank.
+    const pair = (v: unknown) => {
+      if (v === "clay:3+copper:6") return "oak:3+ore:6";
+      if (typeof v !== "string" || !v.includes("+")) return v;
+      const [a, b] = v.split("+").map((k) => key(k) as string) as [string, string];
+      return a < b ? `${a}+${b}` : `${b}+${a}`;
+    };
+    const record = (v: unknown): Raw | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Raw) : null);
+    const out: Raw = { ...raw };
+    if (Array.isArray(raw["items"])) out["items"] = raw["items"].map((it) => (Array.isArray(it) ? [it[0], key(it[1])] : it));
+    for (const k of ["discovered", "recipes", "hints"]) {
+      if (Array.isArray(raw[k])) out[k] = [...new Set(raw[k].map(k === "discovered" ? key : pair))];
+    }
+    if (Array.isArray(raw["spawners"])) out["spawners"] = raw["spawners"].map((s) => (record(s)?.["kind"] === "smelter" ? { ...record(s), kind: "greenhill" } : s));
+    if (Array.isArray(raw["machines"])) {
+      out["machines"] = raw["machines"].map((m) => {
+        const r = record(m);
+        if (!r) return m;
+        const next: Raw = { ...r };
+        if ("merge" in r) next["merge"] = pair(r["merge"]);
+        if ("load" in r) next["load"] = key(r["load"]);
+        return next;
+      });
+    }
+    if (Array.isArray(raw["containers"])) out["containers"] = raw["containers"].map((c) => (record(c) ? { ...record(c), item: key(record(c)!["item"]) } : c));
+    const parked = record(raw["parked"]);
+    if (parked) out["parked"] = Object.fromEntries(Object.entries(parked).filter(([k]) => k !== "smelter"));
+    const research = record(raw["research"]);
+    if (research && typeof research["copper"] === "number") {
+      const { copper, ...rest } = research;
+      out["research"] = { ...rest, ore: (typeof rest["ore"] === "number" ? rest["ore"] : 0) + (copper as number) };
+    }
+    return out;
+  },
+};
+
+export const STEPS: readonly Step[] = [SMALL_MAP, ONE_COPPER];
 
 /** Upgrades raw save data as far as the steps reach. Leaves newer or unknown data alone. */
 export function migrate(raw: unknown, steps: readonly Step[] = STEPS): unknown {

@@ -4,112 +4,15 @@
 // Item art for the Bronze Age (and the Iron Age's bog ore), drawn like the
 // eras before: masks in 3/4 view, shaded per material, top faces (^ ! ?)
 // lit, details placed by hand. Each chain has its own material and shape
-// language: warm copper with green patina, blue-grey tin from dark ore,
-// dark oak with green leaves, brown-gold bronze with a teal rim, bronze
-// blades on wooden hafts, pale limestone cut ever squarer, oak wheels with
-// bronze tyres, and rust-red bog ore roasted and hammered into iron.
+// language: blue-grey tin from dark ore, dark oak with green leaves,
+// brown-gold bronze with a teal rim, bronze blades on wooden hafts, pale
+// limestone cut ever squarer, oak wheels with bronze tyres, and rust-red
+// bog ore roasted and hammered into iron.
 
-import { BRONZE, COPPER, IRON, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
+import { BRONZE, IRON, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
 import { art, type ItemArt } from "./mask.ts";
 
 export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
-  // ---- Copper: warm metal, beads to ingots, with green patina. ----
-  "copper:0": art(
-    [COPPER],
-    `
-    .^^^.
-    ^^h^^
-    ^^^^^
-    %%%%%
-    .%%%.
-    `,
-  ),
-  "copper:1": art(
-    [COPPER],
-    `
-    ..^^^..
-    .^^^^^^
-    ^^^^^^^
-    ^^M^^^^
-    ^^^^^^^
-    %%%%%%%
-    .%%%M%.
-    `,
-  ),
-  "copper:2": art(
-    [COPPER],
-    `
-    ..^^^^^..
-    .^^^^^^^.
-    ^^^^^^^^^
-    ^^^^^^M^^
-    ^^^^^^^^^
-    %%^^^^^%%
-    %%%%M%%%%
-    .%%%%%%%.
-    `,
-  ),
-  "copper:3": art(
-    [COPPER],
-    `
-    .^^^^^^^^^^.
-    ^^^^^^^^^^^^
-    ^^^^^^^^^^^^
-    ^^^^^^^^^^^^
-    %%%%%%%%%%%%
-    %%%%%%%%M%%%
-    .%%%%%%%%%%.
-    `,
-  ),
-  // An oxhide ingot: a slab with four corner lugs.
-  "copper:4": art(
-    [COPPER],
-    `
-    ^^^.......^^^
-    ^^^^^^^^^^^^^
-    .^^^^^^^^^^^.
-    .^^^^^^^^^^^.
-    .^^^^^^^^^^^.
-    ^^^^^^^^^^^^^
-    %%%%%%%%%%%%%
-    %%%.......%%%
-    `,
-  ),
-  // Three ingots stacked crosswise.
-  "copper:5": art(
-    [COPPER],
-    `
-    ...^^^^^^^^^..
-    ..^^^^^^^^^^^.
-    ..%%%%%%%%%%%.
-    .^^^^^^^^^^^..
-    ^^^^^^^^^^^^^.
-    %%%%%%%M%%%%%.
-    ..^^^^^^^^^^^^
-    .^^^^^^^^^^^^^
-    .%%%%%%%%%%%%%
-    .%%%M%%%%%%%%.
-    `,
-  ),
-  // A hoard: a heap of ingots and rings.
-  "copper:6": art(
-    [COPPER],
-    `
-    ......^^^^......
-    ....^^^^^^^^....
-    ...^^^0^^0^^^...
-    ..^^^^^^^^^^^^..
-    ..%%%%%%M%%%%%..
-    .^^^^^^^^^^^^^^.
-    ^^^^0^^^^^^0^^^^
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    %%%M%%%%%%%M%%%%
-    .%%%%%%%%%%%%%%.
-    ..%%%%%%%%%%%%..
-    `,
-  ),
-
   // ---- Tin: dark ore that turns into pale blue-grey metal. ----
   "tin:0": art(
     [TIN_ORE],

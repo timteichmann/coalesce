@@ -10,7 +10,7 @@
 // happen when the world is built from it (game/world.ts). Old formats are
 // not handled here but upgraded first, in legacy.ts.
 
-export const STATE_VERSION = 2;
+export const STATE_VERSION = 3;
 
 export interface SavedSpawner {
   kind: string;

@@ -7,7 +7,8 @@
 // next to it, and while it has energy every spawner touching it refills
 // twice as fast: the player learns that energy comes from a fed camp and
 // reaches only what touches it. The goal is the plan of the first
-// machine, the Furnace, which opens the Bronze Age. Currency: tokens.
+// machine, the Furnace, which opens the Bronze Age. Malachite from the
+// Green hill stays the Furnace's copper ore there. Currency: tokens.
 // Chains that start from recipes are worth half as much again.
 
 import { msg } from "../../engine/i18n.ts";
@@ -60,7 +61,7 @@ export const FIRE_CLAY: EraDef = {
       id: "ore",
       value: 1.5,
       names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
-      perk: { kind: "refill", spawners: ["greenhill", "claypit"], text: msg("Green hill and Clay pit refill faster") },
+      perk: { kind: "refill", spawners: ["greenhill", "coppermine", "claypit"], text: msg("Green hill, Copper mine and Clay pit refill faster") },
     },
   ],
   recipes: [
