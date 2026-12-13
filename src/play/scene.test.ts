@@ -124,13 +124,13 @@ describe("laying a foundation", () => {
 
   it("starts from the drawer's card; taps then lay and remove it, without lifting items, until Done", () => {
     const { scene, world, f, draw, at, tile } = setup();
-    world.era = 2;
-    const plank = world.cat.itemId("oak:3")!;
+    world.era = 3;
+    const sett = world.cat.itemId("cutstone:2")!;
     const mid = MAP / 2;
-    world.setItem(mid - 4, mid - 4, plank);
+    world.setItem(mid - 4, mid - 4, sett);
     world.setItem(mid + 2, mid + 2, world.cat.itemId("copper:0")!);
     const inner = scene as unknown as { buy(e: { type: "foundation"; era: number }): void; laying: boolean; buttons: { x: number; y: number; w: number; h: number }[] };
-    inner.buy({ type: "foundation", era: 2 });
+    inner.buy({ type: "foundation", era: 3 });
     expect(inner.laying).toBe("foundation");
     draw();
     const tap = (p: PointerAt) => {
@@ -139,13 +139,13 @@ describe("laying a foundation", () => {
     };
     // Laid under an item, which is neither lifted nor selected.
     tap(tile(mid + 2, mid + 2));
-    expect(world.groundAt(mid + 2, mid + 2)).toBe(2);
+    expect(world.groundAt(mid + 2, mid + 2)).toBe(3);
     expect(world.itemAt(mid + 2, mid + 2)).toBe(world.cat.itemId("copper:0"));
     expect((scene as unknown as { selected: unknown }).selected).toBe(null);
-    // Again: it comes off, giving back an oak bough beside the item.
+    // Again: it comes off, giving back a cobble beside the item.
     tap(tile(mid + 2, mid + 2));
     expect(world.groundAt(mid + 2, mid + 2)).toBe(-1);
-    expect(world.cat.key.filter((_, id) => world.cells.includes(id + 1))).toContain("oak:2");
+    expect(world.cat.key.filter((_, id) => world.cells.includes(id + 1))).toContain("cutstone:1");
     draw();
     // Done is the last button drawn in the bar.
     const done = inner.buttons.find((b) => b.y > 20 && b.y < 40 && b.x > f.width / 2)!;
@@ -647,18 +647,24 @@ describe("a drag that starts just beside something", () => {
   });
 });
 
+/** Paves two 2 × 2 spots with a tile between them, for an Iron Age machine. */
+function pave(w: World, x: number, y: number): void {
+  for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 5; dx++) w.ground[(y + dy) * MAP + x + dx] = w.cat.eras.length;
+}
+
 describe("a lifted machine", () => {
   beforeAll(() => installFakeCanvas());
 
   it("is drawn where it would land, whichever tile of it was picked up", () => {
     const s = setup();
     const w = s.world;
-    const camp = w.cat.machineId("camp")!;
-    // Two 2 × 2 spots on owned land with a free tile between them.
+    const logger = w.cat.machineId("logger")!;
+    // Two 2 × 2 spots on owned land with a free tile between them, paved for an Iron Age machine.
     let x = 0;
     let y = 0;
     search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
-    w.addMachine(camp, x, y);
+    pave(w, x, y);
+    w.addMachine(logger, x, y);
     s.draw();
     const drawn: { tx: number; ty: number }[] = [];
     const scene = s.scene as unknown as { drawMachine(p: unknown, index: number, tx: number, ty: number, scale: number): void };
@@ -692,7 +698,8 @@ describe("a selection", () => {
     let x = 0;
     let y = 0;
     search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
-    const camp = w.addMachine(w.cat.machineId("camp")!, x, y);
+    pave(w, x, y);
+    const logger = w.addMachine(w.cat.machineId("logger")!, x, y);
     s.draw();
     // Selected by its top-left tile with a long press, then dragged by its bottom-right one.
     s.scene.pointerDown(s.tile(x, y));
@@ -703,7 +710,7 @@ describe("a selection", () => {
     s.scene.pointerDown(s.tile(x + 1, y + 1));
     s.scene.pointerMove(s.tile(x + 4, y + 1));
     s.scene.pointerUp(s.tile(x + 4, y + 1));
-    expect(w.machines[camp]!.x).toBe(x + 3);
+    expect(w.machines[logger]!.x).toBe(x + 3);
     expect(selected(s.scene)).toEqual({ x: x + 3, y });
   });
 
@@ -746,7 +753,7 @@ describe("a tap and a long press", () => {
     const s = setup(() => now);
     const w = s.world;
     w.setItem(26, 32, w.cat.itemId("clay:2")!);
-    w.addMachine(w.cat.machineId("kiln")!, 30, 28);
+    w.addMachine(w.cat.machineId("bloomery")!, 30, 28);
     s.draw();
     const tap = (x: number, y: number) => {
       s.scene.pointerDown(s.tile(x, y));
@@ -776,7 +783,7 @@ describe("every structure's panel", () => {
   type Button = { x: number; y: number; w: number; h: number };
 
   it("sells it with its lowest button, a machine and a jar alike", () => {
-    for (const place of [(w: World) => w.addMachine(w.cat.machineId("kiln")!, 30, 28), (w: World) => w.addContainer(0, 30, 28)]) {
+    for (const place of [(w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), (w: World) => w.addContainer(0, 30, 28)]) {
       let now = 0;
       const s = setup(() => now);
       place(s.world);
@@ -790,12 +797,14 @@ describe("every structure's panel", () => {
       const panel = (s.scene as unknown as { buttons: Button[]; panelBox: Button }).panelBox;
       const buttons = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= panel.y && b.x > 40);
       const lowest = buttons.reduce((a, b) => (b.y > a.y ? b : a));
-      const before = s.world.currencies[1]!;
+      // Paid in its own era's currency.
+      const total = () => s.world.currencies.reduce((a, b) => a + b, 0);
+      const before = total();
       const p = s.at(lowest.x + 2, lowest.y + 2);
       s.scene.pointerDown(p);
       s.scene.pointerUp(p);
       expect(s.world.structure(30, 28)).toBeNull();
-      expect(s.world.currencies[1]).toBeGreaterThan(before);
+      expect(total()).toBeGreaterThan(before);
     }
   });
 });
@@ -865,8 +874,8 @@ describe("an item dropped into something", () => {
   it("flies into the middle of a machine it feeds", () => {
     const s = setup();
     const w = s.world;
-    const kiln = w.cat.machineId("kiln")!;
-    const m = w.addMachine(kiln, 30, 28);
+    const bloomery = w.cat.machineId("bloomery")!;
+    const m = w.addMachine(bloomery, 30, 28);
     const input = w.machines[m]!.inputs[0]!;
     w.setItem(26, 32, input);
     s.draw();
@@ -877,7 +886,7 @@ describe("an item dropped into something", () => {
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
     expect(f[0]!.into).toBe(true);
-    const half = (w.cat.machines[kiln]!.size - 1) / 2;
+    const half = (w.cat.machines[bloomery]!.size - 1) / 2;
     expect(f[0]!.to).toEqual({ x: 30 + half, y: 28 + half });
     expect(Math.abs(f[0]!.fx - 31 * 16)).toBeLessThan(2);
   });
@@ -972,7 +981,7 @@ describe("a drop that can't be", () => {
   it("slides a structure back home whole", () => {
     const s = setup();
     const w = s.world;
-    const m = w.addMachine(w.cat.machineId("kiln")!, 30, 28);
+    const m = w.addMachine(w.cat.machineId("bloomery")!, 30, 28);
     const size = w.cat.machines[w.machines[m]!.kind]!.size;
     s.draw();
     s.scene.pointerDown(s.tile(31, 29));
@@ -998,10 +1007,10 @@ describe("a drop that can't be", () => {
 describe("the world while the loop sleeps", () => {
   beforeAll(() => installFakeCanvas());
 
-  /** A game with a drying rack in the middle of a run (it needs no camp until its next run), and an empty start spawner. */
+  /** A game with a copper miner in the middle of a run (it needs no camp until its next run), and an empty start spawner. */
   function running(): { scene: GameScene; world: World } {
     const { scene, world } = setup();
-    world.addMachine(world.cat.machineId("dryingrack")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.addMachine(world.cat.machineId("copperminer")!, MAP / 2 + 2, MAP / 2 + 2);
     world.machines[0]!.progress = 0;
     for (const sp of world.spawners) sp.stock = 0;
     return { scene, world };
@@ -1011,7 +1020,7 @@ describe("the world while the loop sleeps", () => {
     const { scene } = running();
     scene.update(1 / 60);
     expect(scene.animating()).toBe(false);
-    // Not every frame: the rack's bar grows a pixel every few ticks, a spawner refills every so often.
+    // Not every frame: the miner's bar grows a pixel every few ticks, a spawner refills every so often.
     expect(scene.wakeIn()).toBeGreaterThan(0.1);
     expect(scene.wakeIn()).toBeLessThan(5);
   });
@@ -1047,7 +1056,7 @@ describe("the world while the loop sleeps", () => {
 
   it("fills a machine's bar on the map in whole world pixels", () => {
     const { scene, world, draw } = { ...setup() };
-    world.addMachine(world.cat.machineId("dryingrack")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.addMachine(world.cat.machineId("copperminer")!, MAP / 2 + 2, MAP / 2 + 2);
     const rects: number[] = [];
     const painter = { rect: (_x: number, _y: number, w: number) => void rects.push(w) };
     world.machines[0]!.progress = 50;

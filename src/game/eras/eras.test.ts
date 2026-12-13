@@ -15,8 +15,16 @@ describe("eras", () => {
   const cat = gameCatalog();
 
   it("compile", () => {
-    const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length, 0);
+    // Spawner and machine plans and goal machines' items come after the chains'.
+    const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length + (e.machines ?? []).reduce((k, m) => k + (m.plan ? 1 : 0) + (m.goal ? 1 : 0), 0), 0);
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
+  });
+
+  it("put a machine plan in the era whose recipe makes it", () => {
+    // The Furnace plan is Fire & Clay's goal, though the Furnace is the Bronze Age's.
+    const plan = cat.itemId("plan:furnace")!;
+    expect(cat.era[plan]).toBe(cat.eras.findIndex((e) => e.id === "fire"));
+    expect(cat.machines[cat.machinePlan[plan]!]!.era).toBe(cat.eras.findIndex((e) => e.id === "bronze"));
   });
 
   it("make every machine but an energy store or a belt need energy", () => {
@@ -75,6 +83,13 @@ describe("eras", () => {
         }
       });
       for (const s of spawners) for (const it of cat.spawners[s]!.items) add(it);
+      // An open machine makes its output (or its goal item) from what it uses.
+      for (const m of cat.machines) {
+        const open = m.unlock >= 0 ? items.has(m.unlock) : cat.starts[m.era]!.some((s) => spawners.has(s));
+        if (!open || m.inputs.some((i) => !items.has(i))) continue;
+        if (m.output >= 0) add(m.output);
+        if (m.goalRuns > 0) add(cat.itemId(`goal:${m.key}`)!);
+      }
       const have = [...items];
       for (const a of have) {
         const up = cat.merge(a, a);
@@ -100,26 +115,25 @@ describe("eras", () => {
     expect(cat.spawners.filter((_, i) => !spawners.has(i)).map((s) => s.key)).toEqual([]);
   });
 
-  it("run the Iron Age's first chain on its own around one camp, into a warehouse", () => {
-    // P B B H H   Ore pit, Bloomery, Warehouse for the steel
+  it("run the Iron Age's first chain on its own, into a warehouse", () => {
+    // P B B H H   Ore pit, Bloomery on paving, Warehouse for the steel
     // W B B H H   workbench merging ore
-    // C C         camp
-    // C C
+    // C C         a camp for each
     const id = (k: string) => cat.itemId(k)!;
     const kind = (k: string) => cat.machineId(k)!;
     const w = World.fromSave(cat, newState(1));
     w.era = cat.eras.findIndex((e) => e.id === "iron");
-    for (const k of ["iron:0", "iron:1", "iron:2", "ash:1", "steel:1"]) w.discover(id(k));
+    for (const k of ["iron:0", "iron:1", "iron:2", "ash:1", "steel:0"]) w.discover(id(k));
     const x = MAP / 2 - 4, y = MAP / 2 + 1; // clear of the start spawners
     for (const [dx, dy] of [[1, 0], [2, 0], [1, 1], [2, 1]] as const) w.ground[(y + dy) * MAP + x + dx] = w.era + 1;
     w.addSpawner(cat.spawners.findIndex((s) => s.key === "orepit"), x, y, 8, 0);
     w.addMachine(kind("bloomery"), x + 1, y);
     const bench = w.addMachine(kind("workbench"), x, y + 1);
-    w.machines[w.addMachine(kind("camp"), x, y + 2)]!.energy = 10_000;
+    for (const dx of [0, 1]) w.machines[w.addMachine(kind("camp"), x + dx, y + 2)]!.energy = 10_000;
     const box = w.addContainer(cat.containers.findIndex((c) => c.key === "warehouse"), x + 3, y);
     expect(setBench(w, bench, id("iron:0"), id("iron:0")).kind).toBe("bench");
     let steel = 0;
-    for (let t = 0; t < 5 * 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("steel:1")) steel++;
+    for (let t = 0; t < 5 * 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("steel:0")) steel++;
     // One pit feeds about seven runs a minute, and the steel goes into the warehouse.
     expect(steel).toBeGreaterThanOrEqual(30);
     expect(w.containers[box]!.count).toBe(steel);

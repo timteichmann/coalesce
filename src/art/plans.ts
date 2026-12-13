@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Plans: the item a spawner recipe makes, bought into a spawner from the
-// build menu. Each era draws its plans on its own writing surface, so
+// Plans: the item a spawner or machine recipe makes, bought into its
+// structure from the build menu. Each era draws its plans on its own writing surface, so
 // plans read as one family: the Stone Age paints on a pegged-out hide in
 // charcoal and ochre, Fire & Clay presses marks into a clay tablet. On it
 // is a hand-drawn pictogram of what the plan builds.
@@ -160,28 +160,6 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "1.111111.1",
     "1111111111",
   ]),
-  // A deer, painted like on a cave wall.
-  "plan:hunting": hide([
-    "1.1.......",
-    ".11.......",
-    ".111......",
-    "..1111111.",
-    "..rrrrrr1.",
-    "..1.1..1.1",
-    "..1.1..1..",
-    "..1.1..1..",
-  ]),
-  // A stepped cliff with bands of ochre.
-  "plan:redcliff": hide([
-    "1111......",
-    "1rr1......",
-    "1..11.....",
-    "1rrr1.....",
-    "1...11....",
-    "1rrrr11...",
-    "1.....11..",
-    "1111111111",
-  ]),
   // A pit with a lump of clay above it.
   "plan:claypit": tablet([
     "...aaa....",
@@ -215,28 +193,6 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "aaaaaaaaaa",
     "..........",
   ]),
-  // A fence.
-  "plan:pasture": tablet([
-    "a..a..a..a",
-    "aaaaaaaaaa",
-    "a..a..a..a",
-    "a..a..a..a",
-    "aaaaaaaaaa",
-    "a..a..a..a",
-    "a..a..a..a",
-    "..........",
-  ]),
-  // Crystals on flat ground.
-  "plan:saltflat": tablet([
-    "...a......",
-    "..a.a..a..",
-    "..a.a.a.a.",
-    ".a...a..a.",
-    ".a...a..a.",
-    "aaaaaaaaaa",
-    "..........",
-    "a.a.a.a.a.",
-  ]),
   // A hill with green ore in it.
   "plan:greenhill": tablet([
     "....aa....",
@@ -245,6 +201,28 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     ".a..FF..a.",
     ".a.FFFF.a.",
     "a........a",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
+  // A tent beside a fire.
+  "plan:camp": tablet([
+    "...a......",
+    "..aaa.....",
+    ".aa.aa..a.",
+    "aa...aa.aa",
+    "a.....aaaa",
+    "a.....a.a.",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
+  // A domed furnace with its mouth.
+  "plan:furnace": tablet([
+    "...aaaa...",
+    "..a....a..",
+    ".a......a.",
+    ".a..aa..a.",
+    "a..a..a..a",
+    "a..a..a..a",
     "aaaaaaaaaa",
     "..........",
   ]),
@@ -281,61 +259,6 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "..........",
     "..........",
   ]),
-  // Flax stalks with flower heads.
-  "plan:flaxfield": board([
-    "U..U..U..U",
-    "a..a..a..a",
-    "a..a..a..a",
-    "a..a..a..a",
-    "aaaaaaaaaa",
-    "..........",
-    "aaaaaaaaaa",
-    "..........",
-  ]),
-  // Steps of a terrace with an olive tree.
-  "plan:terrace": board([
-    "......aaa.",
-    ".....aaaaa",
-    ".......a..",
-    "......aaaa",
-    "....aaa...",
-    "..aaa.....",
-    "aaa.......",
-    "..........",
-  ]),
-  // Two dome hives.
-  "plan:hives": board([
-    "..........",
-    ".aa....aa.",
-    "aaaa..aaaa",
-    "a..a..a..a",
-    "aaaa..aaaa",
-    "a..a..a..a",
-    "aaaaaaaaaa",
-    "..........",
-  ]),
-  // A pan with a gold nugget.
-  "plan:goldpan": board([
-    "..........",
-    "....AB....",
-    "..........",
-    "a........a",
-    ".a......a.",
-    "..aaaaaa..",
-    "..........",
-    "aaaaaaaaaa",
-  ]),
-  // Reeds over a marsh with ore.
-  "plan:bog": board([
-    ".a..a...a.",
-    ".a..a.a.a.",
-    "aa.aa.aaa.",
-    "..........",
-    "aaaaaaaaaa",
-    ".a..q..a..",
-    "...q.q....",
-    "aaaaaaaaaa",
-  ]),
   // Pines, tall and pointed.
   "plan:pineforest": slate([
     "..a....a..",
@@ -369,26 +292,26 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "...a..a...",
     "...aaaa...",
   ]),
-  // Squared blocks stacked, with a chisel.
-  "plan:stoneyard": slate([
-    ".........a",
-    "........a.",
-    "aaaa...a..",
-    "a..a..a...",
-    "aaaaaaa...",
-    "a..a..a...",
-    "aaaaaaa...",
+  // A tall shaft furnace with its mouth.
+  "plan:bloomery": slate([
+    "...aaaa...",
+    "...a..a...",
+    "..a....a..",
+    "..a....a..",
+    ".a..aa..a.",
+    ".a.a..a.a.",
     "aaaaaaaaaa",
+    "..........",
   ]),
-  // Waves on a shore with drops of amber.
-  "plan:ambershore": slate([
-    "..........",
-    "..z....z..",
-    "..........",
-    ".aa..aa..a",
-    "a..aa..aa.",
-    "..........",
+  // A bridge of two arches.
+  "plan:bridgeworks": slate([
+    "a..a..a..a",
     "aaaaaaaaaa",
+    "aaaaaaaaaa",
+    "aa.aaaa.aa",
+    "a...aa...a",
+    "a...aa...a",
+    "a...aa...a",
     "..........",
   ]),
 };

@@ -56,7 +56,7 @@ describe("world layers", () => {
   beforeAll(installFakeCanvas);
   afterAll(() => setCanvasFactory(null));
 
-  for (const name of ["bronze-cart", "fire-clay", "iron-belt"]) {
+  for (const name of ["bronze-furnace", "fire-clay", "iron-belt"]) {
     it(`draw ${name} as live drawing does`, () => {
       for (const zoom of [4.3, 5.6, 7.3, 10]) {
         const { cam, frame, builds, itemBuilds } = stage(name);

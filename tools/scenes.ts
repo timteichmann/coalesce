@@ -58,9 +58,9 @@ function startedGame(page?: MenuPage): () => Scene {
 /** The journal early on: one recipe made, one hint bought, enough shells for the next. */
 function journalHint(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
-  for (const k of ["stone:0", "stone:1", "stone:2", "wood:0", "wood:1", "flint:0", "fibre:0", "tools:0"]) world.discover(world.cat.itemId(k)!);
-  world.recipes.add("flint:0+wood:1");
-  world.hints.add("stone:4+tools:0");
+  for (const k of ["stone:0", "stone:1", "stone:2", "wood:0", "wood:1", "flint:0", "flint:1", "fibre:0", "fire:0"]) world.discover(world.cat.itemId(k)!);
+  world.recipes.add("flint:1+stone:1");
+  world.hints.add("fire:0+fibre:1");
   world.currencies[0] = 70;
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
   (scene as unknown as { journal: { show(): void } }).journal.show();
@@ -84,7 +84,7 @@ function journalResearch(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
   const cat = world.cat;
   const top = (chain: string) => cat.chains.findIndex((c) => cat.key[c.first]!.startsWith(`${chain}:`));
-  for (const [chain, n] of [["stone", 3], ["wood", 1], ["tools", 2]] as const) {
+  for (const [chain, n] of [["stone", 3], ["wood", 1], ["fire", 2]] as const) {
     const i = top(chain);
     world.discover(cat.chains[i]!.first + 6);
     for (let k = 0; k < n; k++) world.researchChain(i);
@@ -97,16 +97,15 @@ function journalResearch(): Scene {
   return scene;
 }
 
-/** Fire & Clay under way: its spawners, some items and machines around the start; optionally a machine panel or the workbench picker open. */
-function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
+/** Fire & Clay under way: its spawners, camps boosting the spawners they touch, some items and a jar; optionally a panel, the drawer or a menu open. */
+function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
   world.era = 1;
   world.currencies[0] = 37;
   world.currencies[1] = 120;
-  // Made so far: enough to open a few machines and workbench merges.
-  for (const k of ["stone:1", "stone:2", "wood:1", "clay:0", "clay:1", "clay:2", "grain:1", "bread:0", "bread:1", "pottery:0", "pottery:1"]) world.discover(cat.itemId(k)!);
+  for (const k of ["stone:1", "stone:2", "wood:1", "fire:3", "clay:0", "clay:1", "clay:2", "grain:1", "bread:0", "bread:1", "pottery:0", "pottery:1", "plan:camp"]) world.discover(cat.itemId(k)!);
   const mid = MAP / 2;
   const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
   // The start spawners sit at (-1, -1) and (0, -1).
@@ -114,31 +113,22 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   spawner("riverbank", 2, -1);
   spawner("wildgrass", -2, -1);
   const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-  machine("kiln", -4, 1);
-  machine("oven", 2, 1);
-  machine("workbench", -1, 2);
-  machine("quern", 0, 2);
-  machine("clamp", 1, 2);
-  // A camp beside the workbench, half full.
-  world.machines[machine("camp", -2, 2)]!.energy = 22;
-  const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "reed:1", "ore:0", "figures:0", "brick:1"];
+  // A camp under the hearth and the riverbank's corner, half full; another by the wild grass, nearly empty.
+  world.machines[machine("camp", 1, 0)]!.energy = 22;
+  world.machines[machine("camp", -2, 0)]!.energy = 3;
+  const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "berries:1", "ore:0", "fire:2", "plan:camp"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
   world.recipes.add("clay:1+water:0");
-  // A storage jar beside the drying rack, upgraded once, half full of what it made.
+  // A storage jar, upgraded once, half full of clay.
   const jar = world.addContainer(cat.containerId("jar")!, mid + 3, mid + 3);
   world.containers[jar]!.level = 1;
   world.containers[jar]!.item = cat.itemId("clay:2")!;
   world.containers[jar]!.count = 9;
-  world.addMachine(cat.machineId("dryingrack")!, mid + 2, mid + 3);
-  const quern = world.machineAt(mid, mid + 2);
-  world.machines[quern]!.buffer = [3];
-  world.machines[quern]!.progress = 30;
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-  const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean }; info: { show(s: { type: "spawner"; kind: number }): void } };
-  if (open === "panel") inner.selected = { x: mid, y: mid + 2 };
+  const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean }; info: { show(s: { type: "spawner"; kind: number }): void } };
   if (open === "jar") inner.selected = { x: mid + 3, y: mid + 3 };
   if (open === "item") inner.selected = { x: mid - 4, y: mid - 4 };
-  if (open === "camp") inner.selected = { x: mid - 2, y: mid + 2 };
+  if (open === "camp") inner.selected = { x: mid + 1, y: mid };
   if (open === "top") {
     // A top item, its chain researched twice already.
     world.setItem(mid + 3, mid - 3, cat.itemId("clay:6")!);
@@ -158,9 +148,9 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
   }
   if (open === "start") inner.selected = { x: mid + 1, y: mid - 1 };
   if (open === "locked") {
-    // A made spawner, the camp and the 2 × 2 kiln locked in place; the spawner's panel open, its sell button dimmed.
+    // A made spawner, a camp and the jar locked in place; the spawner's panel open, its sell button dimmed.
     spawner("greenhill", 3, -1);
-    for (const [x, y] of [[3, -1], [-2, 2], [-4, 1]] as const) world.structureAt(mid + x, mid + y)!.locked = true;
+    for (const [x, y] of [[3, -1], [1, 0], [3, 3]] as const) world.structureAt(mid + x, mid + y)!.locked = true;
     inner.selected = { x: mid + 3, y: mid - 1 };
   }
   if (open === "sell") {
@@ -178,89 +168,97 @@ function fireClay(open?: "panel" | "picker" | "drawer" | "jar" | "item" | "top" 
     };
     (scene as unknown as { hold: unknown }).hold = { kind: "structure", from: { x: mid + 3, y: mid + 3 }, start: finger, at: finger, moved: true, since: 0 };
   }
-  if (open === "picker") inner.picker.show(world.machineAt(mid - 1, mid + 2));
-  else if (open && open !== "panel" && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked" && open !== "info") (scene as unknown as { menu: Menu }).menu.show(open);
+  if (open && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked" && open !== "info") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
 
 /**
- * The Bronze Age under way: its spawners, a three-input furnace, a camp,
- * a storehouse and a cart on its way to the furnace; optionally a panel,
- * the build drawer or the cart's info card open.
+ * The Bronze Age under way: the Furnace between the Smelter and the Tin
+ * stream, a workbench merging its bronze, camps powering both, a Mason and
+ * a storehouse; optionally a panel, the workbench picker, the build drawer
+ * or the Furnace's info card open.
  */
-function bronze(open?: "furnace" | "cart" | "camp" | "storehouse" | "drawer" | "info" | "laying"): () => Scene {
+function bronze(open?: "furnace" | "picker" | "mason" | "camp" | "storehouse" | "drawer" | "info"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(11));
     world.era = 2;
     world.currencies[1] = 40;
     world.currencies[2] = 260;
-    for (const k of ["copper:1", "copper:2", "tin:1", "bronze:2", "wheel:3", "olive:0", "honey:0"]) world.discover(cat.itemId(k)!);
+    for (const k of ["copper:0", "copper:1", "copper:2", "tin:0", "tin:1", "bronze:0", "bronze:1", "bronze:2", "arms:1", "wheel:2", "oak:1", "cutstone:1"]) world.discover(cat.itemId(k)!);
+    world.recipes.add("bronze:1+wood:2");
     const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
     spawner("smelter", 1, -1);
-    spawner("tinstream", 2, -1);
+    spawner("tinstream", 2, 0);
     spawner("oakwood", -2, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-    // A plank floor under the machines that need it, and a little more.
-    for (const [x, y] of [[-2, 1], [0, 1], [1, 1], [0, 2], [1, 2], [2, 1], [2, 2], [2, 3], [1, 3], [-1, 1]] as const) world.ground[(mid + y) * 128 + mid + x] = 3;
-    // The furnace, fed from the storehouse by a cart; a camp powers both.
-    const furnace = world.machines[machine("furnace", 0, 1)]!;
-    furnace.buffer = [1, 2, 1];
+    // The Furnace takes copper and tin from the spawners touching it; a workbench beside it merges its bronze.
+    const furnace = world.machines[machine("furnace", 1, 0)]!;
+    furnace.buffer = [1, 1];
+    furnace.progress = 20;
+    machine("workbench", 0, 0);
+    world.machines[machine("camp", 1, 1)]!.energy = 31;
+    world.machines[machine("camp", 0, 1)]!.energy = 12;
+    // A Mason with its own camp, and a storehouse of copper.
+    world.machines[machine("mason", -2, 2)]!.buffer = [1, 0];
+    world.machines[machine("camp", -2, 3)]!.energy = 8;
     const box = world.addContainer(cat.containerId("storehouse")!, mid - 4, mid + 1);
     world.containers[box]!.item = cat.itemId("copper:1")!;
-    world.containers[box]!.count = 21;
-    const cart = world.machines[machine("cart", -2, 1)]!;
-    cart.dir = 1; // right, towards the furnace
-    cart.load = cat.itemId("copper:1")!;
-    cart.dist = 2;
-    cart.progress = 7;
-    world.machines[machine("camp", -2, 2)]!.energy = 31;
-    const items = ["copper:2", "tin:1", "oak:3", "flax:2", "olive:1", "honey:1", "gold:2", "arms:2", "tablets:0", "iron:1"];
+    world.containers[box]!.count = 12;
+    const items = ["copper:2", "tin:1", "oak:3", "bronze:1", "arms:1", "arms:2", "cutstone:1", "wheel:0", "pottery:2", "ash:0"];
     items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };
-    if (open === "furnace") inner.selected = { x: mid, y: mid + 1 };
-    if (open === "cart") inner.selected = { x: mid - 2, y: mid + 1 };
-    if (open === "camp") inner.selected = { x: mid - 2, y: mid + 2 };
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };
+    if (open === "furnace") inner.selected = { x: mid + 1, y: mid };
+    if (open === "mason") inner.selected = { x: mid - 2, y: mid + 2 };
+    if (open === "camp") inner.selected = { x: mid + 1, y: mid + 1 };
     if (open === "storehouse") inner.selected = { x: mid - 4, y: mid + 1 };
+    if (open === "picker") inner.picker.show(world.machineAt(mid, mid));
     if (open === "drawer" || open === "info") {
       inner.drawer.open = true;
       inner.drawer.section = "machine";
     }
-    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("cart")! });
-    if (open === "laying") (scene as unknown as { laying: string }).laying = "foundation";
+    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("furnace")! });
     return scene;
   };
 }
 
 /**
- * The Iron Age under way: its spawners, a bloomery and forge on stone
- * paving, a camp, and belts carrying ore from the ore pit to the
- * bloomery; optionally a belt's panel, the build drawer or belt laying.
+ * The Iron Age under way: its spawners, a Bloomery and Forge on stone
+ * paving with camps between them, belts carrying ore from the Ore pit to
+ * the Bloomery, and the Bridge works part way to the First Bridge;
+ * optionally a panel, the build drawer, or belt or paving laying.
  */
-function iron(open?: "belt" | "drawer" | "laying" | "warehouse"): () => Scene {
+function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "bridgeworks"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(12));
     world.era = 3;
     world.currencies[2] = 30;
     world.currencies[3] = 340;
-    for (const k of ["steel:3", "ironware:3", "timber:3", "leather:2", "rollers:3", "cutstone:3", "runes:4", "cheese:4", "amber:1", "iron:3"]) world.discover(cat.itemId(k)!);
+    for (const k of ["steel:3", "ironware:3", "timber:3", "rollers:3", "cutstone:3", "cheese:4", "iron:3", "plan:bridgeworks"]) world.discover(cat.itemId(k)!);
     const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
     spawner("pinewood", -3, -1);
     spawner("cattle", -1, -1);
     spawner("orepit", -4, 3);
+    spawner("stoneyard", 3, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-    // Stone paving under the bloomery and forge.
-    for (let y = 1; y <= 4; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * 128 + mid + x] = 4;
+    // Stone paving under the Bridge works, the Bloomery and the Forge.
+    for (let y = -4; y <= -2; y++) for (let x = 1; x <= 3; x++) world.ground[(mid + y) * 128 + mid + x] = 4;
+    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * 128 + mid + x] = 4;
     const bloomery = world.machines[machine("bloomery", 0, 1)]!;
     bloomery.buffer = [3, 1];
     bloomery.progress = 30;
-    world.machines[machine("forge", 2, 3)]!.buffer = [1, 0];
+    world.machines[machine("forge", 2, 2)]!.buffer = [1, 0];
+    // One camp powers the Bloomery and the Forge, another the Bridge works, fed cut stone by the Stone yard below it.
     world.machines[machine("camp", 2, 1)]!.energy = 22;
+    world.machines[machine("camp", 2, -1)]!.energy = 9;
+    const works = world.machines[machine("bridgeworks", 1, -4)]!;
+    works.buffer = [1, 1, 0];
+    works.streak = 7;
     // Belts from the ore pit round to the bloomery.
     const belt = (x: number, y: number, dir: number, load?: string, progress = 0) => {
       const m = world.machines[machine("belt", x, y)]!;
@@ -275,17 +273,19 @@ function iron(open?: "belt" | "drawer" | "laying" | "warehouse"): () => Scene {
     belt(-1, 3, 3, "iron:0", 7);
     belt(-1, 2, 1, "iron:1", 2);
     world.addContainer(cat.containerId("warehouse")!, -2 + mid - 2, mid - 4);
-    const items = ["steel:2", "timber:3", "cheese:3", "leather:1", "cutstone:2", "rollers:1", "runes:2", "amber:2"];
-    items.forEach((k, i) => world.setItem(mid + 1 + (i % 4), mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
+    const items = ["steel:2", "timber:3", "cheese:3", "ironware:1", "cutstone:2", "rollers:1"];
+    items.forEach((k, i) => world.setItem(mid - 2 + (i % 3), mid - 4 + Math.floor(i / 3), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
     const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; laying: string | null };
     if (open === "belt") inner.selected = { x: mid - 1, y: mid + 2 };
     if (open === "warehouse") inner.selected = { x: mid - 4, y: mid - 4 };
+    if (open === "bridgeworks") inner.selected = { x: mid + 1, y: mid - 4 };
     if (open === "drawer") {
       inner.drawer.open = true;
       inner.drawer.section = "machine";
     }
     if (open === "laying") inner.laying = "belt";
+    if (open === "paving") inner.laying = "foundation";
     return scene;
   };
 }
@@ -293,20 +293,20 @@ function iron(open?: "belt" | "drawer" | "laying" | "warehouse"): () => Scene {
 export const SCENES: Record<string, () => Scene> = {
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
-  "bronze-cart": bronze("cart"),
+  "bronze-picker": bronze("picker"),
+  "bronze-mason": bronze("mason"),
   "bronze-camp": bronze("camp"),
   "bronze-storehouse": bronze("storehouse"),
   "bronze-drawer": bronze("drawer"),
   "bronze-info": bronze("info"),
-  "bronze-laying": bronze("laying"),
   iron: iron(),
   "iron-belt": iron("belt"),
+  "iron-bridgeworks": iron("bridgeworks"),
   "iron-drawer": iron("drawer"),
   "iron-laying": iron("laying"),
+  "iron-paving": iron("paving"),
   "iron-warehouse": iron("warehouse"),
   "fire-clay": fireClay(),
-  "fire-clay-panel": fireClay("panel"),
-  "fire-clay-picker": fireClay("picker"),
   "fire-clay-drawer": fireClay("drawer"),
   "fire-clay-jar": fireClay("jar"),
   "fire-clay-item": fireClay("item"),

@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 1, the Stone Age: pebbles and twigs to the First Flame. Currency:
-// shells. Chains that start from recipes (tools, shelter, fire) are worth
-// half as much again.
+// Era 1, the Stone Age: pebbles and twigs to the First Flame. It teaches
+// merging: two of a kind make the next, two different things may make
+// something new, and recipes make plans for better spawners. Currency:
+// shells. Fire, which starts from a recipe, is worth half as much again.
+// Flint and fibre end with the era; berries burn as fuel in the next.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -29,11 +31,10 @@ export const STONE_AGE: EraDef = {
     {
       id: "flint",
       names: [msg("flint chip"), msg("flint"), msg("flint nodule"), msg("flint core"), msg("blade core"), msg("flint hoard"), msg("obsidian heart")],
-      perk: { kind: "speed", machines: ["workbench", "knapper"], text: msg("Workbenches and Knapper work faster") },
+      perk: { kind: "free", text: msg("Spawners may give an item for free") },
     },
     {
       id: "fibre",
-      line: "textile",
       names: [msg("grass blade"), msg("tuft"), msg("fibre bundle"), msg("cord"), msg("rope"), msg("net"), msg("great net")],
       perk: { kind: "refill", spawners: ["meadow"], text: msg("Meadow refills faster") },
     },
@@ -44,31 +45,6 @@ export const STONE_AGE: EraDef = {
       perk: { kind: "stock", text: msg("Spawners hold more") },
     },
     {
-      id: "hide",
-      line: "textile",
-      names: [msg("hide scrap"), msg("hide"), msg("pelt"), msg("fur"), msg("fur bundle"), msg("fur bedding"), msg("great fur")],
-      perk: { kind: "refill", spawners: ["hunting", "redcliff"], text: msg("Hunting ground and Red cliff refill faster") },
-    },
-    {
-      id: "ochre",
-      line: "knowledge",
-      names: [msg("ochre dust"), msg("ochre lump"), msg("pigment"), msg("paint pot"), msg("handprint"), msg("cave painting"), msg("painted cavern")],
-      perk: { kind: "hints", text: msg("Hints cost less") },
-    },
-    {
-      id: "tools",
-      line: "parts",
-      value: 1.5,
-      names: [msg("hand axe"), msg("scraper"), msg("spear"), msg("sling"), msg("bow"), msg("atlatl"), msg("hunter's kit")],
-      perk: { kind: "free", text: msg("Spawners may give an item for free") },
-    },
-    {
-      id: "shelter",
-      value: 1.5,
-      names: [msg("windbreak"), msg("lean-to"), msg("hut frame"), msg("hut"), msg("longhouse"), msg("camp"), msg("settlement")],
-      perk: { kind: "land", text: msg("Land costs less") },
-    },
-    {
       id: "fire",
       line: "fuel",
       value: 1.5,
@@ -77,24 +53,12 @@ export const STONE_AGE: EraDef = {
     },
   ],
   recipes: [
-    { a: "wood:1", b: "flint:0", out: "tools:0" },
-    { a: "flint:1", b: "hide:0", out: "tools:1" },
-    { a: "wood:3", b: "flint:3", out: "tools:2" },
-    { a: "fibre:3", b: "hide:1", out: "tools:3" },
-    { a: "wood:2", b: "fibre:3", out: "tools:4" },
-    { a: "wood:3", b: "fibre:3", out: "tools:5" },
-    { a: "wood:2", b: "hide:1", out: "shelter:0" },
-    { a: "wood:3", b: "hide:2", out: "shelter:1" },
-    { a: "wood:4", b: "fibre:4", out: "shelter:2" },
     { a: "flint:1", b: "stone:1", out: "fire:0" },
     { a: "fibre:1", b: "fire:0", out: "fire:1" },
     { a: "wood:1", b: "fire:1", out: "fire:2" },
-    { a: "stone:0", b: "ochre:0", out: "ochre:1" },
-    { a: "stone:4", b: "tools:0", out: "spawner:quarry" },
-    { a: "wood:4", b: "tools:0", out: "spawner:grove" },
+    { a: "stone:4", b: "flint:2", out: "spawner:quarry" },
+    { a: "wood:4", b: "fibre:2", out: "spawner:grove" },
     { a: "fibre:2", b: "stone:1", out: "spawner:meadow" },
-    { a: "tools:2", b: "berries:3", out: "spawner:hunting" },
-    { a: "tools:1", b: "stone:4", out: "spawner:redcliff" },
   ],
   spawners: [
     {
@@ -128,15 +92,6 @@ export const STONE_AGE: EraDef = {
       stock: 8,
       refill: 3,
     },
-    {
-      id: "hunting",
-      name: msg("Hunting ground"),
-      plan: msg("Hunting ground plan"),
-      spawns: [{ item: "hide:0", weight: 60 }, { item: "hide:1", weight: 40 }],
-      stock: 8,
-      refill: 4,
-    },
-    { id: "redcliff", name: msg("Red cliff"), plan: msg("Red cliff plan"), spawns: [{ item: "ochre:0", weight: 1 }], stock: 8, refill: 4 },
   ],
   start: ["scree", "thicket"],
   goal: "fire:6",
