@@ -340,13 +340,14 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
   "fibre:0": art(
     [FIBRE],
     `
-    ...^.
-    ..^^.
+    ....^
+    ...^^
+    ...^%
+    ..^^%
     ..^%.
     .^^%.
     .^%..
     ^^%..
-    ^%...
     %%...
     `,
   ),

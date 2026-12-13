@@ -48,11 +48,12 @@ describe("item art", () => {
     }
   });
 
-  // An upgrade must never look smaller than what it came from: each level has
-  // more pixels than the one before and is no shorter in its longest extent
-  // (one pixel of slack). Size (the geometric mean of pixel count and
-  // bounding box) has a floor per level, so a level looks about as big in
-  // every chain, also for thin items like spears and bows.
+  // An upgrade must never look smaller than what it came from: no level is
+  // smaller in size (the geometric mean of pixel count and bounding box, so
+  // a see-through spoked wheel counts by its outline too) or shorter in its
+  // longest extent than the one before. Size has a floor per level, so a
+  // level looks about as big in every chain, also for thin items like
+  // blades; the first level is at least 5 × 5.
   it("grows with every level of a chain", () => {
     const FLOOR = [0, 45, 60, 75, 90, 110, 130];
     const measure = (key: string) => {
@@ -65,7 +66,7 @@ describe("item art", () => {
         }),
       );
       const w = x1 - x0 + 1, h = y1 - y0 + 1;
-      return { n, extent: Math.max(w, h), size: Math.sqrt(n * w * h) };
+      return { w, h, extent: Math.max(w, h), size: Math.sqrt(n * w * h) };
     };
     const problems: string[] = [];
     for (const ch of cat.chains) {
@@ -73,9 +74,10 @@ describe("item art", () => {
       for (let l = 0; l < FLOOR.length; l++) {
         const key = cat.key[ch.first + l]!;
         const m = measure(key);
+        if (l === 0 && (m.w < 5 || m.h < 5)) problems.push(`${key} is ${m.w} × ${m.h}, under 5 × 5`);
         if (m.size < FLOOR[l]!) problems.push(`${key} size ${Math.round(m.size)} < ${FLOOR[l]}`);
-        if (prev && m.n < prev.n * 1.05) problems.push(`${key} has ${m.n} pixels, level before ${prev.n}`);
-        if (prev && m.extent < prev.extent - 1) problems.push(`${key} spans ${m.extent}, level before ${prev.extent}`);
+        if (prev && m.size < prev.size) problems.push(`${key} size ${Math.round(m.size)}, level before ${Math.round(prev.size)}`);
+        if (prev && m.extent < prev.extent) problems.push(`${key} spans ${m.extent}, level before ${prev.extent}`);
         prev = m;
       }
     }

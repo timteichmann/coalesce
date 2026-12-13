@@ -32,7 +32,7 @@ export const BRONZE: EraDef = {
     {
       id: "oak",
       line: "wood",
-      names: [msg("acorn"), msg("oak twig"), msg("oak bough"), msg("oak plank"), msg("oak beam"), msg("beam stack"), msg("sacred oak")],
+      names: [msg("acorn"), msg("oak twig"), msg("oak bough"), msg("oak plank"), msg("oak beam"), msg("beam stack"), msg("oak chest")],
       perk: { kind: "refill", spawners: ["oakwood", "oakgrove"], text: msg("Oak wood and Oak grove refill faster") },
     },
     {
@@ -53,14 +53,14 @@ export const BRONZE: EraDef = {
       id: "cutstone",
       line: "building",
       value: 1.5,
-      names: [msg("stone chip"), msg("cobble"), msg("sett"), msg("cut block"), msg("ashlar"), msg("First Column"), msg("colonnade")],
+      names: [msg("stone chip"), msg("cobble"), msg("sett"), msg("cut block"), msg("ashlar"), msg("First Column"), msg("statue")],
       perk: { kind: "build", text: msg("Machines cost less") },
     },
     {
       id: "wheel",
       line: "transport",
       value: 1.5,
-      names: [msg("wheel disc"), msg("spoked wheel"), msg("axle"), msg("handcart"), msg("cart"), msg("wagon"), msg("caravan")],
+      names: [msg("wheel disc"), msg("spoked wheel"), msg("axle"), msg("handcart"), msg("cart"), msg("wagon"), msg("chariot")],
       perk: { kind: "speed", machines: ["mason", "workbench"], text: msg("Mason and Workbench work faster") },
     },
   ],

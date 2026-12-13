@@ -25,7 +25,7 @@ export const IRON: EraDef = {
     {
       id: "timber",
       line: "wood",
-      names: [msg("wood chips"), msg("split log"), msg("pine log"), msg("squared log"), msg("timber beam"), msg("beam stack"), msg("timber frame")],
+      names: [msg("wood chips"), msg("split log"), msg("pine log"), msg("squared log"), msg("timber beam"), msg("beam stack"), msg("roof truss")],
       perk: { kind: "refill", spawners: ["pinewood", "pineforest"], text: msg("Pinewood and Pine forest refill faster") },
     },
     {
@@ -37,7 +37,7 @@ export const IRON: EraDef = {
     {
       id: "cheese",
       line: "food",
-      names: [msg("milk drop"), msg("milk pail"), msg("curds"), msg("soft cheese"), msg("cheese wheel"), msg("cheese stack"), msg("cheese cellar")],
+      names: [msg("milk drop"), msg("milk pail"), msg("curds"), msg("soft cheese"), msg("cheese wheel"), msg("cheese stack"), msg("cheese rack")],
       perk: { kind: "stock", text: msg("Every spawner holds more") },
     },
     {
@@ -58,7 +58,7 @@ export const IRON: EraDef = {
       id: "rollers",
       line: "transport",
       value: 1.5,
-      names: [msg("peg"), msg("roller"), msg("pulley"), msg("pulley block"), msg("windlass"), msg("treadwheel"), msg("crane")],
+      names: [msg("peg"), msg("roller"), msg("pulley"), msg("pulley block"), msg("windlass"), msg("capstan"), msg("geared hoist")],
       perk: { kind: "speed", machines: ["belt"], text: msg("Belts run faster") },
     },
   ],

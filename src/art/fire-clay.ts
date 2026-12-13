@@ -157,17 +157,17 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
   "water:3": art(
     [WATER, HIDE],
     `
-    ....!!.....
-    ....&&.%...
-    ...!!!!%%..
-    ..!!!!!!%..
-    .&&&&&&&&&.
-    &&&&&&&&&&&
-    &&&&&&&&&&&
-    &&&d&&&&&&&
-    &&&&&&&&&&&
-    .&&&&&&&&&.
-    ..&&&&&&&..
+    .....!!.....
+    .....&&.%...
+    ....!!!!%%..
+    ...!!!!!!%..
+    ..&&&&&&&&&.
+    .&&&&&&&&&&&
+    &&&&&&&&&&&&
+    &&&&d&&&&&&&
+    &&&&&&&&&&&&
+    .&&&&&&&&&&&
+    ..&&&&&&&&&.
     `,
   ),
   // A hollowed log brimming with water.
@@ -368,6 +368,7 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     .^%^%^%^.
     ^%^^%^^%^
     .^%^%^%^.
+    ..^%^%^..
     ..yyyyy..
     ..yxyxy..
     ..kkkkk..
@@ -385,6 +386,7 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     ...^%^^%^...
     ..^%^%%^%^..
     ...^%^^%^...
+    ...^^%%^^...
     ...yyxxyy...
     ..yyxkkxyy..
     ..yx.yy.xy..
