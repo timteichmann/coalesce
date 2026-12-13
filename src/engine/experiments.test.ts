@@ -14,6 +14,7 @@ describe("parseExperiments", () => {
       noaudio: false,
       nolayer: false,
       nosheet: true,
+      noreshuffle: false,
       perf: true,
     });
     expect(parseExperiments("").perf).toBe(false);

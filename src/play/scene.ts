@@ -173,7 +173,8 @@ const BOB_BEATS = 10;
 /**
  * The share of tiles whose item bobs now and then. Which tiles, and their
  * beats, are drawn anew in each round; a round starts whenever the items
- * layer repaints anyway (see newBobRound), so changing them costs nothing.
+ * layer repaints (see newBobRound): when items change, and at least every
+ * BOB_EVERY while the game is in use, so each picked item hops about once.
  */
 const BOB_SHARE = 1 / 8;
 
@@ -297,7 +298,7 @@ export class GameScene implements Scene {
   /** Counts changes to the ground's look (land, foundations, era), so its layer knows to repaint. */
   private groundVersion = 0;
   /** Loose items that hold still, cached as one image over the ground (see itemsKey). */
-  private readonly itemsLayer = new WorldLayer({ tile: TILE, cols: MAP, rows: MAP });
+  private readonly itemsLayer = new WorldLayer({ tile: TILE, cols: MAP, rows: MAP, probe: "items_layer" });
   /** How far the fingers spread since the pinch began or last stepped a level (see PINCH_STEP). */
   private spread = 1;
   /** Wheel steps summed until they make a whole zoom step. */
@@ -344,6 +345,9 @@ export class GameScene implements Scene {
   /** Which tiles bob and on which beat (see newBobRound), and when this round began. */
   private bobRound = 0;
   private bobSince = -Infinity;
+  /** Rounds started by time alone (see reshuffleDue), for the perf figures, and whether one is asked for. */
+  private bobReshuffles = 0;
+  private reshuffling = false;
   /** Whether items bob this frame: close in, where still items come from the items layer, and not turned off. */
   private bobbing = false;
   private sinceSave = 0;
@@ -1394,10 +1398,24 @@ export class GameScene implements Scene {
     return this.bobbing && bobsAt(x, y, this.bobRound);
   }
 
+  /**
+   * Whether other items should take their turn now, though nothing else
+   * repaints the items layer: a round has begun and lasted BOB_EVERY, the game is in
+   * use, and every item bobbing last frame is at rest, so none drops mid-hop.
+   * No wake of its own: bobbing items wake the loop as they settle.
+   */
+  private reshuffleDue(now: number): boolean {
+    if (experiments.noreshuffle || !this.bobbing || this.modal() || !this.ambient.restless(now) || this.bobSince === -Infinity || now - this.bobSince < BOB_EVERY) return false;
+    for (const at of this.bobbers) if (this.bobLift(at.x, at.y, now) > 0) return false;
+    return true;
+  }
+
   /** Other tiles bob from now on. Called just as the items layer repaints anyway, so its new image leaves out the new ones. */
   private newBobRound(): void {
     this.bobRound++;
     this.bobSince = this.clock();
+    if (this.reshuffling) this.bobReshuffles++;
+    this.reshuffling = false;
   }
 
   /** Whether the item on tile x, y is drawn live, not from the items layer: lifted, in an effect, or bobbing. */
@@ -1560,6 +1578,10 @@ export class GameScene implements Scene {
     since = mark();
     const twinklers = this.twinklers;
     twinklers.length = 0;
+    if (this.reshuffleDue(now)) {
+      this.itemsLayer.invalidate();
+      this.reshuffling = true;
+    }
     const bobbers = this.bobbers;
     bobbers.length = 0;
     // Items that hold still come from one cached image (close in, while the zoom holds); the rest is drawn live.
@@ -1748,6 +1770,8 @@ export class GameScene implements Scene {
       chunks: this.ground.count,
       chunk_mb: this.ground.heldBytes / 1048576,
       layer_mp: (this.groundLayer.pixels + this.itemsLayer.pixels) / 1e6,
+      items_layers: this.itemsLayer.stats.builds,
+      bob_reshuffles: this.bobReshuffles,
       effects: fx.count,
       animals: this.ambient.rabbits.length + this.ambient.butterflies.length + this.ambient.birds.length,
     };

@@ -17,7 +17,7 @@ describe("PowerLog", () => {
     expect(b.rows).toEqual([{ at: 1000, session: 1, visible_s: 60, awake_s: 6 }]);
     b.add({ visible_s: 30, awake_s: 3, tiles_ms: 4 }, 2000);
     expect(b.csv(["v"])).toBe("# v\n# one row per minute of visible play; at_s = when it ended (s since 1970)\n" +
-      "# awake_*_s = seconds the loop ran because of *; *_ms = total ms in a probed part (bake runs inside ground)\n" +
+      "# awake_*_s = seconds the loop ran because of *; *_ms = total ms in a probed part (bake runs inside ground and items_layer, items_layer inside tiles)\n" +
       "session,at_s,visible_s,awake_s,tiles_ms\n1,1,60,6,\n2,2,30,3,4\n");
   });
 

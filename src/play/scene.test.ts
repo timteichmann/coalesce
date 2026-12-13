@@ -1098,7 +1098,7 @@ describe("the world while the loop sleeps", () => {
     expect(inner.twinkleState(now).next).toBeLessThan(Infinity);
   });
 
-  it("picks other bobbing items only when the items layer repaints anyway, and none starts mid-hop", () => {
+  it("picks other bobbing items when an item changes, and none starts mid-hop", () => {
     let now = 1;
     const { scene, world, draw } = setup(() => now);
     for (let y = MAP / 2 - 8; y <= MAP / 2 + 8; y++) for (let x = MAP / 2 - 6; x <= MAP / 2 + 6; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
@@ -1109,8 +1109,8 @@ describe("the world while the loop sleeps", () => {
     draw();
     const round = inner.bobRound;
     const builds = inner.itemsLayer.stats.builds;
-    // Time alone changes nothing.
-    for (let i = 0; i < 40; i++) {
+    // Time alone changes nothing within a round.
+    for (let i = 0; i < 16; i++) {
       now += 0.25;
       draw();
     }
@@ -1132,6 +1132,42 @@ describe("the world while the loop sleeps", () => {
     inner.bobSince = -Infinity;
     expect(inner.bobbers.some((b) => inner.bobLift(b.x, b.y, now) > 0)).toBe(true);
     inner.bobSince = since;
+  });
+
+  it("picks other bobbing items at least every few seconds while the game is in use, with all of them at rest", () => {
+    let now = 1;
+    const { scene, world, draw } = setup(() => now);
+    for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
+    const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
+    cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
+    const inner = scene as unknown as { bobRound: number; bobSince: number; bobbers: { x: number; y: number }[]; bobNext(now: number): number; bobLift(x: number, y: number, now: number): number; itemsLayer: { stats: { builds: number } } };
+    draw();
+    draw();
+    const start = inner.bobSince;
+    const round = inner.bobRound;
+    const builds = inner.itemsLayer.stats.builds;
+    // Woken only by the bobbing items, as the loop would be.
+    while (inner.bobRound === round) {
+      now += inner.bobNext(now);
+      const lifted = inner.bobbers.filter((b) => inner.bobLift(b.x, b.y, now) > 0).length;
+      expect(now - start).toBeLessThan(10);
+      draw();
+      if (inner.bobRound !== round) expect(lifted).toBe(0);
+    }
+    expect(now - start).toBeGreaterThanOrEqual(5);
+    expect(inner.itemsLayer.stats.builds).toBe(builds + 1);
+    for (const b of inner.bobbers) expect(inner.bobLift(b.x, b.y, now)).toBe(0);
+    expect(scene.perfGauges().bob_reshuffles).toBe(1);
+    // Once the game sits unused, the items rest and stay as they are.
+    now += 60;
+    draw();
+    const resting = inner.bobRound;
+    for (let i = 0; i < 40; i++) {
+      now += 0.25;
+      draw();
+    }
+    expect(inner.bobRound).toBe(resting);
+    expect(scene.perfGauges().bob_reshuffles).toBe(1);
   });
 
   it("catches up on the time asleep exactly as if it had stepped every tick", () => {

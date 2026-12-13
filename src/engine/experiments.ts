@@ -3,7 +3,7 @@
 
 // URL switches that turn single optimisations off, to compare their effect
 // on a real phone without a new build: ?nobitmap, ?noskip, ?nodamage,
-// ?nosleep, ?noaudio, ?nolayer, ?nosheet. ?perf shows the performance overlay. Several combine:
+// ?nosleep, ?noaudio, ?nolayer, ?nosheet, ?noreshuffle. ?perf shows the performance overlay. Several combine:
 // ?perf&noskip.
 
 export interface Experiments {
@@ -21,6 +21,8 @@ export interface Experiments {
   readonly nolayer: boolean;
   /** Draw sprites from their own images instead of sprite sheets. */
   readonly nosheet: boolean;
+  /** Pick other bobbing items only when the items layer repaints anyway, not every few seconds too. */
+  readonly noreshuffle: boolean;
   /** Show the performance overlay. */
   readonly perf: boolean;
 }
@@ -35,6 +37,7 @@ export function parseExperiments(search: string): Experiments {
     noaudio: q.has("noaudio"),
     nolayer: q.has("nolayer"),
     nosheet: q.has("nosheet"),
+    noreshuffle: q.has("noreshuffle"),
     perf: q.has("perf"),
   };
 }

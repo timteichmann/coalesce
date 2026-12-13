@@ -14,6 +14,7 @@
 // what the phone's graphics side spends its time on.
 
 import { bake, type Baked } from "./bake.ts";
+import { mark, measure } from "./debug.ts";
 import type { Draw2D } from "./gfx.ts";
 import { WorldPainter } from "./world.ts";
 
@@ -27,6 +28,8 @@ export interface LayerOptions {
   margin?: number;
   /** Palette colour the layer is filled with first (opaque layers), or none for a transparent one. */
   background?: string;
+  /** Probe section that times each repaint (see debug.ts), if any. */
+  probe?: string;
 }
 
 /** A number summing up what a layer shows over tiles x0..x1, y0..y1 (a version, or a hash of the tiles). */
@@ -36,7 +39,7 @@ export type LayerKey = (x0: number, y0: number, x1: number, y1: number) => numbe
 export type LayerPaint = (p: WorldPainter, x0: number, y0: number, x1: number, y1: number) => void;
 
 export class WorldLayer {
-  private readonly opts: Required<Omit<LayerOptions, "background">> & { background?: string };
+  private readonly opts: Required<Omit<LayerOptions, "background" | "probe">> & Pick<LayerOptions, "background" | "probe">;
   private img: Baked | null = null;
   private zoom = NaN;
   private lastZoom = NaN;
@@ -87,13 +90,19 @@ export class WorldLayer {
     return true;
   }
 
+  /** Has the next draw paint the image again, even if its content seems unchanged. */
+  invalidate(): void {
+    this.key = NaN;
+  }
+
   /** Whether a tile is in the image now (so whoever draws live can leave it out). */
   holds(x: number, y: number): boolean {
     return this.img !== null && x >= this.x0 && y >= this.y0 && x <= this.x1 && y <= this.y1;
   }
 
   private build(zoom: number, key: LayerKey, x0: number, y0: number, x1: number, y1: number, paint: LayerPaint): void {
-    const { tile, cols, rows, margin, background } = this.opts;
+    const { tile, cols, rows, margin, background, probe } = this.opts;
+    const since = probe === undefined ? 0 : mark();
     const mx = Math.max(2, Math.ceil((x1 - x0 + 1) * margin));
     const my = Math.max(2, Math.ceil((y1 - y0 + 1) * margin));
     this.x0 = Math.max(0, x0 - mx);
@@ -118,6 +127,7 @@ export class WorldLayer {
     this.zoom = zoom;
     this.key = key(bx0, by0, bx1, by1);
     this.stats.builds++;
+    if (probe !== undefined) measure(probe, since);
   }
 
   private release(): void {
