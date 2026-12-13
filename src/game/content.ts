@@ -176,7 +176,9 @@ export interface StoreDef {
   readonly capacity: number;
   /**
    * Energy a spawner touching it uses per item it refills while the store
-   * has it: such a spawner refills BOOST times as fast. None by default.
+   * has it: such a spawner refills BOOST times as fast. A spawner that
+   * drops fuel is never boosted, so a camp can't feed itself from a
+   * spawner it speeds up. None by default.
    */
   readonly boost?: number;
 }

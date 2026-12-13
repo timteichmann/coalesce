@@ -254,8 +254,13 @@ function wantsInput(w: World, index: number): boolean {
 /** How many times as fast a spawner refills beside an energy store that boosts it (see StoreDef.boost). */
 export const BOOST = 2;
 
-/** The first energy store straight next to a spawner that boosts it and has the energy for its next item, or -1. */
+/**
+ * The first energy store straight next to a spawner that boosts it and has
+ * the energy for its next item, or -1. A spawner that drops fuel is never
+ * boosted: a camp eating from it would otherwise run on its own boost.
+ */
 export function boostStore(w: World, s: Spawner): number {
+  if (w.cat.spawners[s.kind]!.items.some((i) => w.cat.fuel[i]! > 0)) return -1;
   for (let i = 0; i < 4; i++) {
     const c = w.machineAt(s.x + CART_DX[i]!, s.y + CART_DY[i]!);
     if (c < 0) continue;

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2145,6 +2145,17 @@ describe("machine plans, boosts and goal machines", () => {
     expect(w.itemAt(mid + 2, mid + 2)).toBe(-1); // the plan is used up
     expect(machineCost(w, kiln)).toMatchObject({ items: [{ item: id("clay:3"), count: 1 }] });
     expect(machineCost(w, kiln).money[1]).toBe(Math.round(7 * MACHINE_PRICE_GROWTH));
+  });
+
+  it("never boost a spawner that drops fuel, so a camp can't run on its own boost", () => {
+    const w = eraTwo();
+    // The pile drops rock, the fuel of era one.
+    const pile = w.addSpawner(cat.spawnerId("pile")!, mid, mid, 0, 0);
+    w.machines[w.addMachine(cat.machineId("brazier")!, mid + 1, mid)]!.energy = 6;
+    expect(boostStore(w, w.spawners[pile]!)).toBe(-1);
+    const ticks = w.refillTicks[cat.spawnerId("pile")!]!;
+    run(w, ticks);
+    expect(w.spawners[pile]!.stock).toBe(1);
   });
 
   it("give the plan back when the last machine of its kind is sold", () => {
