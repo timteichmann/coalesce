@@ -53,7 +53,7 @@ export const BRONZE: EraDef = {
       id: "cutstone",
       line: "building",
       value: 1.5,
-      names: [msg("stone chip"), msg("cobble"), msg("sett"), msg("cut block"), msg("ashlar"), msg("column drum"), msg("First Column")],
+      names: [msg("stone chip"), msg("cobble"), msg("sett"), msg("cut block"), msg("ashlar"), msg("First Column"), msg("colonnade")],
       perk: { kind: "build", text: msg("Machines cost less") },
     },
     {
@@ -126,5 +126,6 @@ export const BRONZE: EraDef = {
     },
   ],
   start: ["smelter", "tinstream", "oakwood"],
-  goal: "cutstone:6",
+  // The goal one level short of the chain's top, so the era is shorter than Iron.
+  goal: "cutstone:5",
 };

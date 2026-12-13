@@ -490,41 +490,47 @@ export const IRON_ART: Readonly<Record<string, ItemArt>> = {
     %%%%%%%d%%%%%%%
     `,
   ),
-  // A column drum, fluted.
+  // The First Column: a fluted shaft with a capital and a base.
   "cutstone:5": art(
     [LIMESTONE],
     `
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%%.
+    ...%%%%%%%%%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%d%%d%%d%%...
+    ...%%%%%%%%%%...
     ..%%%%%%%%%%%%..
     .%%%%%%%%%%%%%%.
     %%%%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%%%
-    .%d%%d%%d%%d%%d.
-    .%d%%d%%d%%d%%d.
-    .%d%%d%%d%%d%%d.
-    .%d%%d%%d%%d%%d.
-    .%d%%d%%d%%d%%d.
-    .%%%%%%%%%%%%%%.
     `,
   ),
-  // The First Column: a fluted shaft with a capital and a base.
+  // A colonnade: three fluted columns under a lintel, on a stepped base.
   "cutstone:6": art(
     [LIMESTONE],
     `
     %%%%%%%%%%%%%%%%
     %%%%%%%%%%%%%%%%
-    .%%%%%%%%%%%%%%.
-    ...%%%%%%%%%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%d%%d%%d%%...
-    ...%%%%%%%%%%...
-    ..%%%%%%%%%%%%..
-    .%%%%%%%%%%%%%%.
+    dddddddddddddddd
+    %%%%.%%%%%%.%%%%
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    .%d%..%dd%..%d%.
+    %%%%%.%%%%.%%%%%
+    %%%%%%%%%%%%%%%%
     %%%%%%%%%%%%%%%%
     `,
   ),
