@@ -45,7 +45,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, machineStatus, itemsHeld, machinePrice, machineUnlocked, plotCost, sell, setBench, outlet, spawnerCost, spawnerPrice, step, tap, type At } from "../src/game/rules.ts";
+import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, machineStatus, itemsHeld, machinePrice, machineUnlocked, plotCost, sell, setBench, outlet, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, step, tap, type At } from "../src/game/rules.ts";
 import { MAP, PLOTS, World, type Machine, type Spawner } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -841,11 +841,16 @@ function mergesOn(w: World, useful: Uint8Array, id: number): boolean {
   return w.cat.level[id]! >= 0 && w.cat.level[id]! < LEVELS - 1 && useful[id + 1] === 1;
 }
 
-/** A spawner kind whose plan the bot holds and whose price it can pay, or -1. */
+/**
+ * A spawner kind whose plan the bot holds and whose price it can pay, or a
+ * start spawner that found no room when its era opened (it waits in the
+ * build menu, free); or -1.
+ */
 function nextRaise(w: World): number {
   for (let kind = 0; kind < w.cat.spawners.length; kind++) {
     const k = w.cat.spawners[kind]!;
     if (k.plan >= 0 && itemsHeld(w, k.plan) > 0 && canPay(w, spawnerCost(w, kind))) return kind;
+    if (k.start && spawnerUnlocked(w, kind) && !spawnerPlaced(w, kind) && canPay(w, spawnerCost(w, kind))) return kind;
   }
   return -1;
 }
@@ -924,17 +929,24 @@ function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before:
     for (let dy = -1; dy <= 1 && !from; dy++) for (let dx = -1; dx <= 1 && !from; dx++) if (w.itemAt(s.x + dx, s.y + dy) >= 0) from = { x: s.x + dx, y: s.y + dy };
     if (!from) {
       // Boxed in by structures: move the spawner itself to open ground.
-      const to = openGround(w, s);
+      const to = openGround(w, s) ?? roomyTile(w, s);
       if (to && !s.locked && !chained.has(s)) return { from: { x: s.x, y: s.y }, to };
       continue;
     }
-    // The nearest free tile touching no spawner; failing that, one at least not touching this one.
+    // The nearest free tile touching no spawner; failing that, one that leaves every other
+    // spawner it touches a free tile (else two boxed spawners hand an item back and forth).
     let to: At | null = null;
+    const touching = (o: Spawner, x: number, y: number) => Math.max(Math.abs(x - o.x), Math.abs(y - o.y)) < 2;
+    const roomLeft = (o: Spawner, x: number, y: number) => {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && (o.x + dx !== x || o.y + dy !== y) && w.free(o.x + dx, o.y + dy)) return true;
+      return false;
+    };
     for (const strict of [true, false]) {
       let best = Infinity;
       for (let y = 0; y < MAP; y++) {
         for (let x = 0; x < MAP; x++) {
-          if (!w.free(x, y) || (strict ? w.spawners : [s]).some((o) => Math.max(Math.abs(x - o.x), Math.abs(y - o.y)) < 2)) continue;
+          if (!w.free(x, y)) continue;
+          if (w.spawners.some((o) => touching(o, x, y) && (strict || o === s || !roomLeft(o, x, y)))) continue;
           const d = (x - s.x) ** 2 + (y - s.y) ** 2;
           if (d < best) [to, best] = [{ x, y }, d];
         }
@@ -942,6 +954,9 @@ function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before:
       if (to) break;
     }
     if (to) return { from, to };
+    // Nowhere to carry the item: the spawner moves to roomier ground itself.
+    const away = s.locked || chained.has(s) ? null : roomyTile(w, s);
+    if (away) return { from: { x: s.x, y: s.y }, to: away };
   }
   return null;
 }
@@ -974,6 +989,23 @@ function unblock(w: World): { from: At; to: At } | null {
     if (to) return { from, to };
   }
   return null;
+}
+
+/** The free tile nearest `near` with at least three free tiles around it, for a spawner to drop on; or null. */
+function roomyTile(w: World, near: At): At | null {
+  let best: At | null = null;
+  let d = Infinity;
+  for (let y = 1; y < MAP - 1; y++) {
+    for (let x = 1; x < MAP - 1; x++) {
+      if (!w.free(x, y)) continue;
+      let room = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && w.free(x + dx, y + dy)) room++;
+      if (room < 3) continue;
+      const e = (x - near.x) ** 2 + (y - near.y) ** 2;
+      if (e < d) [best, d] = [{ x, y }, e];
+    }
+  }
+  return best;
 }
 
 /** The free tile nearest `near` with every tile around it free too (owned), or null. */
