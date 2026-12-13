@@ -62,6 +62,20 @@ describe("infoText", () => {
     const press = infoText(w, { type: "machine", kind: cat.machineId("press")! }).lines;
     expect(press).toEqual(expect.arrayContaining(["Makes ? from 2x ? + 1x ?", "2 s a run", "Size: 2 × 2 tiles", "Takes from and gives to the 8 tiles along its sides", "On your land: 0"]));
     expect(infoText(w, { type: "machine", kind: cat.machineId("eater")! }).lines).toContain("Uses 2 energy a run");
+    expect(infoText(w, { type: "machine", kind: cat.machineId("eater")! }).lines).toContain("Works only with energy from a Camp next to it");
     expect(infoText(w, { type: "container", kind: cat.containerId("box")! }).lines).toEqual(expect.arrayContaining(["Holds up to 2 of one item", "2 upgrades, each doubling it"]));
+  });
+
+  it("tells what energy does for a spawner, once a store that speeds spawners up is unlocked", () => {
+    const w = world();
+    const hearth = { type: "spawner" as const, kind: cat.spawnerId("hearth")! };
+    const pile = { type: "spawner" as const, kind: cat.spawnerId("pile")! };
+    expect(infoText(w, hearth).lines.some((l) => l.includes("energy"))).toBe(false);
+    w.era = 1;
+    w.discover(id("rock:0"));
+    expect(infoText(w, hearth).lines).toContain("Refills 2× as fast with energy from a Brazier next to it (1 energy an item)");
+    // The pile drops rock, which is fuel.
+    expect(infoText(w, pile).lines).toContain("Energy doesn't speed it up: it drops fuel");
+    expect(infoText(w, { type: "machine", kind: cat.machineId("brazier")! }).lines).toContain("Makes spawners next to it refill 2× as fast (1 energy an item)");
   });
 });

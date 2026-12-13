@@ -17,7 +17,7 @@ import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { TICKS_PER_SECOND } from "../game/catalog.ts";
 import { LEVELS } from "../game/content.ts";
-import { salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
+import { BOOST, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
 import type { Overlay } from "./overlay.ts";
 import { framePanel, type EraStyle } from "./style.ts";
@@ -109,6 +109,12 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     lines.push(t("+1 every {s} s", { s: secs(w.refillTicks[s.kind]!) }) + (refill > 0 ? ` (${t("research")} ${percent(refill)})` : ""));
     if (w.bonus.upgrade > 0) lines.push(t("Chance a drop is a level higher: {p}", { p: percent(w.bonus.upgrade) }));
     if (w.bonus.free > 0) lines.push(t("Chance a drop uses no stock: {p}", { p: percent(w.bonus.free) }));
+    // What energy from a store next to it does: it refills faster, unless it drops fuel.
+    const boosters = energyStores(w, true);
+    if (boosters.length > 0) {
+      if (k.items.some((i) => cat.fuel[i]! > 0)) lines.push(t("Energy doesn't speed it up: it drops fuel"));
+      else for (const b of boosters) lines.push(t("Refills {x}× as fast with energy from a {store} next to it ({n} energy an item)", { x: BOOST, store: tr(cat.machines[b]!.name), n: cat.machines[b]!.boost }));
+    }
     lines.push(t("Drops onto the 8 tiles around it"));
     if (k.start) lines.push(t("Free to remove and place again"), t("Only one at a time"));
     else lines.push(t("Bought with its plan"));
@@ -122,7 +128,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       lines.push(t("Takes one item at a time from the container behind it"), t("Brings it to the first structure up to {n} tiles ahead", { n: k.cart }));
       const speed = listedBonus(w, "machine", s.kind);
       lines.push(t("{s} s a tile", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
-      if (k.energy > 0) lines.push(t("Uses {n} energy a trip", { n: k.energy }));
+      if (k.energy > 0) lines.push(t("Uses {n} energy a trip", { n: k.energy }), t("Drives only with energy from a {store} next to it", { store: storeNames(w) }));
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
@@ -144,7 +150,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       const speed = listedBonus(w, "machine", s.kind);
       lines.push(t("{s} s a run", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
     }
-    if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }));
+    if (k.boost > 0) lines.push(t("Makes spawners next to it refill {x}× as fast ({n} energy an item)", { x: BOOST, n: k.boost }));
+    if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }), t("Works only with energy from a {store} next to it", { store: storeNames(w) }));
     if (w.bonus.double > 0) lines.push(t("Chance a run makes two: {p}", { p: percent(w.bonus.double) }));
     lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
     lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 * k.size }));
@@ -159,6 +166,21 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   if (k.size > 1) lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
+}
+
+/** Energy store kinds unlocked so far; with `boosting`, only those that speed up spawners. */
+function energyStores(w: World, boosting: boolean): number[] {
+  const out: number[] = [];
+  w.cat.machines.forEach((k, kind) => {
+    if (k.store > 0 && (!boosting || k.boost > 0) && machineUnlocked(w, kind)) out.push(kind);
+  });
+  return out;
+}
+
+/** The names of the energy stores unlocked so far, for "a {store}": "Camp", "Camp or Boiler"; "?" before any. */
+function storeNames(w: World): string {
+  const names = energyStores(w, false).map((kind) => tr(w.cat.machines[kind]!.name));
+  return names.length > 0 ? names.join(` ${t("or")} `) : "?";
 }
 
 /** The picture of a subject. */
