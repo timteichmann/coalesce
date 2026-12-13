@@ -47,6 +47,22 @@ describe("shadeMask", () => {
     expect(out[2]![3]).toMatch(/[h-l0]/);
   });
 
+  it("lights top faces above the front faces of their material", () => {
+    // A box in 3/4 view: three rows of top face over five rows of front.
+    const box = ["..........", ".^^^^^^^^.", ".^^^^^^^^.", ".^^^^^^^^.", ".%%%%%%%%.", ".%%%%%%%%.", ".%%%%%%%%.", ".%%%%%%%%.", ".%%%%%%%%.", ".........."];
+    const out = shadeMask(box, [STONE]);
+    const tone = (c: string) => (c === "6" ? 5 : c === "U" ? 0 : Number(c) - 1);
+    for (let x = 2; x <= 7; x++) {
+      expect(tone(out[3]![x]!), `lip at ${x}`).toBe(4); // the front lip is the lightest tone
+      for (let y = 4; y <= 7; y++) expect(tone(out[y]![x]!)).toBeLessThanOrEqual(3);
+    }
+    expect(tone(out[2]![3]!)).toBeGreaterThanOrEqual(3);
+    // The glint goes on the top face.
+    const glints = out.flatMap((r, y) => [...r].flatMap((c, x) => (c === "6" ? [{ x, y }] : [])));
+    expect(glints.length).toBe(1);
+    expect(glints[0]!.y).toBeLessThanOrEqual(3);
+  });
+
   it("complains about a missing material", () => {
     expect(() => shadeMask(["&"], [STONE])).toThrow(/material 2/);
   });
