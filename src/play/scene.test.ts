@@ -1038,6 +1038,72 @@ describe("the world while the loop sleeps", () => {
     expect(scene.wakeIn()).toBe(Infinity);
   });
 
+  it("wakes the loop only when a bobbing item rises or sinks a pixel, and lets it sleep once they settle", () => {
+    let now = 1;
+    const { scene, world, draw } = setup(() => now);
+    for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
+    // Close in, where items bob (far out a pixel's hop wouldn't show).
+    const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
+    cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
+    const inner = scene as unknown as { bobbers: { x: number; y: number }[]; bobNext(now: number): number; bobLift(x: number, y: number, now: number): number };
+    draw();
+    draw();
+    const at = inner.bobbers[0]!;
+    // Through its next whole hop: it rises and sinks back, and each wake lands on a new pixel.
+    while (inner.bobLift(at.x, at.y, now) === 0 && inner.bobLift(at.x, at.y, now + inner.bobNext(now)) === 0) {
+      now += inner.bobNext(now);
+      draw();
+    }
+    const lifts = [inner.bobLift(at.x, at.y, now)];
+    for (let i = 0; i < 4; i++) {
+      now += inner.bobNext(now);
+      draw();
+      expect(scene.animating()).toBe(false);
+      lifts.push(inner.bobLift(at.x, at.y, now));
+    }
+    expect(lifts).toEqual([0, 1, 2, 1, 0]);
+    now = 60;
+    draw();
+    expect(inner.bobNext(now)).toBe(Infinity);
+    expect(scene.wakeIn()).toBe(Infinity);
+  });
+
+  it("picks other bobbing items only when the items layer repaints anyway, and none starts mid-hop", () => {
+    let now = 1;
+    const { scene, world, draw } = setup(() => now);
+    for (let y = MAP / 2 - 8; y <= MAP / 2 + 8; y++) for (let x = MAP / 2 - 6; x <= MAP / 2 + 6; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
+    const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
+    cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
+    const inner = scene as unknown as { bobRound: number; bobSince: number; bobbers: { x: number; y: number }[]; bobLift(x: number, y: number, now: number): number; itemsLayer: { stats: { builds: number } } };
+    draw();
+    draw();
+    const round = inner.bobRound;
+    const builds = inner.itemsLayer.stats.builds;
+    // Time alone changes nothing.
+    for (let i = 0; i < 40; i++) {
+      now += 0.25;
+      draw();
+    }
+    expect(inner.bobRound).toBe(round);
+    expect(inner.itemsLayer.stats.builds).toBe(builds);
+    // A quarter way into a beat, so some items are mid-hop.
+    now += 0.125;
+    draw();
+    // An item changes: the layer repaints, and with it come other bobbing tiles, all at rest.
+    const before = inner.bobbers.map((b) => `${b.x},${b.y}`).join(" ");
+    world.setItem(MAP / 2, MAP / 2, world.cat.itemId("clay:2")!);
+    draw();
+    expect(inner.itemsLayer.stats.builds).toBe(builds + 1);
+    expect(inner.bobRound).toBe(round + 1);
+    expect(inner.bobbers.map((b) => `${b.x},${b.y}`).join(" ")).not.toBe(before);
+    for (const b of inner.bobbers) expect(inner.bobLift(b.x, b.y, now)).toBe(0);
+    // Not by luck: some of them were due mid-hop and wait for their next.
+    const since = inner.bobSince;
+    inner.bobSince = -Infinity;
+    expect(inner.bobbers.some((b) => inner.bobLift(b.x, b.y, now) > 0)).toBe(true);
+    inner.bobSince = since;
+  });
+
   it("catches up on the time asleep exactly as if it had stepped every tick", () => {
     const a = running();
     const b = running();
@@ -1182,4 +1248,5 @@ describe("zoom", () => {
     expect(cam.zoom).toBe(z);
     expect(cam.x).toBeGreaterThan(x);
   });
+
 });

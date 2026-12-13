@@ -155,6 +155,43 @@ function twinkleAt(at: At, now: number): number {
   return phase < TWINKLE_TIME ? phase / TWINKLE_TIME : -1;
 }
 
+/** Seconds between a bobbing item's hops, how long one lasts, and how many pixels it rises. */
+const BOB_EVERY = 5;
+const BOB_TIME = 0.5;
+const BOB_LIFT = 2;
+/** Hops start on this many beats per BOB_EVERY, items on one beat sharing it, so a screen full of them wakes the loop no more often than a few. */
+const BOB_BEATS = 10;
+/**
+ * The share of tiles whose item bobs now and then. Which tiles, and their
+ * beats, are drawn anew in each round; a round starts whenever the items
+ * layer repaints anyway (see newBobRound), so changing them costs nothing.
+ */
+const BOB_SHARE = 1 / 8;
+
+/**
+ * Where in a hop (0 to 1) the lift changes by a pixel: rising past each
+ * half pixel, and sinking back. Bobbing doesn't keep the loop awake; it
+ * wakes it for these moments only (see bobNext).
+ */
+const BOB_STEPS: readonly number[] = (() => {
+  const ks: number[] = [];
+  for (let j = 0; j < BOB_LIFT; j++) {
+    const a = Math.asin((j + 0.5) / BOB_LIFT) / Math.PI;
+    ks.push(a, 1 - a);
+  }
+  return ks.sort((a, b) => a - b);
+})();
+
+/** Whether the item on tile x, y is one that bobs in round `round` (close in, with bobbing on). */
+function bobsAt(x: number, y: number, round: number): boolean {
+  return hash2(x ^ 0x5bd1e995, (y ^ 0x1b873593) + Math.imul(round, 0x9e3779b1)) < BOB_SHARE;
+}
+
+/** Seconds since a bobbing item at `at` last began a hop, on its beat in round `round`. */
+function bobPhase(at: At, now: number, round: number): number {
+  return (now + (Math.floor(hash2(at.y + Math.imul(round, 0x85ebca6b), at.x) * BOB_BEATS) / BOB_BEATS) * BOB_EVERY) % BOB_EVERY;
+}
+
 /** A dark rounded plate, 11 px tall, behind words floating over the map (logical pixels). */
 function plate(gfx: Frame["gfx"], x: number, y: number, w: number, alpha: number): void {
   gfx.rect(x + 1, y, w - 2, 11, "0", 0.78 * alpha);
@@ -288,6 +325,13 @@ export class GameScene implements Scene {
   private gains: { era: number; amount: number; t: number }[] = [];
   /** Top items drawn last frame: they twinkle now and then while the game is in use (see drawTwinkles). */
   private readonly twinklers: At[] = [];
+  /** Bobbing items drawn last frame: each hops now and then while the game is in use (see bobLift). */
+  private readonly bobbers: At[] = [];
+  /** Which tiles bob and on which beat (see newBobRound), and when this round began. */
+  private bobRound = 0;
+  private bobSince = -Infinity;
+  /** Whether items bob this frame: close in, where still items come from the items layer, and not turned off. */
+  private bobbing = false;
   private sinceSave = 0;
   private lastScale = 1;
   /** Drag grid opacity, 0 to 1. */
@@ -587,7 +631,7 @@ export class GameScene implements Scene {
   wakeIn(): number {
     const sim = Math.max(0, this.simWake() * TICK - this.acc);
     if (this.modal()) return sim;
-    return Math.min(sim, this.ambient.nextIn(this.clock()), this.twinkleState(this.clock()).next);
+    return Math.min(sim, this.ambient.nextIn(this.clock()), this.twinkleState(this.clock()).next, this.bobNext(this.clock()));
   }
 
   /**
@@ -1286,6 +1330,58 @@ export class GameScene implements Scene {
     }
   }
 
+  /** Seconds until a bobbing item on screen next rises or sinks a pixel (Infinity: none, or settled). */
+  private bobNext(now: number): number {
+    if (!this.bobbing || this.modal() || !this.ambient.restless(now)) return Infinity;
+    let next = Infinity;
+    for (const at of this.bobbers) {
+      const phase = this.bobPhaseNow(at, now);
+      let wait = BOB_EVERY - phase + BOB_STEPS[0]! * BOB_TIME;
+      for (const k of BOB_STEPS) {
+        if (k * BOB_TIME > phase) {
+          wait = k * BOB_TIME - phase;
+          break;
+        }
+      }
+      next = Math.min(next, wait);
+    }
+    // A hair late, so the frame it wakes for shows the new pixel.
+    return next + 0.001;
+  }
+
+  /**
+   * Seconds since a bobbing item at `at` began its hop in this round. A
+   * hop under way when the round began is left out (as if it had ended),
+   * so an item that starts bobbing never pops up mid-hop.
+   */
+  private bobPhaseNow(at: At, now: number): number {
+    const phase = bobPhase(at, now, this.bobRound);
+    return now - phase < this.bobSince - 1e-6 && phase < BOB_TIME ? BOB_TIME : phase;
+  }
+
+  /** Pixels a still item on tile x, y rises now: a bobbing item in its hop while the game is in use, else 0. */
+  private bobLift(x: number, y: number, now: number): number {
+    if (!this.bobbing || this.modal() || !this.ambient.restless(now)) return 0;
+    const phase = this.bobPhaseNow({ x, y }, now);
+    return phase >= BOB_TIME ? 0 : Math.round(Math.sin((phase / BOB_TIME) * Math.PI) * BOB_LIFT);
+  }
+
+  /** Whether the item on tile x, y bobs in this round. */
+  private bobs(x: number, y: number): boolean {
+    return this.bobbing && bobsAt(x, y, this.bobRound);
+  }
+
+  /** Other tiles bob from now on. Called just as the items layer repaints anyway, so its new image leaves out the new ones. */
+  private newBobRound(): void {
+    this.bobRound++;
+    this.bobSince = this.clock();
+  }
+
+  /** Whether the item on tile x, y is drawn live, not from the items layer: lifted, in an effect, or bobbing. */
+  private drawnLive(x: number, y: number): boolean {
+    return this.liveTiles.has(y * MAP + x) || this.bobs(x, y);
+  }
+
   /** Whether a twinkle is showing, and seconds until the next one starts (Infinity: none, or settled). */
   private twinkleState(now: number): { busy: boolean; next: number } {
     if (this.modal() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
@@ -1441,14 +1537,20 @@ export class GameScene implements Scene {
     since = mark();
     const twinklers = this.twinklers;
     twinklers.length = 0;
+    const bobbers = this.bobbers;
+    bobbers.length = 0;
     // Items that hold still come from one cached image (close in, while the zoom holds); the rest is drawn live.
     const live = this.liveTiles;
     live.clear();
     if (held && held.kind === "item") live.add(held.from.y * MAP + held.from.x);
     this.fx.tilesInPlay(live, (x, y) => y * MAP + x);
-    const layered = !experiments.nolayer && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => this.drawStillItems(lp, a, b, c, d));
+    this.bobbing = scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE;
+    const layered = !experiments.nolayer && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => {
+      this.newBobRound();
+      this.drawStillItems(lp, a, b, c, d);
+    });
     if (!layered && scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.itemsLayer.clear();
-    const inLayer = (x: number, y: number, c: number) => layered && c > 0 && !live.has(y * MAP + x);
+    const inLayer = (x: number, y: number, c: number) => layered && c > 0 && !this.drawnLive(x, y);
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -1469,7 +1571,11 @@ export class GameScene implements Scene {
           if (cat.level[c - 1] === LEVELS - 1 && cat.plan[c - 1]! < 0 && twinklers.length < MAX_TWINKLERS) twinklers.push({ x, y });
           if (inLayer(x, y, c)) continue;
           const sprite = itemSprite(cat, c - 1);
-          const wy = y * TILE - midPivot(look.sy);
+          let wy = y * TILE - midPivot(look.sy);
+          if (this.bobs(x, y) && !live.has(y * MAP + x)) {
+            bobbers.push({ x, y });
+            wy -= this.bobLift(x, y, now);
+          }
           p.sprite(sprite, x * TILE, wy, "normal", 1, look.sx, false, look.sy);
           if (look.flash > 0) p.sprite(sprite, x * TILE, wy, "white", look.flash * 0.85, look.sx, false, look.sy);
         } else {
@@ -1575,12 +1681,11 @@ export class GameScene implements Scene {
    */
   private itemsKey(x0: number, y0: number, x1: number, y1: number): number {
     const w = this.world;
-    const live = this.liveTiles;
     let h = 0x811c9dc5;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
-        const v = c <= 0 ? 0 : live.has(y * MAP + x) ? -1 : c;
+        const v = c <= 0 ? 0 : this.drawnLive(x, y) ? -1 : c;
         h = Math.imul(h ^ v, 16777619);
       }
     }
@@ -1591,17 +1696,16 @@ export class GameScene implements Scene {
   private drawStillItems(p: WorldPainter, x0: number, y0: number, x1: number, y1: number): void {
     const w = this.world;
     const cat = w.cat;
-    const live = this.liveTiles;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
-        if (c > 0 && !live.has(y * MAP + x)) p.shadow(SHADOW, x * TILE + 2, y * TILE + itemFoot(cat, c - 1) - 4, 12, 5, 0.28);
+        if (c > 0 && !this.drawnLive(x, y)) p.shadow(SHADOW, x * TILE + 2, y * TILE + itemFoot(cat, c - 1) - 4, 12, 5, 0.28);
       }
     }
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
-        if (c > 0 && !live.has(y * MAP + x)) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(1), "normal", 1, 1, false, 1);
+        if (c > 0 && !this.drawnLive(x, y)) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(1), "normal", 1, 1, false, 1);
       }
     }
   }
