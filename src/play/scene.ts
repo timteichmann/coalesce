@@ -120,7 +120,7 @@ import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
 import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
-import { InfoCard, type InfoSubject } from "./info.ts";
+import { InfoCard, planUse, type InfoSubject } from "./info.ts";
 import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
@@ -2467,9 +2467,9 @@ export class GameScene implements Scene {
     }
     const copies = looseCount(w, item);
     const all: Action[] = copies > 1 ? [{ label: t("Sell all {n}", { n: copies }), run: () => this.apply(sellAllLike(w, item)) }] : [];
-    const plan = cat.plan[item]!;
-    const about = plan >= 0 ? t("Buy the {spawner} with it in the build menu", { spawner: tr(cat.spawners[plan]!.name) }) : t("Level {n}", { n: cat.level[item]! });
-    return { ...base, body: [{ kind: "text", text: about, lines: 2 }], actions: [...all, sale] };
+    const level = cat.level[item]!;
+    const about = planUse(cat, item) ?? (level >= 0 ? t("Level {n}", { n: level }) : null);
+    return { ...base, body: about ? [{ kind: "text", text: about, lines: 2 }] : [], actions: [...all, sale] };
   }
 
   /** Wild land on offer: whose era it is and how big, and buying it in that era's currency. */

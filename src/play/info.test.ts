@@ -41,6 +41,12 @@ describe("infoText", () => {
   it("tells a plan what it builds, and a top item its research", () => {
     const w = world();
     expect(infoText(w, { type: "item", kind: id("plan:quarry") }).lines).toContain("Buy the Quarry with it in the build menu");
+    // A machine's plan too, with no chain level or merge of its own.
+    const kiln = infoText(w, { type: "item", kind: id("plan:kiln") }).lines;
+    expect(kiln).toContain("Buy the Kiln with it in the build menu");
+    expect(kiln.filter((l) => l.startsWith("Level") || l.startsWith("Two merge") || l === "Building material")).toEqual([]);
+    const goal = infoText(w, { type: "item", kind: id("goal:yard") }).lines;
+    expect(goal.filter((l) => l.startsWith("Level") || l.startsWith("Two merge"))).toEqual([]);
     const top = infoText(w, { type: "item", kind: id("rock:6") }).lines;
     expect(top).toContain("Research: Pile refills faster");
     expect(top).toContain(`0 researched: ${percent(0)}`);

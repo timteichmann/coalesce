@@ -15,7 +15,7 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { TICKS_PER_SECOND } from "../game/catalog.ts";
+import { TICKS_PER_SECOND, type Catalog } from "../game/catalog.ts";
 import { LEVELS } from "../game/content.ts";
 import { BOOST, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
 import { perkBonus, type World } from "../game/world.ts";
@@ -56,6 +56,14 @@ function seen(w: World, item: number): string {
   return w.discovered[item] === 1 ? tr(w.cat.name[item]!) : "?";
 }
 
+/** For a plan (a spawner's or a machine's), what it is for; null for any other item. */
+export function planUse(cat: Catalog, item: number): string | null {
+  const spawner = cat.plan[item]!;
+  const machine = cat.machinePlan[item]!;
+  const name = spawner >= 0 ? cat.spawners[spawner]!.name : machine >= 0 ? cat.machines[machine]!.name : null;
+  return name ? t("Buy the {spawner} with it in the build menu", { spawner: tr(name) }) : null;
+}
+
 /** What the info card says about a subject. */
 export function infoText(w: World, s: InfoSubject): InfoText {
   const cat = w.cat;
@@ -64,11 +72,11 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   if (s.type === "item") {
     const id = s.kind;
     era(cat.era[id]!);
-    const plan = cat.plan[id]!;
-    if (plan >= 0) {
-      lines.push(t("Buy the {spawner} with it in the build menu", { spawner: tr(cat.spawners[plan]!.name) }));
-    } else {
-      const level = cat.level[id]!;
+    const plan = planUse(cat, id);
+    const level = cat.level[id]!;
+    if (plan) {
+      lines.push(plan);
+    } else if (level >= 0) {
       lines.push(t("Level {n} of {top}", { n: level, top: LEVELS - 1 }));
       if (level < LEVELS - 1) lines.push(t("Two merge into {item}", { item: seen(w, id + 1) }));
     }
@@ -79,7 +87,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       lines.push(t("+ {other} → {out}", { other: seen(w, other), out: w.recipes.has(r.key) ? tr(cat.name[r.out.item]!) : "?" }));
     }
     if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: w.fuelEnergy(id) }) + (w.bonus.fuel > 0 ? ` (${t("research")} ${percent(w.bonus.fuel)})` : ""));
-    if (cat.material[id] && plan < 0) lines.push(t("Building material"));
+    if (cat.material[id] && !plan) lines.push(t("Building material"));
     const chain = cat.chain[id]!;
     const perk = chain >= 0 ? cat.chains[chain]!.perk : null;
     if (perk && cat.level[id] === LEVELS - 1) {
