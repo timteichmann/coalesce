@@ -1,48 +1,59 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Spawners and machines of Fire & Clay. Spawners show the place they draw
-// from; machines show the device and some of its work. Machines are as big
-// as their footprint: 16 × 16 for one tile, 32 × 32 for 2 × 2.
+// Spawners and machines of Fire & Clay, in 3/4 view like the items, top
+// faces lit. Spawners show the place they draw from; machines show the
+// device and some of its work. Each is as wide as its footprint (16 for
+// one tile, 32 for 2 × 2) and up to OVERHANG taller, standing on the
+// footprint's bottom edge.
 
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
-import { art } from "./mask.ts";
+import { tall } from "./mask.ts";
 import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, WATER, WOOD } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
 
 export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
-  hearth: art(
+  hearth: tall(
     [STONE],
     `
     .......B........
+    .......B........
+    ......BAB.......
+    .....zBABz......
+    ......BAB.......
     ......BAB.......
     .....zABAz......
-    ....szAAAzs.....
-    ...rszABAzsr....
-    ..%%rsszssr%%...
-    .%%%%jjjjj%%%%..
-    %%%%%%%%%%%%%%%.
+    ....zAABAAz.....
+    ....szABAzs.....
+    ...rszAAAzsr....
+    ..^^rszAzsr^^...
+    .^%%%rsssr%%%^..
+    ^^%%%jjjjjj%%^^.
+    %%^^^^^^^^^^^^%%
     %%%%%%%%%%%%%%%%
+    %%%%0%%%%%%0%%%%
     .%%%%%%%%%%%%%%.
     `,
   ),
-  riverbank: art(
+  riverbank: tall(
     [CLAY, WATER],
     `
     .jk..........jk.
     .jk.........FjkG
-    ..G..........FG.
-    .FG...........G.
+    ..G.....G....FG.
+    .FG....GH.....G.
+    ^^^^^^^^^^^^^^^^
     %%%%%%%%%%%%%%%%
     %%%%%%%%%%%%%%%%
-    &&&&&&%%%%%%%%%%
-    &&&&&&&&&&&%%%%%
+    !!!!!!%%%%%%%%%%
+    !!!!!!!!!!!%%%%%
+    !!!!!!!!!!!!!!!!
     &&&&&&&&&&&&&&&&
     .&&&&&&&&&&&&&&.
     `,
   ),
-  wildgrass: art(
+  wildgrass: tall(
     [FIBRE],
     `
     ..A.....A....A..
@@ -50,67 +61,89 @@ export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     ..yz..Gyz..Gyz..
     .G.y.GH.y.GH.y..
     .GH.G.H.G.H.G.H.
-    ..H.G.H.G.H.G.H.
-    .%%%%%%%%%%%%%%.
+    .GH.GGH.GGH.GGH.
+    ..^^^^^^^^^^^^..
+    .^^%%%%%%%%%%^^.
     %%%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%%.
     `,
   ),
-  claypit: art(
+  claypit: tall(
     [CLAY, WOOD],
     `
     ............&...
     ...........&&...
     ..........&&....
     .........&&.....
-    ...%%%%%%&%%%...
-    .%%%%%%%%%%%%%%.
-    %%%cccccccccc%%%
-    %%cccccccccccc%%
-    %%%cccccccccc%%%
+    ...^^^^^^&^^^...
+    .^^^^^^^^^^^^^^.
+    ^^^aaaaaaaaaa^^^
+    ^^aacccccccaaa^^
+    ^^^aaccccccaa^^^
+    %%%^^^^^^^^^^%%%
+    %%%%%%%%%%%%%%%%
     .%%%%%%%%%%%%%%.
     `,
   ),
-  well: art(
+  well: tall(
     [STONE, WOOD, WATER],
     `
+    .!!!!!!!!!!!!!!.
     .&&&&&&&&&&&&&&.
-    .&............&.
-    .&.....ii.....&.
-    .&.....ii.....&.
-    .&.....&&.....&.
-    .%%%%%%%%%%%%%%.
-    %%%@@@@@@@@@@%%%
+    .&&....ii....&&.
+    .&&....ii....&&.
+    .&&....ii....&&.
+    .&&....ii....&&.
+    .&&....ii....&&.
+    .&&...!!!!...&&.
+    .&&...&&&&...&&.
+    .&&..........&&.
+    .^^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^^^^
+    ^^^??????????^^^
+    ^^??????????^^^^
+    %%%^^^^^^^^^^%%%
     %%%%%%%%%%%%%%%%
+    %%%%0%%%%%%0%%%%
     %%%%%%%%%%%%%%%%
     .%%%%%%%%%%%%%%.
     `,
   ),
-  field: art(
+  field: tall(
     [CLAY, GRAIN],
     `
-    .&..&..&..&..&..
-    .&&.&&.&&.&&.&&.
+    .A..A..A..A..A..
+    .zA.zA.zA.zA.zA.
+    .yz.yz.yz.yz.yz.
+    ^^^^^^^^^^^^^^^^
     %%%%%%%%%%%%%%%%
-    cccccccccccccccc
-    .&..&..&..&..&..
-    .&&.&&.&&.&&.&&.
+    .A..A..A..A..A..
+    .zA.zA.zA.zA.zA.
+    .yz.yz.yz.yz.yz.
+    ^^^^^^^^^^^^^^^^
     %%%%%%%%%%%%%%%%
-    cccccccccccccccc
+    .A..A..A..A..A..
+    .zA.zA.zA.zA.zA.
+    .yz.yz.yz.yz.yz.
+    ^^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%%
     `,
   ),
-  greenhill: art(
+  greenhill: tall(
     [STONE, MALACHITE],
     `
-    .......%%.......
-    .....%%%%%%.....
-    ....%%&&%%%%....
-    ...%%%%%&&%%%...
-    ..%%&&%%%%%%%%..
+    .......^^.......
+    .....^^^^^^.....
+    ....^^!!^^^^....
+    ...^^^^^!!^^^...
+    ..^^!!^^^^^^^^..
     ..%%%%%%&&&%%%..
     .%%%&&%%%%%%&&%.
     .%%%%%%%%&&%%%%.
     %%&&%%%%%%%%%%%%
     %%%%%%&&%%%%&&%%
+    %%%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%%.
     `,
   ),
 };
@@ -119,10 +152,11 @@ export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
 export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_CONTAINER_ART,
   ...IRON_CONTAINER_ART,
-  jar: art(
+  jar: tall(
     [POTTERY, WOOD, STRAW],
     `
-    ......&&&&......
+    ......!!!!......
+    ....!!!!!!!!....
     ....&&&&&&&&....
     .....%%%%%%.....
     ....%%%%%%%%....
@@ -144,31 +178,33 @@ export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_MACHINE_ART,
   ...IRON_MACHINE_ART,
   // A hide tent and a fire in a stone ring: where the workers eat.
-  camp: art(
+  camp: tall(
     [HIDE, WOOD, STONE],
     `
     ....&...&.......
     .....&.&........
-    ......%.........
-    .....%%%........
-    ....%%%%%.......
-    ...%%%0%%%......
-    ..%%%%0%%%%..B..
-    .%%%%000%%%%BAB.
-    %%%%%000%%%zABAz
-    %%%%00000%%szAzs
-    ..........r@@@r.
-    .........@@@@@@@
+    ......^.........
+    .....^^%........
+    ....^^%%%.......
+    ...^^%0%%%......
+    ..^^%%0%%%%..B..
+    .^^%%000%%%%BAB.
+    ^^%%%000%%%zABAz
+    ^%%%00000%%szAzs
+    %%%%00000%%r??r.
+    ..........?@@@?.
     ..........@@@@@.
     `,
   ),
-  workbench: art(
+  workbench: tall(
     [WOOD, STONE],
     `
-    ...%%.......&&..
-    ...%%......&&&..
-    ..&%%&.....&&...
-    %%%%%%%%%%%%%%%%
+    ...^^.......!!..
+    ...%%......!&&..
+    ..^%%^.....&&...
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^^
     %%%%%%%%%%%%%%%%
     iiiiiiiiiiiiiiii
     .%%..........%%.
