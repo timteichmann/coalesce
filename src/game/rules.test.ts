@@ -2147,6 +2147,24 @@ describe("machine plans, boosts and goal machines", () => {
     expect(machineCost(w, kiln).money[1]).toBe(Math.round(7 * MACHINE_PRICE_GROWTH));
   });
 
+  it("give the plan back when the last machine of its kind is sold", () => {
+    const w = eraTwo();
+    const kiln = cat.machineId("kiln")!;
+    w.setItem(mid + 2, mid + 2, id("plan:kiln"));
+    w.discover(id("plan:kiln"));
+    expect(build(w, kiln, at(0, 1)).kind).toBe("built");
+    w.currencies[1] = 100;
+    w.setItem(mid + 2, mid + 2, id("clay:3"));
+    expect(build(w, kiln, at(-2, 1)).kind).toBe("built");
+    // The second sells like any machine; the last gives its plan back.
+    expect(refund(w, at(-2, 1))!.items.some((c) => c.item === id("plan:kiln"))).toBe(false);
+    sellAt(w, at(-2, 1));
+    expect(refund(w, at(0, 1))).toMatchObject({ items: [{ item: id("plan:kiln"), count: 1 }] });
+    const sold = sellAt(w, at(0, 1));
+    expect(sold.kind).toBe("dismantled");
+    expect(w.cells.includes(id("plan:kiln") + 1)).toBe(true);
+  });
+
   it("make a spawner touching a store with energy refill twice as fast, using energy per item", () => {
     const slow = eraTwo();
     const fast = eraTwo();

@@ -597,7 +597,8 @@ export const SELL_BACK = 0.5;
  * cost (currency and items, upgrades included; a spawner's plan counted at
  * what it sells for), so selling and buying back never gains anything.
  * Whatever it holds sells at full price. A start spawner pays nothing: it
- * goes back on the map for free.
+ * goes back on the map for free. The last machine of a kind built from a
+ * plan gives back its plan instead of a price.
  */
 export function refund(w: World, at: At): Refund | null {
   const cat = w.cat;
@@ -610,6 +611,7 @@ export function refund(w: World, at: At): Refund | null {
   // The structure's cost, paid back in part; what it holds, in full.
   const cost = cat.eras.map(() => 0);
   const back = new Map<number, number>();
+  let plan = -1;
   const costItems = (list: readonly ItemCost[]) => {
     for (const c of list) back.set(c.item, (back.get(c.item) ?? 0) + c.count);
   };
@@ -630,6 +632,7 @@ export function refund(w: World, at: At): Refund | null {
     const others = machinesOf(w, m.kind) - 1;
     cost[k.era]! += machinePriceAfter(w, m.kind, others);
     if (others > 0) costItems(k.items);
+    else if (k.plan >= 0) plan = k.plan;
     m.inputs.forEach((id, i) => held(id, m.buffer[i]!));
     // A finished run waiting for room.
     if (m.output >= 0 && m.progress >= w.workTicks[m.kind]!) held(m.output, m.extra ? 2 : 1);
@@ -647,7 +650,8 @@ export function refund(w: World, at: At): Refund | null {
     held(c.item, c.count);
   }
   cost.forEach((c, e) => (money[e]! += Math.floor(c * SELL_BACK)));
-  const items: ItemCost[] = [];
+  // The last machine of a kind with a plan gives the plan back whole, so it can be built again.
+  const items: ItemCost[] = plan >= 0 ? [{ item: plan, count: 1 }] : [];
   for (const [id, count] of back) {
     const n = Math.floor(count * SELL_BACK);
     if (n > 0) items.push({ item: id, count: n });
