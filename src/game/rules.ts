@@ -1174,6 +1174,19 @@ export function machineStatus(w: World, index: number): MachineStatus {
   return m.progress >= w.workTicks[m.kind]! ? "blocked" : "working";
 }
 
+/**
+ * Whether a machine or cart that uses energy has none to start its next run
+ * or trip: it isn't under way, and no energy store touching it holds enough.
+ * Unlike machineStatus's noEnergy, it doesn't wait for the inputs to be
+ * there; a workbench not set yet needs nothing.
+ */
+export function starved(w: World, index: number): boolean {
+  const m = w.machines[index]!;
+  const kind = w.cat.machines[m.kind]!;
+  if (kind.energy === 0 || m.progress >= 0 || (kind.cart === 0 && m.output < 0)) return false;
+  return energyStore(w, index, kind.energy) < 0;
+}
+
 /** Whether a machine holds every input for a run (a producer always does). */
 function hasInputs(m: Machine): boolean {
   for (let i = 0; i < m.inputs.length; i++) if (m.buffer[i]! < m.counts[i]!) return false;

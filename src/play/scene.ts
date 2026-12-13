@@ -77,6 +77,7 @@ import {
   footprint,
   machineStatus,
   boostStore,
+  starved,
   research,
   researchable,
   salePrice,
@@ -2088,13 +2089,12 @@ export class GameScene implements Scene {
     if (filled > 0) p.rect(x, y, filled, 2, key);
   }
 
-  /** A machine or cart using energy: a lightning bolt while it runs on it, a red "!" while it stands still for want of it. */
+  /** A machine or cart using energy: a lightning bolt while it runs on it, a red "!" while it has none for its next run (see starved). */
   private drawEnergyMark(p: WorldPainter, index: number, tx: number, ty: number, size: number): void {
     const w = this.world;
     if (w.cat.machines[w.machines[index]!.kind]!.energy === 0) return;
-    const status = machineStatus(w, index);
-    if (status === "noEnergy") this.drawMark(p, NO_ENERGY, tx, ty, size);
-    else if (status === "working") this.drawMark(p, ENERGY, tx, ty, size);
+    if (starved(w, index)) this.drawMark(p, NO_ENERGY, tx, ty, size);
+    else if (machineStatus(w, index) === "working") this.drawMark(p, ENERGY, tx, ty, size);
   }
 
   /** A mark on a structure about its energy, in the top right of its footprint. */

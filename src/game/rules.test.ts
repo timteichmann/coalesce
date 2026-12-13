@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -1121,6 +1121,25 @@ describe("energy", () => {
     const w = setup();
     expect(run(w, 40).some((e) => e.kind === "made")).toBe(false);
     expect(machineStatus(w, 0)).toBe("noEnergy");
+  });
+
+  it("tells a machine is starved of energy before its inputs are there, but not while it runs or before a workbench is set", () => {
+    // The press and the bench, using energy.
+    const powered = compile(TEST_ERAS.map((e, i) => (i > 0 ? e : { ...e, machines: e.machines!.map((m) => (m.id === "press" || m.id === "bench" ? { ...m, energy: 1 } : m)) })));
+    const w = World.fromSave(powered, newState(1));
+    w.discover(powered.itemId("rock:1")!);
+    const press = w.addMachine(powered.machineId("press")!, mid + 1, mid + 1);
+    const bench = w.addMachine(powered.machineId("bench")!, mid + 4, mid + 1);
+    expect(machineStatus(w, press)).toBe("waiting");
+    expect(starved(w, press)).toBe(true);
+    expect(starved(w, bench)).toBe(false);
+    const camp = w.addMachine(powered.machineId("camp")!, mid + 3, mid + 1);
+    expect(starved(w, press)).toBe(true); // the camp is empty
+    w.machines[camp]!.energy = 1;
+    expect(starved(w, press)).toBe(false);
+    w.machines[camp]!.energy = 0;
+    w.machines[press]!.progress = 0;
+    expect(starved(w, press)).toBe(false);
   });
 
   it("runs a machine on a camp's energy, a run's worth at a time", () => {
