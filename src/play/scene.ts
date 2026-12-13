@@ -30,7 +30,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, PADLOCK, PLUS, UP, coinIcon } from "../art/icons.ts";
+import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, UP, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
 import { beltSprite, containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
@@ -76,6 +76,7 @@ import {
   edgeTiles,
   footprint,
   machineStatus,
+  boostStore,
   research,
   researchable,
   salePrice,
@@ -1973,6 +1974,7 @@ export class GameScene implements Scene {
     const y = ty * TILE;
     if (kind.cart > 0) {
       this.drawCartHome(p, index, x, y, scale);
+      this.drawEnergyMark(p, index, tx, ty, 1);
       if (m.locked) this.drawPadlock(p, tx, ty, 1);
       return;
     }
@@ -1997,6 +1999,7 @@ export class GameScene implements Scene {
     const bar = machineBar(kind.size);
     const filled = kind.store > 0 ? bar * Math.min(1, m.energy / w.storeCap(m.kind)) : m.progress < 0 ? 0 : barPixels(m.progress, w.workTicks[m.kind]!, bar);
     this.drawBar(p, x + 2, y + span - 1, bar, filled, gauge(filled / bar, kind.store > 0 ? "full" : "stuck"));
+    this.drawEnergyMark(p, index, tx, ty, kind.size);
     if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
   }
 
@@ -2085,6 +2088,20 @@ export class GameScene implements Scene {
     if (filled > 0) p.rect(x, y, filled, 2, key);
   }
 
+  /** A machine or cart using energy: a lightning bolt while it runs on it, a red "!" while it stands still for want of it. */
+  private drawEnergyMark(p: WorldPainter, index: number, tx: number, ty: number, size: number): void {
+    const w = this.world;
+    if (w.cat.machines[w.machines[index]!.kind]!.energy === 0) return;
+    const status = machineStatus(w, index);
+    if (status === "noEnergy") this.drawMark(p, NO_ENERGY, tx, ty, size);
+    else if (status === "working") this.drawMark(p, ENERGY, tx, ty, size);
+  }
+
+  /** A mark on a structure about its energy, in the top right of its footprint. */
+  private drawMark(p: WorldPainter, mark: Sprite, tx: number, ty: number, size: number): void {
+    p.sprite(mark, tx * TILE + size * TILE - mark.width - 1, ty * TILE + 1);
+  }
+
   /** A structure locked in place: a small padlock in the bottom right of its footprint, just above its bar. */
   private drawPadlock(p: WorldPainter, tx: number, ty: number, size: number): void {
     const span = size * TILE;
@@ -2135,6 +2152,8 @@ export class GameScene implements Scene {
     // Stock: a small bar under the spawner.
     const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
     this.drawBar(p, x + 2, y + 15, 12, 12 * fill, gauge(fill, "full"));
+    // Refilling faster on energy from a store next to it.
+    if (s.stock < w.maxStock[s.kind]! && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty, 1);
     if (s.locked) this.drawPadlock(p, tx, ty, 1);
   }
 

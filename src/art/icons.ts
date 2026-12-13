@@ -258,3 +258,28 @@ const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bro
 export function coinIcon(eraId: string): Sprite {
   return COINS[eraId] ?? SHELL;
 }
+
+/** A red "!" over a structure on the map that needs energy and has none. */
+export const NO_ENERGY = sprite("icon:no-energy", [
+  ".00.",
+  "0ts0",
+  "0sr0",
+  "0sr0",
+  "0rq0",
+  ".00.",
+  "0sq0",
+  ".00.",
+]);
+
+/** A gold lightning bolt over a structure on the map running on energy. */
+export const ENERGY = sprite("icon:energy", [
+  "...000.",
+  "...0BA0",
+  "..0BA0.",
+  ".0BA00.",
+  "0BAAAz0",
+  ".00Az0.",
+  ".0Az0..",
+  "0Az0...",
+  ".00....",
+]);
