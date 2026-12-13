@@ -104,27 +104,45 @@ const SLATE: readonly string[] = [
   "................",
 ];
 
-/** A pictogram (10 × 8, "." blank) put on a surface with its top-left at (3, 4). */
-function draw(surface: readonly string[], mats: readonly Material[], picto: readonly string[]): ItemArt {
+/**
+ * A pictogram (10 × 8, "." blank) put on a surface with its top-left at
+ * (3, 4). The surface lies on the ground, seen in 3/4 view: its face is a
+ * top face (lit), and below it shows its front edge, `thick` pixels deep;
+ * the whole is moved up by as much, into the surface's empty top rows.
+ */
+function draw(surface: readonly string[], mats: readonly Material[], picto: readonly string[], thick: number): ItemArt {
   if (picto.length !== 8 || picto.some((r) => r.length !== 10)) throw new Error("a plan's pictogram is 10 × 8");
-  const rows = surface.map((r, y) => {
+  if (surface.slice(0, thick).some((r) => /[^.]/.test(r))) throw new Error("a plan's surface needs empty rows on top for its edge");
+  const face = surface.map((r, y) => {
     const p = picto[y - 4];
-    if (!p) return r;
-    return [...r].map((ch, x) => (x >= 3 && x < 13 && p[x - 3] !== "." ? p[x - 3]! : ch)).join("");
+    const top = r.replaceAll("%", "^").replaceAll("&", "!");
+    if (!p) return top;
+    return [...top].map((ch, x) => (x >= 3 && x < 13 && p[x - 3] !== "." ? p[x - 3]! : ch)).join("");
   });
-  return { mats, rows };
+  // The front edge: under each column's lowest pixel of the face, `thick` pixels of its front.
+  const h = face.length;
+  const rows = [...face.slice(thick), ...Array<string>(thick).fill(".".repeat(face[0]!.length))].map((r) => [...r]);
+  for (let x = 0; x < rows[0]!.length; x++) {
+    let low = -1;
+    for (let y = 0; y < h - thick; y++) if (rows[y]![x] !== ".") low = y;
+    if (low < 0) continue;
+    const front = rows[low]![x] === "!" ? "&" : "%";
+    if (rows[low]![x] !== "^" && rows[low]![x] !== "!") continue;
+    for (let d = 1; d <= thick; d++) rows[low + d]![x] = front;
+  }
+  return { mats, rows: rows.map((r) => r.join("")) };
 }
 
 /** A Stone Age plan: charcoal (1) and ochre (r) on a hide. */
-const hide = (picto: readonly string[]) => draw(HIDE, [SCRAPED_HIDE], picto);
+const hide = (picto: readonly string[]) => draw(HIDE, [SCRAPED_HIDE], picto, 1);
 /** A Fire & Clay plan: marks (i) pressed into a clay tablet. */
-const tablet = (picto: readonly string[]) => draw(TABLET, [TABLET_CLAY], picto.map((r) => r.replaceAll("a", "i")));
+const tablet = (picto: readonly string[]) => draw(TABLET, [TABLET_CLAY], picto.map((r) => r.replaceAll("a", "i")), 2);
 
 /** A Bronze Age plan: marks (A) scratched into a wax writing board. */
-const board = (picto: readonly string[]) => draw(BOARD, [BOARD_WAX, BOARD_OAK], picto.map((r) => r.replaceAll("a", "A")));
+const board = (picto: readonly string[]) => draw(BOARD, [BOARD_WAX, BOARD_OAK], picto.map((r) => r.replaceAll("a", "A")), 1);
 
 /** An Iron Age plan: marks (5) scratched into a slate with an iron point. */
-const slate = (picto: readonly string[]) => draw(SLATE, [SLATE_DARK], picto.map((r) => r.replaceAll("a", "5")));
+const slate = (picto: readonly string[]) => draw(SLATE, [SLATE_DARK], picto.map((r) => r.replaceAll("a", "5")), 2);
 
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
   // A hill of stone with a vein of flint.
