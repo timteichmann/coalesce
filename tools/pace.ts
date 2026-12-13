@@ -78,6 +78,7 @@ for (let e = 0; e <= untilEra; e++) {
 const sum = (f: (r: SimReport) => number) => Math.round(median(reports.map(f)));
 console.log(`  actions (median): ${sum((r) => r.counts.taps)} taps, ${sum((r) => r.counts.merges)} merges, ${sum((r) => r.counts.recipes)} recipes, ${sum((r) => r.counts.feeds)} feeds, ${sum((r) => r.counts.sells)} sells`);
 console.log(`  machine output (median): ${sum((r) => r.counts.made)} items`);
+console.log(`  camp energy (median): in ${sum((r) => r.energy.pulled)} from food beside them, ${sum((r) => r.energy.fed)} fed by hand; out ${sum((r) => r.energy.runs)} on machine runs, ${sum((r) => r.energy.boosts)} on boosts (and food lost over a full camp), ${sum((r) => r.energy.left)} left`);
 console.log(`  waiting for refills: ${hms(median(reports.map((r) => r.idle)))} of ${hms(median(reports.map((r) => r.seconds)))}`);
 console.log(`  land bought (median): ${sum((r) => r.plots.length)} plots\n`);
 

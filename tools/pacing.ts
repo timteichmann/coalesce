@@ -27,8 +27,8 @@
 // "Useful" means on the way to the goal, or to a spawner that makes
 // something useful (see usefulItems). A machine is useful when it makes
 // something useful from useful inputs; producers (no inputs) and
-// workbenches are left out, as they burn more fuel than the hand work
-// they save. An era's goal made by a goal machine (the Bridge works) is
+// workbenches are left out: with them the bot clutters its land with
+// their output and stalls in the Bronze Age. An era's goal made by a goal machine (the Bridge works) is
 // built as a layout (see layoutParts): the machine with a source touching
 // it for every input, paving under it and camps beside it, so it runs
 // steadily on its own.
@@ -101,6 +101,12 @@ export interface SimReport {
   /** Machines bought: key and game seconds. */
   machines: { key: string; at: number }[];
   counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number; failed: number; floors: number; chains: number };
+  /**
+   * Energy through the camps over the game: food they took in on their own
+   * (from what touches them) and food fed by hand; what machine runs used,
+   * what boosting spawners used, and what is left in them at the end.
+   */
+  energy: { pulled: number; fed: number; runs: number; boosts: number; left: number };
   /** Seconds spent waiting for refills with nothing else to do. */
   idle: number;
   /** Per era, while it was the newest one open (see EraWork). */
@@ -201,6 +207,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     plots: [],
     machines: [],
     counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0, failed: 0, floors: 0, chains: 0 },
+    energy: { pulled: 0, fed: 0, runs: 0, boosts: 0, left: 0 },
     idle: 0,
     work: [],
   };
@@ -240,6 +247,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const end = Math.round((now() + seconds) * 20);
     while (ticks < end) {
       for (const e of step(w)) {
+        if (e.kind === "pulled" && e.machine >= 0 && cat.machines[w.machines[e.machine]!.kind]!.store > 0) report.energy.pulled += cat.fuel[e.item]!;
+        if ((e.kind === "made" || e.kind === "ran") && e.machine >= 0) report.energy.runs += cat.machines[w.machines[e.machine]!.kind]!.energy;
         if (e.kind !== "made") continue;
         seen(e.item);
         report.counts.made++;
@@ -314,7 +323,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     machinePlans.clear();
     for (let pass = 0; pass < 3; pass++) {
       useful = usefulItems(cat, goal, seeds);
-      // Producers (no inputs) burn more fuel than the hand work they save, so the bot leaves them be.
+      // Producers (no inputs) clutter the land with output the bot doesn't keep up with, so it leaves them be.
       usefulMachine = cat.machines.map((k) => usable(k) && k.inputs.length > 0 && (useful[k.output] === 1 || goalMachine(k)));
       // The machines of the goal machine's layout too.
       if (layout) for (const p of layout.parts) if (p.type === "machine" && cat.machines[p.id]!.store === 0) usefulMachine[p.id] = true;
@@ -560,6 +569,14 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     if (use !== "off" && loops % 10 === 0) {
       const b = nextMachine(w, usefulMachine, shared, forChain) ?? boostCamp(w, usefulSpawner);
       if (b && place(b.kind, b.at) >= 0) continue;
+      // A camp powering a machine gets a food spawner beside it, so it feeds itself.
+      const food = foodFor(w, usefulMachine, chained);
+      if (food) {
+        spend(opts.pace.build);
+        if (drag(w, food.from, food.to).kind === "none") report.counts.failed++;
+        else chained.add(w.spawners[w.spawnerAt(food.to.x, food.to.y)]!);
+        continue;
+      }
     }
     const board = scan(w, useful, reserve);
     const feeding = use === "off" ? null : feed(w, board, usefulMachine, (id, out) => !spendable(id, out));
@@ -583,7 +600,10 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         if (e.recipe) report.counts.recipes++;
         else report.counts.merges++;
         work(opts.pace.merge, false);
-      } else if (e.kind === "fed") report.counts.feeds++;
+      } else if (e.kind === "fed") {
+        report.counts.feeds++;
+        if (cat.machines[w.machines[e.machine]!.kind]!.store > 0) report.energy.fed += cat.fuel[e.item]!;
+      }
       else {
         report.counts.failed++;
       }
@@ -637,7 +657,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         }
         continue;
       }
-      // Workbenches burn a level-0 fuel per merge, more hand work than the merge, so the bot builds none on its own.
+      // Workbenches clutter the land like producers, so the bot builds none on its own (only in chains).
       const b: { kind: number; at: At; merge?: number } | null = nextMachine(w, usefulMachine, shared, forChain);
       if (b) {
         place(b.kind, b.at, b.merge);
@@ -729,6 +749,9 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     report.idle += 1;
   }
   closeEra();
+  // What went in and isn't used by runs or left over went into boosts (food over a camp's room is lost there too).
+  report.energy.left = w.machines.reduce((n, m) => n + (cat.machines[m.kind]!.store > 0 ? m.energy : 0), 0);
+  report.energy.boosts = report.energy.pulled + report.energy.fed - report.energy.runs - report.energy.left;
   report.goalAt = report.eraGoals[until]!;
   report.seconds = now();
   return report;
@@ -1044,6 +1067,33 @@ function relocate(w: World, shared: Uint8Array, chained: ReadonlySet<Machine | S
   return null;
 }
 
+/** Whether a spawner drops food (fuel for camps). */
+function dropsFood(w: World, s: Spawner): boolean {
+  return w.cat.spawners[s.kind]!.items.some((i) => w.cat.fuel[i]! > 0);
+}
+
+/**
+ * For a camp powering a useful machine with no food spawner touching it:
+ * a food spawner not yet beside a camp (the richest food first) and a free
+ * tile touching the camp to move it to; or null.
+ */
+function foodFor(w: World, usefulMachine: boolean[], chained: ReadonlySet<Machine | Spawner>): { from: At; to: At } | null {
+  const cat = w.cat;
+  const camps = w.machines.filter((m) => cat.machines[m.kind]!.store > 0);
+  const near = (a: At, b: At) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+  const richest = (s: Spawner) => Math.max(...cat.spawners[s.kind]!.items.map((i) => cat.fuel[i]!));
+  const free = w.spawners.filter((s) => dropsFood(w, s) && !s.locked && !chained.has(s) && !camps.some((c) => near(c, s))).sort((a, b) => richest(b) - richest(a));
+  if (free.length === 0) return null;
+  for (const c of camps) {
+    const k = cat.machines[c.kind]!;
+    if (k.size !== 1 || w.spawners.some((s) => dropsFood(w, s) && near(c, s))) continue;
+    if (!w.machines.some((o) => usefulMachine[o.kind] && besides(c.x, c.y, 1, o.x, o.y, cat.machines[o.kind]!.size))) continue;
+    const to = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx!, y: c.y + dy! })).find((t) => w.free(t.x, t.y));
+    if (to) return { from: { x: free[0]!.x, y: free[0]!.y }, to };
+  }
+  return null;
+}
+
 /** Camps the bot puts up to make spawners refill faster (see boostCamp). */
 const BOOST_CAMPS = 2;
 
@@ -1326,12 +1376,13 @@ interface Layout {
  * the machine (G) at (2, 1); every input from a source touching it: a
  * spawner dropping it above (row 0), or a machine making it to the left or
  * right, with a spawner feeding that one above it; a camp below each side
- * touching both the side's machine and G.
+ * touching both the side's machine and G, and a food spawner beside each
+ * camp so it feeds itself.
  *
  *   f . s s s . f     f feeder spawner, s input spawner
  *   L L G G G R R     L, R machines making an input
  *   L L G G G R R
- *   . c G G G c .     c camps
+ *   e c G G G c e     c camps, e food spawners
  */
 function layoutParts(w: World, goalKind: number): { parts: LayoutPart[]; w: number; h: number } | null {
   const cat = w.cat;
@@ -1371,6 +1422,10 @@ function layoutParts(w: World, goalKind: number): { parts: LayoutPart[]; w: numb
   const below = (m: LayoutPart | undefined) => (m ? 1 + cat.machines[m.id]!.size : 3);
   parts.push({ type: "machine", id: store, dx: 1, dy: Math.min(3, below(left)) });
   if (right) parts.push({ type: "machine", id: store, dx: 5, dy: Math.min(3, below(right)) });
+  // A food spawner beside each camp (the richest food the bot has; the same kind twice if it has two).
+  const foods = w.spawners.filter((s) => dropsFood(w, s)).sort((a, b) => Math.max(...cat.spawners[b.kind]!.items.map((i) => cat.fuel[i]!)) - Math.max(...cat.spawners[a.kind]!.items.map((i) => cat.fuel[i]!)));
+  if (foods[0]) parts.push({ type: "spawner", id: foods[0].kind, dx: 0, dy: 3 });
+  if (right && foods[1]) parts.push({ type: "spawner", id: foods[1].kind, dx: 6, dy: 3 });
   parts.push(...machines);
   return { parts, w: 7, h: 4 };
 }
