@@ -47,7 +47,7 @@ export const BRONZE: EraDef = {
       line: "parts",
       value: 1.5,
       names: [msg("awl"), msg("sickle"), msg("hammer"), msg("axe"), msg("sword"), msg("shield"), msg("panoply")],
-      perk: { kind: "speed", machines: ["copperminer", "forester", "tinwasher"], text: msg("Copper miner, Forester and Tin washer work faster") },
+      perk: { kind: "speed", machines: ["mason"], text: msg("Mason works faster") },
     },
     {
       id: "cutstone",
@@ -61,7 +61,7 @@ export const BRONZE: EraDef = {
       line: "transport",
       value: 1.5,
       names: [msg("wheel disc"), msg("spoked wheel"), msg("axle"), msg("handcart"), msg("cart"), msg("wagon"), msg("chariot")],
-      perk: { kind: "speed", machines: ["mason", "workbench"], text: msg("Mason and Workbench work faster") },
+      perk: { kind: "speed", machines: ["workbench"], text: msg("Workbench works faster") },
     },
   ],
   recipes: [
@@ -98,10 +98,6 @@ export const BRONZE: EraDef = {
     },
     // Set to any merge made by hand; beside a spawner it merges the drops for the machine next to it.
     { id: "workbench", name: msg("Workbench"), inputs: [], workbench: true, time: 4, energy: 4, price: 20, items: [{ item: "bronze:2", count: 1 }] },
-    // Producers: level 2 at about a player's pace from a spawner.
-    { id: "copperminer", name: msg("Copper miner"), inputs: [], output: "copper:2", time: 8, energy: 8, price: 40, items: [{ item: "arms:0", count: 1 }] },
-    { id: "tinwasher", name: msg("Tin washer"), inputs: [], output: "tin:2", time: 8, energy: 8, price: 40, items: [{ item: "pottery:1", count: 1 }] },
-    { id: "forester", name: msg("Forester"), inputs: [], output: "oak:2", time: 8, energy: 8, price: 40, items: [{ item: "arms:1", count: 1 }] },
     {
       id: "mason",
       name: msg("Mason"),

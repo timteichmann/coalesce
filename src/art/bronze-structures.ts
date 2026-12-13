@@ -165,60 +165,6 @@ export const BRONZE_CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
 };
 
 export const BRONZE_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
-  // A miner's pick leaning on a heap of copper ore.
-  copperminer: tall(
-    [STONE, COPPER, WOOD],
-    `
-    ..........!!....
-    .........&&&....
-    ........&&.?....
-    .......??.......
-    ......^^?^......
-    ....^^^^^^^^....
-    ...^^!^^^^!^^...
-    ..^^%%%%&%%%%%..
-    .%%&%%%%%%%%&%%.
-    %%%%%%%&%%%%%%%%
-    %%%%%%%%%%%%%%%%
-    .%%%%%%%%%%%%%%.
-    `,
-  ),
-  // A felled oak log on trestles with an axe in it.
-  forester: tall(
-    [OAK, BRONZE, WOOD],
-    `
-    .....!!.........
-    ....&&&?........
-    .....&..@.......
-    .........@......
-    .0mm0^^^^^^^^^^.
-    0mllm^^^^^^^^^^^
-    0lkkl%%%%%%%%%%%
-    0mllm%%%%%%%%%%%
-    .0mm0%%%%%%%%%%.
-    .??..........??.
-    .@@..........@@.
-    @..@........@..@
-    `,
-  ),
-  // A wooden sluice with water running over dark tin gravel.
-  tinwasher: tall(
-    [OAK, WATER, TIN_ORE],
-    `
-    ^...............
-    ^^..............
-    %!!!............
-    %%!!!!..........
-    .%%%!!!!........
-    ..%%%%!!!!......
-    ...%%%%%!!!!....
-    ....%%%%%%??!!..
-    .....%%%%%%????.
-    ......%....%@@@@
-    ...........^^^^^
-    ...........%%%%%
-    `,
-  ),
   // A squat clay furnace glowing at its mouth, bellows at its side.
   furnace: tall(
     [CLAY, FIRE, WOOD],

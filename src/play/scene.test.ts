@@ -662,13 +662,13 @@ describe("a lifted machine", () => {
   it("is drawn where it would land, whichever tile of it was picked up", () => {
     const s = setup();
     const w = s.world;
-    const logger = w.cat.machineId("logger")!;
+    const forge = w.cat.machineId("forge")!;
     // Two 2 × 2 spots on owned land with a free tile between them, paved for an Iron Age machine.
     let x = 0;
     let y = 0;
     search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
     pave(w, x, y);
-    w.addMachine(logger, x, y);
+    w.addMachine(forge, x, y);
     s.draw();
     const drawn: { tx: number; ty: number }[] = [];
     const scene = s.scene as unknown as { drawMachine(p: unknown, index: number, tx: number, ty: number, scale: number): void };
@@ -703,7 +703,7 @@ describe("a selection", () => {
     let y = 0;
     search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
     pave(w, x, y);
-    const logger = w.addMachine(w.cat.machineId("logger")!, x, y);
+    const forge = w.addMachine(w.cat.machineId("forge")!, x, y);
     s.draw();
     // Selected by its top-left tile with a long press, then dragged by its bottom-right one.
     s.scene.pointerDown(s.tile(x, y));
@@ -714,7 +714,7 @@ describe("a selection", () => {
     s.scene.pointerDown(s.tile(x + 1, y + 1));
     s.scene.pointerMove(s.tile(x + 4, y + 1));
     s.scene.pointerUp(s.tile(x + 4, y + 1));
-    expect(w.machines[logger]!.x).toBe(x + 3);
+    expect(w.machines[forge]!.x).toBe(x + 3);
     expect(selected(s.scene)).toEqual({ x: x + 3, y });
   });
 
@@ -1011,10 +1011,10 @@ describe("a drop that can't be", () => {
 describe("the world while the loop sleeps", () => {
   beforeAll(() => installFakeCanvas());
 
-  /** A game with a copper miner in the middle of a run (it needs no camp until its next run), and an empty start spawner. */
+  /** A game with a mason in the middle of a run (it needs no camp or inputs to finish it), and an empty start spawner. */
   function running(): { scene: GameScene; world: World } {
     const { scene, world } = setup();
-    world.addMachine(world.cat.machineId("copperminer")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.addMachine(world.cat.machineId("mason")!, MAP / 2 + 2, MAP / 2 + 2);
     world.machines[0]!.progress = 0;
     for (const sp of world.spawners) sp.stock = 0;
     return { scene, world };
@@ -1024,7 +1024,7 @@ describe("the world while the loop sleeps", () => {
     const { scene } = running();
     scene.update(1 / 60);
     expect(scene.animating()).toBe(false);
-    // Not every frame: the miner's bar grows a pixel every few ticks, a spawner refills every so often.
+    // Not every frame: the mason's bar grows a pixel every few ticks, a spawner refills every so often.
     expect(scene.wakeIn()).toBeGreaterThan(0.1);
     expect(scene.wakeIn()).toBeLessThan(5);
   });
@@ -1188,7 +1188,7 @@ describe("the world while the loop sleeps", () => {
 
   it("fills a machine's bar on the map in whole world pixels", () => {
     const { scene, world, draw } = { ...setup() };
-    world.addMachine(world.cat.machineId("copperminer")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.addMachine(world.cat.machineId("mason")!, MAP / 2 + 2, MAP / 2 + 2);
     const rects: number[] = [];
     const painter = { rect: (_x: number, _y: number, w: number) => void rects.push(w) };
     world.machines[0]!.progress = 50;

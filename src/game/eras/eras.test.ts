@@ -32,6 +32,10 @@ describe("eras", () => {
     expect(cat.machines.some((m) => m.store > 0)).toBe(true);
   });
 
+  it("have no producers: a machine that makes something takes inputs (spawners are tapped, or fed to machines)", () => {
+    expect(cat.machines.filter((m) => m.output >= 0 && m.inputs.length === 0).map((m) => m.key)).toEqual([]);
+  });
+
   it("keep era-only chains (no line) to three per era at most", () => {
     const eraOnly = cat.eras.map((_, e) => cat.chains.filter((c) => c.era === e && !c.line).length);
     expect(eraOnly.every((n) => n <= 3)).toBe(true);

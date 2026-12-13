@@ -52,7 +52,7 @@ export const IRON: EraDef = {
       line: "parts",
       value: 1.5,
       names: [msg("nail"), msg("chisel"), msg("knife"), msg("axe head"), msg("saw"), msg("plough"), msg("anvil")],
-      perk: { kind: "speed", machines: ["logger", "bridgeworks"], text: msg("Logger and Bridge works work faster") },
+      perk: { kind: "speed", machines: ["bridgeworks"], text: msg("Bridge works work faster") },
     },
     {
       id: "rollers",
@@ -110,7 +110,6 @@ export const IRON: EraDef = {
       size: 2,
       items: [{ item: "arms:3", count: 1 }],
     },
-    { id: "logger", name: msg("Logger"), inputs: [], output: "timber:2", time: 8, energy: 8, price: 80, size: 2, items: [{ item: "arms:2", count: 1 }] },
     // The goal: the First Bridge stands after 20 runs in a row, each input from its own line.
     {
       id: "bridgeworks",
