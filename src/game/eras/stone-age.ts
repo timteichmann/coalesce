@@ -56,9 +56,9 @@ export const STONE_AGE: EraDef = {
     { a: "flint:1", b: "stone:1", out: "fire:0" },
     { a: "fibre:1", b: "fire:0", out: "fire:1" },
     { a: "wood:1", b: "fire:1", out: "fire:2" },
-    { a: "stone:4", b: "flint:2", out: "spawner:quarry" },
-    { a: "wood:4", b: "fibre:2", out: "spawner:grove" },
-    { a: "fibre:2", b: "stone:1", out: "spawner:meadow" },
+    { a: "stone:6", b: "flint:2", out: "spawner:quarry" },
+    { a: "wood:6", b: "fibre:2", out: "spawner:grove" },
+    { a: "fibre:5", b: "stone:1", out: "spawner:meadow" },
   ],
   spawners: [
     {
@@ -82,8 +82,9 @@ export const STONE_AGE: EraDef = {
       spawns: [{ item: "stone:0", weight: 60 }, { item: "flint:0", weight: 40 }],
       stock: 10,
       refill: 2,
+      price: 30,
     },
-    { id: "grove", name: msg("Grove"), plan: msg("Grove plan"), spawns: [{ item: "wood:0", weight: 60 }, { item: "wood:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "grove", name: msg("Grove"), plan: msg("Grove plan"), spawns: [{ item: "wood:0", weight: 60 }, { item: "wood:1", weight: 40 }], stock: 10, refill: 2, price: 30 },
     {
       id: "meadow",
       name: msg("Meadow"),
@@ -91,6 +92,7 @@ export const STONE_AGE: EraDef = {
       spawns: [{ item: "fibre:0", weight: 60 }, { item: "berries:0", weight: 40 }],
       stock: 8,
       refill: 3,
+      price: 4,
     },
   ],
   start: ["scree", "thicket"],

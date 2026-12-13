@@ -69,18 +69,18 @@ export const BRONZE: EraDef = {
     { a: "bronze:1", b: "wood:2", out: "arms:0" },
     { a: "stone:2", b: "arms:0", out: "cutstone:0" },
     { a: "oak:3", b: "arms:0", out: "wheel:0" },
-    { a: "copper:2", b: "clay:3", out: "spawner:coppermine" },
-    { a: "tin:3", b: "pottery:2", out: "spawner:tinmine" },
-    { a: "oak:3", b: "water:3", out: "spawner:oakgrove" },
+    { a: "copper:6", b: "clay:3", out: "spawner:coppermine" },
+    { a: "tin:6", b: "pottery:2", out: "spawner:tinmine" },
+    { a: "oak:6", b: "water:3", out: "spawner:oakgrove" },
   ],
   spawners: [
     // The Furnace takes its copper and tin straight from the spawners touching it.
     { id: "smelter", name: msg("Smelter"), spawns: [{ item: "copper:0", weight: 70 }, { item: "ash:0", weight: 30 }], stock: 8, refill: 3 },
     { id: "tinstream", name: msg("Tin stream"), spawns: [{ item: "tin:0", weight: 1 }], stock: 8, refill: 3 },
     { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 1 }], stock: 8, refill: 3 },
-    { id: "coppermine", name: msg("Copper mine"), plan: msg("Copper mine plan"), spawns: [{ item: "copper:0", weight: 60 }, { item: "copper:1", weight: 40 }], stock: 10, refill: 2 },
-    { id: "tinmine", name: msg("Tin mine"), plan: msg("Tin mine plan"), spawns: [{ item: "tin:0", weight: 60 }, { item: "tin:1", weight: 40 }], stock: 10, refill: 2 },
-    { id: "oakgrove", name: msg("Oak grove"), plan: msg("Oak grove plan"), spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "coppermine", name: msg("Copper mine"), plan: msg("Copper mine plan"), spawns: [{ item: "copper:0", weight: 60 }, { item: "copper:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
+    { id: "tinmine", name: msg("Tin mine"), plan: msg("Tin mine plan"), spawns: [{ item: "tin:0", weight: 60 }, { item: "tin:1", weight: 40 }], stock: 10, refill: 2, price: 14 },
+    { id: "oakgrove", name: msg("Oak grove"), plan: msg("Oak grove plan"), spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }], stock: 10, refill: 2, price: 18 },
   ],
   machines: [
     // The first machine, from its plan: copper and tin from the spawners touching it make

@@ -70,9 +70,9 @@ export const IRON: EraDef = {
     // Machine plans: the Bloomery from ore and charcoal, the goal from ironware and rollers.
     { a: "iron:3", b: "ash:3", out: "machine:bloomery" },
     { a: "ironware:3", b: "rollers:3", out: "machine:bridgeworks" },
-    { a: "timber:3", b: "oak:3", out: "spawner:pineforest" },
-    { a: "iron:3", b: "ironware:1", out: "spawner:ironmine" },
-    { a: "cheese:3", b: "timber:2", out: "spawner:herd" },
+    { a: "timber:6", b: "oak:3", out: "spawner:pineforest" },
+    { a: "iron:6", b: "ironware:1", out: "spawner:ironmine" },
+    { a: "cheese:6", b: "timber:2", out: "spawner:herd" },
   ],
   spawners: [
     { id: "pinewood", name: msg("Pinewood"), spawns: [{ item: "timber:0", weight: 1 }], stock: 8, refill: 3 },
@@ -81,9 +81,9 @@ export const IRON: EraDef = {
     { id: "orepit", name: msg("Ore pit"), spawns: [{ item: "iron:0", weight: 50 }, { item: "iron:1", weight: 15 }, { item: "ash:1", weight: 35 }], stock: 8, refill: 3 },
     // From the First Column: cut stone for paving and for the Bridge works.
     { id: "stoneyard", name: msg("Stone yard"), spawns: [{ item: "cutstone:1", weight: 1 }], stock: 10, refill: 2 },
-    { id: "pineforest", name: msg("Pine forest"), plan: msg("Pine forest plan"), spawns: [{ item: "timber:0", weight: 60 }, { item: "timber:1", weight: 40 }], stock: 10, refill: 2 },
-    { id: "ironmine", name: msg("Iron mine"), plan: msg("Iron mine plan"), spawns: [{ item: "iron:1", weight: 60 }, { item: "iron:2", weight: 40 }], stock: 10, refill: 2 },
-    { id: "herd", name: msg("Herd"), plan: msg("Herd plan"), spawns: [{ item: "cheese:0", weight: 60 }, { item: "cheese:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "pineforest", name: msg("Pine forest"), plan: msg("Pine forest plan"), spawns: [{ item: "timber:0", weight: 60 }, { item: "timber:1", weight: 40 }], stock: 10, refill: 2, price: 18 },
+    { id: "ironmine", name: msg("Iron mine"), plan: msg("Iron mine plan"), spawns: [{ item: "iron:1", weight: 60 }, { item: "iron:2", weight: 40 }], stock: 10, refill: 2, price: 11 },
+    { id: "herd", name: msg("Herd"), plan: msg("Herd plan"), spawns: [{ item: "cheese:0", weight: 60 }, { item: "cheese:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
   ],
   machines: [
     // Ore and charcoal make iron filings, faster than one Ore pit feeds it.

@@ -74,9 +74,9 @@ export const FIRE_CLAY: EraDef = {
     { a: "fire:3", b: "clay:2", out: "machine:camp" },
     // The goal: copper and a crucible make the plan of the first machine.
     { a: "ore:6", b: "pottery:5", out: "machine:furnace" },
-    { a: "clay:5", b: "fire:2", out: "spawner:claypit" },
-    { a: "water:3", b: "pottery:1", out: "spawner:well" },
-    { a: "grain:2", b: "wood:3", out: "spawner:field" },
+    { a: "clay:6", b: "fire:2", out: "spawner:claypit" },
+    { a: "water:6", b: "pottery:1", out: "spawner:well" },
+    { a: "grain:6", b: "wood:3", out: "spawner:field" },
     { a: "stone:4", b: "ash:2", out: "spawner:greenhill" },
   ],
   spawners: [
@@ -89,9 +89,9 @@ export const FIRE_CLAY: EraDef = {
     },
     { id: "riverbank", name: msg("Riverbank"), spawns: [{ item: "clay:0", weight: 60 }, { item: "water:0", weight: 40 }], stock: 8, refill: 3 },
     { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3 },
-    { id: "claypit", name: msg("Clay pit"), plan: msg("Clay pit plan"), spawns: [{ item: "clay:0", weight: 60 }, { item: "clay:1", weight: 40 }], stock: 10, refill: 2 },
-    { id: "well", name: msg("Well"), plan: msg("Well plan"), spawns: [{ item: "water:0", weight: 60 }, { item: "water:1", weight: 40 }], stock: 10, refill: 2 },
-    { id: "field", name: msg("Field"), plan: msg("Field plan"), spawns: [{ item: "grain:0", weight: 60 }, { item: "grain:1", weight: 40 }], stock: 10, refill: 2 },
+    { id: "claypit", name: msg("Clay pit"), plan: msg("Clay pit plan"), spawns: [{ item: "clay:0", weight: 60 }, { item: "clay:1", weight: 40 }], stock: 10, refill: 2, price: 86 },
+    { id: "well", name: msg("Well"), plan: msg("Well plan"), spawns: [{ item: "water:0", weight: 60 }, { item: "water:1", weight: 40 }], stock: 10, refill: 2, price: 11 },
+    { id: "field", name: msg("Field"), plan: msg("Field plan"), spawns: [{ item: "grain:0", weight: 60 }, { item: "grain:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
     { id: "greenhill", name: msg("Green hill"), plan: msg("Green hill plan"), spawns: [{ item: "ore:0", weight: 1 }], stock: 8, refill: 4 },
   ],
   machines: [
