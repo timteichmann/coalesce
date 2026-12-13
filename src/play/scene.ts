@@ -2428,7 +2428,13 @@ export class GameScene implements Scene {
     const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
     parts.push(gaugePart(gfx, style, statusText(status), fill, gauge(fill, "stuck"), status !== "working"));
     const set: Action[] = kind.workbench ? [{ label: t("Set"), run: () => this.picker.show(index) }] : [];
-    return { ...base, body: [{ kind: "row", parts }], actions: set };
+    // A goal machine: its runs in a row so far, out of those it needs.
+    const streak: Block[] = [];
+    if (kind.goalRuns > 0) {
+      const done = Math.min(1, m.streak / kind.goalRuns);
+      streak.push({ kind: "row", parts: [gaugePart(gfx, style, t("In a row {n}/{runs}", { n: m.streak, runs: kind.goalRuns }), done, gauge(done, "full"))] });
+    }
+    return { ...base, body: [{ kind: "row", parts }, ...streak], actions: set };
   }
 
   /** A container: what it holds and how full it is, upgrade pips on its picture; its next upgrade, and selling everything in it. */

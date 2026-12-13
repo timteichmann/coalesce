@@ -74,9 +74,11 @@ export function slot(g: Gfx, style: EraStyle, x: number, y: number, w: number, h
   g.panel(x, y, w, h, darker(style.panel), "inset");
 }
 
-/** A sprite centred in a box, as big as fits at a whole-number scale (at most `max`). */
+/** A sprite centred in a box, as big as fits at a whole-number scale (at most `max`), or shrunk if it is bigger than the box. */
 export function fitSprite(g: Gfx, s: Sprite, x: number, y: number, w: number, h: number, max = 2, alpha = 1): void {
-  const k = Math.max(1, Math.min(max, Math.floor(Math.min(w / s.width, h / s.height))));
+  // Too big for the box even at 1 (a 3 × 3 machine in a slot): shrunk to fit.
+  const fit = Math.min(w / s.width, h / s.height);
+  const k = fit < 1 ? fit : Math.min(max, Math.floor(fit));
   g.sprite(s, x + Math.floor((w - s.width * k) / 2), y + Math.floor((h - s.height * k) / 2), { scale: k, alpha });
 }
 

@@ -33,7 +33,7 @@ export interface SpriteOpts {
   variant?: Variant;
   /** Treat (x, y) as the sprite's centre instead of its top-left. */
   center?: boolean;
-  /** Whole-number size multiplier. */
+  /** Size multiplier: rounded to a whole number from 1 up; below 1 it shrinks the sprite as is. */
   scale?: number;
   flipX?: boolean;
   alpha?: number;
@@ -146,7 +146,9 @@ export class Gfx {
   }
 
   sprite(s: Sprite, x: number, y: number, opts: SpriteOpts = {}): void {
-    const k = Math.max(1, Math.round(opts.scale ?? 1));
+    // Whole steps up; below 1 (a big sprite in a small slot) it shrinks smoothly by the device's pixels.
+    const scale = opts.scale ?? 1;
+    const k = scale < 1 ? scale : Math.round(scale);
     const pt = s.part(opts.variant ?? "normal", 1);
     const w = s.width * k;
     const h = s.height * k;
