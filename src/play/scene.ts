@@ -157,10 +157,17 @@ function twinkleAt(at: At, now: number): number {
   return phase < TWINKLE_TIME ? phase / TWINKLE_TIME : -1;
 }
 
-/** Seconds between a bobbing item's hops, how long one lasts, and how many pixels it rises. */
+/** Seconds between a bobbing item's hops, how long one lasts, and how many pixels the lightest item (level 0) rises. */
 const BOB_EVERY = 5;
 const BOB_TIME = 0.5;
 const BOB_LIFT = 2;
+/** How high the heaviest item (top level) rises, as a share of BOB_LIFT; levels between go in a straight line. */
+const BOB_HEAVIEST = 1 / 3;
+
+/** Whole pixels an item of level `level` rises at the top of its hop: heavier items less, but at least one. */
+function bobHeight(level: number): number {
+  return Math.max(1, Math.round(BOB_LIFT * (1 - ((1 - BOB_HEAVIEST) * level) / (LEVELS - 1))));
+}
 /** Hops start on this many beats per BOB_EVERY, items on one beat sharing it, so a screen full of them wakes the loop no more often than a few. */
 const BOB_BEATS = 10;
 /**
@@ -171,18 +178,18 @@ const BOB_BEATS = 10;
 const BOB_SHARE = 1 / 8;
 
 /**
- * Where in a hop (0 to 1) the lift changes by a pixel: rising past each
- * half pixel, and sinking back. Bobbing doesn't keep the loop awake; it
- * wakes it for these moments only (see bobNext).
+ * Where in a hop (0 to 1) the lift changes by a pixel, by the hop's height
+ * (see bobHeight): rising past each half pixel, and sinking back. Bobbing
+ * doesn't keep the loop awake; it wakes it for these moments only (see bobNext).
  */
-const BOB_STEPS: readonly number[] = (() => {
+const BOB_STEPS: readonly (readonly number[])[] = Array.from({ length: BOB_LIFT + 1 }, (_, height) => {
   const ks: number[] = [];
-  for (let j = 0; j < BOB_LIFT; j++) {
-    const a = Math.asin((j + 0.5) / BOB_LIFT) / Math.PI;
+  for (let j = 0; j < height; j++) {
+    const a = Math.asin((j + 0.5) / height) / Math.PI;
     ks.push(a, 1 - a);
   }
   return ks.sort((a, b) => a - b);
-})();
+});
 
 /** Whether the item on tile x, y is one that bobs in round `round` (close in, with bobbing on). */
 function bobsAt(x: number, y: number, round: number): boolean {
@@ -1344,8 +1351,10 @@ export class GameScene implements Scene {
     let next = Infinity;
     for (const at of this.bobbers) {
       const phase = this.bobPhaseNow(at, now);
-      let wait = BOB_EVERY - phase + BOB_STEPS[0]! * BOB_TIME;
-      for (const k of BOB_STEPS) {
+      const steps = BOB_STEPS[this.bobHeightAt(at.x, at.y)]!;
+      if (steps.length === 0) continue;
+      let wait = BOB_EVERY - phase + steps[0]! * BOB_TIME;
+      for (const k of steps) {
         if (k * BOB_TIME > phase) {
           wait = k * BOB_TIME - phase;
           break;
@@ -1371,7 +1380,13 @@ export class GameScene implements Scene {
   private bobLift(x: number, y: number, now: number): number {
     if (!this.bobbing || this.modal() || !this.ambient.restless(now)) return 0;
     const phase = this.bobPhaseNow({ x, y }, now);
-    return phase >= BOB_TIME ? 0 : Math.round(Math.sin((phase / BOB_TIME) * Math.PI) * BOB_LIFT);
+    return phase >= BOB_TIME ? 0 : Math.round(Math.sin((phase / BOB_TIME) * Math.PI) * this.bobHeightAt(x, y));
+  }
+
+  /** Whole pixels the item on tile x, y rises at the top of its hop, by its level (see bobHeight). */
+  private bobHeightAt(x: number, y: number): number {
+    const c = this.world.cell(x, y);
+    return c > 0 ? bobHeight(this.world.cat.level[c - 1]!) : 0;
   }
 
   /** Whether the item on tile x, y bobs in this round. */

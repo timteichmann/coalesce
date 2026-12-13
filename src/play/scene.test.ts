@@ -1042,10 +1042,13 @@ describe("the world while the loop sleeps", () => {
     expect(scene.wakeIn()).toBe(Infinity);
   });
 
-  it("wakes the loop only when a bobbing item rises or sinks a pixel, and lets it sleep once they settle", () => {
+  it.each([
+    ["a light item rises two pixels", "clay:1", [0, 1, 2, 1, 0]],
+    ["a heavy item rises one pixel", "clay:5", [0, 1, 0]],
+  ])("wakes the loop only when a bobbing item rises or sinks a pixel, and lets it sleep once they settle: %s", (_, item, hop) => {
     let now = 1;
     const { scene, world, draw } = setup(() => now);
-    for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
+    for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId(item)!);
     // Close in, where items bob (far out a pixel's hop wouldn't show).
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
     cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
@@ -1059,13 +1062,13 @@ describe("the world while the loop sleeps", () => {
       draw();
     }
     const lifts = [inner.bobLift(at.x, at.y, now)];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 1; i < hop.length; i++) {
       now += inner.bobNext(now);
       draw();
       expect(scene.animating()).toBe(false);
       lifts.push(inner.bobLift(at.x, at.y, now));
     }
-    expect(lifts).toEqual([0, 1, 2, 1, 0]);
+    expect(lifts).toEqual(hop);
     now = 60;
     draw();
     expect(inner.bobNext(now)).toBe(Infinity);
