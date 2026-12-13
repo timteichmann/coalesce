@@ -136,8 +136,9 @@ export const IRON: EraDef = {
       items: [{ item: "timber:1", count: 1 }],
     },
   ],
-  // Cheese joins the food that fuels camps.
-  fuel: [{ chain: "cheese", energy: 14 }],
+  // Cheese joins the food that fuels camps: a Cattle farm beside a camp gives
+  // about 100 energy a minute, enough for two machines of this era.
+  fuel: [{ chain: "cheese", energy: 5 }],
   // A warehouse holds four storehouses' worth.
   containers: [
     {

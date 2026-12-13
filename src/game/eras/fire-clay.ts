@@ -97,8 +97,9 @@ export const FIRE_CLAY: EraDef = {
   machines: [
     // The camp, the energy store of this era: it takes in food (fuel) from next to it,
     // and while it has energy every spawner touching it refills twice as fast, one
-    // energy per item. The plan pays for the first; more cost tokens. [proposal: numbers]
-    { id: "camp", name: msg("Camp"), plan: msg("Camp plan"), inputs: [], store: { capacity: 40, boost: 1 }, price: 15 },
+    // energy per item, but for one dropping food. A minute's worth for two machines.
+    // The plan pays for the first; more cost tokens. [proposal: numbers]
+    { id: "camp", name: msg("Camp"), plan: msg("Camp plan"), inputs: [], store: { capacity: 60, boost: 1 }, price: 15 },
   ],
   // Fuel: food for camps, energy of level 0, doubling per level. [proposal: numbers]
   fuel: [
