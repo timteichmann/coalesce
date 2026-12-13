@@ -19,13 +19,13 @@ export const STONE_AGE: EraDef = {
     {
       id: "stone",
       line: "building",
-      names: [msg("pebble"), msg("stone"), msg("cobble"), msg("rock"), msg("boulder"), msg("crag"), msg("monolith")],
+      names: [msg("pebble"), msg("stone"), msg("cobble"), msg("rock"), msg("boulder"), msg("cairn"), msg("carved stone")],
       perk: { kind: "refill", spawners: ["scree", "quarry"], text: msg("Scree slope and Quarry refill faster") },
     },
     {
       id: "wood",
       line: "wood",
-      names: [msg("twig"), msg("stick"), msg("branch"), msg("pole"), msg("log"), msg("log stack"), msg("elder trunk")],
+      names: [msg("twig"), msg("stick"), msg("branch"), msg("pole"), msg("log"), msg("log stack"), msg("heartwood log")],
       perk: { kind: "refill", spawners: ["thicket", "grove"], text: msg("Thicket and Grove refill faster") },
     },
     {
@@ -41,7 +41,7 @@ export const STONE_AGE: EraDef = {
     {
       id: "berries",
       line: "food",
-      names: [msg("berry"), msg("berry cluster"), msg("handful"), msg("berry heap"), msg("berry store"), msg("feast basket"), msg("harvest")],
+      names: [msg("berry"), msg("berry cluster"), msg("handful"), msg("berry heap"), msg("berry pouch"), msg("feast basket"), msg("harvest offering")],
       perk: { kind: "stock", text: msg("Spawners hold more") },
     },
     {
