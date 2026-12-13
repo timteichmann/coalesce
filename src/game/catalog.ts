@@ -347,6 +347,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const b = item(r.b, where);
       if (a === b) throw new Error(`${where}: same items merge into the next level by rule`);
       if (recipes.has(pair(a, b))) throw new Error(`${where}: defined twice`);
+      // Merges aren't held back by era, so one made only of earlier items would work before its era opens.
+      if (ei > 0 && era[a]! < ei && era[b]! < ei) throw new Error(`${where}: needs an item of its own era`);
       const out: MergeResult = {
         item: r.out.startsWith("spawner:") ? spawners[spawnerIds.get(r.out.slice(8))!]!.plan : r.out.startsWith("machine:") ? machinePlanIds.get(r.out.slice(8))! : item(r.out, where),
       };

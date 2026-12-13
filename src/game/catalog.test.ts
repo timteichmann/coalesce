@@ -129,6 +129,9 @@ describe("compile", () => {
     expect(broken({ machines: [{ ...machine, inputs: [{ item: "rock:1", count: 0 }] }] })).toThrow(/count of "rock:1"/);
     expect(broken({ machines: [machine, machine] })).toThrow(/defined twice/);
     expect(broken({ fromGoal: "pile" })).toThrow(/first era has no goal before it/);
+    // A later era's recipe made only of earlier items could be merged before its era opens.
+    const second = TEST_ERAS[1]!;
+    expect(() => compile([base, { ...second, recipes: [...second.recipes, { a: "rock:6", b: "wood:3", out: "rock:0" }] }])).toThrow("recipe rock:6 + wood:3: needs an item of its own era");
     expect(broken({ machines: [{ ...machine, workbench: true }] })).toThrow(/a workbench has no inputs or output/);
     expect(broken({ machines: [{ id: "m", name: msg("M"), inputs: [], time: 1, price: 1 }] })).toThrow(/needs an output/);
   });
