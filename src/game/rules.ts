@@ -97,6 +97,13 @@ export type GameEvent =
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   /** The player bought a spawner of a kind (or put a start spawner back) on `at`. */
   | { readonly kind: "raised"; readonly at: At; readonly spawner: number; readonly cost: number; readonly retired: readonly Retired[] }
+  /**
+   * The player took the structure on `at` apart (see takeApart): `items`
+   * lists the items it gave back and where each landed, `copy` where the
+   * second structure of a level-down went (or null), `spilled` what it held
+   * that came out, `lost` how many of those found no room.
+   */
+  | { readonly kind: "parted"; readonly at: At; readonly key: string; readonly items: readonly { readonly item: number; readonly to: At }[]; readonly copy: At | null; readonly spilled: readonly { readonly item: number; readonly to: At }[]; readonly lost: number }
   /** Two equal structures merged: the one on `to` went a level up to `level`; what the other held came out (see the "assembled" event's `spilled`). */
   | { readonly kind: "leveled"; readonly from: At; readonly to: At; readonly type: StructureType; readonly index: number; readonly level: number; readonly spilled: readonly { readonly item: number; readonly to: At }[]; readonly lost: number }
   /** The player dropped `item` onto an unset machine on `to` (see MachineDef.makes): it makes that item from now on. */
@@ -282,6 +289,112 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
   const out = spill(w, at, into.size, held);
   const index = into.type === "spawner" ? w.spawners.indexOf(keep as Spawner) : into.type === "machine" ? w.machines.indexOf(keep as Machine) : w.containers.indexOf(keep as Container);
   return { kind: "leveled", from, to: at, type: into.type, index, level: keep.level, spilled: out.spilled, lost: out.lost };
+}
+
+/**
+ * What taking a structure apart gives back, the last merge that made it
+ * undone: above level 0, two of it a level down; a machine made for an
+ * item, the unset machine and that item; one grown out of another, that
+ * one and the item dropped on it; one made of two items, those items.
+ * Null for one not made by merging (bought or given), which is sold.
+ */
+export type Parts =
+  | { readonly kind: "level" }
+  | { readonly kind: "target"; readonly item: number }
+  | { readonly kind: "upgrade"; readonly on: StructureRef; readonly item: number }
+  | { readonly kind: "build"; readonly a: number; readonly b: number };
+
+export function partsOf(w: World, s: Structure): Parts | null {
+  if (s.thing.level > 0) return { kind: "level" };
+  if (s.type === "machine" && w.cat.machines[s.thing.kind]!.makes && s.thing.output >= 0) return { kind: "target", item: s.thing.output };
+  const ref = { type: s.type, kind: s.thing.kind };
+  const same = (r: StructureRef) => r.type === ref.type && r.kind === ref.kind;
+  const u = w.cat.upgrades.find((x) => same(x.out));
+  if (u) return { kind: "upgrade", on: u.on, item: u.item };
+  const b = w.cat.builds.find((x) => same(x.out));
+  return b ? { kind: "build", a: b.a, b: b.b } : null;
+}
+
+/**
+ * The player takes the structure on `at` apart (see Parts): the first part
+ * stays on its tile, the second lands beside it (see outlet), and what it
+ * held comes out, but for what the part on its tile keeps: a spawner
+ * level-down keeps half the stock and its copy the rest, an energy store
+ * half its energy, a container what it still holds. Refused when locked,
+ * or with no room beside it for the second part.
+ */
+export function takeApart(w: World, at: At): GameEvent {
+  const s = w.structure(at.x, at.y);
+  if (!s) return NONE;
+  const parts = partsOf(w, s);
+  if (!parts) return NONE;
+  if (s.thing.locked) return refused(at, { why: "locked" });
+  const origin = { x: s.x, y: s.y };
+  const beside = outlet(w, origin, s.size);
+  if (!beside) return refused(at, { why: "full" });
+  const key = s.key;
+  const items: { item: number; to: At }[] = [];
+  const held: number[] = [];
+  let copy: At | null = null;
+  if (parts.kind === "level") {
+    s.thing.level--;
+    if (s.type === "spawner") {
+      const half = Math.floor(s.thing.stock / 2);
+      s.thing.stock -= half;
+      w.addSpawner(s.thing.kind, beside.x, beside.y, half, 0);
+      w.spawners[w.spawners.length - 1]!.level = s.thing.level;
+    } else if (s.type === "machine") {
+      const m = s.thing;
+      held.push(...heldBy(w, s.index));
+      // Emptied: what it held comes out.
+      m.buffer = m.buffer.map(() => 0);
+      m.progress = -1;
+      m.extra = false;
+      m.load = -1;
+      m.dist = 0;
+      const i = w.addMachine(m.kind, beside.x, beside.y);
+      const twin = w.machines[i]!;
+      twin.level = m.level;
+      if (m.a >= 0) w.setMerge(i, m.a, m.b);
+      twin.energy = Math.floor(m.energy / 2);
+      m.energy -= twin.energy;
+      twin.dir = m.dir;
+    } else {
+      const c = s.thing;
+      w.addContainer(c.kind, beside.x, beside.y);
+      w.containers[w.containers.length - 1]!.level = c.level;
+      const cap = w.capacity(s.index);
+      for (; c.count > cap; c.count--) held.push(c.item);
+      if (c.count === 0) c.item = -1;
+    }
+    copy = beside;
+  } else {
+    // What it held comes out; the part on its tile starts empty.
+    if (s.type === "machine") held.push(...heldBy(w, s.index));
+    else if (s.type === "container") for (let n = 0; n < s.thing.count; n++) held.push(s.thing.item);
+    const stock = s.type === "spawner" ? s.thing.stock : 0;
+    if (parts.kind === "target") {
+      w.setMerge(s.index, -1, -1);
+      w.setItem(beside.x, beside.y, parts.item);
+      items.push({ item: parts.item, to: beside });
+    } else {
+      w.removeStructure(s);
+      if (parts.kind === "upgrade") {
+        const { type, kind } = parts.on;
+        if (type === "spawner") w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.maxStock[kind]!), 0);
+        else if (type === "machine") w.addMachine(kind, origin.x, origin.y);
+        else w.addContainer(kind, origin.x, origin.y);
+        w.setItem(beside.x, beside.y, parts.item);
+        items.push({ item: parts.item, to: beside });
+      } else {
+        w.setItem(origin.x, origin.y, parts.a);
+        w.setItem(beside.x, beside.y, parts.b);
+        items.push({ item: parts.a, to: origin }, { item: parts.b, to: beside });
+      }
+    }
+  }
+  const out = spill(w, origin, s.size, held);
+  return { kind: "parted", at: origin, key, items, copy, spilled: out.spilled, lost: out.lost };
 }
 
 /** Whether a structure made by merging may be made now: its era has opened, or it is the goal of the era open now. */

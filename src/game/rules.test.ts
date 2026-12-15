@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, perkBonus, plotRing, speedSteps } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -371,6 +371,77 @@ describe("structure levels", () => {
     const on = { x: w.spawners[0]!.x, y: w.spawners[0]!.y };
     expect(dropKind(w, at(0, 0), on)).toBe("none");
     expect(drag(w, at(0, 0), on)).toMatchObject({ kind: "refused", reason: { why: "levelled" } });
+  });
+});
+
+describe("taking apart", () => {
+  const pile = cat.spawnerId("pile")!;
+
+  it("splits a levelled structure into two a level down, sharing the stock", () => {
+    const w = world();
+    const s = w.spawners[0]!;
+    s.level = 2;
+    s.stock = 3;
+    const on = { x: s.x, y: s.y };
+    const e = takeApart(w, on);
+    if (e.kind !== "parted") throw new Error(e.kind);
+    expect(e.copy).not.toBeNull();
+    expect(w.spawners.map((x) => [x.kind, x.level, x.stock])).toEqual([
+      [pile, 1, 2],
+      [pile, 1, 1],
+    ]);
+    expect(w.spawnerAt(e.copy!.x, e.copy!.y)).toBe(1);
+  });
+
+  it("gives a machine made for an item back unset, with that item", () => {
+    const w = world();
+    w.era = 1;
+    w.ground[mid * MAP + mid + 2] = 2;
+    const m = w.addMachine(cat.machineId("forge")!, mid + 2, mid);
+    w.setMerge(m, id("rock:2"), id("rock:2"));
+    w.machines[m]!.buffer = [1];
+    const e = takeApart(w, at(2, 0));
+    if (e.kind !== "parted") throw new Error(e.kind);
+    expect(e.items.map((p) => p.item)).toEqual([id("rock:3")]);
+    expect(e.spilled.map((p) => p.item)).toEqual([id("rock:2")]);
+    expect(w.machines[m]).toMatchObject({ output: -1, inputs: [] });
+    expect(w.itemAt(e.items[0]!.to.x, e.items[0]!.to.y)).toBe(id("rock:3"));
+  });
+
+  it("gives one grown out of another back as that one and the item", () => {
+    const w = world();
+    const on = { x: w.spawners[0]!.x, y: w.spawners[0]!.y };
+    w.setItem(mid, mid, id("plan:mine"));
+    drag(w, at(0, 0), on);
+    const e = takeApart(w, on);
+    if (e.kind !== "parted") throw new Error(e.kind);
+    expect(e).toMatchObject({ key: "mine", copy: null });
+    expect(w.spawners[0]!.kind).toBe(pile);
+    expect(e.items.map((p) => p.item)).toEqual([id("plan:mine")]);
+  });
+
+  it("gives one made of two items back as those, and what it held", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "wood:3"]]);
+    drag(w, at(0, 0), at(1, 0));
+    w.containers[0]!.item = id("rock:0");
+    w.containers[0]!.count = 2;
+    const e = takeApart(w, at(1, 0));
+    if (e.kind !== "parted") throw new Error(e.kind);
+    expect(w.containers).toHaveLength(0);
+    // The first ingredient as the content lists it stays on the tile.
+    expect(w.itemAt(mid + 1, mid)).toBe(id("wood:3"));
+    expect(e.items.map((p) => p.item)).toEqual([id("wood:3"), id("tool:1")]);
+    expect(e.spilled.map((p) => p.item)).toEqual([id("rock:0"), id("rock:0")]);
+  });
+
+  it("leaves bought and given structures to selling, and refuses a locked one", () => {
+    const w = world();
+    const s = w.structure(w.spawners[0]!.x, w.spawners[0]!.y)!;
+    expect(partsOf(w, s)).toBeNull();
+    expect(takeApart(w, s).kind).toBe("none");
+    s.thing.level = 1;
+    s.thing.locked = true;
+    expect(takeApart(w, s)).toMatchObject({ kind: "refused", reason: { why: "locked" } });
   });
 });
 

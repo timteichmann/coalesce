@@ -84,6 +84,8 @@ import {
   refund,
   sell,
   sellAt,
+  partsOf,
+  takeApart,
   sellAllLike,
   looseCount,
   declutter,
@@ -826,7 +828,7 @@ export class GameScene implements Scene {
     const to = this.dropAt(p);
     // Put back where it was: nothing happened.
     if (!sell && to.x === h.from.x && to.y === h.from.y) return;
-    const e = sell ? sellAt(w, h.from) : drag(w, h.from, to);
+    const e = sell ? (this.apartAt(h.from) ? takeApart(w, h.from) : sellAt(w, h.from)) : drag(w, h.from, to);
     // It can't go there: back home it slides, from where it was let go (a refusal says why).
     if (e.kind === "none" || e.kind === "refused") {
       this.slideHome(h.from, p);
@@ -1077,6 +1079,8 @@ export class GameScene implements Scene {
         return;
       case "raised":
         return this.record({ kind: "build", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
+      case "parted":
+        return this.record({ kind: "sell", item: e.key, level: -1, ...base });
       case "leveled":
         return this.record({ kind: "upgrade", item: cat.structure({ type: e.type, kind: w.structureAt(e.to.x, e.to.y)!.kind }).key, level: e.level, ...base });
       case "targeted":
@@ -1160,6 +1164,14 @@ export class GameScene implements Scene {
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
       }
+      case "parted":
+        audio.play("pick");
+        this.mark(e.at, "big");
+        for (const p of e.items) if (!this.same(p.to, e.at)) this.fx.fly(p.item, e.at, p.to);
+        if (e.copy) this.mark(e.copy, "big");
+        for (const p of e.spilled) this.fx.fly(p.item, e.at, p.to);
+        this.selected = this.world.structureAt(e.at.x, e.at.y) ? e.at : null;
+        break;
       case "leveled":
         audio.play("top");
         this.mark(e.to, "big");
@@ -2433,10 +2445,13 @@ export class GameScene implements Scene {
   private drawSellSpot(gfx: Frame["gfx"], style: EraStyle, held: Hold & { kind: "item" | "structure" }, W: number, bottom: number): void {
     const w = this.world;
     const cat = w.cat;
-    const r = refund(w, held.from);
+    // A structure made by merging is taken apart, not sold.
+    const apart = this.apartAt(held.from);
+    const r = apart ? null : refund(w, held.from);
     // A start spawner comes off for nothing and goes back for free.
-    const free = this.startSpawnerAt(held.from);
-    const label = free ? t("Remove") : r ? t("Sell") : t("Can't be sold");
+    const free = apart || this.startSpawnerAt(held.from);
+    const ok = apart || r !== null;
+    const label = apart ? t("Take apart") : free ? t("Remove") : r ? t("Sell") : t("Can't be sold");
     const chips: { coin: ReturnType<typeof coinIcon>; amount: number }[] = [];
     if (r && !free) {
       r.money.forEach((amount, e) => {
@@ -2454,9 +2469,9 @@ export class GameScene implements Scene {
     const y = bottom - sh - 4;
     this.sellSpot = { x, y, w: sw, h: sh };
     const over = this.overSell(held.at);
-    if (over && r) buttonPanel(gfx, style, x, y, sw, sh);
-    else framePanel(gfx, style, x, y, sw, sh, r ? 1 : 0.8);
-    gfx.text(label, x + Math.floor(sw / 2), y + 6, { key: r ? style.text : style.shadow, shadow: r ? style.shadow : undefined, align: "center" });
+    if (over && ok) buttonPanel(gfx, style, x, y, sw, sh);
+    else framePanel(gfx, style, x, y, sw, sh, ok ? 1 : 0.8);
+    gfx.text(label, x + Math.floor(sw / 2), y + 6, { key: ok ? style.text : style.shadow, shadow: ok ? style.shadow : undefined, align: "center" });
     if (!r || free) return;
     let cx = x + Math.floor((sw - moneyW) / 2);
     for (const c of chips) cx += price(gfx, style, c.coin, c.amount, cx, y + 18, true) + 4;
@@ -2573,6 +2588,7 @@ export class GameScene implements Scene {
   private sellAction(gfx: Frame["gfx"], style: EraStyle, at: At): Action | null {
     const w = this.world;
     const cat = w.cat;
+    if (this.apartAt(at)) return { label: t("Take apart"), dim: w.lockedAt(at.x, at.y), run: () => this.apply(takeApart(w, at)) };
     const r = refund(w, at);
     if (!r) return null;
     const dimmed = w.lockedAt(at.x, at.y);
@@ -2583,6 +2599,12 @@ export class GameScene implements Scene {
     const run = () => this.apply(sellAt(w, at));
     if (paid.length <= 1 && items.length === 0) return { label: String(paid[0]?.amount ?? 0), icon: paid[0]?.coin ?? coinIcon(cat.eras[w.era]!.id), dim, run };
     return { label: t("Sell"), dim, run, extra: pricePart(gfx, style, paid, items) };
+  }
+
+  /** Whether the structure on `at` is taken apart rather than sold (see partsOf). */
+  private apartAt(at: At): boolean {
+    const s = this.world.structure(at.x, at.y);
+    return !!s && partsOf(this.world, s) !== null;
   }
 
   /** Opens the info card about an item or a kind of structure, with a click. */
