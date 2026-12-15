@@ -72,7 +72,7 @@ for (let e = 0; e <= untilEra; e++) {
   // Time spent in the era itself: from the previous goal to this one.
   const own = reports.filter((r) => r.eraGoals[e] !== null).map((r) => r.eraGoals[e]! - (e > 0 ? r.eraGoals[e - 1]! : 0));
   const missed = seeds - at.length;
-  console.log(`${cat.eras[e]!.id}: goal ${cat.key[cat.goal[e]!]} at ${span(at)}${missed ? `, missed in ${missed} runs` : ""}`);
+  console.log(`${cat.eras[e]!.id}: goal ${cat.goalBuild[e] ? `${cat.goalBuild[e]!.type}:${cat.structure(cat.goalBuild[e]!).key}` : cat.key[cat.goal[e]!]} at ${span(at)}${missed ? `, missed in ${missed} runs` : ""}`);
   if (e > 0 && own.length > 0) console.log(`  in the era itself: ${span(own)}`);
 }
 const sum = (f: (r: SimReport) => number) => Math.round(median(reports.map(f)));

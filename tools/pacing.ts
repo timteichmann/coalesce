@@ -45,7 +45,7 @@ import { newState } from "../src/core/state.ts";
 import type { StatKind, StatRow } from "../src/core/stats.ts";
 import type { Catalog } from "../src/game/catalog.ts";
 import { LEVELS } from "../src/game/content.ts";
-import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, machineStatus, itemsHeld, machinePrice, machineUnlocked, outgrown, plotCost, sell, setBench, outlet, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, step, tap, type At } from "../src/game/rules.ts";
+import { build, buildSpawner, machineCost, machineItems, foundationCost, foundationEra, layFoundation, buyNear, buyPlot, canBuild, canBuyPlot, canMergeOnBench, canPay, drag, machineStatus, itemsHeld, machinePrice, machineUnlocked, outgrown, plotCost, sell, setBench, outlet, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, step, tap, type At, type GameEvent } from "../src/game/rules.ts";
 import { MAP, PLOTS, World, type Machine, type Spawner } from "../src/game/world.ts";
 
 /** Seconds one action takes a person. */
@@ -160,6 +160,21 @@ export function machineWork(cat: Catalog, hand: readonly number[], kind: number,
   return hand[item]! - k.inputs.reduce((sum, input, i) => sum + hand[input]! * k.counts[i]!, 0);
 }
 
+/** The spawner kind a blueprint makes when dropped onto a spawner (see MadeDef), or -1. */
+export function blueprintSpawner(cat: Catalog, item: number): number {
+  if (!cat.blueprint[item]) return -1;
+  const u = cat.upgrades.find((x) => x.item === item && x.out.type === "spawner" && x.on.type === "spawner");
+  return u ? u.out.kind : -1;
+}
+
+/** The items an era's goal takes: its goal item, or the two items merged into its goal structure (the same one twice for two top items). */
+export function goalItems(cat: Catalog, era: number): number[] {
+  const g = cat.goalBuild[era];
+  if (!g) return cat.goal[era]! >= 0 ? [cat.goal[era]!] : [];
+  const b = cat.builds.find((x) => x.out.type === g.type && x.out.kind === g.kind);
+  return b ? [b.a, b.b] : [];
+}
+
 /**
  * Items worth keeping for the goal: the goal itself, the level below any
  * useful item, both inputs of recipes making a useful item, and the plans
@@ -184,9 +199,14 @@ export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[]
     }
     for (const r of cat.recipes) {
       const out = r.out.item;
-      const kind = cat.plan[out]!;
+      const kind = cat.plan[out]! >= 0 ? cat.plan[out]! : blueprintSpawner(cat, out);
       if (kind >= 0 && cat.spawners[kind]!.era <= era && cat.spawners[kind]!.items.some((i) => useful[i] === 1) && mark(out)) changed = true;
       if (useful[out] === 1 && (mark(r.a) || mark(r.b))) changed = true;
+    }
+    // Spawners made by merging two items, which drop something useful: their items.
+    for (const b of cat.builds) {
+      if (b.out.type !== "spawner" || b.era > era || !cat.spawners[b.out.kind]!.items.some((i) => useful[i] === 1)) continue;
+      if (mark(b.a) || mark(b.b)) changed = true;
     }
   }
   return useful;
@@ -242,6 +262,12 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const era = cat.goal.indexOf(item);
     if (era >= 0 && report.eraGoals[era] === null) report.eraGoals[era] = now();
   };
+  /** A structure was made: one a blueprint or merge made counts as a spawner raised, and the era's goal as reached. */
+  const assembled = (e: GameEvent) => {
+    if (e.kind !== "assembled") return;
+    if (e.type === "spawner") report.spawners.push({ key: e.key.slice(e.key.indexOf(":") + 1), at: now() });
+    if (e.newEra && report.eraGoals[w.era - 1] === null) report.eraGoals[w.era - 1] = now();
+  };
   /** Lets the world run while the player spends `seconds` on an action. */
   const spend = (seconds: number) => {
     const end = Math.round((now() + seconds) * 20);
@@ -284,22 +310,44 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
    * goes only to what plans want; else it isn't wanted, or `out` is.
    */
   const spendable = (id: number, out: number) => {
-    if (out >= 0 && cat.plan[out]! >= 0) return true;
+    if (out >= 0 && (cat.plan[out]! >= 0 || cat.blueprint[out])) return true;
     if (planMore[id]! > 0) return out >= 0 && planMore[out]! > 0;
     return wantMore[id]! <= 0 || (out >= 0 && wantMore[out]! > 0);
   };
+  /**
+   * Spawners made from two items that the bot wants: a useful one it has
+   * none of, and one more of a kind for each plan it holds that improves
+   * that kind (the plan uses one up).
+   */
+  const wantedBuilds = () =>
+    cat.builds.filter((b) => {
+      if (b.out.type !== "spawner" || b.era > w.era || !usefulSpawner[b.out.kind]) return false;
+      const plans = cat.upgrades.filter((u) => u.on.type === "spawner" && u.on.kind === b.out.kind && cat.blueprint[u.item]).reduce((n, u) => n + itemsHeld(w, u.item), 0);
+      return w.spawners.filter((x) => x.kind === b.out.kind).length < 1 + plans;
+    });
   const plansWanted = () => {
     const plans: number[] = [];
     cat.spawners.forEach((sp, kind) => {
       if (sp.plan >= 0 && sp.era <= w.era && usefulSpawner[kind] && w.spawners.filter((x) => x.kind === kind).length + itemsHeld(w, sp.plan) < perKind) plans.push(sp.plan);
     });
+    for (const u of cat.upgrades) {
+      if (u.out.type !== "spawner" || !cat.blueprint[u.item] || u.era > w.era || !usefulSpawner[u.out.kind]) continue;
+      if (w.spawners.filter((x) => x.kind === u.out.kind).length + itemsHeld(w, u.item) < perKind) plans.push(u.item);
+    }
+    // Spawners made from two items: their items, as plans are.
+    const builds: { item: number; count: number }[] = [];
+    for (const b of wantedBuilds()) {
+      if (b.a === b.b) builds.push({ item: b.a, count: 2 });
+      else builds.push({ item: b.a, count: 1 }, { item: b.b, count: 1 });
+    }
     for (const p of machinePlans) if (itemsHeld(w, p) === 0 && !w.machines.some((m) => m.kind === cat.machinePlan[p])) plans.push(p);
-    const targets: { item: number; count: number }[] = [{ item: cat.goal[w.era]!, count: 1 }];
+    const g = goalItems(cat, w.era);
+    const targets: { item: number; count: number }[] = g.length === 2 && g[0] === g[1] ? [{ item: g[0]!, count: 2 }] : g.map((item) => ({ item, count: 1 }));
     for (const x of wished) targets.push({ item: x, count: 1 });
     for (const [x, n] of reserve) targets.push({ item: x, count: n });
     ({ first: planMore, want: wantMore, spare } = demand(
       w,
-      [...plans, ...unlocks].map((p) => ({ item: p, count: 1 })),
+      [...[...plans, ...unlocks].map((p) => ({ item: p, count: 1 })), ...builds],
       targets,
     ));
   };
@@ -311,8 +359,9 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     planned = w.era;
     reserve.clear();
-    const goal = cat.goal[w.era]!;
-    const seeds = [...wished];
+    // A goal structure: the first of its two items stands for the goal, the other is a seed.
+    const [goal = -1, ...more] = goalItems(cat, w.era);
+    const seeds = [...wished, ...more];
     // A machine is worth having when it makes something useful from what this era can have;
     // then its inputs are worth making too, fuel if it needs energy, and its foundation's item.
     const usable = (k: Catalog["machines"][number]) => !k.workbench && k.store === 0 && k.cart === 0 && !k.belt && k.era <= w.era && k.inputs.every((i) => cat.era[i]! <= w.era);
@@ -587,6 +636,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       return w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, k.size, o.x, o.y, cat.machines[o.kind]!.size));
     });
     const action =
+      structureMerge(w, board, wantedBuilds()) ??
       (low ? feed(w, board, usefulMachine, (id, out) => !spendable(id, out), true) : null) ??
       recipe(w, board, useful, usefulSpawner, perKind, (id, out) => !spendable(id, out), machinePlans) ??
       (use === "first" ? feeding : null) ??
@@ -599,6 +649,10 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         seen(e.item);
         if (e.recipe) report.counts.recipes++;
         else report.counts.merges++;
+        work(opts.pace.merge, false);
+      } else if (e.kind === "assembled") {
+        assembled(e);
+        report.counts.merges++;
         work(opts.pace.merge, false);
       } else if (e.kind === "fed") {
         report.counts.feeds++;
@@ -614,6 +668,17 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     if (clear) {
       spend(opts.pace.merge);
       if (drag(w, clear.from, clear.to).kind === "none") report.counts.failed++;
+      continue;
+    }
+    // A blueprint in hand goes onto the spawner it improves.
+    const upgrade = nextUpgrade(w, board, usefulSpawner, chained);
+    if (upgrade) {
+      spend(opts.pace.merge);
+      const e = drag(w, upgrade.from, upgrade.to);
+      if (e.kind === "assembled") {
+        assembled(e);
+        plansWanted();
+      } else report.counts.failed++;
       continue;
     }
     const raise = nextRaise(w);
@@ -856,6 +921,43 @@ function nextRaise(w: World): number {
   return -1;
 }
 
+/** Two items on the board that make a structure: the era's goal first, else one of `wanted`. */
+function structureMerge(w: World, board: Board, wanted: readonly { a: number; b: number }[]): { from: At; to: At } | null {
+  const pairs = [...(w.cat.goalBuild[w.era] ? [goalItems(w.cat, w.era)] : []), ...wanted.map((b) => [b.a, b.b])];
+  for (const [a, b] of pairs) {
+    if (a === undefined || b === undefined) continue;
+    const ta = board.byItem.get(a);
+    const tb = board.byItem.get(b);
+    if (!ta || !tb) continue;
+    if (a !== b) return { from: ta[0]!, to: tb[0]! };
+    if (ta.length >= 2) return { from: ta[1]!, to: ta[0]! };
+  }
+  return null;
+}
+
+/**
+ * A blueprint on the board dropped onto a level 0 spawner it improves, when
+ * the improved one drops something useful and every useful chain the old
+ * one drops is still dropped by another spawner or the new one.
+ */
+function nextUpgrade(w: World, board: Board, usefulSpawner: boolean[], chained: ReadonlySet<Machine | Spawner>): { from: At; to: At } | null {
+  const cat = w.cat;
+  for (const u of cat.upgrades) {
+    if (u.on.type !== "spawner" || u.out.type !== "spawner" || u.era > w.era || !usefulSpawner[u.out.kind]) continue;
+    const tiles = board.byItem.get(u.item);
+    if (!tiles) continue;
+    const chainsOf = (kind: number) => new Set(cat.spawners[kind]!.items.map((i) => cat.chain[i]!));
+    const gets = chainsOf(u.out.kind);
+    for (const s of w.spawners) {
+      if (s.kind !== u.on.kind || s.level > 0 || chained.has(s)) continue;
+      const lost = [...chainsOf(s.kind)].filter((c) => !gets.has(c) && usefulSpawner.some((ok, k) => ok && chainsOf(k).has(c)));
+      const covered = lost.every((c) => w.spawners.some((o) => o !== s && chainsOf(o.kind).has(c)));
+      if (covered) return { from: tiles[0]!, to: { x: s.x, y: s.y } };
+    }
+  }
+  return null;
+}
+
 /** The best recipe on the board: spawner plans first (up to `perKind` spawners each, plans held counted), then the highest useful result. */
 function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boolean[], perKind: number, kept: (id: number, out: number) => boolean, machinePlans: ReadonlySet<number>): { from: At; to: At } | null {
   let best: { from: At; to: At; score: number } | null = null;
@@ -866,7 +968,7 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
     // What is kept for something that matters more isn't spent on this.
     if (kept(r.a, r.out.item) || kept(r.b, r.out.item)) continue;
     let score: number;
-    const kind = w.cat.plan[r.out.item]!;
+    const kind = w.cat.plan[r.out.item]! >= 0 ? w.cat.plan[r.out.item]! : blueprintSpawner(w.cat, r.out.item);
     const machine = w.cat.machinePlan[r.out.item]!;
     if (machine >= 0) {
       // A machine plan: one, while the bot has neither it nor the machine (the era's goal counts as wanted).
