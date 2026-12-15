@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, salePrice, PULL_TICKS, sellContainer, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -325,6 +325,19 @@ describe("structure levels", () => {
     expect(dropKind(w, at(-3, 0), to)).toBe("swap");
     w.spawners[1]!.level = 1;
     expect(drag(w, at(-3, 0), to)).toMatchObject({ kind: "swap", later: 2 });
+  });
+
+  it("light the equal structures one may go a level up with now", () => {
+    const w = world();
+    w.addSpawner(pile, mid + 2, mid, 0, 0);
+    w.addSpawner(pile, mid - 2, mid, 0, 0);
+    const first = w.structure(w.spawners[0]!.x, w.spawners[0]!.y)!;
+    // Level 1 isn't open in its own era.
+    expect(levelPartners(w, first)).toEqual([]);
+    w.era = 1;
+    expect(levelPartners(w, first).map((s) => s.x)).toEqual([mid + 2, mid - 2]);
+    w.spawners[2]!.level = 1;
+    expect(levelPartners(w, first).map((s) => s.x)).toEqual([mid + 2]);
   });
 
   it("merge only machines made for the same item", () => {

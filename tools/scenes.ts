@@ -68,6 +68,27 @@ function lastSpawner(): Scene {
   return scene;
 }
 
+/** In Iron: Thickets at every level in a row with their badges, and two level-1 Scree slopes just merged into level 2, its burst going off. */
+function levelUp(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const cat = world.cat;
+  world.era = 3;
+  const scree = world.spawners.find((s) => s.kind === cat.spawnerId("scree"))!;
+  const thicket = cat.spawnerId("thicket")!;
+  for (let l = 1; l < LEVELS; l++) {
+    const spot = freeSpot(world, { x: scree.x - 3 + l, y: scree.y + 3 })!;
+    world.spawners[world.addSpawner(thicket, spot.x, spot.y, 0, 0)]!.level = l;
+  }
+  const spot = freeSpot(world, { x: scree.x + 2, y: scree.y })!;
+  world.addSpawner(scree.kind, spot.x, spot.y, 0, 0);
+  scree.level = 1;
+  world.spawners[world.spawners.length - 1]!.level = 1;
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  (scene as unknown as { apply(e: GameEvent): void }).apply(drag(world, spot, { x: scree.x, y: scree.y }));
+  for (let i = 0; i < 9; i++) scene.update(1 / 60);
+  return scene;
+}
+
 /** The journal early on: one recipe made, one hint bought, enough shells for the next. */
 function journalHint(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
@@ -324,6 +345,7 @@ export const SCENES: Record<string, () => Scene> = {
   title: () => new TitleScene(),
   game: startedGame(),
   "game-last-spawner": lastSpawner,
+  "game-level-up": levelUp,
   "journal-hint": journalHint,
   "journal-full": journalFull,
   "journal-structures": journalStructures,

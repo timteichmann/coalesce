@@ -30,7 +30,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
+import { BOOK, BROOM, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
 import { beltSprite, containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
@@ -69,6 +69,7 @@ import {
   dropKind,
   type Shove,
   knownPartners,
+  levelPartners,
   takers,
   edgeTiles,
   machineStatus,
@@ -1149,10 +1150,9 @@ export class GameScene implements Scene {
         break;
       case "leveled":
         audio.play("top");
-        this.mark(e.to, "big");
+        this.levelBurst(e.to, e.level);
         this.selected = e.to;
         for (const p of e.spilled) this.fx.fly(p.item, e.to, p.to);
-        this.say(t("Level {n}", { n: e.level }));
         break;
       case "targeted":
         // The item goes in for good: the machine makes it from now on.
@@ -1484,6 +1484,17 @@ export class GameScene implements Scene {
     if (m.count > 0) this.fx.sparkle(at, m.sparks, m.count + level * 2, m.shape, strength === "top" ? 1.3 : 1);
   }
 
+  /**
+   * A structure going a level up: a pop, one gold ring after another, one
+   * per level it has now, a shower of sparks and its new level floating up.
+   */
+  private levelBurst(at: At, level: number): void {
+    this.fx.pop(at, 0.42, 0.26, 0.14);
+    for (let i = 0; i < level; i++) this.fx.ring(at, 3, 12 + 4 * i, i % 2 === 0 ? "A" : "z", 0.32, 0.08 * i);
+    this.fx.sparkle(at, "zA*", 10 + 3 * level, 2, 1.15);
+    this.fx.label(at, t("Level {n}", { n: level }));
+  }
+
   /** The name of a new find floats up from its tile; a merge that was only a new recipe says so. */
   private foundLabel(at: At, item: number, newItem = true): void {
     this.fx.label(at, newItem ? t("New: {item}", { item: tr(this.world.cat.name[item]!) }) : t("New recipe"));
@@ -1575,10 +1586,12 @@ export class GameScene implements Scene {
       p.rect(this.selected.x * TILE, this.selected.y * TILE, TILE, TILE, "B", 0.25);
     }
     this.drawReaches(p, held);
-    // The selected or lifted item lights up everywhere it can go: what it is known to merge with, and what would take it in.
+    // The selected or lifted item lights up everywhere it can go: what it is known to merge with, and what would take it in; a structure, its equals it may go a level up with.
     const partnerOf = lifted ?? this.selected;
     const own = partnerOf ? w.itemAt(partnerOf.x, partnerOf.y) : -1;
     if (own >= 0) this.drawWhereTo(p, partnerOf!, own, x0, y0, x1, y1);
+    const ownStructure = partnerOf ? w.structure(partnerOf.x, partnerOf.y) : null;
+    if (ownStructure) for (const o of levelPartners(w, ownStructure)) this.drawGoes(p, o.x, o.y);
     if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
     const target = held && !this.overSell(held.at) ? this.dropTarget(held.from, this.dropAt(held.at)) : null;
     if (target) this.drawTarget(p, target, "fill");
@@ -2032,13 +2045,10 @@ export class GameScene implements Scene {
     p.sprite(mark, tx * TILE + TILE - mark.width - 1, ty * TILE + 1);
   }
 
-  /** A structure's level above 0: a row of bright dots on an ink strip in the top left of its tile. [proposal: placeholder until its art] */
+  /** A structure's level above 0: its badge, a numbered shield, in the top left of its tile. */
   private drawLevel(p: WorldPainter, level: number, tx: number, ty: number): void {
     if (level <= 0) return;
-    const x = tx * TILE + 1;
-    const y = ty * TILE + 1;
-    p.rect(x, y, 2 * level + 1, 3, "0");
-    for (let i = 0; i < level; i++) p.rect(x + 1 + 2 * i, y + 1, 1, 1, gauge(1, "full"));
+    p.sprite(LEVEL_BADGES[Math.min(level, LEVEL_BADGES.length) - 1]!, tx * TILE, ty * TILE);
   }
 
   /** A structure locked in place: a small padlock in the bottom right of its tile, just above its bar. */

@@ -246,6 +246,20 @@ export function maxLevel(w: World, type: Structure["type"], kind: number): numbe
   return Math.max(0, Math.min(LEVELS - 1, w.era - w.cat.structure({ type, kind }).era));
 }
 
+/** Every structure on your land that `s` may merge with into the next level now (see equalStructures, maxLevel). */
+export function levelPartners(w: World, s: Structure): Structure[] {
+  if (!levelOpen(w, s)) return [];
+  const out: Structure[] = [];
+  const add = (x: number, y: number) => {
+    const o = w.structure(x, y);
+    if (o && equalStructures(s, o)) out.push(o);
+  };
+  if (s.type === "spawner") for (const o of w.spawners) add(o.x, o.y);
+  else if (s.type === "machine") for (const o of w.machines) add(o.x, o.y);
+  else for (const o of w.containers) add(o.x, o.y);
+  return out;
+}
+
 /** Whether a structure may go a level up now (see maxLevel). */
 function levelOpen(w: World, s: Structure): boolean {
   return s.thing.level < maxLevel(w, s.type, s.thing.kind);

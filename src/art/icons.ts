@@ -119,6 +119,28 @@ export const PADLOCK = sprite("icon:padlock", [
   "0000000",
 ]);
 
+/** Pixel digits 1 to 6, three wide and five high, "#" for ink (see LEVEL_BADGES). */
+const DIGITS: readonly (readonly string[])[] = [
+  [".#.", "##.", ".#.", ".#.", "###"],
+  ["##.", "..#", ".#.", "#..", "###"],
+  ["##.", "..#", ".#.", "..#", "##."],
+  ["#.#", "#.#", "###", "..#", "..#"],
+  ["###", "#..", "##.", "..#", "##."],
+  [".##", "#..", "###", "#.#", "###"],
+];
+
+/**
+ * A structure's level on the map, 1 to 6 (index 0 is level 1): a small
+ * gold shield with its number in dark ink, lit from the top left; the top
+ * level's shield is pale gold.
+ */
+export const LEVEL_BADGES: readonly Sprite[] = DIGITS.map((d, i) => {
+  const top = i === DIGITS.length - 1;
+  const [hi, mid, lo, ink] = top ? ["*", "B", "A", "x"] : ["B", "z", "y", "w"];
+  const rows = d.map((r) => `0${top ? "B" : "A"}${r.replace(/#/g, ink).replace(/\./g, mid)}${lo}0`);
+  return sprite(`icon:level${i + 1}`, [".00000.", `0${hi}${hi}${top ? "B" : "A"}${top ? "B" : "A"}${mid}0`, ...rows, `.0${lo}${lo}${lo}0.`, "..000.."]);
+});
+
 /** The menu: three pale bars. */
 export const MENU = sprite("icon:menu", [
   ".0000000000.",
