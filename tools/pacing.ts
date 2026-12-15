@@ -376,6 +376,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     reserve.clear();
     // A goal structure: the first of its two items stands for the goal, the other is a seed.
     const [goal = -1, ...more] = goalItems(cat, w.era);
+    // A goal machine: what it is made of is on the goal's way (what it runs on is a seed, below).
+    for (const [kind, k] of cat.machines.entries()) if (k.goalRuns > 0 && cat.itemId(`goal:${k.key}`) === goal) more.push(...madeItems(cat, kind));
     const seeds = [...wished, ...more];
     // A machine is worth having when it makes something useful from what this era can have;
     // then its inputs are worth making too, fuel if it needs energy, and its foundation's item.
@@ -539,12 +541,12 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const goalKind = cat.machines.findIndex((k) => k.goalRuns > 0 && cat.itemId(`goal:${k.key}`) === cat.goal[w.era]);
     if (goalKind < 0 || use === "off") return "idle";
     const k = cat.machines[goalKind]!;
-    if (!w.machines.some((m) => m.kind === goalKind) && itemsHeld(w, k.plan) === 0) return "idle";
+    if (!w.machines.some((m) => m.kind === goalKind) && k.plan >= 0 && itemsHeld(w, k.plan) === 0) return "idle";
     // Once the goal machine stands, the layout is built around it; before, wherever there is ground for all of it.
     const built = w.machines.find((m) => m.kind === goalKind);
-    if (built && (!layout || layout.x !== built.x - 2 || layout.y !== built.y - 1)) {
+    if (built && (!layout || layout.x !== built.x - 2 || layout.y !== built.y - 2)) {
       const shape = layoutParts(w, goalKind);
-      layout = shape ? { x: built.x - 2, y: built.y - 1, w: shape.w, h: shape.h, parts: shape.parts } : null;
+      layout = shape ? { x: built.x - 2, y: built.y - 2, w: shape.w, h: shape.h, parts: shape.parts } : null;
     } else if (!built && (!layout || !layoutValid(w, layout))) {
       const shape = layoutParts(w, goalKind);
       layout = shape ? planLayout(w, shape) : null;
@@ -555,6 +557,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     if (!layout) return "idle";
     const L = layout;
+    // Until the goal machine stands the layout may still move, so nothing else of it goes up.
+    if (!built && !obtainable(w, goalKind)) return "idle";
     // Foundation for all of it kept in hand.
     const floor = foundationEra(w);
     if (floor >= 0) {
@@ -587,6 +591,15 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     };
     for (const part of L.parts) {
       const at = { x: L.x + part.dx, y: L.y + part.dy };
+      // A machine made for one item standing there unset: the item dropped on it, once one lies loose.
+      const there = w.machineAt(at.x, at.y);
+      if (part.makes !== undefined && there >= 0 && w.machines[there]!.kind === part.id && w.machines[there]!.output < 0) {
+        const from = tileOf(w, part.makes);
+        if (!from) continue;
+        spend(opts.pace.merge);
+        if (drag(w, from, at).kind === "none") report.counts.failed++;
+        return "acted";
+      }
       if (partDone(w, part, at)) {
         const there = w.structure(at.x, at.y)!.thing as Machine | Spawner;
         chained.add(there);
@@ -603,7 +616,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       const mk = cat.machines[part.id]!;
       // An existing one outside the layout moves in (onto foundation laid first); else a new one is built.
       // One it can't have yet waits; the rest of the layout goes on.
-      const old = mk.store === 0 ? w.machines.find((m) => m.kind === part.id && !inLayout(L, m)) : undefined;
+      const old = mk.store === 0 ? w.machines.find((m) => m.kind === part.id && !inLayout(L, m) && (part.makes === undefined || m.output === part.makes || m.output < 0)) : undefined;
       if (!obtainable(w, part.id) && !old) continue;
       if (!groundable(w, part.id, at.x, at.y)) continue;
       if (clearFor(at)) return "acted";
@@ -1237,6 +1250,12 @@ export function madeItems(cat: Catalog, kind: number): number[] {
   return r ? [...r.items, ...(r.on >= 0 ? madeItems(cat, r.on) : [])] : [];
 }
 
+/** A tile where an item lies loose, or null. */
+function tileOf(w: World, item: number): At | null {
+  for (let i = 0; i < w.cells.length; i++) if (w.cells[i] === item + 1) return { x: i % MAP, y: Math.floor(i / MAP) };
+  return null;
+}
+
 /** How many of an item lie loose on the map (where they can be merged). */
 function loose(w: World, item: number): number {
   let n = 0;
@@ -1258,7 +1277,8 @@ function nextMachine(w: World, usefulMachine: boolean[], shared: Uint8Array): { 
   for (let kind = 0; kind < w.cat.machines.length; kind++) {
     if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
     // A goal machine goes up in its layout (see planLayout).
-    if (w.cat.machines[kind]!.goalRuns > 0 || !obtainable(w, kind)) continue;
+    // So does a machine made for one item (it is set there).
+    if (w.cat.machines[kind]!.goalRuns > 0 || w.cat.machines[kind]!.makes || !obtainable(w, kind)) continue;
     const at = spot(w, kind, undefined, shared);
     if (at) return { kind, at };
     // No spot only for want of an energy store beside it: a new store beside where it would go.
@@ -1473,6 +1493,8 @@ function around(x: number, y: number): At[] {
 interface LayoutPart {
   type: "spawner" | "machine";
   id: number;
+  /** For a machine made for one item: that item. */
+  makes?: number;
   dx: number;
   dy: number;
 }
@@ -1525,11 +1547,18 @@ function layoutParts(w: World, goalKind: number): { parts: LayoutPart[]; w: numb
       parts.push({ type: "spawner", id: sp, dx: side.at[0]!, dy: side.at[1]! });
       return;
     }
-    const mk = cat.machines.findIndex((k, kind) => k.output === input && machineUnlocked(w, kind));
+    // A machine making it, else one made for it (a Forge: two of the level below in).
+    let mk = cat.machines.findIndex((k, kind) => k.output === input && machineUnlocked(w, kind));
+    let makes: number | undefined;
+    if (mk < 0 && cat.level[input]! >= 1) {
+      mk = cat.machines.findIndex((k, kind) => k.makes === "level" && k.era <= w.era && machineUnlocked(w, kind));
+      makes = input;
+    }
     if (mk < 0) return;
     const k = cat.machines[mk]!;
-    machines.push({ type: "machine", id: mk, dx: side.at[0]!, dy: side.at[1]! });
-    const feeder = cat.spawners.findIndex((sp, kind) => have(kind) && k.inputs.every((i) => sp.items.includes(i)));
+    machines.push({ type: "machine", id: mk, dx: side.at[0]!, dy: side.at[1]!, ...(makes === undefined ? {} : { makes }) });
+    const takes = makes === undefined ? k.inputs : [makes - 1];
+    const feeder = cat.spawners.findIndex((sp, kind) => have(kind) && takes.every((i) => sp.items.includes(i)));
     if (feeder >= 0) parts.push({ type: "spawner", id: feeder, dx: side.feeder[0]!, dy: side.feeder[1]! });
     if (k.energy > 0) {
       parts.push({ type: "machine", id: store, dx: side.camp[0]!, dy: side.camp[1]! });
@@ -1573,7 +1602,8 @@ function layoutValid(w: World, l: Layout): boolean {
 function partDone(w: World, part: LayoutPart, at: At): boolean {
   const s = w.structure(at.x, at.y);
   if (!s || s.x !== at.x || s.y !== at.y) return false;
-  return part.type === "spawner" ? s.type === "spawner" && s.thing.kind === part.id : s.type === "machine" && s.thing.kind === part.id;
+  if (part.type === "spawner") return s.type === "spawner" && s.thing.kind === part.id;
+  return s.type === "machine" && s.thing.kind === part.id && (part.makes === undefined || s.thing.output === part.makes);
 }
 
 function inLayout(l: Layout, t: At): boolean {
