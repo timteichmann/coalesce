@@ -135,4 +135,34 @@ describe("compile", () => {
     expect(broken({ machines: [{ ...machine, workbench: true }] })).toThrow(/a workbench has no inputs or output/);
     expect(broken({ machines: [{ id: "m", name: msg("M"), inputs: [], time: 1, price: 1 }] })).toThrow(/needs an output/);
   });
+
+  it("compiles structures made by merging, with their era, and their ingredients as materials", () => {
+    const heap = { type: "spawner" as const, kind: cat.spawnerId("heap")! };
+    expect(cat.build(id("rock:6"), id("rock:6"))).toEqual({ a: id("rock:6"), b: id("rock:6"), out: heap, era: 0 });
+    expect(cat.build(id("tool:1"), id("wood:3"))).toMatchObject({ out: { type: "container", kind: cat.containerId("basket")! }, era: 0 });
+    expect(cat.build(id("rock:4"), id("wood:5"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("oven")! }, era: 1 });
+    expect(cat.build(id("rock:5"), id("rock:5"))).toBeNull();
+    expect(cat.builds).toHaveLength(3);
+    expect(cat.structure(heap)).toMatchObject({ key: "heap", era: 0 });
+    expect(cat.spawners[heap.kind]!.made).toBe(true);
+    expect(["rock:6", "wood:5", "tool:1"].map((k) => cat.material[id(k)])).toEqual([true, true, true]);
+    expect(cat.goalBuild).toEqual([null, null]);
+  });
+
+  it("rejects broken structure merges with clear messages", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const heap = one.spawners.find((s) => s.id === "heap")!;
+    const withHeap = (made: { a: string; b: string }, more: Partial<EraDef> = {}) => () =>
+      compile([{ ...one, ...more, spawners: one.spawners.map((s) => (s === heap ? { ...s, made } : s)) }, two]);
+    expect(withHeap({ a: "rock:5", b: "rock:5" })).toThrow('spawner "heap" made: two equal items make a structure only at the top level');
+    expect(withHeap({ a: "rock:1", b: "wood:1" })).toThrow(/rock:1 \+ wood:1 already makes something/);
+    expect(withHeap({ a: "rock:6", b: "clay:1" })).toThrow(/an ingredient belongs to a later era/);
+    expect(withHeap({ a: "rock:6", b: "nope:1" })).toThrow('spawner "heap" made: unknown item "nope:1"');
+    expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "spawner:pile" })).toThrow(/goal: "spawner:pile" isn't made by merging/);
+    expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "spawner:nope" })).toThrow(/goal: unknown structure "spawner:nope"/);
+    const big = { ...two, machines: two.machines!.map((m) => (m.id === "oven" ? { ...m, size: 2 } : m)) };
+    expect(() => compile([one, big])).toThrow('machine "oven" made: a structure made by merging is 1 × 1');
+    const planned = { ...one, spawners: one.spawners.map((s) => (s.id === "quarry" ? { ...s, made: { a: "wood:6", b: "wood:6" } } : s)) };
+    expect(() => compile([planned, two])).toThrow(/it has a plan too/);
+  });
 });

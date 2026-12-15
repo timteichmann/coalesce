@@ -1071,6 +1071,10 @@ export class GameScene implements Scene {
         return;
       case "raised":
         return this.record({ kind: "build", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
+      case "assembled":
+        this.record({ kind: "build", item: e.key, level: -1, ...base });
+        if (e.newEra) this.record({ kind: "era", item: cat.eras[w.era]!.id, level: -1, ...base });
+        return;
       case "spawn":
         return this.record({ kind: "spawn", ...item(e.item), ...base });
       case "refused":
@@ -1146,9 +1150,17 @@ export class GameScene implements Scene {
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
       }
+      case "assembled":
+        // A structure made by merging is a big find, every time.
+        audio.play("spawner");
+        this.mark(e.to, "big");
+        this.selected = e.to;
+        if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
+        break;
       case "move":
       case "swap":
         audio.play(e.kind === "move" ? "drop" : "swap");
+        if (e.kind === "swap" && e.later !== undefined) this.say(t("Opens in a later era"));
         if (e.kind === "swap") {
           for (const p of e.items) {
             const item = this.world.itemAt(p.to.x, p.to.y);

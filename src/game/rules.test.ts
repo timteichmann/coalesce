@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
+import type { EraDef } from "./content.ts";
 import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
 import type { At } from "./rules.ts";
@@ -49,6 +50,87 @@ describe("a new game", () => {
   });
 });
 
+describe("structures made by merging", () => {
+  it("makes a spawner from two top items, full, on the tile merged on, and remembers it", () => {
+    const w = withItems([[0, 0, "rock:6"], [1, 1, "rock:6"]]);
+    expect(dropKind(w, at(0, 0), at(1, 1))).toBe("merge");
+    const e = drag(w, at(0, 0), at(1, 1));
+    expect(e).toMatchObject({ kind: "assembled", to: at(1, 1), type: "spawner", key: "spawner:heap", found: true, newEra: false });
+    const heap = w.spawners[w.spawnerAt(mid + 1, mid + 1)]!;
+    expect(cat.spawners[heap.kind]!.key).toBe("heap");
+    expect(heap.stock).toBe(5);
+    expect(w.itemAt(mid, mid)).toBe(-1);
+    expect(w.built.has("spawner:heap")).toBe(true);
+    // Every copy is made the same way; the second is no find.
+    w.setItem(mid + 2, mid, id("rock:6"));
+    w.setItem(mid + 3, mid, id("rock:6"));
+    expect(drag(w, at(2, 0), at(3, 0))).toMatchObject({ kind: "assembled", found: false });
+    expect(w.spawners.filter((s) => s.kind === heap.kind)).toHaveLength(2);
+  });
+
+  it("makes a container from two different items", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "wood:3"]]);
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "assembled", type: "container", key: "container:basket" });
+    expect(w.containerAt(mid + 1, mid)).toBe(0);
+    expect(w.containers[0]).toMatchObject({ item: -1, count: 0 });
+  });
+
+  it("swaps two items whose structure belongs to an era not open yet, saying which", () => {
+    const w = withItems([[0, 0, "rock:4"], [1, 0, "wood:5"]]);
+    expect(dropKind(w, at(0, 0), at(1, 0))).toBe("swap");
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "swap", later: 1 });
+    expect(w.itemAt(mid, mid)).toBe(id("wood:5"));
+    expect(w.machines).toHaveLength(0);
+  });
+
+  it("makes a machine only on its era's foundation, saying so", () => {
+    const w = withItems([[0, 0, "rock:4"], [1, 0, "wood:5"]]);
+    w.era = 1;
+    expect(dropKind(w, at(0, 0), at(1, 0))).toBe("none");
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+    w.ground[mid * MAP + mid + 1] = 2;
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "assembled", type: "machine", key: "machine:oven" });
+    expect(w.machineAt(mid + 1, mid)).toBe(0);
+  });
+
+  it("opens the next era when the goal is a structure, even one of that era", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const goalCat = compile([{ ...one, goal: "machine:oven" }, { ...two, foundation: undefined }]);
+    const w = World.fromSave(goalCat, newState(1));
+    w.setItem(mid, mid, goalCat.itemId("rock:4")!);
+    w.setItem(mid + 1, mid, goalCat.itemId("wood:5")!);
+    const e = drag(w, at(0, 0), at(1, 0));
+    expect(e).toMatchObject({ kind: "assembled", key: "machine:oven", newEra: true });
+    expect(w.era).toBe(1);
+    // The era's first spawner goes beside the goal, its start spawners after.
+    if (e.kind !== "assembled") throw new Error();
+    expect(e.spawners).toHaveLength(2);
+    expect(w.machineAt(mid + 1, mid)).toBe(0);
+  });
+
+  it("shows a structure merge as a partner once made", () => {
+    const w = world();
+    expect(knownPartners(w, id("tool:1"))[id("wood:3")]).toBe(0);
+    w.built.add("container:basket");
+    expect(knownPartners(w, id("tool:1"))[id("wood:3")]).toBe(1);
+    expect(knownPartners(w, id("wood:3"))[id("tool:1")]).toBe(1);
+  });
+
+  it("isn't bought", () => {
+    const w = world();
+    w.currencies[0] = 1000;
+    expect(buildContainer(w, cat.containerId("basket")!, at(0, 0)).kind).toBe("none");
+    expect(buildSpawner(w, cat.spawnerId("heap")!, at(0, 0)).kind).toBe("none");
+  });
+
+  it("saves which kinds the player has made", () => {
+    const w = withItems([[0, 0, "rock:6"], [1, 1, "rock:6"]]);
+    drag(w, at(0, 0), at(1, 1));
+    const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect([...back.built]).toEqual(["spawner:heap"]);
+  });
+});
+
 describe("drag", () => {
   it("moves an item onto a free tile", () => {
     const w = withItems([[0, 0, "rock:0"]]);
@@ -69,8 +151,8 @@ describe("drag", () => {
     expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("tool:0"), recipe: true });
   });
 
-  it("swaps items that don't merge, including two level-6 items", () => {
-    const w = withItems([[0, 0, "rock:0"], [1, 0, "wood:0"], [2, 0, "rock:6"], [3, 0, "rock:6"]]);
+  it("swaps items that don't merge, including two level-6 items that make nothing", () => {
+    const w = withItems([[0, 0, "rock:0"], [1, 0, "wood:0"], [2, 0, "wood:6"], [3, 0, "wood:6"]]);
     expect(drag(w, at(0, 0), at(1, 0)).kind).toBe("swap");
     expect(w.itemAt(mid, mid)).toBe(id("wood:0"));
     expect(w.itemAt(mid + 1, mid)).toBe(id("rock:0"));
@@ -1347,7 +1429,7 @@ describe("containers", () => {
   });
 
   it("may be bigger than a tile: the whole footprint is the container", () => {
-    const big = compile(TEST_ERAS.map((e) => ({ ...e, containers: e.containers?.map((c) => ({ ...c, size: 2 })) })));
+    const big = compile(TEST_ERAS.map((e) => ({ ...e, containers: e.containers?.map((c) => (c.made ? c : { ...c, size: 2 })) })));
     const w = World.fromSave(big, newState(1));
     w.currencies[0] = 1000;
     w.setItem(mid + 3, mid, big.itemId("rock:0")!);

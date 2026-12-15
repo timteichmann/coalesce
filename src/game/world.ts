@@ -9,7 +9,7 @@
 // stale or damaged save still loads into a valid world.
 
 import { STATE_VERSION, locked, type GameState } from "../core/state.ts";
-import { recipeKey, type Catalog } from "./catalog.ts";
+import { recipeKey, type Catalog, type StructureRef } from "./catalog.ts";
 import type { PerkKind } from "./content.ts";
 
 /** Side of the land a game starts with, in plots: the middle START × START. */
@@ -49,6 +49,11 @@ export function perkBonus(step: number, n: number): number {
 /** A chance from a bonus: approaches 1 but never reaches it. */
 export function bonusChance(bonus: number): number {
   return bonus / (1 + bonus);
+}
+
+/** How saves name a structure kind: "type:key", e.g. "spawner:scree". */
+export function structureKey(cat: Catalog, ref: StructureRef): string {
+  return `${ref.type}:${cat.structure(ref).key}`;
 }
 
 /** The id a save uses for a chain: its item keys without the level. */
@@ -159,6 +164,8 @@ export class World {
   readonly recipes: Set<string>;
   /** Recipe keys the player bought a hint for. */
   readonly hints: Set<string>;
+  /** Structures the player has made by merging, as "type:key" (see structureKey). */
+  readonly built: Set<string>;
   /** Per start spawner kind taken off the map: its stock and refill timer, for when it is put back. */
   readonly parked: Map<number, { stock: number; timer: number }>;
   /** Per chain: top items researched. Change through research() so the effects below follow. */
@@ -193,6 +200,8 @@ export class World {
     const known = new Set(cat.recipes.map((r) => r.key));
     this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
     this.hints = new Set(s.hints.filter((r) => known.has(r)));
+    const buildable = new Set(cat.builds.map((b) => structureKey(cat, b.out)));
+    this.built = new Set(s.built.filter((k) => buildable.has(k)));
     this.parked = new Map();
     for (const [k, p] of Object.entries(s.parked)) {
       const kind = cat.spawnerId(k);
@@ -385,6 +394,7 @@ export class World {
       discovered: this.cat.key.filter((_, i) => this.discovered[i] === 1),
       recipes: [...this.recipes].sort(),
       hints: [...this.hints].sort(),
+      built: [...this.built].sort(),
       parked: Object.fromEntries([...this.parked].sort((a, b) => a[0] - b[0]).map(([k, p]) => [this.cat.spawners[k]!.key, { ...p }])),
       research: Object.fromEntries(this.research.flatMap((n, i) => (n > 0 ? [[chainKey(this.cat, i), n]] : []))),
     };

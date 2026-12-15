@@ -79,11 +79,12 @@ export class BuildDrawer implements Overlay {
     const out: BuildEntry[] = [];
     const floor = foundationEra(w);
     for (const start of [false, true]) {
-      for (let k = 0; k < w.cat.spawners.length; k++) if (w.cat.spawners[k]!.start === start && spawnerUnlocked(w, k)) out.push({ type: "spawner", kind: k });
+      for (let k = 0; k < w.cat.spawners.length; k++) if (w.cat.spawners[k]!.start === start && (start || !w.cat.spawners[k]!.made) && spawnerUnlocked(w, k)) out.push({ type: "spawner", kind: k });
     }
     if (floor >= 0) out.push({ type: "foundation", era: floor });
-    for (let k = 0; k < w.cat.machines.length; k++) if (machineUnlocked(w, k)) out.push({ type: "machine", kind: k });
-    for (let k = 0; k < w.cat.containers.length; k++) if (containerUnlocked(w, k)) out.push({ type: "container", kind: k });
+    // Structures made by merging aren't bought.
+    for (let k = 0; k < w.cat.machines.length; k++) if (!w.cat.machines[k]!.made && machineUnlocked(w, k)) out.push({ type: "machine", kind: k });
+    for (let k = 0; k < w.cat.containers.length; k++) if (!w.cat.containers[k]!.made && containerUnlocked(w, k)) out.push({ type: "container", kind: k });
     return out;
   }
 

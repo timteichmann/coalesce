@@ -74,6 +74,18 @@ export interface RecipeDef {
   readonly out: string;
 }
 
+/**
+ * Two items whose merge makes a structure on the tile they were merged on:
+ * two of a chain's top item (`a` equal to `b`), or two different items.
+ * Every copy is made the same way. The structure can't be made before its
+ * era opens (the merge then swaps the items, as with no recipe), unless it
+ * is the goal of the era open now.
+ */
+export interface MadeDef {
+  readonly a: string;
+  readonly b: string;
+}
+
 export interface SpawnDef {
   readonly item: string;
   readonly weight: number;
@@ -97,6 +109,8 @@ export interface SpawnerDef {
   readonly stock: number;
   /** Seconds to refill one item. */
   readonly refill: number;
+  /** The merge that makes it (see MadeDef); such a spawner isn't bought. */
+  readonly made?: MadeDef;
 }
 
 export interface IngredientDef {
@@ -156,6 +170,8 @@ export interface MachineDef {
   readonly plan?: Msg;
   /** Makes it an era's goal: see GoalDef. */
   readonly goal?: GoalDef;
+  /** The merge that makes it (see MadeDef); such a machine isn't bought. */
+  readonly made?: MadeDef;
 }
 
 /**
@@ -222,6 +238,8 @@ export interface ContainerDef {
   readonly items?: readonly IngredientDef[];
   /** Items each upgrade costs besides its price, one list per upgrade. */
   readonly upgradeItems?: readonly (readonly IngredientDef[])[];
+  /** The merge that makes it (see MadeDef); such a container isn't bought. */
+  readonly made?: MadeDef;
 }
 
 /** A foundation (see EraDef.foundation): its name and the item one tile of it costs. */
@@ -243,7 +261,11 @@ export interface EraDef {
   readonly start?: readonly string[];
   /** Spawner the previous era's goal item turns into when this era opens (it stays on its tile). */
   readonly fromGoal?: string;
-  /** Making this item opens the next era: by merging, or "goal:<machine id>" from a goal machine. */
+  /**
+   * Making this opens the next era: an item key (merged, or "goal:<machine
+   * id>" from a goal machine), or a structure made by merging
+   * ("spawner:<id>", "machine:<id>", "container:<id>", see MadeDef).
+   */
   readonly goal?: string;
   /**
    * The foundation this era brings: ground laid tile by tile on the

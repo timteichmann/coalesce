@@ -90,6 +90,8 @@ export interface GameState {
   recipes: string[];
   /** Recipes the player bought a hint for, keyed like `recipes`. */
   hints: string[];
+  /** Structures the player has made by merging, as "type:key" (e.g. "spawner:scree"), for the journal. */
+  built: string[];
   /** Start spawners taken off the map, by kind: the stock and refill timer they come back with. */
   parked: Record<string, { stock: number; timer: number }>;
   /** Top items researched, by chain id. */
@@ -97,7 +99,7 @@ export interface GameState {
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], parked: {}, research: {} };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [], parked: {}, research: {} };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -189,6 +191,7 @@ export function parseState(raw: unknown): GameState | null {
     discovered: strings(raw["discovered"]),
     recipes: strings(raw["recipes"]),
     hints: strings(raw["hints"]),
+    built: strings(raw["built"]),
     parked,
     research,
   };
