@@ -179,9 +179,10 @@ export function goalItems(cat: Catalog, era: number): number[] {
  * Items worth keeping for the goal: the goal itself, the level below any
  * useful item and both inputs of recipes making a useful item, run to a
  * fixpoint; then what makes a spawner that drops one of those (its plan,
- * its blueprint or its two items), with what that needs in turn.
+ * its blueprint or its two items), with what that needs in turn; only for
+ * spawner kinds `wanted` (by default all).
  */
-export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[] = [], era = cat.era[goal]!): Uint8Array {
+export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[] = [], era = cat.era[goal]!, wanted: (kind: number) => boolean = () => true): Uint8Array {
   const useful = new Uint8Array(cat.key.length);
   // Nothing of an era after `era` (by default the goal's) can be had yet.
   const mark = (id: number): boolean => {
@@ -206,7 +207,7 @@ export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[]
   // recipe, a blueprint, two items). One step only, so the items making a spawner
   // don't make the spawners dropping them useful in turn, which would keep everything.
   const onTheWay = useful.slice();
-  const drops = (kind: number) => cat.spawners[kind]!.era <= era && cat.spawners[kind]!.items.some((i) => onTheWay[i] === 1);
+  const drops = (kind: number) => wanted(kind) && cat.spawners[kind]!.era <= era && cat.spawners[kind]!.items.some((i) => onTheWay[i] === 1);
   for (const r of cat.recipes) {
     const out = r.out.item;
     const kind = cat.plan[out]! >= 0 ? cat.plan[out]! : blueprintSpawner(cat, out);
@@ -369,14 +370,22 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const seeds = [...wished, ...more];
     // A machine is worth having when it makes something useful from what this era can have;
     // then its inputs are worth making too, fuel if it needs energy, and its foundation's item.
-    const usable = (k: Catalog["machines"][number]) => !k.workbench && k.store === 0 && k.cart === 0 && !k.belt && k.era <= w.era && k.inputs.every((i) => cat.era[i]! <= w.era);
+    // Machines made by merging aren't bought; the bot doesn't merge machines yet.
+    const usable = (k: Catalog["machines"][number]) => !k.made && !k.workbench && k.store === 0 && k.cart === 0 && !k.belt && k.era <= w.era && k.inputs.every((i) => cat.era[i]! <= w.era);
     // The era's goal made by a goal machine: what it uses and its plan are worth making.
     const goalMachine = (k: Catalog["machines"][number]) => k.goalRuns > 0 && cat.itemId(`goal:${k.key}`) === goal;
     for (const k of cat.machines) if (goalMachine(k)) seeds.push(...k.inputs, ...(k.plan >= 0 ? [k.plan] : []));
-    shared = usefulItems(cat, goal, seeds);
+    // Spawner kinds worth making: a basic one (out of two items) the bot has none of, or any
+    // when it improves spawners; an improved one (out of a plan) while it has fewer than perKind.
+    const improved = new Set(cat.upgrades.filter((u) => u.out.type === "spawner").map((u) => u.out.kind));
+    const wanted = (kind: number) => {
+      const n = w.spawners.filter((s) => s.kind === kind).length;
+      return improved.has(kind) || cat.spawners[kind]!.plan >= 0 ? n < perKind : n === 0 || perKind > 0;
+    };
+    shared = usefulItems(cat, goal, seeds, undefined, wanted);
     machinePlans.clear();
     for (let pass = 0; pass < 3; pass++) {
-      useful = usefulItems(cat, goal, seeds);
+      useful = usefulItems(cat, goal, seeds, undefined, wanted);
       // Producers (no inputs) clutter the land with output the bot doesn't keep up with, so it leaves them be.
       usefulMachine = cat.machines.map((k) => usable(k) && k.inputs.length > 0 && (useful[k.output] === 1 || goalMachine(k)));
       // The machines of the goal machine's layout too.
@@ -986,7 +995,8 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
       score = 100;
     } else {
       if (!useful[r.out.item]) continue;
-      score = w.cat.level[r.out.item]!;
+      // Nearer the goal first: a newer era's item (cut stone before the malachite it competes with for cobbles), then a higher level.
+      score = w.cat.era[r.out.item]! * 10 + w.cat.level[r.out.item]!;
     }
     if (!best || score > best.score) best = { from: a[r.a === r.b ? 1 : 0]!, to: b[0]!, score };
   }
@@ -1263,11 +1273,11 @@ function boostCamp(w: World, usefulSpawner: boolean[]): { kind: number; at: At }
   return best ? { kind, at: best.at } : null;
 }
 
-/** The newest energy store kind the bot has unlocked, or -1. */
+/** The newest energy store kind the bot has unlocked and may buy, or -1. */
 function newestStore(w: World): number {
   let kind = -1;
   w.cat.machines.forEach((k, i) => {
-    if (k.store > 0 && machineUnlocked(w, i)) kind = i;
+    if (k.store > 0 && !k.made && machineUnlocked(w, i)) kind = i;
   });
   return kind;
 }
