@@ -5,8 +5,8 @@
 // camp and makes bronze, which Fire & Clay merged by hand, from malachite
 // and tin sand fed to it, energy from a camp touching it. The Kiln grows
 // out of a camp too and makes pinch pots from clay and water. So does the
-// Workbench; dropping an item of an earlier era's recipe on it makes it a
-// workbench for that item, malachite say. Bronze makes arms, arms make
+// Workbench; dropping on it an item of a recipe the player has made by
+// hand makes it a workbench for that item, malachite say. Bronze makes arms, arms make
 // cut stone and wheels, and the First Column, merged up by hand, opens
 // the Iron Age. A beam stack and an oak beam make another Oak wood; a
 // plan from a sacred basin and an oak plank makes it an Oak grove. The
@@ -95,8 +95,8 @@ export const BRONZE: EraDef = {
       price: 0,
       made: { a: "machine:camp", b: "wheel:1" },
     },
-    // A camp with a hammer. Made for one item of an earlier era's recipe by dropping
-    // it on it; not for what a machine of its own makes (bronze is the furnace's).
+    // A camp with a hammer. Made for one item of a recipe the player has made by hand by
+    // dropping it on it; not for what a machine of its own makes (bronze is the furnace's).
     { id: "workbench", name: msg("Workbench"), inputs: [], makes: "recipe", time: 4, energy: 2, price: 0, made: { a: "machine:camp", b: "arms:2" } },
   ],
   containers: [

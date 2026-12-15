@@ -190,7 +190,7 @@ export interface MachineDef {
    * item of a chain dropped onto it (used up) fixes what it makes for good.
    * "level": two of the level below in, that item out. "recipe": the
    * ingredients of the recipe that makes the item in, the item out; only
-   * for a recipe of an era before the one open now.
+   * for a recipe the player has made by hand.
    */
   readonly makes?: "level" | "recipe";
 }

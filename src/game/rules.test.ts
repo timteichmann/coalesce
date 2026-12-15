@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
-import { TICKS_PER_SECOND, compile } from "./catalog.ts";
+import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
 import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
@@ -250,7 +250,7 @@ describe("machines made for one item", () => {
     expect(targetMerge(w, m, id("clay:6"))).toEqual([id("clay:5"), id("clay:5")]);
   });
 
-  it("makes a recipe machine only for a recipe of an era before the one open now", () => {
+  it("makes a recipe machine only for a recipe the player has made by hand", () => {
     // Not for what a machine of its own makes: tool:0 is the press's.
     const set = withMachine("mixer");
     expect(targetMerge(set.w, set.m, id("tool:0"))).toBeNull();
@@ -261,10 +261,13 @@ describe("machines made for one item", () => {
     w.era = 1;
     w.ground[mid * MAP + mid + 2] = 2;
     const m = w.addMachine(free.machineId("mixer")!, mid + 2, mid);
+    expect(targetMerge(w, m, id("tool:0"))).toBeNull();
+    // Made once by hand, in any era (this one's too).
+    w.recipes.add(recipeKey("rock:1", "wood:1"));
     expect(targetMerge(w, m, id("tool:0"))).toEqual([id("rock:1"), id("wood:1")]);
     expect(targetMerge(w, m, id("rock:3"))).toBeNull();
     w.era = 0;
-    expect(targetMerge(w, m, id("tool:0"))).toBeNull();
+    expect(targetMerge(w, m, id("tool:0"))).toEqual([id("rock:1"), id("wood:1")]);
     w.era = 1;
     w.setItem(mid, mid, id("tool:0"));
     drag(w, at(0, 0), at(2, 0));

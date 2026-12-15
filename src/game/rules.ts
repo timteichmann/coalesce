@@ -221,9 +221,9 @@ function setMachine(w: World, at: At): boolean {
  * make its item from if `item` were dropped on it, as the two items it
  * takes; null when it isn't such a machine, is set already, or can't make
  * that item. A level machine makes any chain item above level 0, from two
- * of the level below. A recipe machine makes an item that a recipe of an
- * era before the one open now makes, from that recipe's ingredients: a
- * recipe stays the player's own in its era.
+ * of the level below. A recipe machine makes an item that a recipe the
+ * player has made by hand makes, from that recipe's ingredients: the
+ * first merge of a recipe is always the player's own.
  */
 export function targetMerge(w: World, index: number, item: number): [number, number] | null {
   const m = w.machines[index]!;
@@ -232,7 +232,7 @@ export function targetMerge(w: World, index: number, item: number): [number, num
   if (makes === "level") return w.cat.level[item]! >= 1 ? [item - 1, item - 1] : null;
   // What a machine of its own makes (bronze, the furnace's) is that machine's.
   if (w.cat.machines.some((k) => k.output === item)) return null;
-  const r = w.cat.recipes.find((x) => x.out.item === item && x.era < w.era);
+  const r = w.cat.recipes.find((x) => x.out.item === item && w.recipes.has(recipeKey(w.cat.key[x.a]!, w.cat.key[x.b]!)));
   return r ? [r.a, r.b] : null;
 }
 
