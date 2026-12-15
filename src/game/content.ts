@@ -68,22 +68,37 @@ export interface PerkDef {
 
 /** A merge of two different items (unordered). */
 export interface RecipeDef {
+  /** Two different items, or two of a chain's top item. */
   readonly a: string;
   readonly b: string;
-  /** An item key, or "spawner:<id>" / "machine:<id>" for that spawner's or machine's plan (see SpawnerDef.plan, MachineDef.plan). */
+  /** An item key (a blueprint's too, "plan:<id>"), or "spawner:<id>" / "machine:<id>" for that spawner's or machine's plan (see SpawnerDef.plan, MachineDef.plan). */
   readonly out: string;
 }
 
 /**
- * Two items whose merge makes a structure on the tile they were merged on:
- * two of a chain's top item (`a` equal to `b`), or two different items.
+ * What makes a structure. Either two items merged, which leave it on the
+ * tile they were merged on: two of a chain's top item (`a` equal to `b`),
+ * or two different items. Or an item (`b`) dropped onto a structure on the
+ * map (`a`: "spawner:<id>", "machine:<id>" or "container:<id>"), which it
+ * replaces: a blueprint onto a basic spawner, or an item of the new
+ * structure's era onto the structure it grows out of (its predecessor).
  * Every copy is made the same way. The structure can't be made before its
- * era opens (the merge then swaps the items, as with no recipe), unless it
- * is the goal of the era open now.
+ * era opens (two items then swap, as with no recipe), unless it is the
+ * goal of the era open now.
  */
 export interface MadeDef {
   readonly a: string;
   readonly b: string;
+}
+
+/**
+ * A blueprint: an item, keyed "plan:<id>", that a recipe makes (out
+ * "plan:<id>") and that is dropped onto a structure to make a better one
+ * (see MadeDef).
+ */
+export interface BlueprintDef {
+  readonly id: string;
+  readonly name: Msg;
 }
 
 export interface SpawnDef {
@@ -275,6 +290,8 @@ export interface EraDef {
   readonly foundation?: FoundationDef;
   /** Chains whose items fuel energy stores. */
   readonly fuel?: readonly FuelDef[];
+  /** Blueprints this era's recipes make. */
+  readonly blueprints?: readonly BlueprintDef[];
   /** Shells (or this era's currency) for one level-1 item; level-0 items sell for nothing. */
   readonly baseValue: number;
 }

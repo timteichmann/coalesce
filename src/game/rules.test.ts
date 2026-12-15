@@ -131,6 +131,84 @@ describe("structures made by merging", () => {
   });
 });
 
+describe("structures made from other structures", () => {
+  const pile = cat.spawnerId("pile")!;
+  const camp = cat.machineId("camp")!;
+
+  it("merges two top items into a blueprint", () => {
+    const w = withItems([[0, 0, "tool:6"], [1, 0, "tool:6"]]);
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("plan:mine"), recipe: true });
+    expect(cat.blueprint[id("plan:mine")]).toBe(true);
+    expect(cat.blueprint[id("tool:6")]).toBe(false);
+  });
+
+  it("turns a basic spawner into the better one its blueprint makes, full, on its tile, locked as it was", () => {
+    const w = world();
+    const s = w.spawners[0]!;
+    s.stock = 1;
+    s.locked = true;
+    w.setItem(mid, mid, id("plan:mine"));
+    const on = { x: s.x, y: s.y };
+    expect(takers(w, id("plan:mine")).map((t) => t.key)).toEqual(["pile"]);
+    expect(dropKind(w, at(0, 0), on)).toBe("upgrade");
+    expect(drag(w, at(0, 0), on)).toMatchObject({ kind: "assembled", to: on, type: "spawner", key: "spawner:mine", found: true, spilled: [], lost: 0 });
+    expect(w.itemAt(mid, mid)).toBe(-1);
+    expect(w.spawners).toHaveLength(1);
+    expect(w.spawners[0]).toMatchObject({ kind: cat.spawnerId("mine")!, x: on.x, y: on.y, stock: 7, locked: true });
+    expect(w.spawners.some((x) => x.kind === pile)).toBe(false);
+  });
+
+  it("grows a machine out of its predecessor once its era opens, keeping an energy store's energy", () => {
+    const w = world();
+    w.addMachine(camp, mid + 2, mid);
+    w.machines[0]!.energy = 3;
+    w.setItem(mid, mid, id("clay:4"));
+    // Era two hasn't opened: it says so.
+    expect(dropKind(w, at(0, 0), at(2, 0))).toBe("none");
+    expect(drag(w, at(0, 0), at(2, 0))).toMatchObject({ kind: "refused", reason: { why: "later", era: 1 } });
+    w.era = 1;
+    // Era two's machines stand on its floor.
+    expect(drag(w, at(0, 0), at(2, 0))).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+    w.ground[mid * MAP + mid + 2] = 2;
+    expect(drag(w, at(0, 0), at(2, 0))).toMatchObject({ kind: "assembled", key: "machine:stove" });
+    expect(w.machines).toHaveLength(1);
+    expect(w.machines[0]).toMatchObject({ kind: cat.machineId("stove")!, energy: 3 });
+  });
+
+  it("keeps a container's contents in the one it grows into, putting out what doesn't fit", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "wood:3"]]);
+    drag(w, at(0, 0), at(1, 0));
+    const basket = w.containers[0]!;
+    basket.item = id("rock:0");
+    basket.count = 3;
+    w.era = 1;
+    w.setItem(mid, mid, id("clay:3"));
+    const e = drag(w, at(0, 0), at(1, 0));
+    expect(e).toMatchObject({ kind: "assembled", key: "container:chest", spilled: [], lost: 0 });
+    expect(w.containers[0]).toMatchObject({ kind: cat.containerId("chest")!, item: id("rock:0"), count: 3 });
+  });
+
+  it("puts out what a machine held when it grows into a structure that holds none of it", () => {
+    const one = TEST_ERAS[0]!;
+    const two = TEST_ERAS[1]!;
+    // The press (era one, takes rock:1 and wood:1) grows into a box of era two.
+    const c = compile([
+      { ...one, machines: one.machines!.map((m) => (m.id === "press" ? { ...m, size: 1 } : m)) },
+      { ...two, containers: [...(two.containers ?? []), { id: "crate", name: one.name, price: 0, capacity: 2, upgrades: 0, upgradePrice: 0, made: { a: "machine:press", b: "clay:5" } }] },
+    ]);
+    const w = World.fromSave(c, newState(1));
+    w.era = 1;
+    const m = w.machines[w.addMachine(c.machineId("press")!, mid + 1, mid)]!;
+    m.buffer = [2, 1];
+    w.setItem(mid, mid, c.itemId("clay:5")!);
+    const e = drag(w, at(0, 0), at(1, 0));
+    if (e.kind !== "assembled") throw new Error(e.kind);
+    expect(e.spilled.map((p) => c.key[p.item])).toEqual(["rock:1", "rock:1", "wood:1"]);
+    for (const p of e.spilled) expect(w.itemAt(p.to.x, p.to.y)).toBe(p.item);
+    expect(w.containerAt(mid + 1, mid)).toBe(0);
+  });
+});
+
 describe("drag", () => {
   it("moves an item onto a free tile", () => {
     const w = withItems([[0, 0, "rock:0"]]);
@@ -683,7 +761,7 @@ describe("journal", () => {
   });
 
   it("lists recipes and chains in the catalog", () => {
-    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0", "clay:2+rock:2"]);
+    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0", "tool:6+tool:6", "clay:2+rock:2"]);
     expect(cat.chains.map((c) => cat.key[c.first])).toEqual(["rock:0", "wood:0", "tool:0", "clay:0"]);
   });
 });

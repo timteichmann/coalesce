@@ -33,6 +33,15 @@ export interface BuildInfo {
   readonly era: number;
 }
 
+/** An item dropped onto a structure that makes another in its place (see MadeDef). */
+export interface UpgradeInfo {
+  readonly on: StructureRef;
+  readonly item: number;
+  readonly out: StructureRef;
+  /** The new structure's era: it can't be made before that era opens. */
+  readonly era: number;
+}
+
 /** What a merge of two items gives: an item (for a spawner recipe, the spawner's plan). */
 export interface MergeResult {
   readonly item: number;
@@ -188,6 +197,12 @@ export interface Catalog {
   readonly builds: readonly BuildInfo[];
   /** The structure merging two items makes (whether its era is open or not), or null. */
   build(a: number, b: number): BuildInfo | null;
+  /** Every item dropped onto a structure that makes another (see MadeDef). */
+  readonly upgrades: readonly UpgradeInfo[];
+  /** The structure dropping an item onto one of kind `on` makes (whether its era is open or not), or null. */
+  upgrade(on: StructureRef, item: number): UpgradeInfo | null;
+  /** Per item id: whether it is a blueprint (see BlueprintDef). */
+  readonly blueprint: readonly boolean[];
   /** A structure kind's catalog entry: its key, name and era. */
   structure(ref: StructureRef): { readonly key: string; readonly name: Msg; readonly era: number };
   /** Spawner ids the game starts with. */
@@ -358,6 +373,16 @@ export function compile(eras: readonly EraDef[]): Catalog {
   for (const [mid, { def }] of machineDefs) if (def.plan && !machinePlanIds.has(mid)) throw new Error(`machine "${mid}" has a plan name but no recipe makes it`);
   const goalItemIds = new Map<string, number>();
   for (const [mid, { def, era: ei }] of machineDefs) if (def.goal) goalItemIds.set(mid, synthetic(`goal:${mid}`, def.goal.item, ei, 0));
+  // Blueprints, after them: each sells for what the ingredients of its first recipe sell for.
+  const blueprintIds: number[] = [];
+  eras.forEach((e, ei) => {
+    for (const bp of e.blueprints ?? []) {
+      const k = `plan:${bp.id}`;
+      const r = eras.flatMap((x) => x.recipes).find((x) => x.out === k);
+      if (!r) throw new Error(`blueprint "${bp.id}": no recipe makes it`);
+      blueprintIds.push(synthetic(k, bp.name, ei, price[item(r.a, `recipe ${r.a} + ${r.b}`)]! + price[item(r.b, `recipe ${r.a} + ${r.b}`)]!));
+    }
+  });
 
 
   const fuel = key.map(() => 0);
@@ -379,7 +404,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const where = `recipe ${r.a} + ${r.b}`;
       const a = item(r.a, where);
       const b = item(r.b, where);
-      if (a === b) throw new Error(`${where}: same items merge into the next level by rule`);
+      if (a === b && level[a] !== LEVELS - 1) throw new Error(`${where}: same items merge into the next level by rule`);
       if (recipes.has(pair(a, b))) throw new Error(`${where}: defined twice`);
       // Merges aren't held back by era, so one made only of earlier items would work before its era opens.
       if (ei > 0 && era[a]! < ei && era[b]! < ei) throw new Error(`${where}: needs an item of its own era`);
@@ -561,11 +586,36 @@ export function compile(eras: readonly EraDef[]): Catalog {
     ...eras.flatMap((e) => e.machines ?? []).map((d, i) => ({ type: "machine" as const, kind: i, key: d.id, era: machines[i]!.era, made: d.made, planned: machines[i]!.plan >= 0 })),
     ...eras.flatMap((e) => e.containers ?? []).map((d, i) => ({ type: "container" as const, kind: i, key: d.id, era: containers[i]!.era, made: d.made, planned: false })),
   ];
+  const structureRef = (ref: string, where: string): StructureRef => {
+    const [type, k = ""] = ref.split(":") as [string, string?];
+    const kind = type === "spawner" ? spawnerIds.get(k) : type === "machine" ? machineIds.get(k) : type === "container" ? containerIds.get(k) : undefined;
+    if (kind === undefined) throw new Error(`${where}: unknown structure "${ref}"`);
+    return { type: type as StructureType, kind };
+  };
+  const isStructure = (k: string) => /^(spawner|machine|container):/.test(k);
+  const upgrades: UpgradeInfo[] = [];
+  const upgradeOf = new Map<string, UpgradeInfo>();
+  const upgradeKey = (on: StructureRef, it: number) => `${on.type}:${on.kind}:${it}`;
+  /** Per structure, as "type:kind": the one it is made from, if any. */
+  const predecessor = new Map<string, StructureRef>();
   for (const d of madeDefs) {
     if (!d.made) continue;
     const where = `${d.type} "${d.key}" made`;
     if (d.planned) throw new Error(`${where}: it has a plan too; a structure is made one way`);
     if (d.type !== "spawner" && (d.type === "machine" ? machines : containers)[d.kind]!.size !== 1) throw new Error(`${where}: a structure made by merging is 1 × 1`);
+    if (isStructure(d.made.a)) {
+      const on = structureRef(d.made.a, where);
+      const it = item(d.made.b, where);
+      const onEra = (on.type === "spawner" ? spawners : on.type === "machine" ? machines : containers)[on.kind]!.era;
+      if (onEra > d.era || era[it]! > d.era) throw new Error(`${where}: what it is made from belongs to a later era than the structure`);
+      if (upgradeOf.has(upgradeKey(on, it))) throw new Error(`${where}: ${d.made.a} + ${d.made.b} already makes something`);
+      const info: UpgradeInfo = { on, item: it, out: { type: d.type, kind: d.kind }, era: d.era };
+      upgrades.push(info);
+      upgradeOf.set(upgradeKey(on, it), info);
+      predecessor.set(`${d.type}:${d.kind}`, on);
+      material[it] = true;
+      continue;
+    }
     const a = item(d.made.a, where);
     const b = item(d.made.b, where);
     if (a === b && level[a] !== LEVELS - 1) throw new Error(`${where}: two equal items make a structure only at the top level`);
@@ -576,18 +626,22 @@ export function compile(eras: readonly EraDef[]): Catalog {
     buildOf.set(pair(a, b), info);
     material[a] = material[b] = true;
   }
-  const structureRef = (ref: string, where: string): StructureRef => {
-    const [type, k = ""] = ref.split(":") as [string, string?];
-    const kind = type === "spawner" ? spawnerIds.get(k) : type === "machine" ? machineIds.get(k) : type === "container" ? containerIds.get(k) : undefined;
-    if (kind === undefined) throw new Error(`${where}: unknown structure "${ref}"`);
-    return { type: type as StructureType, kind };
-  };
-  const isStructure = (k: string) => /^(spawner|machine|container):/.test(k);
+  // A structure can't grow out of itself, however far back.
+  for (const start of predecessor.keys()) {
+    const seen = new Set([start]);
+    for (let at = predecessor.get(start); at; at = predecessor.get(`${at.type}:${at.kind}`)) {
+      const k = `${at.type}:${at.kind}`;
+      if (seen.has(k)) throw new Error(`structure ${start}: it grows out of itself`);
+      seen.add(k);
+    }
+  }
+  for (const id of blueprintIds) if (!upgrades.some((u) => u.item === id)) throw new Error(`blueprint "${key[id]}": nothing is made with it`);
+  const blueprint = key.map((_, i) => blueprintIds.includes(i));
   const goalBuild = eras.map((e) => {
     if (!e.goal || !isStructure(e.goal)) return null;
     const where = `era "${e.id}" goal`;
     const ref = structureRef(e.goal, where);
-    if (!builds.some((b) => b.out.type === ref.type && b.out.kind === ref.kind)) throw new Error(`${where}: "${e.goal}" isn't made by merging`);
+    if (![...builds, ...upgrades].some((b) => b.out.type === ref.type && b.out.kind === ref.kind)) throw new Error(`${where}: "${e.goal}" isn't made by merging`);
     return ref;
   });
   const goal = eras.map((e) => (e.goal && !isStructure(e.goal) ? item(e.goal, `era "${e.id}" goal`) : -1));
@@ -629,13 +683,16 @@ export function compile(eras: readonly EraDef[]): Catalog {
     foundation,
     builds,
     build: (a, b) => buildOf.get(pair(a, b)) ?? null,
+    upgrades,
+    upgrade: (on, it) => upgradeOf.get(upgradeKey(on, it)) ?? null,
+    blueprint,
     structure: (ref) => (ref.type === "spawner" ? spawners : ref.type === "machine" ? machines : containers)[ref.kind]!,
     itemId: (k) => ids.get(k),
     spawnerId: (k) => spawnerIds.get(k),
     machineId: (k) => machineIds.get(k),
     containerId: (k) => containerIds.get(k),
     merge(a, b) {
-      if (a === b) return level[a]! >= 0 && level[a]! < LEVELS - 1 ? { item: a + 1 } : null;
+      if (a === b && level[a]! >= 0 && level[a]! < LEVELS - 1) return { item: a + 1 };
       return recipes.get(pair(a, b)) ?? null;
     },
   };

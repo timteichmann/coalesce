@@ -969,6 +969,8 @@ export class GameScene implements Scene {
         return t("Lay {foundation} first", { foundation: tr(w.cat.eras[r.era]!.foundation!.name) });
       case "standing":
         return t("Move the machine off first");
+      case "later":
+        return t("Opens in a later era");
       case "short": {
         const s = r.short;
         if ("era" in s) return t("Not enough {currency}", { currency: tr(w.cat.eras[s.era]!.currency) });
@@ -1155,6 +1157,8 @@ export class GameScene implements Scene {
         audio.play("spawner");
         this.mark(e.to, "big");
         this.selected = e.to;
+        // Made out of another structure: what that held comes out.
+        for (const p of e.spilled) this.fx.fly(p.item, e.to, p.to);
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
       case "move":
@@ -1951,7 +1955,7 @@ export class GameScene implements Scene {
   private dropTarget(from: At, to: At): { corner: At; size: number; look: (typeof DROP_LOOK)[keyof typeof DROP_LOOK] } | null {
     if (to.x === from.x && to.y === from.y) return null;
     const kind = dropKind(this.world, from, to);
-    const look = kind === "merge" ? DROP_LOOK.merge : kind === "none" ? DROP_LOOK.no : DROP_LOOK.ok;
+    const look = kind === "merge" || kind === "upgrade" ? DROP_LOOK.merge : kind === "none" ? DROP_LOOK.no : DROP_LOOK.ok;
     return { ...this.dropArea(from, to), look };
   }
 

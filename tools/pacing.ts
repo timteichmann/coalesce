@@ -136,9 +136,9 @@ export function handSeconds(cat: Catalog, pace: Pace): number[] {
   const made = new Map<number, [number, number]>();
   for (const r of cat.recipes) if (!made.has(r.out.item)) made.set(r.out.item, [r.a, r.b]);
   const memo: number[] = cat.key.map(() => -1);
-  // Spawners built from plans come late: their drops count as made, if they can be.
+  // Spawners built from plans or made by merging come late: their drops count as made, if they can be.
   const late = new Set<number>();
-  for (const sp of cat.spawners) for (const item of sp.items) if (sp.plan < 0) memo[item] = pace.tap;
+  for (const sp of cat.spawners) for (const item of sp.items) if (sp.plan < 0 && !sp.made) memo[item] = pace.tap;
   else late.add(item);
   const of = (id: number): number => {
     if (memo[id]! >= 0) return memo[id]!;

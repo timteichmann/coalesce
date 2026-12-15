@@ -26,7 +26,7 @@ describe("compile", () => {
   it("pays more for a merged item than for the two that went into it", () => {
     for (let i = 0; i < cat.key.length; i++) {
       const up = cat.merge(i, i);
-      if (up && "item" in up) expect(cat.price[up.item]!).toBeGreaterThan(2 * cat.price[i]!);
+      if (up && cat.level[up.item]! >= 0) expect(cat.price[up.item]!).toBeGreaterThan(2 * cat.price[i]!);
     }
   });
 
@@ -104,7 +104,9 @@ describe("compile", () => {
 
   it("rejects broken content with clear messages", () => {
     const base = TEST_ERAS[0]!;
-    const broken = (patch: Partial<EraDef>) => () => compile([{ ...base, ...patch }]);
+    // Without the blueprint, so a patch to the recipes doesn't break it first.
+    const plain: EraDef = { ...base, blueprints: [], recipes: base.recipes.filter((r) => r.out !== "plan:mine"), spawners: base.spawners.filter((s) => s.id !== "mine") };
+    const broken = (patch: Partial<EraDef>) => () => compile([{ ...plain, ...patch }]);
     expect(broken({ recipes: [{ a: "rock:1", b: "nope:1", out: "tool:0" }] })).toThrow('recipe rock:1 + nope:1: unknown item "nope:1"');
     expect(broken({ recipes: [{ a: "rock:1", b: "rock:1", out: "tool:0" }] })).toThrow(/same items/);
     expect(broken({ foundation: { name: msg("Floor"), item: "rock:0" } })).toThrow(/foundation: "rock:0" must be level 1 or higher/);
@@ -120,7 +122,7 @@ describe("compile", () => {
     expect(broken({ recipes: [{ a: "rock:1", b: "wood:1", out: "spawner:nope" }] })).toThrow(/unknown spawner/);
     const pile = base.spawners[0]!;
     expect(broken({ spawners: [pile, { ...base.spawners[1]!, plan: undefined }] })).toThrow(/has no plan name/);
-    expect(broken({ spawners: [{ ...pile, plan: msg("Pile plan") }, base.spawners[1]!], recipes: [...base.recipes, { a: "rock:1", b: "wood:2", out: "spawner:pile" }] })).toThrow(/given at an era's start/);
+    expect(broken({ spawners: [{ ...pile, plan: msg("Pile plan") }, base.spawners[1]!], recipes: [...plain.recipes, { a: "rock:1", b: "wood:2", out: "spawner:pile" }] })).toThrow(/given at an era's start/);
     expect(broken({ recipes: [] })).toThrow(/neither given nor made/);
     const machine = { id: "m", name: msg("M"), inputs: [], output: "rock:0", time: 1, price: 1 };
     expect(broken({ machines: [{ ...machine, output: "nope:0" }] })).toThrow('machine "m": unknown item "nope:0"');
@@ -164,5 +166,25 @@ describe("compile", () => {
     expect(() => compile([one, big])).toThrow('machine "oven" made: a structure made by merging is 1 × 1');
     const planned = { ...one, spawners: one.spawners.map((s) => (s.id === "quarry" ? { ...s, made: { a: "wood:6", b: "wood:6" } } : s)) };
     expect(() => compile([planned, two])).toThrow(/it has a plan too/);
+  });
+
+  it("rejects broken blueprints and structures grown from others", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    expect(() => compile([{ ...one, recipes: one.recipes.filter((r) => r.out !== "plan:mine") }, two])).toThrow('blueprint "mine": no recipe makes it');
+    expect(() => compile([{ ...one, spawners: one.spawners.filter((s) => s.id !== "mine") }, two])).toThrow('blueprint "plan:mine": nothing is made with it');
+    const loop = { ...two, machines: two.machines!.map((m) => (m.id === "oven" ? { ...m, made: { a: "machine:stove", b: "clay:5" } } : m.id === "stove" ? { ...m, made: { a: "machine:oven", b: "clay:4" } } : m)) };
+    expect(() => compile([one, loop])).toThrow(/grows out of itself/);
+    const twice = { ...two, machines: two.machines!.map((m) => (m.id === "oven" ? { ...m, made: { a: "machine:camp", b: "clay:4" } } : m)) };
+    expect(() => compile([one, twice])).toThrow(/machine:camp \+ clay:4 already makes something/);
+    const early = { ...one, machines: [...one.machines!, { id: "x", name: one.name, inputs: [], store: { capacity: 1 }, price: 0, made: { a: "machine:camp", b: "clay:1" } }] };
+    expect(() => compile([early, two])).toThrow(/belongs to a later era than the structure/);
+  });
+
+  it("finds what an item dropped on a structure makes", () => {
+    const mine = cat.upgrade({ type: "spawner", kind: cat.spawnerId("pile")! }, id("plan:mine"));
+    expect(mine).toMatchObject({ out: { type: "spawner", kind: cat.spawnerId("mine")! }, era: 0 });
+    expect(cat.upgrade({ type: "machine", kind: cat.machineId("camp")! }, id("clay:4"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("stove")! }, era: 1 });
+    expect(cat.upgrade({ type: "machine", kind: cat.machineId("camp")! }, id("clay:3"))).toBeNull();
+    expect(cat.upgrades).toHaveLength(3);
   });
 });

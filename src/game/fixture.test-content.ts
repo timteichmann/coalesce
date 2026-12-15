@@ -22,12 +22,16 @@ export const TEST_ERAS: readonly EraDef[] = [
     recipes: [
       { a: "rock:1", b: "wood:1", out: "tool:0" },
       { a: "rock:3", b: "tool:0", out: "spawner:quarry" },
+      // Two top tools make a blueprint, which makes a Pile a Mine.
+      { a: "tool:6", b: "tool:6", out: "plan:mine" },
     ],
+    blueprints: [{ id: "mine", name: msg("Mine plan") }],
     spawners: [
       { id: "pile", name: msg("Pile"), spawns: [{ item: "rock:0", weight: 3 }, { item: "wood:0", weight: 1 }], stock: 4, refill: 2 },
       { id: "quarry", name: msg("Quarry"), plan: msg("Quarry plan"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1 },
       // Made by merging two top rocks.
       { id: "heap", name: msg("Heap"), spawns: [{ item: "rock:0", weight: 1 }], stock: 5, refill: 1, made: { a: "rock:6", b: "rock:6" } },
+      { id: "mine", name: msg("Mine"), spawns: [{ item: "rock:1", weight: 1 }], stock: 7, refill: 1, made: { a: "spawner:pile", b: "plan:mine" } },
     ],
     machines: [
       { id: "digger", name: msg("Digger"), inputs: [], output: "rock:0", time: 1, price: 5 },
@@ -68,12 +72,16 @@ export const TEST_ERAS: readonly EraDef[] = [
     start: ["pit"],
     fromGoal: "hearth",
     foundation: { name: msg("Floor"), item: "clay:2" },
+    // Grows out of era one's basket.
+    containers: [{ id: "chest", name: msg("Chest"), price: 0, capacity: 4, upgrades: 0, upgradePrice: 0, made: { a: "container:basket", b: "clay:3" } }],
     machines: [
       { id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" },
       { id: "kiln", name: msg("Kiln"), plan: msg("Kiln plan"), inputs: [{ item: "clay:1", count: 1 }], output: "clay:2", time: 1, price: 7, items: [{ item: "clay:3", count: 1 }] },
       { id: "brazier", name: msg("Brazier"), inputs: [], store: { capacity: 6, boost: 1 }, price: 1, unlock: "rock:0" },
       // Made of era one's items, but an era two machine: it waits for era two, and stands on its floor.
       { id: "oven", name: msg("Oven"), inputs: [], store: { capacity: 5 }, price: 0, made: { a: "rock:4", b: "wood:5" } },
+      // Grows out of era one's camp.
+      { id: "stove", name: msg("Stove"), inputs: [], store: { capacity: 8 }, price: 0, made: { a: "machine:camp", b: "clay:4" } },
       {
         id: "yard",
         name: msg("Yard"),

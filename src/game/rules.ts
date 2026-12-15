@@ -8,7 +8,7 @@
 // same world always give the same result.
 
 import { random } from "../engine/rng.ts";
-import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureType } from "./catalog.ts";
+import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
 import { MAP, PLOTS, bonusChance, plotRing, structureKey, type Machine, type Spawner, type Structure, type World } from "./world.ts";
 
@@ -45,7 +45,10 @@ export type GameEvent =
    * Two items merged into a structure on `to` (see MadeDef): `type` and
    * `index` find it in the world, `key` names it ("type:key"). `found` the
    * first time the player makes that kind; making an era's goal opens the
-   * next era, its start spawners landing on `spawners`.
+   * next era, its start spawners landing on `spawners`. Made from a
+   * structure (an item dropped onto it, see MadeDef), what that held came
+   * out: `spilled` lists each item and where it landed, `lost` counts
+   * those that found no room.
    */
   | {
       readonly kind: "assembled";
@@ -57,6 +60,8 @@ export type GameEvent =
       readonly found: boolean;
       readonly newEra: boolean;
       readonly spawners: readonly At[];
+      readonly spilled: readonly { readonly item: number; readonly to: At }[];
+      readonly lost: number;
     }
   /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
   | { readonly kind: "refused"; readonly at: At | null; readonly reason: Reason }
@@ -117,7 +122,9 @@ export type Reason =
   /** A machine must stand on a foundation of era `era` or later. */
   | { readonly why: "foundation"; readonly era: number }
   /** A machine that needs the foundation stands on it. */
-  | { readonly why: "standing" };
+  | { readonly why: "standing" }
+  /** What the player tried makes a structure of an era not open yet. */
+  | { readonly why: "later"; readonly era: number };
 
 const NONE: GameEvent = { kind: "none" };
 
@@ -132,7 +139,7 @@ function unpaid(w: World, cost: Cost, at: At | null = null): GameEvent | null {
 }
 
 /** What dragging `from` onto `to` would do, without doing it. */
-export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store";
+export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store" | "upgrade";
 
 /**
  * What dragging whatever is on `from` onto `to` would do: an item moves,
@@ -156,6 +163,9 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   const a = w.itemAt(from.x, from.y);
   if (a < 0) return "none";
   if (w.free(to.x, to.y)) return "move";
+  // An item that makes a new structure out of the one it is dropped on does that before anything else.
+  const u = upgradeOf(w, to, a);
+  if (u) return builds(w, u, to) ? "upgrade" : "none";
   const target = w.machineAt(to.x, to.y);
   if (target >= 0) return room(w, target, a) >= 0 ? "feed" : "none";
   const box = w.containerAt(to.x, to.y);
@@ -168,25 +178,46 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   return "swap";
 }
 
+/** The structure kind on a tile, or null. */
+function kindAt(w: World, at: At): StructureRef | null {
+  const s = w.structure(at.x, at.y);
+  return s ? { type: s.type, kind: s.thing.kind } : null;
+}
+
+/** What dropping an item onto the structure on `at` would make in its place now (see MadeDef), or null. */
+function upgradeOf(w: World, at: At, item: number): UpgradeInfo | null {
+  const on = kindAt(w, at);
+  const u = on ? w.cat.upgrade(on, item) : null;
+  return u && buildOpen(w, u) ? u : null;
+}
+
 /** Whether a structure made by merging may be made now: its era has opened, or it is the goal of the era open now. */
-export function buildOpen(w: World, b: BuildInfo): boolean {
+export function buildOpen(w: World, b: BuildInfo | UpgradeInfo): boolean {
   if (b.era <= w.era) return true;
   const g = w.cat.goalBuild[w.era];
   return !!g && g.type === b.out.type && g.kind === b.out.kind;
 }
 
 /** Whether a structure made by merging may stand on the tile it is merged on: a machine needs its foundation there. */
-function builds(w: World, b: BuildInfo, at: At): boolean {
+function builds(w: World, b: BuildInfo | UpgradeInfo, at: At): boolean {
   return b.out.type !== "machine" || grounded(w, b.out.kind, at.x, at.y);
 }
 
-/** The open structure that the items on `from` and `to` would make but can't for want of a foundation on `to`, or null. */
-function itemBuild(w: World, from: At, to: At): BuildInfo | null {
+/** The open structure that the item on `from` would make with what is on `to` but can't for want of a foundation on `to`, or null. */
+function itemBuild(w: World, from: At, to: At): BuildInfo | UpgradeInfo | null {
   const a = w.itemAt(from.x, from.y);
+  if (a < 0) return null;
   const b = w.itemAt(to.x, to.y);
-  if (a < 0 || b < 0) return null;
-  const made = w.cat.build(a, b);
+  const made = b >= 0 ? w.cat.build(a, b) : upgradeOf(w, to, a);
   return made && buildOpen(w, made) && !builds(w, made, to) ? made : null;
+}
+
+/** What the item on `from` dropped onto the structure on `to` would make, when that belongs to an era not open yet and the drop does nothing else; or null. */
+function laterUpgrade(w: World, from: At, to: At): UpgradeInfo | null {
+  const a = w.itemAt(from.x, from.y);
+  const on = a >= 0 ? kindAt(w, to) : null;
+  const u = on ? w.cat.upgrade(on, a) : null;
+  return u && !buildOpen(w, u) ? u : null;
 }
 
 /**
@@ -199,19 +230,103 @@ function assemble(w: World, from: At, to: At, b: BuildInfo): GameEvent {
   w.setItem(to.x, to.y, -1);
   const { type, kind } = b.out;
   const index = type === "spawner" ? w.addSpawner(kind, to.x, to.y, w.maxStock[kind]!, 0) : type === "machine" ? w.addMachine(kind, to.x, to.y) : w.addContainer(kind, to.x, to.y);
-  const key = structureKey(w.cat, b.out);
+  return made(w, from, to, b.out, index, NO_SPILLS, 0);
+}
+
+const NO_SPILLS: readonly { readonly item: number; readonly to: At }[] = [];
+
+/** A structure was made on `to`: it is remembered, and making the goal of the era open now opens the next one. */
+function made(w: World, from: At, to: At, ref: StructureRef, index: number, spilled: readonly { readonly item: number; readonly to: At }[], lost: number): GameEvent {
+  const key = structureKey(w.cat, ref);
   const found = !w.built.has(key);
   w.built.add(key);
   let newEra = false;
   let spawners: At[] = [];
   const goal = w.cat.goalBuild[w.era];
-  if (goal && goal.type === type && goal.kind === kind && w.era < w.cat.eras.length - 1) {
+  if (goal && goal.type === ref.type && goal.kind === ref.kind && w.era < w.cat.eras.length - 1) {
     w.era++;
     newEra = true;
-    // The structure stands on the merge tile: the next era's first spawner, if any, goes beside it.
+    // The structure stands on its tile: the next era's first spawner, if any, goes beside it.
     spawners = openEra(w, nearestFree(w, to), false);
   }
-  return { kind: "assembled", from, to, type, index, key, found, newEra, spawners };
+  return { kind: "assembled", from, to, type: ref.type, index, key, found, newEra, spawners, spilled, lost };
+}
+
+/** The items a machine holds: its inputs, a run in progress's inputs (its energy stays spent), a finished run's output, a cart's or belt's load. */
+function heldBy(w: World, index: number): number[] {
+  const m = w.machines[index]!;
+  const held: number[] = [];
+  m.inputs.forEach((id, i) => {
+    for (let n = 0; n < m.buffer[i]!; n++) held.push(id);
+  });
+  const k = w.cat.machines[m.kind]!;
+  if (k.cart === 0 && !k.belt && m.output >= 0) {
+    if (m.progress >= w.workTicks[m.kind]!) held.push(...(m.extra ? [m.output, m.output] : [m.output]));
+    else if (m.progress >= 0) m.inputs.forEach((id, i) => {
+      for (let n = 0; n < m.counts[i]!; n++) held.push(id);
+    });
+  }
+  if (m.load >= 0) held.push(m.load);
+  return held;
+}
+
+/** Puts items out around a structure's footprint, as everything that comes out lands (see outlet); returns where each went and how many found no room. */
+function spill(w: World, corner: At, size: number, items: readonly number[]): { spilled: { item: number; to: At }[]; lost: number } {
+  const spilled: { item: number; to: At }[] = [];
+  for (const item of items) {
+    const t = outlet(w, corner, size);
+    if (!t) break;
+    w.setItem(t.x, t.y, item);
+    spilled.push({ item, to: t });
+  }
+  return { spilled, lost: items.length - spilled.length };
+}
+
+/**
+ * The item on `from` is dropped onto the structure on `to` and makes a new
+ * one in its place (see upgradeOf). The new one comes like one made by
+ * merging, but keeps what it can of the old: a spawner's stock is full
+ * anyway, an energy store's energy carries over to a new one, a
+ * container's contents to a new container (up to what it holds), and it
+ * stays locked if it was. Everything else it held comes out.
+ */
+function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
+  const s = w.structure(to.x, to.y)!;
+  const at = { x: s.x, y: s.y };
+  w.setItem(from.x, from.y, -1);
+  const held: number[] = [];
+  let energy = 0;
+  let box: { item: number; count: number } | null = null;
+  if (s.type === "machine") {
+    held.push(...heldBy(w, s.index));
+    energy = s.thing.energy;
+  } else if (s.type === "container" && s.thing.item >= 0) box = { item: s.thing.item, count: s.thing.count };
+  const locked = s.thing.locked;
+  w.removeStructure(s);
+  const { type, kind } = u.out;
+  let index: number;
+  if (type === "spawner") {
+    index = w.addSpawner(kind, at.x, at.y, w.maxStock[kind]!, 0);
+    w.spawners[index]!.locked = locked;
+  } else if (type === "machine") {
+    index = w.addMachine(kind, at.x, at.y);
+    const m = w.machines[index]!;
+    if (w.cat.machines[kind]!.store > 0) m.energy = energy;
+    m.locked = locked;
+  } else {
+    index = w.addContainer(kind, at.x, at.y);
+    const c = w.containers[index]!;
+    c.locked = locked;
+    if (box) {
+      const keep = Math.min(box.count, w.capacity(index));
+      c.item = box.item;
+      c.count = keep;
+      for (let n = keep; n < box.count; n++) held.push(box.item);
+    }
+  }
+  if (box && type !== "container") for (let n = 0; n < box.count; n++) held.push(box.item);
+  const out = spill(w, at, 1, held);
+  return made(w, from, at, u.out, index, out.spilled, out.lost);
 }
 
 /**
@@ -235,14 +350,18 @@ export function knownPartners(w: World, item: number): Uint8Array {
   return out;
 }
 
-/** Every structure `item` could be dropped into now (see dropKind): machines with room for it, and containers that would store it. Belts take anything, so they aren't listed. */
+/** Every structure `item` could be dropped onto now (see dropKind): those it makes a new structure of, machines with room for it, and containers that would store it. Belts take anything, so they aren't listed. */
 export function takers(w: World, item: number): Structure[] {
   const out: Structure[] = [];
+  w.spawners.forEach((s) => {
+    if (upgradeOf(w, s, item)) out.push(w.structure(s.x, s.y)!);
+  });
   w.machines.forEach((m, i) => {
+    if (upgradeOf(w, m, item)) return void out.push(w.structure(m.x, m.y)!);
     if (!w.cat.machines[m.kind]!.belt && room(w, i, item) >= 0) out.push(w.structure(m.x, m.y)!);
   });
   w.containers.forEach((c, i) => {
-    if (accepts(w, i, item)) out.push(w.structure(c.x, c.y)!);
+    if (upgradeOf(w, c, item) || accepts(w, i, item)) out.push(w.structure(c.x, c.y)!);
   });
   return out;
 }
@@ -384,9 +503,11 @@ function unstore(w: World, index: number): number {
 export function drag(w: World, from: At, to: At): GameEvent {
   const kind = dropKind(w, from, to);
   if (kind === "none") {
-    // A machine that would be made or fit but for its foundation says so.
-    const made = from.x === to.x && from.y === to.y ? null : itemBuild(w, from, to);
-    if (made) return refused(to, { why: "foundation", era: w.cat.machines[made.out.kind]!.ground });
+    // A machine that would be made or fit but for its foundation says so, and a structure of a later era.
+    const would = from.x === to.x && from.y === to.y ? null : itemBuild(w, from, to);
+    if (would) return refused(to, { why: "foundation", era: w.cat.machines[would.out.kind]!.ground });
+    const later = from.x === to.x && from.y === to.y ? null : laterUpgrade(w, from, to);
+    if (later) return refused(to, { why: "later", era: later.era });
     const s = from.x === to.x && from.y === to.y ? null : w.structure(from.x, from.y);
     if (!s || s.thing.locked || !w.owned(to.x, to.y)) return NONE;
     const o = dropOrigin(s, from, to);
@@ -409,6 +530,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
     return kind === "swap" ? { kind: "swap", from, to, items: pushed } : { kind: "move", from, to };
   }
   const a = w.itemAt(from.x, from.y);
+  if (kind === "upgrade") return upgrade(w, from, to, upgradeOf(w, to, a)!);
   if (kind === "feed") {
     const target = w.machineAt(to.x, to.y);
     put(w, target, room(w, target, a), a);
@@ -436,9 +558,10 @@ export function drag(w: World, from: At, to: At): GameEvent {
   const result = w.cat.merge(a, b);
   if (!result) return assemble(w, from, to, w.cat.build(a, b)!);
   w.setItem(from.x, from.y, -1);
-  // A merge of two different items is a recipe, recorded for the journal.
+  // A merge that isn't a level up (two different items, or two top items making something) is a recipe, recorded for the journal.
+  const recipe = !(a === b && result.item === a + 1 && w.cat.level[a]! >= 0);
   let found = false;
-  if (a !== b) {
+  if (recipe) {
     const rk = recipeKey(w.cat.key[a]!, w.cat.key[b]!);
     if (!w.recipes.has(rk)) {
       w.recipes.add(rk);
@@ -455,7 +578,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
     newEra = true;
     spawners = openEra(w, to);
   }
-  return { kind: "merge", from, to, item: result.item, recipe: a !== b, newEra, found, newItem, spawners };
+  return { kind: "merge", from, to, item: result.item, recipe, newEra, found, newItem, spawners };
 }
 
 /**
@@ -1226,26 +1349,12 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   if (a >= 0 && !canMergeOnBench(w, a, b)) return NONE;
   const keep = a < 0 ? m.a < 0 : (m.a === a && m.b === b) || (m.a === b && m.b === a);
   if (keep) return { kind: "bench", machine: index, output: m.output, items: NO_IDS, to: NO_TILES, lost: 0 };
-  const held: number[] = [];
-  m.inputs.forEach((id, i) => {
-    for (let n = 0; n < m.buffer[i]!; n++) held.push(id);
-  });
-  if (m.progress >= w.workTicks[m.kind]!) held.push(...(m.extra ? [m.output, m.output] : [m.output]));
-  else if (m.progress >= 0) m.inputs.forEach((id, i) => {
-    for (let n = 0; n < m.counts[i]!; n++) held.push(id);
-  });
+  const held = heldBy(w, index);
   w.setMerge(index, a, b);
-  const size = w.cat.machines[m.kind]!.size;
-  const items: number[] = [];
-  const to: At[] = [];
-  for (const item of held) {
-    const t = outlet(w, m, size);
-    if (!t) break;
-    w.setItem(t.x, t.y, item);
-    items.push(item);
-    to.push(t);
-  }
-  return { kind: "bench", machine: index, output: m.output, items, to, lost: held.length - items.length };
+  const out = spill(w, m, w.cat.machines[m.kind]!.size, held);
+  const items = out.spilled.map((p) => p.item);
+  const to = out.spilled.map((p) => p.to);
+  return { kind: "bench", machine: index, output: m.output, items, to, lost: out.lost };
 }
 
 const NO_IDS: readonly number[] = [];
