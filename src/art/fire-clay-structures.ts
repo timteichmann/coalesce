@@ -10,7 +10,7 @@
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
 import { tall } from "./mask.ts";
-import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, WATER, WOOD } from "./materials.ts";
+import { CLAY, FIBRE, GRAIN, HIDE, POTTERY, STONE, STRAW, TIN_ORE, WATER, WOOD } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
 
 export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
@@ -129,21 +129,20 @@ export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     %%%%%%%%%%%%%%%%
     `,
   ),
-  greenhill: tall(
-    [STONE, MALACHITE],
+  // A river over dark tin pebbles.
+  tinriver: tall(
+    [WATER, TIN_ORE],
     `
-    .......^^.......
-    .....^^^^^^.....
-    ....^^!!^^^^....
-    ...^^^^^!!^^^...
-    ..^^!!^^^^^^^^..
-    ..%%%%%%&&&%%%..
-    .%%%&&%%%%%%&&%.
-    .%%%%%%%%&&%%%%.
-    %%&&%%%%%%%%%%%%
-    %%%%%%&&%%%%&&%%
+    !!...........!!.
+    &&..........&&&.
+    ^^^^^^^^^^^^^^^^
+    ^^!!^^^^^^!^^^^^
+    ^^^^^^!!^^^^^!!^
+    ^!^^^^^^^^!^^^^^
+    ^^^^!^^^^^^^^!^^
+    !!^^^^^^!!^^^^^!
     %%%%%%%%%%%%%%%%
-    .%%%%%%%%%%%%%%.
+    .&&&&&&&&&&&&&&.
     `,
   ),
 };

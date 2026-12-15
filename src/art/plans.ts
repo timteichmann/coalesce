@@ -211,59 +211,15 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "aaaaaaaaaa",
     "..........",
   ]),
-  // A hill with green ore in it.
-  "plan:greenhill": tablet([
+  // Tin pebbles in a stream.
+  "plan:tinriver": tablet([
+    "..........",
+    "aaaaaaaaaa",
+    "..a....a..",
+    ".aa..a.aa.",
     "....aa....",
-    "...a..a...",
-    "..a....a..",
-    ".a..FF..a.",
-    ".a.FFFF.a.",
-    "a........a",
     "aaaaaaaaaa",
     "..........",
-  ]),
-  // A tent beside a fire.
-  "plan:camp": tablet([
-    "...a......",
-    "..aaa.....",
-    ".aa.aa..a.",
-    "aa...aa.aa",
-    "a.....aaaa",
-    "a.....a.a.",
-    "aaaaaaaaaa",
-    "..........",
-  ]),
-  // A domed furnace with its mouth.
-  "plan:furnace": tablet([
-    "...aaaa...",
-    "..a....a..",
-    ".a......a.",
-    ".a..aa..a.",
-    "a..a..a..a",
-    "a..a..a..a",
-    "aaaaaaaaaa",
-    "..........",
-  ]),
-  // A mine shaft with a pick, copper below.
-  "plan:coppermine": board([
-    "....aa....",
-    "...a..a...",
-    "..a....a..",
-    ".a..aa..a.",
-    ".a..aa..a.",
-    "aaaaaaaaaa",
-    "..k..k..k.",
-    "..........",
-  ]),
-  // A shaft with tin ingots (H shapes) beside it.
-  "plan:tinmine": board([
-    "a.a....a.a",
-    "aaa....aaa",
-    "a.a....a.a",
-    "...aaaa...",
-    "...a..a...",
-    "...a..a...",
-    "aaaaaaaaaa",
     "..........",
   ]),
   // Three oaks in a row.

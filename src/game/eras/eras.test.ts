@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { newState } from "../../core/state.ts";
 import { LEVELS } from "../content.ts";
+import { relevance } from "../relevance.ts";
 import { setBench, step } from "../rules.ts";
 import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
@@ -18,13 +19,6 @@ describe("eras", () => {
     // Spawner and machine plans, goal machines' items and blueprints come after the chains'.
     const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length + (e.blueprints ?? []).length + (e.machines ?? []).reduce((k, m) => k + (m.plan ? 1 : 0) + (m.goal ? 1 : 0), 0), 0);
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
-  });
-
-  it("put a machine plan in the era whose recipe makes it", () => {
-    // The Furnace plan is Fire & Clay's goal, though the Furnace is the Bronze Age's.
-    const plan = cat.itemId("plan:furnace")!;
-    expect(cat.era[plan]).toBe(cat.eras.findIndex((e) => e.id === "fire"));
-    expect(cat.machines[cat.machinePlan[plan]!]!.era).toBe(cat.eras.findIndex((e) => e.id === "bronze"));
   });
 
   it("make every machine but an energy store or a belt need energy", () => {
@@ -42,22 +36,10 @@ describe("eras", () => {
   });
 
   it("use every chain of a line in a later era (but the last era's, for now)", () => {
-    // Where each chain's items are used, by the era of the use.
-    const later = cat.chains.map(() => false);
-    const use = (item: number, era: number) => {
-      const c = cat.chain[item]!;
-      if (c >= 0 && era > cat.chains[c]!.era) later[c] = true;
-    };
-    for (const r of cat.recipes) for (const i of [r.a, r.b]) use(i, r.era);
-    for (const m of cat.machines) for (const i of [...m.inputs, ...m.items.map((c) => c.item)]) use(i, m.era);
-    for (const k of cat.containers) for (const c of [...k.items, ...k.upgradeItems.flat()]) use(c.item, k.era);
-    cat.foundation.forEach((f, e) => f >= 0 && use(f, e));
-    cat.chains.forEach((c, i) => {
-      // Fuel burns in every later era; an era's goal turns into the next one's spawner.
-      if (cat.fuel[c.first]! > 0 || cat.chain[cat.goal[c.era]!] === i) later[i] = true;
-    });
+    // Fuel burns in every later era; everything else needs a later era's use (see relevance).
+    const rel = relevance(cat);
     const last = cat.eras.length - 1;
-    const dead = cat.chains.flatMap((c, i) => (c.line && c.era < last && !later[i] ? [cat.key[c.first]!] : []));
+    const dead = cat.chains.flatMap((c, i) => (c.line && c.era < last && cat.fuel[c.first]! <= 0 && !rel[i]!.some((e) => e > c.era) ? [cat.key[c.first]!] : []));
     expect(dead).toEqual([]);
   });
 

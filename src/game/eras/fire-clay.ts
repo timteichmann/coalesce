@@ -1,15 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 2, Fire & Clay: energy, before any machine. The First Flame becomes
-// the Hearth; clay, water, grain and fire lead to pottery, bread and the
-// First Copper. A camp (its plan from fire and clay) takes in food from
-// next to it, and while it has energy every spawner touching it refills
-// twice as fast: the player learns that energy comes from a fed camp and
-// reaches only what touches it. The goal is the plan of the first
-// machine, the Furnace, which opens the Bronze Age. Malachite from the
-// Green hill stays the Furnace's copper ore there. Currency: tokens.
-// Chains that start from recipes are worth half as much again.
+// Era 2, Fire & Clay: energy, before any machine. Two First Flames make
+// the Hearth, so fire is easy now. The Riverbank gives clay, water and
+// tin; malachite is washed from cobbles by hand, and malachite with tin
+// sand makes bronze, merged up by hand to the great bell, the goal. A camp
+// (a log on a campfire) takes in food from next to it, and while it has
+// energy every spawner touching it refills twice as fast: the player
+// learns that energy comes from a fed camp and reaches only what touches
+// it. Grain is the better food: building up to the Field raises the
+// energy a camp gets. Two top clays make another Riverbank, two top grains
+// another Wild grass; plans from the top pairs of flint, fibre, water and
+// tin turn them into the Clay pit, the Well, the Field and the Tin river.
+// Two great urns make a Storage jar. Currency: tokens. Chains that start
+// from recipes are worth half as much again.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -39,8 +43,10 @@ export const FIRE_CLAY: EraDef = {
       perk: { kind: "fuel", text: msg("Fuel gives more energy") },
     },
     {
+      // Grain to bread: the food of camps, better than berries.
       id: "grain",
-      names: [msg("seed"), msg("ear"), msg("sheaf"), msg("stook"), msg("grain sack"), msg("grain bin"), msg("golden sheaf")],
+      line: "food",
+      names: [msg("seed"), msg("ear"), msg("sheaf"), msg("grain sack"), msg("bread basket"), msg("bread board"), msg("feast bread")],
       perk: { kind: "refill", spawners: ["wildgrass", "field"], text: msg("Wild grass and Field refill faster") },
     },
     {
@@ -51,34 +57,43 @@ export const FIRE_CLAY: EraDef = {
       perk: { kind: "capacity", text: msg("Containers hold more") },
     },
     {
-      id: "bread",
-      line: "food",
-      value: 1.5,
-      names: [msg("flour"), msg("dough"), msg("flatbread"), msg("loaf"), msg("bread basket"), msg("bread board"), msg("feast bread")],
-      perk: { kind: "store", text: msg("Camps hold more energy") },
+      id: "tin",
+      names: [msg("tin sand"), msg("tin pebble"), msg("cassiterite"), msg("tin lump"), msg("tin bar"), msg("tin ingots"), msg("tin trove")],
+      perk: { kind: "refill", spawners: ["tinriver"], text: msg("Tin river refills faster") },
     },
     {
+      // Copper, from malachite washed out of cobbles.
       id: "ore",
       value: 1.5,
       names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
-      perk: { kind: "refill", spawners: ["greenhill", "coppermine", "claypit"], text: msg("Green hill, Copper mine and Clay pit refill faster") },
+      perk: { kind: "store", text: msg("Camps hold more energy") },
+    },
+    {
+      id: "bronze",
+      line: "metal",
+      value: 1.5,
+      names: [msg("bronze drop"), msg("bronze bead"), msg("bronze bar"), msg("bronze ingot"), msg("bronze sheet"), msg("bronze bell"), msg("great bell")],
+      perk: { kind: "speed", machines: ["furnace"], text: msg("Furnace works faster") },
     },
   ],
   recipes: [
     { a: "clay:1", b: "water:0", out: "pottery:0" },
-    { a: "grain:1", b: "stone:1", out: "bread:0" },
-    { a: "bread:0", b: "water:1", out: "bread:1" },
-    { a: "bread:1", b: "ash:1", out: "bread:2" },
+    // Malachite, washed out of cobbles; with tin sand it makes bronze.
+    { a: "stone:2", b: "water:0", out: "ore:0" },
+    { a: "ore:0", b: "tin:0", out: "bronze:0" },
     { a: "ore:2", b: "ash:2", out: "ore:4" },
     { a: "ore:4", b: "pottery:3", out: "ore:5" },
-    // A camp: embers banked in a clay ring.
-    { a: "fire:3", b: "clay:2", out: "machine:camp" },
-    // The goal: copper and a crucible make the plan of the first machine.
-    { a: "ore:6", b: "pottery:5", out: "machine:furnace" },
-    { a: "clay:6", b: "fire:2", out: "spawner:claypit" },
-    { a: "water:6", b: "pottery:1", out: "spawner:well" },
-    { a: "grain:6", b: "wood:3", out: "spawner:field" },
-    { a: "stone:4", b: "ash:2", out: "spawner:greenhill" },
+    // Plans from top pairs, dropped onto a Riverbank or Wild grass.
+    { a: "flint:6", b: "flint:6", out: "plan:claypit" },
+    { a: "fibre:6", b: "fibre:6", out: "plan:well" },
+    { a: "water:6", b: "water:6", out: "plan:field" },
+    { a: "tin:6", b: "tin:6", out: "plan:tinriver" },
+  ],
+  blueprints: [
+    { id: "claypit", name: msg("Clay pit plan") },
+    { id: "well", name: msg("Well plan") },
+    { id: "field", name: msg("Field plan") },
+    { id: "tinriver", name: msg("Tin river plan") },
   ],
   spawners: [
     {
@@ -90,37 +105,70 @@ export const FIRE_CLAY: EraDef = {
       // Two First Flames, the Stone Age's goal.
       made: { a: "fire:6", b: "fire:6" },
     },
-    { id: "riverbank", name: msg("Riverbank"), spawns: [{ item: "clay:0", weight: 60 }, { item: "water:0", weight: 40 }], stock: 8, refill: 3 },
-    { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3 },
-    { id: "claypit", name: msg("Clay pit"), plan: msg("Clay pit plan"), spawns: [{ item: "clay:0", weight: 60 }, { item: "clay:1", weight: 40 }], stock: 10, refill: 2, price: 86 },
-    { id: "well", name: msg("Well"), plan: msg("Well plan"), spawns: [{ item: "water:0", weight: 60 }, { item: "water:1", weight: 40 }], stock: 10, refill: 2, price: 11 },
-    { id: "field", name: msg("Field"), plan: msg("Field plan"), spawns: [{ item: "grain:0", weight: 60 }, { item: "grain:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
-    { id: "greenhill", name: msg("Green hill"), plan: msg("Green hill plan"), spawns: [{ item: "ore:0", weight: 1 }], stock: 8, refill: 4 },
+    {
+      id: "riverbank",
+      name: msg("Riverbank"),
+      spawns: [{ item: "clay:0", weight: 34 }, { item: "water:0", weight: 33 }, { item: "tin:0", weight: 33 }],
+      stock: 8,
+      refill: 3,
+      made: { a: "clay:6", b: "clay:6" },
+    },
+    { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3, made: { a: "grain:6", b: "grain:6" } },
+    {
+      id: "claypit",
+      name: msg("Clay pit"),
+      spawns: [{ item: "clay:0", weight: 60 }, { item: "clay:1", weight: 40 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:riverbank", b: "plan:claypit" },
+    },
+    {
+      id: "well",
+      name: msg("Well"),
+      spawns: [{ item: "water:0", weight: 60 }, { item: "water:1", weight: 40 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:riverbank", b: "plan:well" },
+    },
+    {
+      id: "tinriver",
+      name: msg("Tin river"),
+      spawns: [{ item: "tin:0", weight: 60 }, { item: "tin:1", weight: 40 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:riverbank", b: "plan:tinriver" },
+    },
+    {
+      id: "field",
+      name: msg("Field"),
+      spawns: [{ item: "grain:0", weight: 60 }, { item: "grain:1", weight: 40 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:wildgrass", b: "plan:field" },
+    },
   ],
   machines: [
     // The camp, the energy store of this era: it takes in food (fuel) from next to it,
     // and while it has energy every spawner touching it refills twice as fast, one
-    // energy per item, but for one dropping food. A minute's worth for two machines.
-    // The plan pays for the first; more cost tokens. [proposal: numbers]
-    { id: "camp", name: msg("Camp"), plan: msg("Camp plan"), inputs: [], store: { capacity: 60, boost: 1 }, price: 15 },
+    // energy per item, but for one dropping food. A log laid on a campfire.
+    { id: "camp", name: msg("Camp"), inputs: [], store: { capacity: 60, boost: 1 }, price: 0, made: { a: "wood:4", b: "fire:4" } },
   ],
   // Fuel: food for camps, energy of level 0, doubling per level. [proposal: numbers]
   fuel: [
     { chain: "berries", energy: 4 },
-    { chain: "bread", energy: 8 },
+    { chain: "grain", energy: 6 },
   ],
   containers: [
     {
       id: "jar",
       name: msg("Storage jar"),
-      price: 20,
+      price: 0,
       capacity: 8,
-      upgrades: 3,
-      upgradePrice: 30,
-      items: [{ item: "pottery:3", count: 1 }],
-      upgradeItems: [[{ item: "pottery:4", count: 1 }], [{ item: "pottery:5", count: 1 }], [{ item: "pottery:6", count: 1 }]],
+      upgrades: 0,
+      upgradePrice: 0,
+      made: { a: "pottery:6", b: "pottery:6" },
     },
   ],
   start: ["riverbank", "wildgrass"],
-  goal: "plan:furnace",
+  goal: "bronze:6",
 };

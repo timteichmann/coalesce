@@ -89,7 +89,8 @@ describe("simulate", () => {
 
   it("plays on into the next era up to the one asked for", () => {
     const game = gameCatalog();
-    const r = simulate(game, { pace: DEFAULT_PACE, seed: 1, maxSeconds: 4 * 3600, untilEra: 1, machines: "off" });
+    // Without improved spawners, which don't pay off within an era yet.
+    const r = simulate(game, { pace: DEFAULT_PACE, seed: 1, maxSeconds: 4 * 3600, untilEra: 1, machines: "off", spawnersPerKind: 0 });
     expect(r.eraGoals[0]).not.toBeNull();
     expect(r.goalAt).toBe(r.eraGoals[1]);
     expect(r.goalAt!).toBeGreaterThan(r.eraGoals[0]!);

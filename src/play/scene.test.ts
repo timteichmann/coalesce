@@ -57,11 +57,14 @@ describe("the build drawer", () => {
     return (scene as unknown as { drawer: Drawer }).drawer;
   }
 
-  it("buys a jar with its Buy button, puts it on free land and selects it", () => {
+  it("buys a storehouse with its Buy button, puts it on free land and selects it", () => {
     const { scene, world, f, draw, at } = setup();
+    // The jar is made by merging; the Bronze Age's storehouse is still bought.
+    world.era = 2;
+    world.currencies[2] = 500;
     const drawer = openDrawer(scene, f, draw, at);
     expect(drawer.open).toBe(true);
-    // The jar is under Storage: its Buy button is the last button drawn there.
+    // The storehouse is under Storage: its Buy button is the last button drawn there.
     drawer.section = "container";
     draw();
     const b = drawer.hits[drawer.hits.length - 1]!;
@@ -70,7 +73,8 @@ describe("the build drawer", () => {
     scene.pointerUp(p);
     expect(world.containers).toHaveLength(1);
     const jar = world.containers[0]!;
-    expect(world.currencies[1]).toBe(500 - world.cat.containers[0]!.price);
+    expect(world.cat.containers[jar.kind]!.key).toBe("storehouse");
+    expect(world.currencies[2]).toBe(500 - world.cat.containers[jar.kind]!.price);
     expect(drawer.open).toBe(false);
     expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: jar.x, y: jar.y });
   });
@@ -787,8 +791,8 @@ describe("every structure's panel", () => {
 
   type Button = { x: number; y: number; w: number; h: number };
 
-  it("sells it with its lowest button, a machine and a jar alike", () => {
-    for (const place of [(w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), (w: World) => w.addContainer(0, 30, 28)]) {
+  it("sells it with its lowest button, a machine and a storehouse alike", () => {
+    for (const place of [(w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), (w: World) => w.addContainer(w.cat.containerId("storehouse")!, 30, 28)]) {
       let now = 0;
       const s = setup(() => now);
       place(s.world);

@@ -329,7 +329,7 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
 
-  // ---- Grain: golden seeds, ears and sheaves, stored and crowned. ----
+  // ---- Grain: golden seeds, ears and sheaves, then bread. ----
   "grain:0": art(
     [GRAIN],
     `
@@ -378,27 +378,8 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     .xyxyxyx.
     `,
   ),
-  // A stook: sheaves leant together to dry.
-  "grain:3": art(
-    [GRAIN],
-    `
-    ....^..^....
-    ...^%^^%^...
-    ..^%^%%^%^..
-    ...^%^^%^...
-    ...^^%%^^...
-    ...yyxxyy...
-    ..yyxkkxyy..
-    ..yx.yy.xy..
-    .yx.yxxy.xy.
-    .yx.yxxy.xy.
-    yx..yxxy..xy
-    yx..yxxy..xy
-    xx..xxxx..xx
-    `,
-  ),
   // A linen sack of grain, tied, an ear tucked in, grains spilled.
-  "grain:4": art(
+  "grain:3": art(
     [GRAIN, WOOL],
     `
     .......^....
@@ -414,47 +395,6 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     .&&&&&&&&&&&
     ..&&&&&&&&&.
     ^.^..^^.^..^
-    `,
-  ),
-  // A clay bin full to the brim, with lugs.
-  "grain:5": art(
-    [GRAIN, CLAY],
-    `
-    ...!!!!!!!!...
-    .!!!^^^^^^!!!.
-    !!^^^^^^^^^^!!
-    !!^^^^^^^^^^!!
-    .!!!^^^^^^!!!.
-    &&&!!!!!!!!&&&
-    &&&&&&&&&&&&&&
-    &a&&&&&&&&&&a&
-    &&&&&&&&&&&&&&
-    &&&aaaaaaaa&&&
-    &&&&&&&&&&&&&&
-    .&&&&&&&&&&&&.
-    ..&&&&&&&&&&..
-    `,
-  ),
-  // The golden sheaf: a great shining sheaf bound in red.
-  "grain:6": art(
-    [GRAIN],
-    `
-    ..^...^..^...^..
-    .^%^.^%^^%^.^%^.
-    ^%^%^%^%%^%^%^%^
-    .^%^%^%^^%^%^%^.
-    ^%^%^%^%%^%^%^%^
-    .^%^%^%^^%^%^%^.
-    ^%^%^%^%%^%^%^%^
-    ...^%^%^^%^%^...
-    .....yyyyyy.....
-    ....rrrrrrrr....
-    ....qsrqqrsq....
-    .....yxyyxy.....
-    ....yxyxyxyxy...
-    ...yxyxyxyxyxy..
-    ..yxyxyxyxyxyxy.
-    .yxxxxxxxxxxxxxy
     `,
   ),
 
@@ -575,57 +515,8 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
 
-  // ---- Bread: pale flour and dough, baked golden brown. ----
-  "bread:0": art(
-    [DOUGH],
-    `
-    ..^^^..
-    .^^^^^.
-    ^^^^^^^
-    ^^^^^^^
-    %%%%%%%
-    `,
-  ),
-  "bread:1": art(
-    [DOUGH],
-    `
-    ..^^^^..
-    .^^^^^^.
-    ^^^^^^^^
-    ^^l^^^^^
-    ^^^^^^^^
-    %%%%%%%%
-    .%%%%%%.
-    `,
-  ),
-  "bread:2": art(
-    [DOUGH],
-    `
-    ..^^^^^^^..
-    .^^k^^^^^^.
-    ^^^^^^k^^^^
-    ^k^^^^^^^^^
-    ^^^^^k^^^^^
-    %%%%%%%%%%%
-    .%%%%%%%%%.
-    `,
-  ),
-  // A loaf with scored top.
-  "bread:3": art(
-    [DOUGH],
-    `
-    ...^^^^^...
-    .^^^^^^^^^.
-    ^^^k^^^k^^^
-    ^^^^k^^^k^^
-    ^^^^^^^^^^^
-    %%%%%%%%%%%
-    %%%%%%%%%%%
-    .%%%%%%%%%.
-    `,
-  ),
   // A basket of loaves.
-  "bread:4": art(
+  "grain:4": art(
     [DOUGH, STRAW],
     `
     ..^^^^...^^^..
@@ -641,7 +532,7 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
   // A wooden board with three loaves, fresh from the oven.
-  "bread:5": art(
+  "grain:5": art(
     [DOUGH, WOOD],
     `
     .^^^^^.^^^^^.^^^
@@ -658,7 +549,7 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
   // Feast bread: a braided ring, glazed and seeded, seen from above.
-  "bread:6": art(
+  "grain:6": art(
     [DOUGH],
     `
     .....^^^^^^.....

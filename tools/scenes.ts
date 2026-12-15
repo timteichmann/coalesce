@@ -105,7 +105,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
   world.era = 1;
   world.currencies[0] = 37;
   world.currencies[1] = 120;
-  for (const k of ["stone:1", "stone:2", "wood:1", "fire:3", "clay:0", "clay:1", "clay:2", "grain:1", "bread:0", "bread:1", "pottery:0", "pottery:1", "plan:camp"]) world.discover(cat.itemId(k)!);
+  for (const k of ["stone:1", "stone:2", "wood:1", "fire:3", "clay:0", "clay:1", "clay:2", "grain:1", "grain:3", "grain:4", "pottery:0", "pottery:1", "tin:0", "ore:0", "plan:well"]) world.discover(cat.itemId(k)!);
   const mid = MAP / 2;
   const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
   // The start spawners sit at (-1, -1) and (0, -1).
@@ -116,7 +116,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
   // A camp under the hearth and the riverbank's corner, half full; another by the wild grass, nearly empty.
   world.machines[machine("camp", 1, 0)]!.energy = 22;
   world.machines[machine("camp", -2, 0)]!.energy = 3;
-  const items = ["clay:1", "water:0", "pottery:2", "bread:1", "ash:1", "grain:1", "berries:1", "ore:0", "fire:2", "plan:camp"];
+  const items = ["clay:1", "water:0", "pottery:2", "grain:4", "ash:1", "tin:0", "berries:1", "ore:0", "fire:2", "plan:well"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
   world.recipes.add("clay:1+water:0");
   // A storage jar, upgraded once, half full of clay.
@@ -143,13 +143,13 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
   }
   // A made spawner paid back in two currencies, or a start spawner, opened by a long press.
   if (open === "spawner") {
-    spawner("greenhill", 3, -1);
+    spawner("well", 3, -1);
     inner.selected = { x: mid + 3, y: mid - 1 };
   }
   if (open === "start") inner.selected = { x: mid + 1, y: mid - 1 };
   if (open === "locked") {
     // A made spawner, a camp and the jar locked in place; the spawner's panel open, its sell button dimmed.
-    spawner("greenhill", 3, -1);
+    spawner("well", 3, -1);
     for (const [x, y] of [[3, -1], [1, 0], [3, 3]] as const) world.structureAt(mid + x, mid + y)!.locked = true;
     inner.selected = { x: mid + 3, y: mid - 1 };
   }
@@ -174,8 +174,8 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
 }
 
 /**
- * The Bronze Age under way: the Furnace between the Green hill and the Tin
- * stream, a workbench merging its bronze, camps powering both, a Mason and
+ * The Bronze Age under way: the Furnace between the Riverbank and the Tin
+ * river, a workbench merging its bronze, camps powering both, a Mason and
  * a storehouse; optionally a panel, the workbench picker, the build drawer
  * or the Furnace's info card open.
  */
@@ -190,8 +190,8 @@ function bronze(open?: "furnace" | "picker" | "mason" | "camp" | "storehouse" | 
     world.recipes.add("bronze:1+wood:2");
     const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
-    spawner("greenhill", 1, -1);
-    spawner("tinstream", 2, 0);
+    spawner("riverbank", 1, -1);
+    spawner("tinriver", 2, 0);
     spawner("oakwood", -2, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
     // The Furnace takes malachite and tin from the spawners touching it; a workbench beside it merges its bronze.

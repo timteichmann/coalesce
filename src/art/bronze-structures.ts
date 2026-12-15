@@ -10,33 +10,13 @@ import {
   CLAY,
   FIRE,
   LEAF,
-  MALACHITE,
   OAK,
   STONE,
-  TIN,
-  TIN_ORE,
-  WATER,
   WOOD,
 } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
 
 export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
-  // A stream over dark tin pebbles.
-  tinstream: tall(
-    [WATER, TIN_ORE],
-    `
-    !!...........!!.
-    &&..........&&&.
-    ^^^^^^^^^^^^^^^^
-    ^^!!^^^^^^!^^^^^
-    ^^^^^^!!^^^^^!!^
-    ^!^^^^^^^^!^^^^^
-    ^^^^!^^^^^^^^!^^
-    !!^^^^^^!!^^^^^!
-    %%%%%%%%%%%%%%%%
-    .&&&&&&&&&&&&&&.
-    `,
-  ),
   // Two young oaks.
   oakwood: tall(
     [LEAF, OAK],
@@ -55,42 +35,6 @@ export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     ...&&......&&...
     ...&&......&&...
     ..&&&&....&&&&..
-    `,
-  ),
-  // A hill with a timbered mine mouth and a green malachite vein, like the Green hill's.
-  coppermine: tall(
-    [STONE, OAK, MALACHITE],
-    `
-    ......^^^^......
-    ....^^^^^^^^....
-    ...^^^??^^^^^...
-    ..^^%%%%??%%%^..
-    .^%%!!!!!!!%%%^.
-    .%%%&&&&&&&%?%%.
-    %%%%&00000&%%@%%
-    %%@%&00000&%%%%%
-    %%%%&00000&%%%%%
-    %%%%&00000&%%%%%
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    `,
-  ),
-  // A hill with a timbered mine mouth and pale tin in the rock.
-  tinmine: tall(
-    [STONE, OAK, TIN],
-    `
-    ......^^^^......
-    ....^^^^^^^^....
-    ...^^??^^^^^^...
-    ..^^%%%%%%??%^..
-    .^%%!!!!!!!%%%^.
-    .%%%&&&&&&&%%%%.
-    %%@@&00000&%%@%%
-    %%%%&00000&%%%%%
-    %%%%&00000&%%%%%
-    %%%%&00000&%%%%%
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
     `,
   ),
   // Three tall oaks.
