@@ -75,8 +75,8 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: a reward for pottery, arms and wheels; Iron isn't reworked yet.
-    expect(none).toEqual(["pottery", "arms", "wheel", "steel", "ironware", "rollers"]);
+    // To do: a reward for arms and wheels; Iron isn't reworked yet.
+    expect(none).toEqual(["arms", "wheel", "steel", "ironware", "rollers"]);
   });
 
   it("give every chain a perk for researching with its top item", () => {

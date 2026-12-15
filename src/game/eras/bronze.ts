@@ -1,17 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 3, Bronze: the first machine. The Bronze furnace grows out of a
+// Era 3, Bronze: the first machines. The Bronze furnace grows out of a
 // camp and makes bronze, which Fire & Clay merged by hand, from malachite
-// and tin sand fed to it, energy from a camp touching it. The Workbench
-// grows out of a camp too; dropping an item of an earlier era's recipe on
-// it makes it a workbench for that item, malachite say. Bronze makes
-// arms, arms make cut stone and wheels, and the First Column, merged up by
-// hand, opens the Iron Age. A beam stack and an oak beam make another Oak
-// wood; a plan from a sacred basin and an oak plank makes it an Oak grove. The Storehouse grows out
-// of a Storage jar. Every structure is 1 × 1. Currency: rings. Chains
-// that start from recipes are worth half as much again. Numbers are
-// proposals, to be tuned with the pacing simulator.
+// and tin sand fed to it, energy from a camp touching it. The Kiln grows
+// out of a camp too and makes pinch pots from clay and water. So does the
+// Workbench; dropping an item of an earlier era's recipe on it makes it a
+// workbench for that item, malachite say. Bronze makes arms, arms make
+// cut stone and wheels, and the First Column, merged up by hand, opens
+// the Iron Age. A beam stack and an oak beam make another Oak wood; a
+// plan from a sacred basin and an oak plank makes it an Oak grove. The
+// Storehouse grows out of a Storage jar. Every structure is 1 × 1.
+// Currency: rings. Chains that start from recipes are worth half as much
+// again. Numbers are proposals, to be tuned with the pacing simulator.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -81,6 +82,18 @@ export const BRONZE: EraDef = {
       energy: 1,
       price: 0,
       made: { a: "machine:camp", b: "oak:4" },
+    },
+    // Pottery's machine: pinch pots from clay and water drops, which Fire & Clay
+    // merged by hand from bowls. A camp with a spoked wheel, the potter's wheel.
+    {
+      id: "kiln",
+      name: msg("Kiln"),
+      inputs: [{ item: "clay:0", count: 1 }, { item: "water:0", count: 1 }],
+      output: "pottery:0",
+      time: 2,
+      energy: 1,
+      price: 0,
+      made: { a: "machine:camp", b: "wheel:1" },
     },
     // A camp with a hammer. Made for one item of an earlier era's recipe by dropping
     // it on it; not for what a machine of its own makes (bronze is the furnace's).

@@ -199,6 +199,7 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "drawer
     furnace.buffer = [1, 1];
     furnace.progress = 20;
     machine("workbench", 0, 0);
+    machine("kiln", 0, -1);
     world.setItem(mid - 1, mid, cat.itemId("ore:0")!);
     drag(world, { x: mid - 1, y: mid }, { x: mid, y: mid });
     world.machines[machine("camp", 1, 1)]!.energy = 31;
