@@ -226,10 +226,11 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "drawer
 }
 
 /**
- * The Iron Age under way: its spawners, a Bloomery and Forge on stone
- * paving with camps between them, belts carrying ore from the Ore pit to
- * the Bloomery, and the Bridge works part way to the First Bridge;
- * optionally a panel, the build drawer, or belt or paving laying.
+ * The Iron Age under way: its spawners, a Bloomery fed by belts from the
+ * Ore pit, a Smithy and a Forge made for setts on stone paving around a
+ * camp, and the Bridge works part way to the First Bridge with a Mason's
+ * lodge beside it; optionally a panel, the build drawer, or belt or paving
+ * laying.
  */
 function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "bridgeworks"): () => Scene {
   return () => {
@@ -238,28 +239,33 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
     world.era = 3;
     world.currencies[2] = 30;
     world.currencies[3] = 340;
-    for (const k of ["steel:3", "ironware:3", "timber:3", "rollers:3", "cutstone:3", "cheese:4", "iron:3", "plan:bridgeworks"]) world.discover(cat.itemId(k)!);
+    for (const k of ["steel:3", "ironware:3", "timber:3", "rollers:3", "cutstone:3", "cheese:4", "iron:3", "arms:2"]) world.discover(cat.itemId(k)!);
     const mid = MAP / 2;
     const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
     spawner("pinewood", -3, -1);
     spawner("cattle", -1, -1);
-    spawner("orepit", -4, 3);
-    spawner("stoneyard", 3, -1);
+    spawner("orepit", -3, 1);
+    spawner("scree", 3, -3);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-    // Stone paving under the Bridge works, the Bloomery and the Forge.
-    for (let y = -4; y <= -2; y++) for (let x = 1; x <= 3; x++) world.ground[(mid + y) * 128 + mid + x] = 4;
-    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * 128 + mid + x] = 4;
+    // Stone paving under the machines.
+    for (let y = 1; y <= 2; y++) for (let x = -1; x <= 2; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    for (let x = 1; x <= 2; x++) world.ground[(mid - 3) * MAP + mid + x] = 4;
     const bloomery = world.machines[machine("bloomery", 0, 1)]!;
-    bloomery.buffer = [3, 1];
+    bloomery.buffer = [1, 1];
     bloomery.progress = 30;
-    world.machines[machine("forge", 2, 2)]!.buffer = [1, 0];
-    // One camp powers the Bloomery and the Forge, another the Bridge works, fed cut stone by the Stone yard below it.
-    world.machines[machine("camp", 2, 1)]!.energy = 22;
-    world.machines[machine("camp", 2, -1)]!.energy = 9;
-    const works = world.machines[machine("bridgeworks", 1, -4)]!;
+    machine("smithy", -1, 2);
+    machine("forge", 1, 2);
+    world.setItem(mid + 2, mid + 2, cat.itemId("cutstone:2")!);
+    drag(world, { x: mid + 2, y: mid + 2 }, { x: mid + 1, y: mid + 2 });
+    // One camp powers the Bloomery, the Smithy and the Forge, two more the Bridge works and the Mason's lodge.
+    world.machines[machine("camp", 0, 2)]!.energy = 22;
+    world.machines[machine("camp", 1, -2)]!.energy = 9;
+    world.machines[machine("camp", 2, -2)]!.energy = 14;
+    const works = world.machines[machine("bridgeworks", 1, -3)]!;
     works.buffer = [1, 1, 0];
     works.streak = 7;
-    // Belts from the ore pit round to the bloomery.
+    machine("mason", 2, -3);
+    // Belts from the ore pit to the bloomery.
     const belt = (x: number, y: number, dir: number, load?: string, progress = 0) => {
       const m = world.machines[machine("belt", x, y)]!;
       m.dir = dir;
@@ -268,18 +274,16 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
         m.progress = progress;
       }
     };
-    belt(-3, 3, 1, "iron:1", 4);
-    belt(-2, 3, 1);
-    belt(-1, 3, 3, "iron:0", 7);
-    belt(-1, 2, 1, "iron:1", 2);
-    world.addContainer(cat.containerId("warehouse")!, -2 + mid - 2, mid - 4);
+    belt(-2, 1, 1, "iron:0", 4);
+    belt(-1, 1, 1, "ash:0", 7);
+    world.addContainer(cat.containerId("warehouse")!, mid - 4, mid - 4);
     const items = ["steel:2", "timber:3", "cheese:3", "ironware:1", "cutstone:2", "rollers:1"];
     items.forEach((k, i) => world.setItem(mid - 2 + (i % 3), mid - 4 + Math.floor(i / 3), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
     const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; laying: string | null };
-    if (open === "belt") inner.selected = { x: mid - 1, y: mid + 2 };
+    if (open === "belt") inner.selected = { x: mid - 1, y: mid + 1 };
     if (open === "warehouse") inner.selected = { x: mid - 4, y: mid - 4 };
-    if (open === "bridgeworks") inner.selected = { x: mid + 1, y: mid - 4 };
+    if (open === "bridgeworks") inner.selected = { x: mid + 1, y: mid - 3 };
     if (open === "drawer") {
       inner.drawer.open = true;
       inner.drawer.section = "machine";

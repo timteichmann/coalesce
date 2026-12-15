@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 4, Iron: heavy machines and chains. The First Column becomes the
-// Stone yard, whose cut stone lays stone paving, one sett per tile; every
-// Iron machine is 2 × 2 or larger and stands on it. The Bloomery (its plan
-// from ore and charcoal) makes steel, which only it can make; the Forge
-// works steel and timber into ironware. The goal is the Bridge works, a
-// 3 × 3 machine that builds the First Bridge from a steady supply of
-// steel, timber and cut stone: it counts its runs in a row, and a long
-// wait for an input starts the count over. New logistics: belts, which
-// carry items tile by tile and need no energy and no foundation.
+// Era 4, Iron: the Forge, grown out of a Bronze furnace, is made for
+// one item by dropping it on it and merges two of the level below into
+// it, so the First Column that Bronze merged by hand comes easy. Steel
+// starts by hand from rust lumps and charcoal; the Bloomery makes it from
+// bog ore and charcoal, both from the Ore pit. The Smithy, the
+// Wheelwright and the Mason's lodge make awls, wheel discs and stone
+// chips, which Bronze merged by hand. The goal is the Bridge works, grown
+// out of a Forge: it builds the First Bridge from a steady supply of
+// steel, timber and cut stone, counting its runs in a row; a long wait
+// for an input starts the count over. Machines stand on stone paving, one
+// sett per tile. New logistics: belts, bought tile by tile, which carry
+// items and need no energy and no foundation. Every structure is 1 × 1.
 // Currency: bars. Chains that start from recipes are worth half as much
 // again. Numbers are proposals, to be tuned with the pacing simulator.
 
@@ -63,67 +66,119 @@ export const IRON: EraDef = {
     },
   ],
   recipes: [
-    // There is no hand recipe for steel: it comes from the Bloomery.
+    // A chain without a spawner of its own starts from level 1 items by hand.
+    { a: "iron:1", b: "ash:1", out: "steel:0" },
     { a: "steel:1", b: "timber:1", out: "ironware:0" },
     { a: "wheel:1", b: "timber:1", out: "rollers:0" },
     { a: "cheese:2", b: "pottery:3", out: "cheese:3" },
-    // Machine plans: the Bloomery from ore and charcoal, the goal from ironware and rollers.
-    { a: "iron:3", b: "ash:3", out: "machine:bloomery" },
-    { a: "ironware:3", b: "rollers:3", out: "machine:bridgeworks" },
-    { a: "timber:6", b: "oak:3", out: "spawner:pineforest" },
-    { a: "iron:6", b: "ironware:1", out: "spawner:ironmine" },
-    { a: "cheese:6", b: "timber:2", out: "spawner:herd" },
+    // Plans: Bronze's top items and an item of this era.
+    { a: "oak:6", b: "timber:3", out: "plan:pineforest" },
+    { a: "arms:6", b: "iron:3", out: "plan:ironmine" },
+    { a: "wheel:6", b: "cheese:3", out: "plan:herd" },
+  ],
+  blueprints: [
+    { id: "pineforest", name: msg("Pine forest plan") },
+    { id: "ironmine", name: msg("Iron mine plan") },
+    { id: "herd", name: msg("Herd plan") },
   ],
   spawners: [
-    { id: "pinewood", name: msg("Pinewood"), spawns: [{ item: "timber:0", weight: 1 }], stock: 8, refill: 3 },
-    { id: "cattle", name: msg("Cattle farm"), spawns: [{ item: "cheese:0", weight: 1 }], stock: 8, refill: 3 },
-    // Ore with charcoal from the pit's fires: the Bloomery takes both straight from it.
-    { id: "orepit", name: msg("Ore pit"), spawns: [{ item: "iron:0", weight: 50 }, { item: "iron:1", weight: 15 }, { item: "ash:1", weight: 35 }], stock: 8, refill: 3 },
-    // From the First Column: cut stone for paving and for the Bridge works.
-    { id: "stoneyard", name: msg("Stone yard"), spawns: [{ item: "cutstone:1", weight: 1 }], stock: 10, refill: 2 },
-    { id: "pineforest", name: msg("Pine forest"), plan: msg("Pine forest plan"), spawns: [{ item: "timber:0", weight: 60 }, { item: "timber:1", weight: 40 }], stock: 10, refill: 2, price: 18 },
-    { id: "ironmine", name: msg("Iron mine"), plan: msg("Iron mine plan"), spawns: [{ item: "iron:1", weight: 60 }, { item: "iron:2", weight: 40 }], stock: 10, refill: 2, price: 11 },
-    { id: "herd", name: msg("Herd"), plan: msg("Herd plan"), spawns: [{ item: "cheese:0", weight: 60 }, { item: "cheese:1", weight: 40 }], stock: 10, refill: 2, price: 12 },
+    { id: "pinewood", name: msg("Pinewood"), spawns: [{ item: "timber:0", weight: 1 }], stock: 8, refill: 3, made: { a: "timber:5", b: "timber:4" } },
+    { id: "cattle", name: msg("Cattle farm"), spawns: [{ item: "cheese:0", weight: 1 }], stock: 8, refill: 3, made: { a: "cheese:5", b: "cheese:4" } },
+    // Bog ore with charcoal from the pit's fires: the Bloomery takes both straight from it.
+    {
+      id: "orepit",
+      name: msg("Ore pit"),
+      spawns: [{ item: "iron:0", weight: 60 }, { item: "ash:0", weight: 40 }],
+      stock: 8,
+      refill: 3,
+      made: { a: "iron:5", b: "iron:4" },
+    },
+    {
+      id: "pineforest",
+      name: msg("Pine forest"),
+      spawns: [{ item: "timber:0", weight: 85 }, { item: "timber:1", weight: 15 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:pinewood", b: "plan:pineforest" },
+    },
+    {
+      id: "ironmine",
+      name: msg("Iron mine"),
+      spawns: [{ item: "iron:0", weight: 85 }, { item: "iron:1", weight: 15 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:orepit", b: "plan:ironmine" },
+    },
+    {
+      id: "herd",
+      name: msg("Herd"),
+      spawns: [{ item: "cheese:0", weight: 85 }, { item: "cheese:1", weight: 15 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:cattle", b: "plan:herd" },
+    },
   ],
   machines: [
-    // Ore and charcoal make iron filings, faster than one Ore pit feeds it.
+    // The era's new mechanic: made for one item by dropping it on it, two of the level
+    // below in, that item out. A Bronze furnace with an iron bar.
+    { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 4, energy: 2, price: 0, made: { a: "machine:furnace", b: "steel:2" } },
+    // Steel's machine: bog ore and charcoal make iron filings. A camp with an ore cake.
     {
       id: "bloomery",
       name: msg("Bloomery"),
-      plan: msg("Bloomery plan"),
-      inputs: [{ item: "iron:1", count: 1 }, { item: "ash:1", count: 1 }],
+      inputs: [{ item: "iron:0", count: 1 }, { item: "ash:0", count: 1 }],
       output: "steel:0",
-      time: 4,
-      energy: 2,
-      price: 150,
-      size: 2,
-      items: [{ item: "bronze:3", count: 1 }],
+      time: 2,
+      energy: 1,
+      price: 0,
+      made: { a: "machine:camp", b: "iron:3" },
     },
+    // Machines for Bronze's chains, which it merged by hand from level 1 items.
+    // Arms: bronze drops and twigs make awls. A camp with an iron rod.
     {
-      id: "forge",
-      name: msg("Forge"),
-      inputs: [{ item: "steel:1", count: 1 }, { item: "timber:2", count: 1 }],
-      output: "ironware:2",
-      time: 6,
-      energy: 4,
-      price: 200,
-      size: 2,
-      items: [{ item: "arms:3", count: 1 }],
+      id: "smithy",
+      name: msg("Smithy"),
+      inputs: [{ item: "bronze:0", count: 1 }, { item: "wood:0", count: 1 }],
+      output: "arms:0",
+      time: 2,
+      energy: 1,
+      price: 0,
+      made: { a: "machine:camp", b: "steel:1" },
     },
-    // The goal: the First Bridge stands after 20 runs in a row, each input from its own line.
+    // Wheels: acorns and awls make wheel discs. A camp with a timber beam.
+    {
+      id: "wheelwright",
+      name: msg("Wheelwright"),
+      inputs: [{ item: "oak:0", count: 1 }, { item: "arms:0", count: 1 }],
+      output: "wheel:0",
+      time: 2,
+      energy: 1,
+      price: 0,
+      made: { a: "machine:camp", b: "timber:4" },
+    },
+    // Cut stone: pebbles and awls make stone chips. A camp with a chisel.
+    {
+      id: "mason",
+      name: msg("Mason's lodge"),
+      inputs: [{ item: "stone:0", count: 1 }, { item: "arms:0", count: 1 }],
+      output: "cutstone:0",
+      time: 2,
+      energy: 1,
+      price: 0,
+      made: { a: "machine:camp", b: "ironware:1" },
+    },
+    // The goal: the First Bridge stands after 20 runs in a row. A Forge with a windlass.
     {
       id: "bridgeworks",
       name: msg("Bridge works"),
-      plan: msg("Bridge works plan"),
       inputs: [{ item: "steel:0", count: 1 }, { item: "timber:2", count: 1 }, { item: "cutstone:1", count: 1 }],
       goal: { runs: 20, wait: 15, item: msg("First Bridge") },
       time: 8,
       energy: 4,
-      price: 400,
-      size: 3,
-      items: [{ item: "ironware:4", count: 1 }],
+      price: 0,
+      made: { a: "machine:forge", b: "rollers:4" },
     },
-    // The era's new logistics: a belt carries items tile by tile.
+    // The era's new logistics: a belt carries items tile by tile. Bought, like paving.
     {
       id: "belt",
       name: msg("Belt"),
@@ -138,23 +193,10 @@ export const IRON: EraDef = {
   // Cheese joins the food that fuels camps: a Cattle farm beside a camp gives
   // about 100 energy a minute, enough for two machines of this era.
   fuel: [{ chain: "cheese", energy: 5 }],
-  // A warehouse holds four storehouses' worth.
-  containers: [
-    {
-      id: "warehouse",
-      name: msg("Warehouse"),
-      price: 80,
-      capacity: 64,
-      size: 2,
-      upgrades: 3,
-      upgradePrice: 120,
-      items: [{ item: "ironware:2", count: 1 }],
-      upgradeItems: [[{ item: "ironware:3", count: 1 }], [{ item: "ironware:4", count: 1 }], [{ item: "ironware:5", count: 1 }]],
-    },
-  ],
+  // A warehouse holds four storehouses' worth. A storehouse with an axe head.
+  containers: [{ id: "warehouse", name: msg("Warehouse"), price: 0, capacity: 64, upgrades: 0, upgradePrice: 0, made: { a: "container:storehouse", b: "ironware:3" } }],
   // Machines from now on stand on paving, one sett per tile.
   foundation: { name: msg("Stone paving"), item: "cutstone:2" },
   start: ["pinewood", "cattle", "orepit"],
-  fromGoal: "stoneyard",
   goal: "goal:bridgeworks",
 };

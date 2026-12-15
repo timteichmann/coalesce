@@ -57,28 +57,6 @@ describe("the build drawer", () => {
     return (scene as unknown as { drawer: Drawer }).drawer;
   }
 
-  it("buys a warehouse with its Buy button, puts it on free land and selects it", () => {
-    const { scene, world, f, draw, at } = setup();
-    // The jar and the storehouse are made by merging; the Iron Age's warehouse is still bought.
-    world.era = 3;
-    world.currencies[3] = 500;
-    const drawer = openDrawer(scene, f, draw, at);
-    expect(drawer.open).toBe(true);
-    // The warehouse is under Storage: its Buy button is the last button drawn there.
-    drawer.section = "container";
-    draw();
-    const b = drawer.hits[drawer.hits.length - 1]!;
-    const p = at(b.x + b.w / 2, b.y + b.h / 2);
-    scene.pointerDown(p);
-    scene.pointerUp(p);
-    expect(world.containers).toHaveLength(1);
-    const jar = world.containers[0]!;
-    expect(world.cat.containers[jar.kind]!.key).toBe("warehouse");
-    expect(world.currencies[3]).toBe(500 - world.cat.containers[jar.kind]!.price);
-    expect(drawer.open).toBe(false);
-    expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: jar.x, y: jar.y });
-  });
-
   it("keeps the loop awake while it slides in and out, and takes no taps once shut", () => {
     const { scene, f, draw, at } = setup();
     const drawer = openDrawer(scene, f, draw, at);
@@ -664,14 +642,14 @@ function pave(w: World, x: number, y: number): void {
 describe("a lifted machine", () => {
   beforeAll(() => installFakeCanvas());
 
-  it("is drawn where it would land, whichever tile of it was picked up", () => {
+  it("is drawn where it would land", () => {
     const s = setup();
     const w = s.world;
     const forge = w.cat.machineId("forge")!;
-    // Two 2 × 2 spots on owned land with a free tile between them, paved for an Iron Age machine.
+    // Two spots on owned land with a free tile between them, paved for an Iron Age machine.
     let x = 0;
     let y = 0;
-    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
+    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 1) && w.fits(x + 2, y, 1)) break search;
     pave(w, x, y);
     w.addMachine(forge, x, y);
     s.draw();
@@ -682,13 +660,13 @@ describe("a lifted machine", () => {
       if (scale !== 1) drawn.push({ tx, ty });
       own(p, index, tx, ty, scale);
     };
-    // Picked up by its bottom-right tile, dropped one footprint plus a tile to the right.
-    s.scene.pointerDown(s.tile(x + 1, y + 1));
-    s.scene.pointerMove(s.tile(x + 4, y + 1));
+    // Dropped two tiles to the right.
+    s.scene.pointerDown(s.tile(x, y));
+    s.scene.pointerMove(s.tile(x + 2, y));
     s.draw();
-    s.scene.pointerUp(s.tile(x + 4, y + 1));
-    const m = w.machines[w.machineAt(x + 3, y)]!;
-    expect([m.x, m.y]).toEqual([x + 3, y]);
+    s.scene.pointerUp(s.tile(x + 2, y));
+    const m = w.machines[w.machineAt(x + 2, y)]!;
+    expect([m.x, m.y]).toEqual([x + 2, y]);
     expect(drawn.length).toBeGreaterThan(0);
     const last = drawn[drawn.length - 1]!;
     expect([Math.round(last.tx), Math.round(last.ty)]).toEqual([m.x, m.y]);
@@ -700,27 +678,27 @@ describe("a selection", () => {
 
   const selected = (scene: GameScene) => (scene as unknown as { selected: unknown }).selected;
 
-  it("stays on a 2 × 2 machine dragged by another of its tiles", () => {
+  it("stays on a machine dragged away", () => {
     let now = 0;
     const s = setup(() => now);
     const w = s.world;
     let x = 0;
     let y = 0;
-    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 2) && w.fits(x + 3, y, 2)) break search;
+    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 1) && w.fits(x + 2, y, 1)) break search;
     pave(w, x, y);
     const forge = w.addMachine(w.cat.machineId("forge")!, x, y);
     s.draw();
-    // Selected by its top-left tile with a long press, then dragged by its bottom-right one.
+    // Selected with a long press, then dragged two tiles to the right.
     s.scene.pointerDown(s.tile(x, y));
     now += 0.5;
     s.scene.update(0.5);
     s.scene.pointerUp(s.tile(x, y));
     expect(selected(s.scene)).toEqual({ x, y });
-    s.scene.pointerDown(s.tile(x + 1, y + 1));
-    s.scene.pointerMove(s.tile(x + 4, y + 1));
-    s.scene.pointerUp(s.tile(x + 4, y + 1));
-    expect(w.machines[forge]!.x).toBe(x + 3);
-    expect(selected(s.scene)).toEqual({ x: x + 3, y });
+    s.scene.pointerDown(s.tile(x, y));
+    s.scene.pointerMove(s.tile(x + 2, y));
+    s.scene.pointerUp(s.tile(x + 2, y));
+    expect(w.machines[forge]!.x).toBe(x + 2);
+    expect(selected(s.scene)).toEqual({ x: x + 2, y });
   });
 
   it("stays when two other items are merged", () => {
@@ -768,9 +746,9 @@ describe("a tap and a long press", () => {
       s.scene.pointerDown(s.tile(x, y));
       s.scene.pointerUp(s.tile(x, y));
     };
-    tap(31, 29);
+    tap(30, 28);
     expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
-    tap(30, 28); // another tile of the same machine
+    tap(30, 28);
     expect(selected(s.scene)).toBeNull();
     tap(26, 32);
     expect(selected(s.scene)).toEqual({ x: 26, y: 32 });
@@ -791,8 +769,12 @@ describe("every structure's panel", () => {
 
   type Button = { x: number; y: number; w: number; h: number };
 
-  it("sells it with its lowest button, a machine and a warehouse alike", () => {
-    for (const place of [(w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), (w: World) => w.addContainer(w.cat.containerId("warehouse")!, 30, 28)]) {
+  it("takes it apart with its lowest button, a machine and a warehouse alike", () => {
+    const cases = [
+      { place: (w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), left: "furnace" },
+      { place: (w: World) => w.addContainer(w.cat.containerId("warehouse")!, 30, 28), left: "storehouse" },
+    ];
+    for (const { place, left } of cases) {
       let now = 0;
       const s = setup(() => now);
       place(s.world);
@@ -806,14 +788,11 @@ describe("every structure's panel", () => {
       const panel = (s.scene as unknown as { buttons: Button[]; panelBox: Button }).panelBox;
       const buttons = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= panel.y && b.x > 40);
       const lowest = buttons.reduce((a, b) => (b.y > a.y ? b : a));
-      // Paid in its own era's currency.
-      const total = () => s.world.currencies.reduce((a, b) => a + b, 0);
-      const before = total();
       const p = s.at(lowest.x + 2, lowest.y + 2);
       s.scene.pointerDown(p);
       s.scene.pointerUp(p);
-      expect(s.world.structure(30, 28)).toBeNull();
-      expect(total()).toBeGreaterThan(before);
+      // What it grew out of stays on its tile.
+      expect(s.world.structure(30, 28)?.key).toBe(left);
     }
   });
 });
@@ -889,15 +868,14 @@ describe("an item dropped into something", () => {
     w.setItem(26, 32, input);
     s.draw();
     s.scene.pointerDown(s.tile(26, 32));
-    s.scene.pointerMove(s.tile(31, 29));
-    s.scene.pointerUp(s.tile(31, 29));
+    s.scene.pointerMove(s.tile(30, 28));
+    s.scene.pointerUp(s.tile(30, 28));
     expect(w.machines[m]!.buffer[0]).toBe(1);
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
     expect(f[0]!.into).toBe(true);
-    const half = (w.cat.machines[bloomery]!.size - 1) / 2;
-    expect(f[0]!.to).toEqual({ x: 30 + half, y: 28 + half });
-    expect(Math.abs(f[0]!.fx - 31 * 16)).toBeLessThan(2);
+    expect(f[0]!.to).toEqual({ x: 30, y: 28 });
+    expect(Math.abs(f[0]!.fx - 30 * 16)).toBeLessThan(2);
   });
 });
 
@@ -993,9 +971,9 @@ describe("a drop that can't be", () => {
     const m = w.addMachine(w.cat.machineId("bloomery")!, 30, 28);
     const size = w.cat.machines[w.machines[m]!.kind]!.size;
     s.draw();
-    s.scene.pointerDown(s.tile(31, 29));
-    s.scene.pointerMove(s.tile(31, 18));
-    s.scene.pointerUp(s.tile(31, 18));
+    s.scene.pointerDown(s.tile(30, 28));
+    s.scene.pointerMove(s.tile(30, 18));
+    s.scene.pointerUp(s.tile(30, 18));
     expect(w.machineAt(30, 28)).toBe(m);
     expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 30, y: 28 }, size })]);
   });

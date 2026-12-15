@@ -277,26 +277,4 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "...a..a...",
     "...aaaa...",
   ]),
-  // A tall shaft furnace with its mouth.
-  "plan:bloomery": slate([
-    "...aaaa...",
-    "...a..a...",
-    "..a....a..",
-    "..a....a..",
-    ".a..aa..a.",
-    ".a.a..a.a.",
-    "aaaaaaaaaa",
-    "..........",
-  ]),
-  // A bridge of two arches.
-  "plan:bridgeworks": slate([
-    "a..a..a..a",
-    "aaaaaaaaaa",
-    "aaaaaaaaaa",
-    "aa.aaaa.aa",
-    "a...aa...a",
-    "a...aa...a",
-    "a...aa...a",
-    "..........",
-  ]),
 };
