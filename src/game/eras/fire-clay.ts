@@ -12,7 +12,9 @@
 // energy a camp gets. A clay heap and a clay slab make another Riverbank,
 // the same of grain another Wild grass. Plans, each a Stone Age top item
 // with an item of this era, turn them into a spawner of one item: the Clay
-// pit, the Well, the Tin river and the Field. Two great urns make a
+// pit, the Well, the Tin river and the Field; and a Scree slope into the
+// Green hill, whose malachite and the Tin river's tin a Bronze furnace
+// between them turns into bronze on its own in the next era. Two great urns make a
 // Storage jar. Currency: tokens. Chains that start
 // from recipes are worth half as much again.
 
@@ -67,7 +69,7 @@ export const FIRE_CLAY: EraDef = {
       id: "ore",
       value: 1.5,
       names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
-      perk: { kind: "store", text: msg("Camps hold more energy") },
+      perk: { kind: "refill", spawners: ["greenhill"], text: msg("Green hill refills faster") },
     },
     {
       id: "bronze",
@@ -90,12 +92,15 @@ export const FIRE_CLAY: EraDef = {
     { a: "wood:6", b: "water:3", out: "plan:well" },
     { a: "stone:6", b: "tin:3", out: "plan:tinriver" },
     { a: "fibre:6", b: "grain:3", out: "plan:field" },
+    // An offering for finding the green vein, with a basket of the ore.
+    { a: "berries:6", b: "ore:3", out: "plan:greenhill" },
   ],
   blueprints: [
     { id: "claypit", name: msg("Clay pit plan") },
     { id: "well", name: msg("Well plan") },
     { id: "field", name: msg("Field plan") },
     { id: "tinriver", name: msg("Tin river plan") },
+    { id: "greenhill", name: msg("Green hill plan") },
   ],
   spawners: [
     {
@@ -139,6 +144,14 @@ export const FIRE_CLAY: EraDef = {
       stock: 10,
       refill: 2,
       made: { a: "spawner:riverbank", b: "plan:tinriver" },
+    },
+    {
+      id: "greenhill",
+      name: msg("Green hill"),
+      spawns: [{ item: "ore:0", weight: 85 }, { item: "ore:1", weight: 15 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:scree", b: "plan:greenhill" },
     },
     {
       id: "field",

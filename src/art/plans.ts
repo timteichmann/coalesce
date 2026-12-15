@@ -211,6 +211,17 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "aaaaaaaaaa",
     "..........",
   ]),
+  // A hill with green ore in it.
+  "plan:greenhill": tablet([
+    "....aa....",
+    "...a..a...",
+    "..a....a..",
+    ".a..FF..a.",
+    ".a.FFFF.a.",
+    "a........a",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
   // Tin pebbles in a stream.
   "plan:tinriver": tablet([
     "..........",
