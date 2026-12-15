@@ -144,7 +144,7 @@ describe("compile", () => {
     expect(cat.build(id("tool:1"), id("wood:3"))).toMatchObject({ out: { type: "container", kind: cat.containerId("basket")! }, era: 0 });
     expect(cat.build(id("rock:4"), id("wood:5"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("oven")! }, era: 1 });
     expect(cat.build(id("rock:5"), id("rock:5"))).toBeNull();
-    expect(cat.builds).toHaveLength(3);
+    expect(cat.builds).toHaveLength(5);
     expect(cat.structure(heap)).toMatchObject({ key: "heap", era: 0 });
     expect(cat.spawners[heap.kind]!.made).toBe(true);
     expect(["rock:6", "wood:5", "tool:1"].map((k) => cat.material[id(k)])).toEqual([true, true, true]);

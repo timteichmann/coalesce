@@ -78,7 +78,7 @@ export interface Machine {
   /** Top-left tile of its footprint. */
   x: number;
   y: number;
-  /** A workbench's merge: its two items (the same one twice for same + same), or -1 while unset. */
+  /** A workbench's merge, or what a machine made for one item makes from: its two items (the same one twice for same + same), or -1 while unset. */
   a: number;
   b: number;
   /** One run: item ids used and how many of each, what it makes (-1: nothing yet), and how many runs it holds inputs for. Follows from kind and merge; not saved. */
@@ -282,7 +282,7 @@ export class World {
       const k = cat.machines[kind]!;
       if (!w.fits(m.x, m.y, k.size)) continue;
       const machine = w.machines[w.addMachine(kind, m.x, m.y)]!;
-      if (k.workbench && m.merge) {
+      if ((k.workbench || k.makes) && m.merge) {
         const [a, b] = m.merge.split("+").map((key) => cat.itemId(key) ?? -1) as [number, number];
         const out = a >= 0 && b >= 0 ? cat.merge(a, b) : null;
         if (out && "item" in out) w.setMerge(w.machines.length - 1, a, b);
@@ -599,7 +599,7 @@ export class World {
     return index;
   }
 
-  /** Sets a workbench to merge items a and b (or unsets it with -1), emptying it. The rules check what is allowed. */
+  /** Sets a workbench, or a machine made for one item, to merge items a and b (or unsets it with -1), emptying it. The rules check what is allowed. */
   setMerge(index: number, a: number, b: number): void {
     const m = this.machines[index]!;
     const out = a >= 0 ? this.cat.merge(a, b) : null;

@@ -82,6 +82,9 @@ export const TEST_ERAS: readonly EraDef[] = [
       { id: "oven", name: msg("Oven"), inputs: [], store: { capacity: 5 }, price: 0, made: { a: "rock:4", b: "wood:5" } },
       // Grows out of era one's camp.
       { id: "stove", name: msg("Stove"), inputs: [], store: { capacity: 8 }, price: 0, made: { a: "machine:camp", b: "clay:4" } },
+      // Machines made for one item: a level one and a recipe one.
+      { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 1, price: 0, made: { a: "clay:6", b: "clay:6" } },
+      { id: "mixer", name: msg("Mixer"), inputs: [], makes: "recipe", time: 1, price: 0, made: { a: "clay:5", b: "rock:5" } },
       {
         id: "yard",
         name: msg("Yard"),

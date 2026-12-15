@@ -187,6 +187,14 @@ export interface MachineDef {
   readonly goal?: GoalDef;
   /** The merge that makes it (see MadeDef); such a machine isn't bought. */
   readonly made?: MadeDef;
+  /**
+   * Makes it a machine made for one item: it comes unset, and the first
+   * item of a chain dropped onto it (used up) fixes what it makes for good.
+   * "level": two of the level below in, that item out. "recipe": the
+   * ingredients of the recipe that makes the item in, the item out; only
+   * for a recipe of an era before the one open now.
+   */
+  readonly makes?: "level" | "recipe";
 }
 
 /**

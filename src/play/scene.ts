@@ -969,6 +969,8 @@ export class GameScene implements Scene {
         return t("Lay {foundation} first", { foundation: tr(w.cat.eras[r.era]!.foundation!.name) });
       case "standing":
         return t("Move the machine off first");
+      case "set":
+        return t("It is made for an item already");
       case "later":
         return t("Opens in a later era");
       case "short": {
@@ -1073,6 +1075,8 @@ export class GameScene implements Scene {
         return;
       case "raised":
         return this.record({ kind: "build", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
+      case "targeted":
+        return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: cat.level[e.item]!, ...base });
       case "assembled":
         this.record({ kind: "build", item: e.key, level: -1, ...base });
         if (e.newEra) this.record({ kind: "era", item: cat.eras[w.era]!.id, level: -1, ...base });
@@ -1152,6 +1156,13 @@ export class GameScene implements Scene {
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
       }
+      case "targeted":
+        // The item goes in for good: the machine makes it from now on.
+        audio.play("spawner");
+        this.fx.feed(e.item, e.from, this.machineMiddle(e.machine), this.released);
+        this.mark(e.to, "big");
+        this.selected = { x: this.world.machines[e.machine]!.x, y: this.world.machines[e.machine]!.y };
+        break;
       case "assembled":
         // A structure made by merging is a big find, every time.
         audio.play("spawner");
@@ -1955,7 +1966,7 @@ export class GameScene implements Scene {
   private dropTarget(from: At, to: At): { corner: At; size: number; look: (typeof DROP_LOOK)[keyof typeof DROP_LOOK] } | null {
     if (to.x === from.x && to.y === from.y) return null;
     const kind = dropKind(this.world, from, to);
-    const look = kind === "merge" || kind === "upgrade" ? DROP_LOOK.merge : kind === "none" ? DROP_LOOK.no : DROP_LOOK.ok;
+    const look = kind === "merge" || kind === "upgrade" || kind === "target" ? DROP_LOOK.merge : kind === "none" ? DROP_LOOK.no : DROP_LOOK.ok;
     return { ...this.dropArea(from, to), look };
   }
 
@@ -2618,7 +2629,9 @@ export class GameScene implements Scene {
     if (m.output >= 0) parts.push(slotPart(gfx, style, itemSprite(cat, m.output)));
     const status = machineStatus(w, index);
     const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
-    parts.push(gaugePart(gfx, style, statusText(status), fill, gauge(fill, "stuck"), status !== "working"));
+    // A machine made for one item says how it gets its item while unset.
+    const label = status === "unset" && kind.makes ? t("Drop on it what it should make") : statusText(status);
+    parts.push(gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working"));
     const set: Action[] = kind.workbench ? [{ label: t("Set"), run: () => this.picker.show(index) }] : [];
     // A goal machine: its runs in a row so far, out of those it needs.
     const streak: Block[] = [];

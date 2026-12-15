@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -206,6 +206,76 @@ describe("structures made from other structures", () => {
     expect(e.spilled.map((p) => c.key[p.item])).toEqual(["rock:1", "rock:1", "wood:1"]);
     for (const p of e.spilled) expect(w.itemAt(p.to.x, p.to.y)).toBe(p.item);
     expect(w.containerAt(mid + 1, mid)).toBe(0);
+  });
+});
+
+describe("machines made for one item", () => {
+  /** A world in era two with a machine of a kind made on paved ground at (2, 0). */
+  function withMachine(key: string): { w: World; m: number } {
+    const w = world();
+    w.era = 1;
+    w.ground[mid * MAP + mid + 2] = 2;
+    return { w, m: w.addMachine(cat.machineId(key)!, mid + 2, mid) };
+  }
+
+  it("comes unset, and the first item dropped on it fixes what a level machine makes", () => {
+    const { w, m } = withMachine("forge");
+    expect(machineStatus(w, m)).toBe("unset");
+    w.setItem(mid, mid, id("rock:3"));
+    expect(takers(w, id("rock:3")).map((t) => t.key)).toContain("forge");
+    expect(dropKind(w, at(0, 0), at(2, 0))).toBe("target");
+    expect(drag(w, at(0, 0), at(2, 0))).toMatchObject({ kind: "targeted", machine: m, item: id("rock:3") });
+    expect(w.itemAt(mid, mid)).toBe(-1);
+    expect(w.machines[m]).toMatchObject({ inputs: [id("rock:2")], counts: [2], output: id("rock:3") });
+    // Set for good: another item is fed to it or refused, never a new target.
+    w.setItem(mid, mid, id("rock:4"));
+    expect(dropKind(w, at(0, 0), at(2, 0))).toBe("none");
+    w.setItem(mid, mid, id("rock:2"));
+    expect(dropKind(w, at(0, 0), at(2, 0))).toBe("feed");
+  });
+
+  it("takes no level 0 item or blueprint", () => {
+    const { w, m } = withMachine("forge");
+    expect(targetMerge(w, m, id("rock:0"))).toBeNull();
+    expect(targetMerge(w, m, id("plan:mine"))).toBeNull();
+    expect(targetMerge(w, m, id("clay:6"))).toEqual([id("clay:5"), id("clay:5")]);
+  });
+
+  it("makes a recipe machine only for a recipe of an era before the one open now", () => {
+    const { w, m } = withMachine("mixer");
+    expect(targetMerge(w, m, id("tool:0"))).toEqual([id("rock:1"), id("wood:1")]);
+    expect(targetMerge(w, m, id("rock:3"))).toBeNull();
+    w.era = 0;
+    expect(targetMerge(w, m, id("tool:0"))).toBeNull();
+    w.era = 1;
+    w.setItem(mid, mid, id("tool:0"));
+    drag(w, at(0, 0), at(2, 0));
+    expect(w.machines[m]).toMatchObject({ inputs: [id("rock:1"), id("wood:1")], counts: [1, 1], output: id("tool:0") });
+  });
+
+  it("runs like any machine once set, and keeps its item through a save", () => {
+    const { w, m } = withMachine("forge");
+    w.setItem(mid, mid, id("rock:3"));
+    drag(w, at(0, 0), at(2, 0));
+    w.machines[m]!.buffer = [2];
+    for (let i = 0; i < TICKS_PER_SECOND + 2; i++) step(w);
+    expect(looseCount(w, id("rock:3"))).toBe(1);
+    const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect(back.machines[0]).toMatchObject({ output: id("rock:3"), inputs: [id("rock:2")] });
+  });
+
+  it("grows into another structure only while unset", () => {
+    // A set machine made for one item that has a successor refuses, saying why.
+    const c = compile(TEST_ERAS.map((e, i) => (i === 1 ? { ...e, machines: [...e.machines!, { id: "big", name: e.name, inputs: [], makes: "level" as const, time: 1, price: 0, made: { a: "machine:forge", b: "clay:3" } }] } : e)));
+    const v = World.fromSave(c, newState(1));
+    v.era = 1;
+    v.ground[mid * MAP + mid + 2] = 2;
+    const f = v.addMachine(c.machineId("forge")!, mid + 2, mid);
+    v.setItem(mid, mid, c.itemId("clay:3")!);
+    expect(dropKind(v, at(0, 0), at(2, 0))).toBe("upgrade");
+    v.setMerge(f, c.itemId("rock:1")!, c.itemId("rock:1")!);
+    expect(dropKind(v, at(0, 0), at(2, 0))).toBe("none");
+    expect(drag(v, at(0, 0), at(2, 0))).toMatchObject({ kind: "refused", reason: { why: "set" } });
   });
 });
 
