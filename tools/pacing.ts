@@ -375,12 +375,14 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     // The era's goal made by a goal machine: what it uses and its plan are worth making.
     const goalMachine = (k: Catalog["machines"][number]) => k.goalRuns > 0 && cat.itemId(`goal:${k.key}`) === goal;
     for (const k of cat.machines) if (goalMachine(k)) seeds.push(...k.inputs, ...(k.plan >= 0 ? [k.plan] : []));
-    // Spawner kinds worth making: a basic one (out of two items) the bot has none of, or any
-    // when it improves spawners; an improved one (out of a plan) while it has fewer than perKind.
+    // Spawner kinds worth making: an improved one (out of a plan) while the bot has fewer than
+    // perKind; a basic one (out of two items) it has none of, or that an improved one it wants
+    // grows out of (the plan uses it up).
+    const count = (kind: number) => w.spawners.filter((s) => s.kind === kind).length;
     const improved = new Set(cat.upgrades.filter((u) => u.out.type === "spawner").map((u) => u.out.kind));
-    const wanted = (kind: number) => {
-      const n = w.spawners.filter((s) => s.kind === kind).length;
-      return improved.has(kind) || cat.spawners[kind]!.plan >= 0 ? n < perKind : n === 0 || perKind > 0;
+    const wanted = (kind: number): boolean => {
+      if (improved.has(kind) || cat.spawners[kind]!.plan >= 0) return count(kind) < perKind;
+      return count(kind) === 0 || cat.upgrades.some((u) => u.on.type === "spawner" && u.on.kind === kind && u.out.type === "spawner" && count(u.out.kind) < perKind);
     };
     shared = usefulItems(cat, goal, seeds, undefined, wanted);
     machinePlans.clear();
@@ -793,7 +795,21 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     // A camp powering a machine is low and there is no fuel to give it: a spawner dropping fuel is tapped first.
     const hungry = low && ![...board.byItem.keys()].some((id) => cat.fuel[id]! > 0);
-    const s = nextSpawner(w, hungry ? cat.spawners.map((sp) => sp.items.some((i) => cat.fuel[i]! > 0)) : usefulSpawner, lastTap);
+    // A spawner is worth a tap while a useful item it drops is short on the board: its chain,
+    // up to the highest useful level, holds less than two of that level's worth. What is
+    // plentiful isn't tapped for, as a player wouldn't.
+    const shortOf = (item: number): boolean => {
+      if (useful[item] !== 1) return false;
+      const first = item - cat.level[item]!;
+      let top = cat.level[item]!;
+      while (top + 1 < LEVELS && useful[first + top + 1] === 1) top++;
+      let held = 0;
+      for (let l = 0; l <= top; l++) held += (board.byItem.get(first + l)?.length ?? 0) * 2 ** l;
+      return held < 2 * 2 ** top;
+    };
+    const short = usefulSpawner.map((u, kind) => u && cat.spawners[kind]!.items.some(shortOf));
+    const tappable = short.some((x, kind) => x && w.spawners.some((sp) => sp.kind === kind && sp.stock > 0)) ? short : usefulSpawner;
+    const s = nextSpawner(w, hungry ? cat.spawners.map((sp) => sp.items.some((i) => cat.fuel[i]! > 0)) : tappable, lastTap);
     // A spawner boxed in that has waited longer than the one to tap gets room first.
     const room = board.free > 0 ? makeRoom(w, usefulSpawner, lastTap, s < 0 ? Infinity : (lastTap[s] ?? -1), chained) : null;
     if (room) {

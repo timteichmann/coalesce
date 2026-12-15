@@ -72,11 +72,11 @@ describe("simulate", () => {
   });
 
   it("buys a useful machine when it may and feeds it; not when told not to", () => {
-    // With free quarries (a plan only) it has surplus to sell for machines before its short goal; it leaves producers be.
+    // With free quarries (a plan only) it has surplus to sell for machines on the way to tool:4; it leaves producers be.
     // Without the heap: top rocks would make one, so it would keep every rock.
     const [one, ...rest] = TEST_ERAS;
     const spawners = one!.spawners.filter((s) => s.id !== "heap").map((s) => (s.plan ? { ...s, price: 0 } : s));
-    const free = compile([{ ...one!, spawners }, ...rest]);
+    const free = compile([{ ...one!, spawners, goal: "tool:4" }, ...rest]);
     const opts = { pace: DEFAULT_PACE, seed: 2, maxSeconds: 3600 };
     const r = simulate(free, opts);
     expect(r.machines.map((m) => m.key)).toContain("press");
