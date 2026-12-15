@@ -7,8 +7,8 @@
 // grows out of a camp too; dropping an item of an earlier era's recipe on
 // it makes it a workbench for that item, malachite say. Bronze makes
 // arms, arms make cut stone and wheels, and the First Column, merged up by
-// hand, opens the Iron Age. Two top oak chests make another Oak wood; a
-// plan from a bronze axe makes it an Oak grove. The Storehouse grows out
+// hand, opens the Iron Age. A beam stack and an oak beam make another Oak
+// wood; a plan from a sacred basin and an oak plank makes it an Oak grove. The Storehouse grows out
 // of a Storage jar. Every structure is 1 × 1. Currency: rings. Chains
 // that start from recipes are worth half as much again. Numbers are
 // proposals, to be tuned with the pacing simulator.
@@ -54,16 +54,16 @@ export const BRONZE: EraDef = {
     { a: "bronze:1", b: "wood:2", out: "arms:0" },
     { a: "stone:2", b: "arms:0", out: "cutstone:0" },
     { a: "oak:3", b: "arms:0", out: "wheel:0" },
-    // A bronze axe and a plank: the plan that makes an Oak wood an Oak grove.
-    { a: "arms:3", b: "oak:3", out: "plan:oakgrove" },
+    // The plan that makes an Oak wood an Oak grove: Fire & Clay's top water and a plank.
+    { a: "water:6", b: "oak:3", out: "plan:oakgrove" },
   ],
   blueprints: [{ id: "oakgrove", name: msg("Oak grove plan") }],
   spawners: [
-    { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 1 }], stock: 8, refill: 3, made: { a: "oak:6", b: "oak:6" } },
+    { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 1 }], stock: 8, refill: 3, made: { a: "oak:5", b: "oak:4" } },
     {
       id: "oakgrove",
       name: msg("Oak grove"),
-      spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }],
+      spawns: [{ item: "oak:0", weight: 85 }, { item: "oak:1", weight: 15 }],
       stock: 10,
       refill: 2,
       made: { a: "spawner:oakwood", b: "plan:oakgrove" },

@@ -9,10 +9,11 @@
 // energy every spawner touching it refills twice as fast: the player
 // learns that energy comes from a fed camp and reaches only what touches
 // it. Grain is the better food: building up to the Field raises the
-// energy a camp gets. Two top clays make another Riverbank, two top grains
-// another Wild grass; plans from the top pairs of flint, fibre, water and
-// tin turn them into the Clay pit, the Well, the Field and the Tin river.
-// Two great urns make a Storage jar. Currency: tokens. Chains that start
+// energy a camp gets. A clay heap and a clay slab make another Riverbank,
+// the same of grain another Wild grass. Plans, each a Stone Age top item
+// with an item of this era, turn them into a spawner of one item: the Clay
+// pit, the Well, the Tin river and the Field. Two great urns make a
+// Storage jar. Currency: tokens. Chains that start
 // from recipes are worth half as much again.
 
 import { msg } from "../../engine/i18n.ts";
@@ -83,11 +84,12 @@ export const FIRE_CLAY: EraDef = {
     { a: "ore:0", b: "tin:0", out: "bronze:0" },
     { a: "ore:2", b: "ash:2", out: "ore:4" },
     { a: "ore:4", b: "pottery:3", out: "ore:5" },
-    // Plans from top pairs, dropped onto a Riverbank or Wild grass.
-    { a: "flint:6", b: "flint:6", out: "plan:claypit" },
-    { a: "fibre:6", b: "fibre:6", out: "plan:well" },
-    { a: "water:6", b: "water:6", out: "plan:field" },
-    { a: "tin:6", b: "tin:6", out: "plan:tinriver" },
+    // Plans, dropped onto a Riverbank or Wild grass: a Stone Age top item and one of this era.
+    // A flint spade, a windlass, a stone weir, nets against the birds.
+    { a: "flint:6", b: "clay:3", out: "plan:claypit" },
+    { a: "wood:6", b: "water:3", out: "plan:well" },
+    { a: "stone:6", b: "tin:3", out: "plan:tinriver" },
+    { a: "fibre:6", b: "grain:3", out: "plan:field" },
   ],
   blueprints: [
     { id: "claypit", name: msg("Clay pit plan") },
@@ -111,13 +113,13 @@ export const FIRE_CLAY: EraDef = {
       spawns: [{ item: "clay:0", weight: 34 }, { item: "water:0", weight: 33 }, { item: "tin:0", weight: 33 }],
       stock: 8,
       refill: 3,
-      made: { a: "clay:6", b: "clay:6" },
+      made: { a: "clay:5", b: "clay:4" },
     },
-    { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3, made: { a: "grain:6", b: "grain:6" } },
+    { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3, made: { a: "grain:5", b: "grain:4" } },
     {
       id: "claypit",
       name: msg("Clay pit"),
-      spawns: [{ item: "clay:0", weight: 60 }, { item: "clay:1", weight: 40 }],
+      spawns: [{ item: "clay:0", weight: 85 }, { item: "clay:1", weight: 15 }],
       stock: 10,
       refill: 2,
       made: { a: "spawner:riverbank", b: "plan:claypit" },
@@ -125,7 +127,7 @@ export const FIRE_CLAY: EraDef = {
     {
       id: "well",
       name: msg("Well"),
-      spawns: [{ item: "water:0", weight: 60 }, { item: "water:1", weight: 40 }],
+      spawns: [{ item: "water:0", weight: 85 }, { item: "water:1", weight: 15 }],
       stock: 10,
       refill: 2,
       made: { a: "spawner:riverbank", b: "plan:well" },
@@ -133,7 +135,7 @@ export const FIRE_CLAY: EraDef = {
     {
       id: "tinriver",
       name: msg("Tin river"),
-      spawns: [{ item: "tin:0", weight: 60 }, { item: "tin:1", weight: 40 }],
+      spawns: [{ item: "tin:0", weight: 85 }, { item: "tin:1", weight: 15 }],
       stock: 10,
       refill: 2,
       made: { a: "spawner:riverbank", b: "plan:tinriver" },
@@ -141,7 +143,7 @@ export const FIRE_CLAY: EraDef = {
     {
       id: "field",
       name: msg("Field"),
-      spawns: [{ item: "grain:0", weight: 60 }, { item: "grain:1", weight: 40 }],
+      spawns: [{ item: "grain:0", weight: 85 }, { item: "grain:1", weight: 15 }],
       stock: 10,
       refill: 2,
       made: { a: "spawner:wildgrass", b: "plan:field" },
