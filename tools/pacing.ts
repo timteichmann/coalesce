@@ -177,9 +177,9 @@ export function goalItems(cat: Catalog, era: number): number[] {
 
 /**
  * Items worth keeping for the goal: the goal itself, the level below any
- * useful item, both inputs of recipes making a useful item, and the plans
- * (and their inputs) of spawners that spawn something useful. Run to a
- * fixpoint.
+ * useful item and both inputs of recipes making a useful item, run to a
+ * fixpoint; then what makes a spawner that drops one of those (its plan,
+ * its blueprint or its two items), with what that needs in turn.
  */
 export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[] = [], era = cat.era[goal]!): Uint8Array {
   const useful = new Uint8Array(cat.key.length);
@@ -189,26 +189,31 @@ export function usefulItems(cat: Catalog, goal: number, seeds: readonly number[]
     useful[id] = 1;
     return true;
   };
+  // Levels below and recipe ingredients of what is useful, until nothing changes.
+  const close = (): void => {
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (let id = 0; id < cat.key.length; id++) {
+        if (useful[id] && cat.level[id]! > 0 && mark(id - 1)) changed = true;
+      }
+      for (const r of cat.recipes) if (useful[r.out.item] === 1 && (mark(r.a) || mark(r.b))) changed = true;
+    }
+  };
   mark(goal);
   for (const s of seeds) mark(s);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (let id = 0; id < cat.key.length; id++) {
-      if (useful[id] && cat.level[id]! > 0 && mark(id - 1)) changed = true;
-    }
-    for (const r of cat.recipes) {
-      const out = r.out.item;
-      const kind = cat.plan[out]! >= 0 ? cat.plan[out]! : blueprintSpawner(cat, out);
-      if (kind >= 0 && cat.spawners[kind]!.era <= era && cat.spawners[kind]!.items.some((i) => useful[i] === 1) && mark(out)) changed = true;
-      if (useful[out] === 1 && (mark(r.a) || mark(r.b))) changed = true;
-    }
-    // Spawners made by merging two items, which drop something useful: their items.
-    for (const b of cat.builds) {
-      if (b.out.type !== "spawner" || b.era > era || !cat.spawners[b.out.kind]!.items.some((i) => useful[i] === 1)) continue;
-      if (mark(b.a) || mark(b.b)) changed = true;
-    }
+  close();
+  // Spawners dropping something on the way to the goal: what makes them (a plan's
+  // recipe, a blueprint, two items). One step only, so the items making a spawner
+  // don't make the spawners dropping them useful in turn, which would keep everything.
+  const onTheWay = useful.slice();
+  const drops = (kind: number) => cat.spawners[kind]!.era <= era && cat.spawners[kind]!.items.some((i) => onTheWay[i] === 1);
+  for (const r of cat.recipes) {
+    const out = r.out.item;
+    const kind = cat.plan[out]! >= 0 ? cat.plan[out]! : blueprintSpawner(cat, out);
+    if (kind >= 0 && drops(kind)) mark(out);
   }
+  for (const b of cat.builds) if (b.out.type === "spawner" && b.era <= era && drops(b.out.kind)) [b.a, b.b].forEach(mark);
+  close();
   return useful;
 }
 
@@ -964,7 +969,8 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
   for (const r of w.cat.recipes) {
     const a = board.byItem.get(r.a);
     const b = board.byItem.get(r.b);
-    if (!a || !b) continue;
+    // Two equal (top) items take two tiles of it.
+    if (!a || !b || (r.a === r.b && a.length < 2)) continue;
     // What is kept for something that matters more isn't spent on this.
     if (kept(r.a, r.out.item) || kept(r.b, r.out.item)) continue;
     let score: number;
@@ -982,7 +988,7 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
       if (!useful[r.out.item]) continue;
       score = w.cat.level[r.out.item]!;
     }
-    if (!best || score > best.score) best = { from: a[0]!, to: b[0]!, score };
+    if (!best || score > best.score) best = { from: a[r.a === r.b ? 1 : 0]!, to: b[0]!, score };
   }
   return best;
 }

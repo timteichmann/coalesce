@@ -17,9 +17,10 @@ describe("usefulItems", () => {
     const yes = (k: string) => useful[id(k)] === 1;
     // tool:2 ← tool:1 ← tool:0 ← rock:1 + wood:1 ← rock:0, wood:0.
     for (const k of ["tool:2", "tool:1", "tool:0", "rock:1", "wood:1", "rock:0", "wood:0"]) expect(yes(k)).toBe(true);
-    // The quarry spawns rock:1, so its inputs count: rock:3 (and below) and tool:0.
+    // The quarry spawns rock:1, so its inputs count: rock:3 (and below) and tool:0;
+    // a heap (two top rocks) drops rock:0, so every rock counts.
     expect(yes("rock:3")).toBe(true);
-    expect(yes("rock:4")).toBe(false);
+    expect(yes("rock:6")).toBe(true);
     expect(yes("wood:2")).toBe(false);
     expect(yes("clay:0")).toBe(false);
   });
@@ -72,8 +73,10 @@ describe("simulate", () => {
 
   it("buys a useful machine when it may and feeds it; not when told not to", () => {
     // With free quarries (a plan only) it has surplus to sell for machines before its short goal; it leaves producers be.
+    // Without the heap: top rocks would make one, so it would keep every rock.
     const [one, ...rest] = TEST_ERAS;
-    const free = compile([{ ...one!, spawners: one!.spawners.map((s) => (s.plan ? { ...s, price: 0 } : s)) }, ...rest]);
+    const spawners = one!.spawners.filter((s) => s.id !== "heap").map((s) => (s.plan ? { ...s, price: 0 } : s));
+    const free = compile([{ ...one!, spawners }, ...rest]);
     const opts = { pace: DEFAULT_PACE, seed: 2, maxSeconds: 3600 };
     const r = simulate(free, opts);
     expect(r.machines.map((m) => m.key)).toContain("press");
