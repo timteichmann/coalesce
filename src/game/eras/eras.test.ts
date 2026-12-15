@@ -79,6 +79,13 @@ describe("eras", () => {
     expect(none).toEqual(["ironware", "rollers"]);
   });
 
+  it("make a machine of an item's own better at it than a Workbench", () => {
+    // Faster, for no more energy, and from level 0 where the Workbench takes a recipe's level 1 items.
+    const bench = cat.machines.find((m) => m.makes === "recipe")!;
+    const worse = cat.machines.filter((m) => m.output >= 0 && cat.recipes.some((r) => r.out.item === m.output) && (m.workTicks >= bench.workTicks || m.energy > bench.energy));
+    expect(worse.map((m) => m.key)).toEqual([]);
+  });
+
   it("give every chain a perk for researching with its top item", () => {
     expect(cat.chains.filter((c) => !c.perk).map((c) => cat.key[c.first])).toEqual([]);
   });

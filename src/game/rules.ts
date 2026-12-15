@@ -230,8 +230,6 @@ export function targetMerge(w: World, index: number, item: number): [number, num
   const makes = w.cat.machines[m.kind]!.makes;
   if (!makes || m.output >= 0 || w.cat.level[item]! < 0) return null;
   if (makes === "level") return w.cat.level[item]! >= 1 ? [item - 1, item - 1] : null;
-  // What a machine of its own makes (bronze, the furnace's) is that machine's.
-  if (w.cat.machines.some((k) => k.output === item)) return null;
   const r = w.cat.recipes.find((x) => x.out.item === item && w.recipes.has(recipeKey(w.cat.key[x.a]!, w.cat.key[x.b]!)));
   return r ? [r.a, r.b] : null;
 }

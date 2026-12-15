@@ -96,7 +96,7 @@ export const BRONZE: EraDef = {
       made: { a: "machine:camp", b: "wheel:1" },
     },
     // A camp with a hammer. Made for one item of a recipe the player has made by hand by
-    // dropping it on it; not for what a machine of its own makes (bronze is the furnace's).
+    // dropping it on it. A machine of an item's own (the furnace for bronze) makes it better.
     { id: "workbench", name: msg("Workbench"), inputs: [], makes: "recipe", time: 4, energy: 2, price: 0, made: { a: "machine:camp", b: "arms:2" } },
   ],
   containers: [
