@@ -31,52 +31,44 @@ export const FIRE_CLAY: EraDef = {
       id: "clay",
       line: "ceramics",
       names: [msg("mud"), msg("clay lump"), msg("clay ball"), msg("clay coil"), msg("clay slab"), msg("clay heap"), msg("clay trough")],
-      perk: { kind: "land", text: msg("Land costs less") },
     },
     {
       id: "water",
       line: "water",
       names: [msg("drop"), msg("splash"), msg("puddle"), msg("water skin"), msg("water trough"), msg("stone basin"), msg("sacred basin")],
-      perk: { kind: "refill", spawners: ["riverbank", "well"], text: msg("Riverbank and Well refill faster") },
     },
     {
       id: "ash",
       line: "fuel",
       names: [msg("ash"), msg("cinder"), msg("charcoal"), msg("charcoal heap"), msg("charcoal sack"), msg("charcoal basket"), msg("ever-ember")],
-      perk: { kind: "fuel", text: msg("Fuel gives more energy") },
     },
     {
       // Grain to bread: the food of camps, better than berries.
       id: "grain",
       line: "food",
       names: [msg("seed"), msg("ear"), msg("sheaf"), msg("grain sack"), msg("bread basket"), msg("bread board"), msg("feast bread")],
-      perk: { kind: "refill", spawners: ["wildgrass", "field"], text: msg("Wild grass and Field refill faster") },
     },
     {
       id: "pottery",
       line: "ceramics",
       value: 1.5,
       names: [msg("pinch pot"), msg("bowl"), msg("jug"), msg("jar"), msg("amphora"), msg("jar rack"), msg("great urn")],
-      perk: { kind: "capacity", text: msg("Containers hold more") },
     },
     {
       id: "tin",
       names: [msg("tin sand"), msg("tin pebble"), msg("cassiterite"), msg("tin lump"), msg("tin bar"), msg("tin ingots"), msg("tin trove")],
-      perk: { kind: "refill", spawners: ["tinriver"], text: msg("Tin river refills faster") },
     },
     {
       // Copper, from malachite washed out of cobbles.
       id: "ore",
       value: 1.5,
       names: [msg("malachite"), msg("green stone"), msg("crushed ore"), msg("ore basket"), msg("smelt charge"), msg("crucible"), msg("First Copper")],
-      perk: { kind: "refill", spawners: ["greenhill"], text: msg("Green hill refills faster") },
     },
     {
       id: "bronze",
       line: "metal",
       value: 1.5,
       names: [msg("bronze drop"), msg("bronze bead"), msg("bronze bar"), msg("bronze ingot"), msg("bronze sheet"), msg("bronze bell"), msg("great bell")],
-      perk: { kind: "speed", machines: ["furnace"], text: msg("Furnace works faster") },
     },
   ],
   recipes: [

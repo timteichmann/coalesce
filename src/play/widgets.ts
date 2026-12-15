@@ -265,11 +265,6 @@ export function nextBarStep(done: number, total: number, width: number): number 
   return Math.floor(((barPixels(done, total, width) + 1) * total + width - 1) / width);
 }
 
-/** A bonus as a percentage with at most one decimal, e.g. "+18.3 %". */
-export function percent(b: number): string {
-  return `+${Math.round(b * 1000) / 10} %`;
-}
-
 /** Breaks text into lines no wider than `width`, at spaces; at most `max` lines, the last cut short with "..." if needed. */
 export function wrap(g: Gfx, text: string, width: number, font: Font = REGULAR, max = 2): string[] {
   const words = text.split(" ");

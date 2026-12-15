@@ -7,7 +7,6 @@ import { compile } from "../game/catalog.ts";
 import { TEST_ERAS } from "../game/fixture.test-content.ts";
 import { World } from "../game/world.ts";
 import { infoText } from "./info.ts";
-import { percent } from "./widgets.ts";
 
 describe("infoText", () => {
   const cat = compile(TEST_ERAS);
@@ -38,7 +37,7 @@ describe("infoText", () => {
     expect(infoText(w, rock).lines).toContain("+ wood 1 → tool 0");
   });
 
-  it("tells a plan what it builds, and a top item its research", () => {
+  it("tells a plan what it builds", () => {
     const w = world();
     expect(infoText(w, { type: "item", kind: id("plan:quarry") }).lines).toContain("Buy the Quarry with it in the build menu");
     // A machine's plan too, with no chain level or merge of its own.
@@ -47,19 +46,14 @@ describe("infoText", () => {
     expect(kiln.filter((l) => l.startsWith("Level") || l.startsWith("Two merge") || l === "Building material")).toEqual([]);
     const goal = infoText(w, { type: "item", kind: id("goal:yard") }).lines;
     expect(goal.filter((l) => l.startsWith("Level") || l.startsWith("Two merge"))).toEqual([]);
-    const top = infoText(w, { type: "item", kind: id("rock:6") }).lines;
-    expect(top).toContain("Research: Pile refills faster");
-    expect(top).toContain(`0 researched: ${percent(0)}`);
   });
 
-  it("tells a spawner's drops, stock and refill with research, and whether it is given or bought", () => {
+  it("tells a spawner's drops, stock and refill, and whether it is given or bought", () => {
     const w = world();
     const pile = cat.spawnerId("pile")!;
     const before = infoText(w, { type: "spawner", kind: pile }).lines;
     expect(before).toEqual(expect.arrayContaining(["Drops ?: 75%", "Stock: up to 4", "+1 every 2 s"]));
     expect(before.some((l) => l === "Only one at a time")).toBe(true);
-    w.researchChain(cat.chain[id("rock:0")]!);
-    expect(infoText(w, { type: "spawner", kind: pile }).lines.find((l) => l.startsWith("+1 every"))).toMatch(/\(research \+\d+ %\)/);
     expect(infoText(w, { type: "spawner", kind: cat.spawnerId("quarry")! }).lines).toContain("Bought with its plan");
   });
 

@@ -79,24 +79,6 @@ function journalFull(): Scene {
   return scene;
 }
 
-/** The journal's research tab: a few top items researched, some chains' top items not found yet. */
-function journalResearch(): Scene {
-  const world = World.fromSave(gameCatalog(), newState(7));
-  const cat = world.cat;
-  const top = (chain: string) => cat.chains.findIndex((c) => cat.key[c.first]!.startsWith(`${chain}:`));
-  for (const [chain, n] of [["stone", 3], ["wood", 1], ["fire", 2]] as const) {
-    const i = top(chain);
-    world.discover(cat.chains[i]!.first + 6);
-    for (let k = 0; k < n; k++) world.researchChain(i);
-  }
-  world.discover(cat.chains[top("flint")]!.first + 6);
-  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-  const journal = (scene as unknown as { journal: { show(): void; tab: string } }).journal;
-  journal.show();
-  journal.tab = "research";
-  return scene;
-}
-
 /** Fire & Clay under way: its spawners, camps boosting the spawners they touch, some items and a jar; optionally a panel, the drawer or a menu open. */
 function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
   return () => {
@@ -130,10 +112,8 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
   if (open === "item") inner.selected = { x: mid - 4, y: mid - 4 };
   if (open === "camp") inner.selected = { x: mid + 1, y: mid };
   if (open === "top") {
-    // A top item, its chain researched twice already.
+    // A top item.
     world.setItem(mid + 3, mid - 3, cat.itemId("clay:6")!);
-    world.researchChain(cat.chain[cat.itemId("clay:6")!]!);
-    world.researchChain(cat.chain[cat.itemId("clay:6")!]!);
     inner.selected = { x: mid + 3, y: mid - 3 };
   }
   if (open === "drawer") inner.drawer.open = true;
@@ -326,7 +306,6 @@ export const SCENES: Record<string, () => Scene> = {
   title: () => new TitleScene(),
   game: startedGame(),
   "journal-hint": journalHint,
-  "journal-research": journalResearch,
   "journal-full": journalFull,
   "menu-stats": startedGame("stats"),
   "menu-power": startedGame("power"),

@@ -6,8 +6,8 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
-import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, perkBonus, plotRing, speedSteps } from "./world.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps } from "./world.ts";
 import type { At } from "./rules.ts";
 
 const cat = compile(TEST_ERAS);
@@ -694,81 +694,6 @@ describe("knownPartners", () => {
   });
 });
 
-describe("research", () => {
-  it("adds ever smaller steps that never stop", () => {
-    expect(perkBonus(0.1, 0)).toBe(0);
-    expect(perkBonus(0.1, 1)).toBeCloseTo(0.1);
-    expect(perkBonus(0.1, 2)).toBeCloseTo(0.15);
-    expect(perkBonus(0.1, 10)).toBeCloseTo(0.2929, 3);
-    expect(perkBonus(0.1, 101) - perkBonus(0.1, 100)).toBeGreaterThan(0);
-  });
-
-  it("uses up a top item instead of selling it, and only a top item", () => {
-    const w = withItems([[0, 0, "rock:6"], [1, 0, "rock:5"], [2, 0, "clay:6"]]);
-    expect(researchable(w, id("rock:5"))).toBe(false);
-    expect(researchable(w, id("clay:6"))).toBe(false); // its chain has no perk
-    expect(research(w, at(1, 0)).kind).toBe("none");
-    expect(research(w, at(0, 0))).toMatchObject({ kind: "researched", item: id("rock:6"), count: 1 });
-    expect(w.itemAt(mid, mid)).toBe(-1);
-    expect(w.currencies[0]).toBe(0); // no currency for it
-    expect(w.research[cat.chain[id("rock:0")]!]).toBe(1);
-  });
-
-  it("makes listed spawners refill faster", () => {
-    const w = withItems([[0, 0, "rock:6"]]);
-    const pile = cat.spawnerId("pile")!;
-    const before = w.refillTicks[pile]!;
-    research(w, at(0, 0));
-    expect(w.refillTicks[pile]).toBe(Math.round(before / 1.1));
-    expect(w.refillTicks[cat.spawnerId("quarry")!]).toBe(cat.spawners[cat.spawnerId("quarry")!]!.refillTicks);
-  });
-
-  it("makes listed machines work faster", () => {
-    const w = withItems([[0, 0, "wood:6"], [1, 0, "wood:6"]]);
-    const digger = cat.machineId("digger")!;
-    research(w, at(0, 0));
-    research(w, at(1, 0));
-    expect(w.workTicks[digger]).toBe(Math.round(cat.machines[digger]!.workTicks / 1.15));
-  });
-
-  it("raises what an era's items sell for", () => {
-    const w = withItems([[0, 0, "tool:6"], [1, 0, "rock:2"]]);
-    const base = cat.price[id("rock:2")]!;
-    research(w, at(0, 0)); // step 1: +100 %
-    expect(salePrice(w, id("rock:2"))).toBe(base * 2);
-    expect(salePrice(w, id("clay:2"))).toBe(cat.price[id("clay:2")]); // another era
-    expect(sell(w, at(1, 0))).toMatchObject({ amount: base * 2 });
-  });
-
-  it("chance perks: free drops, drops a level higher, two items from one run", () => {
-    // A bonus this big makes the chance all but certain.
-    const w = world();
-    w.bonus.free = 1e9;
-    tap(w, at(-1, -1));
-    expect(w.spawners[0]!.stock).toBe(w.maxStock[0]);
-    w.bonus.free = 0;
-    w.bonus.upgrade = 1e9;
-    const e = tap(w, at(-1, -1));
-    expect(e.kind === "spawn" && [id("rock:1"), id("wood:1")].includes(e.item)).toBe(true);
-    w.bonus.upgrade = 0;
-    w.bonus.double = 1e9;
-    w.currencies[0] = 100;
-    build(w, cat.machineId("digger")!, at(1, 1));
-    const made: GameEvent[] = [];
-    for (let i = 0; i <= cat.machines[cat.machineId("digger")!]!.workTicks; i++) made.push(...step(w).filter((e) => e.kind === "made"));
-    expect(made).toHaveLength(2);
-  });
-
-  it("survives a save", () => {
-    const w = withItems([[0, 0, "rock:6"], [1, 0, "rock:6"]]);
-    research(w, at(0, 0));
-    research(w, at(1, 0));
-    const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
-    expect(again.toSave().research).toEqual({ rock: 2 });
-    expect(again.refillTicks).toEqual(w.refillTicks);
-  });
-});
-
 describe("spawners", () => {
   it("drop items beside them until their stock runs out, the tile below first", () => {
     const w = world();
@@ -1306,13 +1231,13 @@ describe("workbenches", () => {
     expect(events.some((e) => e.kind === "made" && e.item === id("rock:1"))).toBe(true);
   });
 
-  it("spill a drop a perk raised past what they use next to the spawner", () => {
+  it("spill a drop its level raised past what they use next to the spawner", () => {
     const w = world();
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, bench, at(0, -1));
     setBench(w, 0, id("rock:0"), id("rock:0"));
-    w.bonus.upgrade = 1000; // nearly every drop comes a level higher
+    w.spawners[0]!.level = 6; // nearly half the drops come a level higher
     const spilled = run(w, ticks(20)).flatMap((e) => (e.kind === "pulled" && e.machine < 0 ? [e] : []));
     // Once the tiles around it are full, the rest is thrown away (it stays "at" the spawner).
     const landed = spilled.filter((e) => e.to.x !== e.from.x || e.to.y !== e.from.y);
@@ -1328,7 +1253,7 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     // Every tile straight beside the pile but the bench taken.
     for (const t of reach(w, at(-1, -1))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
-    w.bonus.upgrade = 1000;
+    w.spawners[0]!.level = 6;
     const spilled = run(w, ticks(60)).filter((e) => e.kind === "pulled" && e.machine < 0);
     const landed = spilled.filter((e) => e.kind === "pulled" && (e.to.x !== e.from.x || e.to.y !== e.from.y));
     expect(landed.length).toBeGreaterThan(0);
@@ -1347,7 +1272,7 @@ describe("workbenches", () => {
     setBench(w, 0, id("rock:0"), id("rock:0"));
     // Every free tile taken but one right of the bench, for its output.
     for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y) && !(x === mid + 1 && y === mid - 1)) w.setItem(x, y, id("wood:3"));
-    w.bonus.upgrade = 1; // every other drop comes a level higher
+    w.spawners[0]!.level = 6; // nearly every other drop comes a level higher
     const events = run(w, ticks(20));
     const pulled = events.filter((e) => e.kind === "pulled");
     for (const e of pulled) {
@@ -1409,7 +1334,7 @@ describe("workbenches", () => {
     expect(w.machines[0]!.progress).toBeGreaterThanOrEqual(0);
     expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ items: [id("rock:0"), id("rock:0")], lost: 0 });
     expect(w.machines[0]!.progress).toBe(-1);
-    w.machines[0]!.progress = w.workTicks[w.machines[0]!.kind]!;
+    w.machines[0]!.progress = cat.machines[w.machines[0]!.kind]!.workTicks;
     expect(setBench(w, 0, -1, -1)).toMatchObject({ items: [id("rock:2")], lost: 0 });
   });
 
@@ -1466,14 +1391,6 @@ describe("recipe hints", () => {
     expect(w.hints.has("rock:1+wood:1")).toBe(true);
     const next = nextHint(w, 0);
     expect(hintPrice(w, 0)).toBe(next ? Math.max(1, HINT_PER_LEVEL * (w.cat.level[next.a]! + w.cat.level[next.b]!)) : 0);
-  });
-
-  it("cost less with the hints perk, but at least 1", () => {
-    const w = world();
-    w.bonus.hints = 1;
-    expect(hintPrice(w, 0)).toBe(Math.max(1, Math.round(HINT_PER_LEVEL)));
-    w.bonus.hints = 100;
-    expect(hintPrice(w, 0)).toBe(1);
   });
 
   it("count an item only once it has been made, not when its recipe was hinted", () => {
@@ -1586,20 +1503,6 @@ describe("energy", () => {
     const made = run(w, TICKS_PER_SECOND + 1).filter((e) => e.kind === "made");
     expect(made[0]).toMatchObject({ into: 1 });
     expect(w.machines[1]!.energy).toBe(1);
-  });
-
-  it("perks: fuel gives more energy, stores hold more", () => {
-    const w = setup(0);
-    w.bonus.fuel = 0.5;
-    w.bonus.store = 1;
-    expect(w.fuelEnergy(id("rock:2"))).toBe(6);
-    expect(w.storeCap({ kind: camp, level: 0 })).toBe(8);
-    w.setItem(mid, mid + 3, id("rock:2"));
-    drag(w, at(0, 3), at(2, 1));
-    expect(w.machines[1]!.energy).toBe(6);
-    // Below the old capacity of 4 it would be full; now it still takes fuel.
-    w.setItem(mid, mid + 3, id("rock:1"));
-    expect(drag(w, at(0, 3), at(2, 1))).toMatchObject({ kind: "fed" });
   });
 
   it("survives a save", () => {
@@ -2125,7 +2028,7 @@ describe("skipping quiet ticks", () => {
     const w = world();
     expect(quietTicks(w)).toBe(Infinity);
     w.spawners[0]!.stock = 0;
-    expect(quietTicks(w)).toBe(w.refillTicks[w.spawners[0]!.kind]! - w.spawners[0]!.timer);
+    expect(quietTicks(w)).toBe(w.refill(w.spawners[0]!) - w.spawners[0]!.timer);
   });
 });
 
@@ -2569,7 +2472,7 @@ describe("machine plans, boosts and goal machines", () => {
     const pile = w.addSpawner(cat.spawnerId("pile")!, mid, mid, 0, 0);
     w.machines[w.addMachine(cat.machineId("brazier")!, mid + 1, mid)]!.energy = 6;
     expect(boostStore(w, w.spawners[pile]!)).toBe(-1);
-    const ticks = w.refillTicks[cat.spawnerId("pile")!]!;
+    const ticks = w.cat.spawners[cat.spawnerId("pile")!]!.refillTicks;
     run(w, ticks);
     expect(w.spawners[pile]!.stock).toBe(1);
   });
@@ -2600,7 +2503,7 @@ describe("machine plans, boosts and goal machines", () => {
       w.addSpawner(cat.spawnerId("pit")!, mid, mid, 0, 0);
     }
     fast.machines[fast.addMachine(cat.machineId("brazier")!, mid + 1, mid)]!.energy = 2;
-    const ticks = slow.refillTicks[cat.spawnerId("pit")!]!;
+    const ticks = slow.cat.spawners[cat.spawnerId("pit")!]!.refillTicks;
     run(slow, ticks * 2);
     run(fast, ticks * 2);
     const pit = (w: World) => w.spawners.find((s) => s.x === mid && s.y === mid)!;

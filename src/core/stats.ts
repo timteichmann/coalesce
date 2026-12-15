@@ -31,7 +31,6 @@ export type StatKind =
   | "take" // an item taken out of a container
   | "upgrade" // a container upgraded
   | "hint" // a recipe hint bought
-  | "research" // a top item researched with instead of sold
   | "era"; // a new era reached
 
 export interface StatRow {

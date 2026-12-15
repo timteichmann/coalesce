@@ -107,10 +107,6 @@ describe("eras", () => {
     expect(worse.map((m) => m.key)).toEqual([]);
   });
 
-  it("give every chain a perk for researching with its top item", () => {
-    expect(cat.chains.filter((c) => !c.perk).map((c) => cat.key[c.first])).toEqual([]);
-  });
-
   it("make every item and spawner reachable from the start", () => {
     const items = new Set<number>();
     const spawners = new Set<number>(cat.start);

@@ -27,43 +27,6 @@ export interface ChainDef {
   readonly names: readonly Msg[];
   /** Sale value multiplier; > 1 for chains that start from recipes. */
   readonly value?: number;
-  /** What researching with the chain's top item improves. */
-  readonly perk?: PerkDef;
-}
-
-/**
- * What a perk improves (see rules.ts for how each applies):
- * - refill: the listed spawners refill faster
- * - speed: the listed machines work faster
- * - stock: every spawner holds more
- * - upgrade: chance a spawner drops its item one level higher
- * - free: chance a tap on a spawner uses no stock
- * - sell: the chain's era's items sell for more
- * - hints: hints cost less
- * - land: plots cost less
- * - buffer: machines hold inputs for more runs
- * - build: machines cost less
- * - capacity: containers hold more
- * - double: chance a machine run makes two items
- * - fuel: fuel gives more energy
- * - store: energy stores hold more
- */
-export type PerkKind = "refill" | "speed" | "stock" | "upgrade" | "free" | "sell" | "hints" | "land" | "buffer" | "build" | "capacity" | "double" | "fuel" | "store";
-
-/**
- * A perk: each top item researched adds a step to its bonus, step k being
- * `step` / k, so it grows ever more slowly and never stops.
- */
-export interface PerkDef {
-  readonly kind: PerkKind;
-  /** What the panel says it does. */
-  readonly text: Msg;
-  /** Spawner ids, for refill. */
-  readonly spawners?: readonly string[];
-  /** Machine ids, for speed. */
-  readonly machines?: readonly string[];
-  /** The first step; 0.1 (10 %) by default. */
-  readonly step?: number;
 }
 
 /** A merge of two different items (unordered). */

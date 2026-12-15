@@ -1179,7 +1179,7 @@ describe("the world while the loop sleeps", () => {
     (scene as unknown as { drawMachine(p: unknown, i: number, tx: number, ty: number, s: number): void }).drawMachine({ ...painter, sprite: () => {} }, 0, 0, 0, 1);
     draw();
     expect(rects.every((w) => Number.isInteger(w))).toBe(true);
-    expect(rects).toContain(Math.floor((12 * 25) / world.workTicks[world.machines[0]!.kind]!));
+    expect(rects).toContain(Math.floor((12 * 25) / world.cat.machines[world.machines[0]!.kind]!.workTicks));
   });
 });
 

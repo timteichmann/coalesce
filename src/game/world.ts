@@ -10,7 +10,7 @@
 
 import { STATE_VERSION, level as savedLevel, locked, type GameState } from "../core/state.ts";
 import { recipeKey, type Catalog, type StructureRef } from "./catalog.ts";
-import { LEVELS, type PerkKind } from "./content.ts";
+import { LEVELS } from "./content.ts";
 
 /** Side of the land a game starts with, in plots: the middle START × START. */
 export const START = 4;
@@ -64,18 +64,6 @@ export function betterSteps(level: number): number {
   return Math.floor(level / 2);
 }
 
-/** A perk's bonus after n top items researched: step × (1 + 1/2 + … + 1/n), growing ever more slowly. */
-export function perkBonus(step: number, n: number): number {
-  let h = 0;
-  for (let k = 1; k <= n; k++) h += 1 / k;
-  return step * h;
-}
-
-/** A chance from a bonus: approaches 1 but never reaches it. */
-export function bonusChance(bonus: number): number {
-  return bonus / (1 + bonus);
-}
-
 /** How saves name a structure kind: "type:key", e.g. "spawner:scree". */
 export function structureKey(cat: Catalog, ref: StructureRef): string {
   return `${ref.type}:${cat.structure(ref).key}`;
@@ -124,7 +112,7 @@ export interface Machine {
   buffer: number[];
   /** Ticks into the current run; -1 while waiting for inputs. A run at workTicks is done and waits for a free tile. */
   progress: number;
-  /** The done run makes a second item (the double perk), to put away after the first. Not saved. */
+  /** The done run makes a second item (see LEVEL_DOUBLE), to put away after the first. Not saved. */
   extra: boolean;
   /** An energy store's stored energy, given to the machines touching it; 0 for other machines. */
   energy: number;
@@ -204,17 +192,6 @@ export class World {
   readonly built: Set<string>;
   /** Per start spawner kind taken off the map: its stock and refill timer, for when it is put back. */
   readonly parked: Map<number, { stock: number; timer: number }>;
-  /** Per chain: top items researched. Change through research() so the effects below follow. */
-  readonly research: number[];
-  /** What research makes of the content's numbers (see applyResearch). Per spawner kind: */
-  readonly refillTicks: number[];
-  readonly maxStock: number[];
-  /** Per machine kind: */
-  readonly workTicks: number[];
-  /** Summed bonus of every perk of a kind that applies everywhere (not refill or speed). */
-  readonly bonus: Record<PerkKind, number>;
-  /** Per era: bonus to what its items sell for. */
-  readonly sellBonus: number[];
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -243,55 +220,11 @@ export class World {
       const kind = cat.spawnerId(k);
       if (kind !== undefined && cat.spawners[kind]!.start) this.parked.set(kind, { stock: p.stock, timer: p.timer });
     }
-    this.research = cat.chains.map((_, i) => s.research[chainKey(cat, i)] ?? 0);
-    this.refillTicks = cat.spawners.map((k) => k.refillTicks);
-    this.maxStock = cat.spawners.map((k) => k.stock);
-    this.workTicks = cat.machines.map((k) => k.workTicks);
-    this.bonus = { refill: 0, speed: 0, stock: 0, upgrade: 0, free: 0, sell: 0, hints: 0, land: 0, buffer: 0, build: 0, capacity: 0, double: 0, fuel: 0, store: 0 };
-    this.sellBonus = cat.eras.map(() => 0);
-    this.applyResearch();
-  }
-
-  /** Researches with one top item of a chain: its perk grows a step. */
-  researchChain(chain: number): void {
-    this.research[chain]!++;
-    this.applyResearch();
-  }
-
-  /**
-   * Works out what the research done so far makes of the content's
-   * numbers: refill and work times shrink with speed, stock and machine
-   * buffers grow. Run when research changes; the rules read the results.
-   */
-  private applyResearch(): void {
-    const cat = this.cat;
-    const refill = cat.spawners.map(() => 0);
-    const speed = cat.machines.map(() => 0);
-    for (const k of Object.keys(this.bonus) as PerkKind[]) this.bonus[k] = 0;
-    this.sellBonus.fill(0);
-    cat.chains.forEach((c, i) => {
-      const p = c.perk;
-      const n = this.research[i]!;
-      if (!p || n === 0) return;
-      const b = perkBonus(p.step, n);
-      for (const s of p.spawners) refill[s]! += b;
-      for (const m of p.machines) speed[m]! += b;
-      if (p.kind === "sell") this.sellBonus[c.era]! += b;
-      else if (p.kind !== "refill" && p.kind !== "speed") this.bonus[p.kind] += b;
-    });
-    cat.spawners.forEach((k, i) => {
-      this.refillTicks[i] = Math.max(1, Math.round(k.refillTicks / (1 + refill[i]!)));
-      this.maxStock[i] = Math.round(k.stock * (1 + this.bonus.stock));
-    });
-    cat.machines.forEach((k, i) => {
-      this.workTicks[i] = Math.max(1, Math.round(k.workTicks / (1 + speed[i]!)));
-    });
-    for (const m of this.machines) m.runs = this.runsFor(m.kind);
   }
 
   /** How many runs of inputs a machine of a kind holds: one for a workbench. */
   private runsFor(kind: number): number {
-    return this.cat.machines[kind]!.workbench ? 1 : Math.floor(BUFFER_RUNS * (1 + this.bonus.buffer));
+    return this.cat.machines[kind]!.workbench ? 1 : BUFFER_RUNS;
   }
 
   static fromSave(cat: Catalog, s: GameState): World {
@@ -309,7 +242,7 @@ export class World {
     for (const sp of s.spawners) {
       const kind = cat.spawnerId(sp.kind);
       if (kind === undefined || !w.free(sp.x, sp.y)) continue;
-      const index = w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), 0);
+      const index = w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.cat.spawners[kind]!.stock), 0);
       const spawner = w.spawners[index]!;
       spawner.level = Math.min(sp.level ?? 0, LEVELS - 1);
       spawner.given = sp.given === true;
@@ -438,7 +371,6 @@ export class World {
       hints: [...this.hints].sort(),
       built: [...this.built].sort(),
       parked: Object.fromEntries([...this.parked].sort((a, b) => a[0] - b[0]).map(([k, p]) => [this.cat.spawners[k]!.key, { ...p }])),
-      research: Object.fromEntries(this.research.flatMap((n, i) => (n > 0 ? [[chainKey(this.cat, i), n]] : []))),
     };
   }
 
@@ -448,7 +380,7 @@ export class World {
     const mid = MAP / 2;
     this.cat.start.forEach((kind, i) => {
       const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
-      this.spawners[this.addSpawner(kind, x, mid - 1, this.maxStock[kind]!, 0)]!.given = true;
+      this.spawners[this.addSpawner(kind, x, mid - 1, this.cat.spawners[kind]!.stock, 0)]!.given = true;
     });
   }
 
@@ -552,31 +484,31 @@ export class World {
     return this.structureAt(x, y)?.locked === true;
   }
 
-  /** How many items a container holds when full, with its upgrades and research. */
+  /** How many items a container holds when full, with its level. */
   capacity(index: number): number {
     const c = this.containers[index]!;
-    return Math.round(this.cat.containers[c.kind]!.capacity * 2 ** c.level * (1 + this.bonus.capacity));
+    return Math.round(this.cat.containers[c.kind]!.capacity * 2 ** c.level);
   }
 
-  /** How much energy an energy store fills up to, with research and its level. */
+  /** How much energy an energy store fills up to and its level. */
   storeCap(m: { readonly kind: number; readonly level: number }): number {
-    return Math.round(this.cat.machines[m.kind]!.store * (1 + this.bonus.store) * 2 ** betterSteps(m.level));
+    return Math.round(this.cat.machines[m.kind]!.store * 2 ** betterSteps(m.level));
   }
 
-  /** Energy an item gives an energy store, with research and the store's level (none: a level 0 one); 0 if it isn't fuel. */
+  /** Energy an item gives an energy store and the store's level (none: a level 0 one); 0 if it isn't fuel. */
   fuelEnergy(item: number, store: { readonly level: number } | null = null): number {
-    return Math.round(this.cat.fuel[item]! * (1 + this.bonus.fuel) * LEVEL_SPEED ** speedSteps(store?.level ?? 0));
+    return Math.round(this.cat.fuel[item]! * LEVEL_SPEED ** speedSteps(store?.level ?? 0));
   }
 
-  /** Ticks a spawner takes to refill one item, with research and its level. */
+  /** Ticks a spawner takes to refill one item and its level. */
   refill(s: { readonly kind: number; readonly level: number }): number {
-    const t = this.refillTicks[s.kind]!;
+    const t = this.cat.spawners[s.kind]!.refillTicks;
     return s.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(s.level)));
   }
 
-  /** Ticks a machine takes per run (a cart or belt per tile), with research and its level. */
+  /** Ticks a machine takes per run (a cart or belt per tile) and its level. */
   work(m: { readonly kind: number; readonly level: number }): number {
-    const t = this.workTicks[m.kind]!;
+    const t = this.cat.machines[m.kind]!.workTicks;
     return m.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(m.level)));
   }
 

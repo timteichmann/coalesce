@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOTS, betterSteps, bonusChance, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
+import { LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOTS, betterSteps, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -110,9 +110,7 @@ export type GameEvent =
   | { readonly kind: "targeted"; readonly from: At; readonly to: At; readonly machine: number; readonly item: number }
   /** A workbench set to a new merge; what it held went onto the free tiles `to` (see outlet; `items`, in order), and `lost` more found no room at all. */
   | { readonly kind: "bench"; readonly machine: number; readonly output: number; readonly items: readonly number[]; readonly to: readonly At[]; readonly lost: number }
-  | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number }
-  /** The player researched with a top item: its chain's perk grew a step (now `count` items in). */
-  | { readonly kind: "researched"; readonly at: At; readonly item: number; readonly chain: number; readonly count: number };
+  | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number };
 
 /**
  * Why an action the player asked for can't be done: a spawner or container
@@ -268,7 +266,7 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
   const keep = into.thing;
   const held: number[] = [];
   if (s.type === "spawner" && into.type === "spawner") {
-    (keep as Spawner).stock = Math.min(w.maxStock[keep.kind]!, s.thing.stock + into.thing.stock);
+    (keep as Spawner).stock = Math.min(w.cat.spawners[keep.kind]!.stock, s.thing.stock + into.thing.stock);
     (keep as Spawner).given ||= s.thing.given;
   } else if (s.type === "machine" && into.type === "machine") {
     held.push(...heldBy(w, s.index));
@@ -391,7 +389,7 @@ export function takeApart(w: World, at: At): GameEvent {
       w.removeStructure(s);
       if (parts.kind === "upgrade") {
         const { type, kind } = parts.on;
-        if (type === "spawner") w.spawners[w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.maxStock[kind]!), 0)]!.given = given;
+        if (type === "spawner") w.spawners[w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.cat.spawners[kind]!.stock), 0)]!.given = given;
         else if (type === "machine") w.addMachine(kind, origin.x, origin.y);
         else w.addContainer(kind, origin.x, origin.y);
         w.setItem(beside.x, beside.y, parts.item);
@@ -445,7 +443,7 @@ function assemble(w: World, from: At, to: At, b: BuildInfo): GameEvent {
   w.setItem(from.x, from.y, -1);
   w.setItem(to.x, to.y, -1);
   const { type, kind } = b.out;
-  const index = type === "spawner" ? w.addSpawner(kind, to.x, to.y, w.maxStock[kind]!, 0) : type === "machine" ? w.addMachine(kind, to.x, to.y) : w.addContainer(kind, to.x, to.y);
+  const index = type === "spawner" ? w.addSpawner(kind, to.x, to.y, w.cat.spawners[kind]!.stock, 0) : type === "machine" ? w.addMachine(kind, to.x, to.y) : w.addContainer(kind, to.x, to.y);
   return made(w, from, to, b.out, index, NO_SPILLS, 0);
 }
 
@@ -522,7 +520,7 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
   const { type, kind } = u.out;
   let index: number;
   if (type === "spawner") {
-    index = w.addSpawner(kind, at.x, at.y, w.maxStock[kind]!, 0);
+    index = w.addSpawner(kind, at.x, at.y, w.cat.spawners[kind]!.stock, 0);
     w.spawners[index]!.locked = locked;
     w.spawners[index]!.given = s.type === "spawner" && s.thing.given;
   } else if (type === "machine") {
@@ -784,7 +782,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
 function openEra(w: World, at: At | null, onTile = true): At[] {
   const placed: At[] = [];
   const add = (kind: number, t: At) => {
-    w.spawners[w.addSpawner(kind, t.x, t.y, w.maxStock[kind]!, 0)]!.given = true;
+    w.spawners[w.addSpawner(kind, t.x, t.y, w.cat.spawners[kind]!.stock, 0)]!.given = true;
     placed.push(t);
   };
   if (!at) return placed;
@@ -831,8 +829,7 @@ export function tap(w: World, at: At): GameEvent {
 
 /**
  * Takes one item out of a spawner's stock (which must not be empty),
- * picked by weight. With research it may come out a level higher
- * (upgrade perk), or leave the stock as it was (free perk).
+ * picked by weight. A spawner's level may drop it a level higher.
  */
 function takeFromSpawner(w: World, index: number, usable?: (item: number) => boolean): number {
   const s = w.spawners[index]!;
@@ -849,22 +846,17 @@ function takeFromSpawner(w: World, index: number, usable?: (item: number) => boo
     r -= odds[i]!;
   }
   let item = kind.items[pick]!;
-  // Each perk draws only once researched, so a game without research runs as before.
   // Its level may drop it a level higher; each chance draws only when there is one, so a level 0 spawner rolls as before.
   const better = betterSteps(s.level);
   if (better > 0 && w.cat.level[item]! >= 0 && w.cat.level[item]! < LEVELS - 1 && random(w.random) < LEVEL_UPGRADE * better) item++;
-  if (w.bonus.upgrade > 0 && w.cat.level[item]! < LEVELS - 1 && random(w.random) < bonusChance(w.bonus.upgrade)) item++;
-  if (w.bonus.free > 0 && random(w.random) < bonusChance(w.bonus.free)) return item;
-  if (s.stock >= w.maxStock[s.kind]!) s.timer = 0;
+  if (s.stock >= w.cat.spawners[s.kind]!.stock) s.timer = 0;
   s.stock--;
   return item;
 }
 
-/** What an item sells for now: its price, raised by its era's sell perk. */
+/** What an item sells for. */
 export function salePrice(w: World, item: number): number {
-  const era = w.cat.era[item]!;
-  const bonus = w.sellBonus[era]!;
-  return bonus > 0 ? Math.round(w.cat.price[item]! * (1 + bonus)) : w.cat.price[item]!;
+  return w.cat.price[item]!;
 }
 
 /** The player sells the item on a tile for its era's currency. */
@@ -890,7 +882,7 @@ export function sellContainer(w: World, index: number): GameEvent {
   return { kind: "sold", at: { x: c.x, y: c.y }, item, amount, count };
 }
 
-/** The highest level Declutter may sell up to: below the top, so top items stay for research. */
+/** The highest level Declutter may sell up to: below the top, so top items stay for what two of them make. */
 export const DECLUTTER_MAX = LEVELS - 2;
 
 /** What a bulk sale of loose items would do: the tiles it clears, what it pays per era index, and how many building materials it keeps. */
@@ -1250,7 +1242,7 @@ export function plotEra(px: number, py: number): number {
 export function plotPrice(w: World, px: number, py: number): number {
   const ring = plotRing(px, py);
   const era = w.cat.eras[ring - 1]!;
-  return Math.round((era.baseValue * PLOT_BASE * PLOT_GROWTH ** w.ownedInRing(ring)) / (1 + w.bonus.land));
+  return Math.round((era.baseValue * PLOT_BASE * PLOT_GROWTH ** w.ownedInRing(ring)));
 }
 
 /** Whether a plot's ring is open: its era has been reached. */
@@ -1381,7 +1373,7 @@ export function hintPrice(w: World, era: number): number {
   const r = nextHint(w, era);
   if (!r) return 0;
   const levels = w.cat.level[r.a]! + w.cat.level[r.b]!;
-  return Math.max(1, Math.round((HINT_PER_LEVEL * levels) / (1 + w.bonus.hints)));
+  return Math.max(1, HINT_PER_LEVEL * levels);
 }
 
 /**
@@ -1425,21 +1417,6 @@ export function buyHint(w: World, era: number): GameEvent {
   return { kind: "hint", recipe: r.key, era, cost: cost.money[era]! };
 }
 
-/** Whether an item can be researched with: a chain's top item, whose chain has a perk. */
-export function researchable(w: World, item: number): boolean {
-  return item >= 0 && w.cat.level[item] === LEVELS - 1 && w.cat.chains[w.cat.chain[item]!]!.perk !== null;
-}
-
-/** The player researches with the top item on a tile instead of selling it: it is used up and its chain's perk grows a step. */
-export function research(w: World, at: At): GameEvent {
-  const item = w.itemAt(at.x, at.y);
-  if (!researchable(w, item)) return NONE;
-  const chain = w.cat.chain[item]!;
-  w.setItem(at.x, at.y, -1);
-  w.researchChain(chain);
-  return { kind: "researched", at, item, chain, count: w.research[chain]! };
-}
-
 /** Growth of a machine's price with each one of its kind already built. [proposal] */
 export const MACHINE_PRICE_GROWTH = 1.5;
 
@@ -1464,7 +1441,7 @@ function machinesOf(w: World, kind: number): number {
 function machinePriceAfter(w: World, kind: number, built: number): number {
   const k = w.cat.machines[kind]!;
   if (k.plan >= 0 && built === 0) return 0; // its plan pays for it
-  return Math.round((k.price * (k.belt ? 1 : MACHINE_PRICE_GROWTH ** built)) / (1 + w.bonus.build));
+  return Math.round(k.price * (k.belt ? 1 : MACHINE_PRICE_GROWTH ** built));
 }
 
 /** Whether a machine could be placed on `at`. */
@@ -1597,7 +1574,7 @@ export const PULL_TICKS = 5;
 export function step(w: World): readonly GameEvent[] {
   w.tick++;
   for (const s of w.spawners) {
-    if (s.stock >= w.maxStock[s.kind]!) continue;
+    if (s.stock >= w.cat.spawners[s.kind]!.stock) continue;
     const store = boostStore(w, s);
     s.timer += store >= 0 ? BOOST : 1;
     if (s.timer >= w.refill(s)) {
@@ -1636,7 +1613,7 @@ export function step(w: World): readonly GameEvent[] {
 export function quietTicks(w: World): number {
   let next = Infinity;
   for (const s of w.spawners) {
-    if (s.stock < w.maxStock[s.kind]!) next = Math.min(next, Math.max(1, Math.ceil((w.refill(s) - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))));
+    if (s.stock < w.cat.spawners[s.kind]!.stock) next = Math.min(next, Math.max(1, Math.ceil((w.refill(s) - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))));
   }
   for (let i = 0; i < w.machines.length && next > 1; i++) {
     const m = w.machines[i]!;
@@ -1667,7 +1644,7 @@ export function quietTicks(w: World): number {
  */
 export function skip(w: World, n: number): void {
   w.tick += n;
-  for (const s of w.spawners) if (s.stock < w.maxStock[s.kind]!) s.timer += n * (boostStore(w, s) >= 0 ? BOOST : 1);
+  for (const s of w.spawners) if (s.stock < w.cat.spawners[s.kind]!.stock) s.timer += n * (boostStore(w, s) >= 0 ? BOOST : 1);
   for (const m of w.machines) {
     // A goal machine waiting with runs in a row counts the wait (see work).
     const k = w.cat.machines[m.kind]!;
@@ -1719,11 +1696,10 @@ function work(w: World, index: number): GameEvent | null {
   const out = outputTarget(w, index);
   if (!out) return null;
   if (kind.goalRuns > 0) m.streak = 0;
-  // Its level, or the double perk: now and then a run makes a second item.
+  // Its level: now and then a run makes a second item.
   const better = betterSteps(m.level);
   if (m.extra) m.extra = false;
   else if (better > 0 && random(w.random) < LEVEL_DOUBLE * better) m.extra = true;
-  else if (w.bonus.double > 0 && random(w.random) < bonusChance(w.bonus.double)) m.extra = true;
   m.progress = m.extra ? ticks : -1;
   const found = w.discover(m.output);
   if (out.into >= 0) put(w, out.into, room(w, out.into, m.output), m.output);
@@ -2075,7 +2051,7 @@ function outputTarget(w: World, index: number): { at: At; into: number; containe
  * it (see edgeTile): an item lying there first, then a container
  * there holding one, else a spawner there that can drop one. Taking from
  * a spawner uses its stock like a tap, but the machine gets only drops it
- * can use, at their odds among those. One a perk raised past what it uses
+ * can use, at their odds among those. One its level raised past what it uses
  * spills as everything that comes out does (see outlet), and with no room
  * at all it is thrown away, so the machine keeps working. So a machine
  * beside a spawner, or beside another machine's output, runs with no help
@@ -2279,7 +2255,7 @@ export function buildSpawner(w: World, kind: number, at: At): GameEvent {
   pay(w, cost);
   const parked = w.parked.get(kind);
   w.parked.delete(kind);
-  const placed = w.addSpawner(kind, at.x, at.y, Math.min(parked?.stock ?? Infinity, w.maxStock[kind]!), parked ? Math.min(parked.timer, w.refillTicks[kind]! - 1) : 0);
+  const placed = w.addSpawner(kind, at.x, at.y, Math.min(parked?.stock ?? Infinity, w.cat.spawners[kind]!.stock), parked ? Math.min(parked.timer, w.cat.spawners[kind]!.refillTicks - 1) : 0);
   w.spawners[placed]!.given = k.start;
   const retired = w.cat.spawners[kind]!.start ? [] : retireOutgrown(w, kind);
   return { kind: "raised", at, spawner: kind, cost: cost.money[w.cat.spawners[kind]!.era]!, retired };

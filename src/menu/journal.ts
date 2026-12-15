@@ -6,14 +6,10 @@
 // recipes (merges of two different items) appear once they have been made.
 // A player who is stuck can buy a hint per era: it shows the two
 // ingredients of a recipe they could make now, the result stays hidden.
-// A second tab shows research: per chain, how many top items went into its
-// perk and what the perk gives now; a perk stays hidden until its top item
-// is found.
 // Drag to scroll, tap an entry to read its name.
 
 import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
-import { REGULAR } from "../engine/font.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
@@ -22,10 +18,10 @@ import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
 import type { RecipeInfo } from "../game/catalog.ts";
 import { canPay, hintCost, hintPrice } from "../game/rules.ts";
-import { perkBonus, type World } from "../game/world.ts";
+import type { World } from "../game/world.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, percent, tabs, wrap, type Hit } from "../play/widgets.ts";
+import { ButtonPress, INFO_SIZE, infoButton, clip, closeButton, hitAt, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -33,15 +29,9 @@ const RECIPE_W = 71;
 /** Room between recipe columns; a standing divider runs down its middle. */
 const COL_GAP = 11;
 const HEADER = 19;
-/** Height of a chain's row on the research tab: perk and progress. */
-const PERK_H = 22;
 const FOOTER = 16;
 /** How far (logical pixels) the journal rises as it comes in. */
 const JOURNAL_SLIDE = 24;
-
-export type JournalTab = "chains" | "research";
-
-const TABS: readonly JournalTab[] = ["chains", "research"];
 
 interface Entry {
   x: number;
@@ -64,9 +54,7 @@ export class Journal implements Overlay {
   readonly reveal = new Reveal();
   private contentH = 0;
   private entries: Entry[] = [];
-  /** The tab shown; kept between openings. */
-  tab: JournalTab = "chains";
-  /** The close button and the tabs, drawn this frame. */
+  /** The close button, drawn this frame. */
   private head: Hit[] = [];
   private readonly button = new ButtonPress<Hit>();
   /** Hint buttons drawn this frame, by era. */
@@ -96,15 +84,6 @@ export class Journal implements Overlay {
     if (!this.open) return false;
     if (!this.button.press(this.head, p)) this.list.down(p);
     return true;
-  }
-
-  /** Turns to a tab, at the top of its list. */
-  private showTab(tab: JournalTab): void {
-    if (tab === this.tab) return;
-    this.tab = tab;
-    this.scroller.reset();
-    this.label = null;
-    this.item = -1;
   }
 
   pointerMove(p: PointerAt): void {
@@ -194,15 +173,13 @@ export class Journal implements Overlay {
     closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.open = false));
 
     const ty = py + HEADER;
-    tabs(g, style, [t("Chains"), t("Research")], TABS.indexOf(this.tab), px + 6, ty, pw - 12, this.head, (i) => this.showTab(TABS[i]!));
-
-    const top = ty + TAB_H + 4;
+    const top = ty;
     const viewH = py + ph - FOOTER - 2 - top;
     const left = px + 6;
     const innerW = pw - 14;
     let y = 0;
     g.clip(left, top, innerW, viewH, () => {
-      y = this.tab === "chains" ? this.drawChains(g, style, world, left, top, innerW, viewH) : this.drawResearch(g, style, world, left, top, innerW, viewH);
+      y = this.drawChains(g, style, world, left, top, innerW, viewH);
     });
     this.contentH = y;
     this.scroller.setRange(this.contentH, viewH);
@@ -224,7 +201,7 @@ export class Journal implements Overlay {
     if (item >= 0) infoButton(g, style, px + pw - 6 - INFO_SIZE, fy + 1, this.head, () => this.info(item));
   }
 
-  /** The discovery tab: per era its chains, then its recipes. Returns the content's height. */
+  /** Per era its chains, then its recipes. Returns the content's height. */
   private drawChains(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
     const cat = world.cat;
     const text = { key: style.text, shadow: style.shadow };
@@ -304,49 +281,6 @@ export class Journal implements Overlay {
         this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known), item: known ? r.out.item : -1 });
       });
       y += Math.ceil(shown.length / cols) * CELL + 8;
-    }
-    return y;
-  }
-
-  /** The research tab: per era each chain with a perk, its top item, what the perk does and how far it has grown. Returns the content's height. */
-  private drawResearch(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
-    const cat = world.cat;
-    const text = { key: style.text, shadow: style.shadow };
-    let y = 0;
-    for (let era = 0; era <= world.era; era++) {
-      const chains = cat.chains.map((c, i) => ({ c, i })).filter(({ c }) => c.era === era && c.perk !== null);
-      if (chains.length === 0) continue;
-      const given = chains.reduce((n, { i }) => n + world.research[i]!, 0);
-      const sy = top + y - this.scroll;
-      const count = t("{n} researched", { n: given });
-      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent, width: innerW - 10 - g.measureText(count) });
-      g.text(count, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
-      y += 13;
-      for (const { c, i } of chains) {
-        const perk = c.perk!;
-        const id = c.first + LEVELS - 1;
-        const found = world.discovered[id] === 1;
-        const n = world.research[i]!;
-        const ry = top + y - this.scroll;
-        const tx = left + CELL + 4;
-        const tw = left + innerW - 2 - tx;
-        // The perk's text on up to two lines, then how far it has grown.
-        // Until its top item is found, the perk stays a secret like the item.
-        const lines = wrap(g, found ? tr(perk.text) : "?", tw, REGULAR, 2);
-        const h = PERK_H + (lines.length - 1) * 10;
-        if (ry > top - h && ry < top + viewH) {
-          this.cell(g, style, itemSprite(cat, id), found, left, ry + Math.floor((h - CELL) / 2));
-          lines.forEach((line, k) => g.text(line, tx, ry + 2 + k * 10, { ...text, alpha: n > 0 ? 1 : 0.7, width: tw }));
-          const sy = ry + 2 + lines.length * 10;
-          const done = n > 0 ? t("{n} researched", { n }) : t("None yet");
-          g.text(done, tx, sy, { ...text, key: style.accent, width: tw });
-          if (n > 0) g.text(percent(perkBonus(perk.step, n)), tx + g.measureText(done) + 6, sy, { ...text, width: tw - g.measureText(done) - 6 });
-        }
-        const next = t("next {p}", { p: percent(perk.step / (n + 1)) });
-        this.entries.push({ x: left, y: ry, w: innerW, h, label: found ? `${tr(cat.name[id]!)}: ${next}` : t("Not found yet"), item: found ? id : -1 });
-        y += h;
-      }
-      y += 6;
     }
     return y;
   }

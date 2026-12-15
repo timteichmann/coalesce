@@ -18,10 +18,10 @@ import type { Sprite } from "../engine/sprites.ts";
 import { TICKS_PER_SECOND, type Catalog } from "../game/catalog.ts";
 import { LEVELS } from "../game/content.ts";
 import { BOOST, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
-import { perkBonus, type World } from "../game/world.ts";
+import { type World } from "../game/world.ts";
 import type { Overlay } from "./overlay.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { closeButton, hitAt, inside, percent, slot, fitSprite, wrap, type Hit } from "./widgets.ts";
+import { closeButton, hitAt, inside, slot, fitSprite, wrap, type Hit } from "./widgets.ts";
 
 /** What a card is about: an item, or a kind of structure. */
 export interface InfoSubject {
@@ -38,17 +38,6 @@ export interface InfoText {
 /** Seconds, to one decimal. */
 function secs(ticks: number): number {
   return Math.round((ticks / TICKS_PER_SECOND) * 10) / 10;
-}
-
-/** The summed research bonus of every perk that lists a spawner (refill) or machine (speed) kind. */
-function listedBonus(w: World, type: "spawner" | "machine", kind: number): number {
-  let b = 0;
-  w.cat.chains.forEach((c, i) => {
-    const p = c.perk;
-    if (!p || w.research[i] === 0) return;
-    if ((type === "spawner" ? p.spawners : p.machines).includes(kind)) b += perkBonus(p.step, w.research[i]!);
-  });
-  return b;
 }
 
 /** An item's name once seen, else "?". */
@@ -86,14 +75,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       const other = r.a === id ? r.b : r.a;
       lines.push(t("+ {other} → {out}", { other: seen(w, other), out: w.recipes.has(r.key) ? tr(cat.name[r.out.item]!) : "?" }));
     }
-    if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: w.fuelEnergy(id) }) + (w.bonus.fuel > 0 ? ` (${t("research")} ${percent(w.bonus.fuel)})` : ""));
+    if (cat.fuel[id]! > 0) lines.push(t("Fuel: {n} energy", { n: w.fuelEnergy(id) }));
     if (cat.material[id] && !plan) lines.push(t("Building material"));
-    const chain = cat.chain[id]!;
-    const perk = chain >= 0 ? cat.chains[chain]!.perk : null;
-    if (perk && cat.level[id] === LEVELS - 1) {
-      lines.push(t("Research: {perk}", { perk: tr(perk.text) }));
-      lines.push(t("{n} researched: {p}", { n: w.research[chain]!, p: percent(perkBonus(perk.step, w.research[chain]!)) }));
-    }
     cat.spawners.forEach((k, kind) => {
       const at = k.items.indexOf(id);
       if (at < 0 || !spawnerUnlocked(w, kind)) return;
@@ -112,11 +95,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       const chance = Math.round((k.cumulative[i]! - (k.cumulative[i - 1] ?? 0)) * 100);
       lines.push(t("Drops {item}: {p}%", { item: seen(w, item), p: chance }));
     });
-    lines.push(t("Stock: up to {n}", { n: w.maxStock[s.kind]! }) + (w.bonus.stock > 0 ? ` (${t("research")} ${percent(w.bonus.stock)})` : ""));
-    const refill = listedBonus(w, "spawner", s.kind);
-    lines.push(t("+1 every {s} s", { s: secs(w.refillTicks[s.kind]!) }) + (refill > 0 ? ` (${t("research")} ${percent(refill)})` : ""));
-    if (w.bonus.upgrade > 0) lines.push(t("Chance a drop is a level higher: {p}", { p: percent(w.bonus.upgrade) }));
-    if (w.bonus.free > 0) lines.push(t("Chance a drop uses no stock: {p}", { p: percent(w.bonus.free) }));
+    lines.push(t("Stock: up to {n}", { n: w.cat.spawners[s.kind]!.stock }));
+    lines.push(t("+1 every {s} s", { s: secs(w.cat.spawners[s.kind]!.refillTicks) }));
     // What energy from a store next to it does: it refills faster, unless it drops fuel.
     const boosters = energyStores(w, true);
     if (boosters.length > 0) {
@@ -134,33 +114,29 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     era(k.era);
     if (k.cart > 0) {
       lines.push(t("Takes one item at a time from the container behind it"), t("Brings it to the first structure up to {n} tiles ahead", { n: k.cart }));
-      const speed = listedBonus(w, "machine", s.kind);
-      lines.push(t("{s} s a tile", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
+      lines.push(t("{s} s a tile", { s: secs(k.workTicks) }));
       if (k.energy > 0) lines.push(t("Uses {n} energy a trip", { n: k.energy }), t("Drives only with energy from a {store} next to it", { store: storeNames(w) }));
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
     if (k.belt) {
       lines.push(t("Carries one item at a time from behind it to the tile ahead"), t("Takes from items, containers, spawners and machines behind it"), t("Hands over to belts, machines and containers, or drops on free land"));
-      const speed = listedBonus(w, "machine", s.kind);
-      lines.push(t("{s} s a tile", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
+      lines.push(t("{s} s a tile", { s: secs(k.workTicks) }));
       lines.push(t("Needs no energy and no foundation"));
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
-    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap({ kind: s.kind, level: 0 }) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
+    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap({ kind: s.kind, level: 0 }) }));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand, once you have merged two of what it makes"));
     else {
       const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");
       lines.push(k.inputs.length > 0 ? t("Makes {out} from {ins}", { out: seen(w, k.output), ins }) : t("Makes {out} on its own", { out: seen(w, k.output) }));
     }
     if (k.store === 0) {
-      const speed = listedBonus(w, "machine", s.kind);
-      lines.push(t("{s} s a run", { s: secs(w.workTicks[s.kind]!) }) + (speed > 0 ? ` (${t("research")} ${percent(speed)})` : ""));
+      lines.push(t("{s} s a run", { s: secs(k.workTicks) }));
     }
     if (k.boost > 0) lines.push(t("Makes spawners next to it refill {x}× as fast ({n} energy an item)", { x: BOOST, n: k.boost }));
     if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }), t("Works only with energy from a {store} next to it", { store: storeNames(w) }));
-    if (w.bonus.double > 0) lines.push(t("Chance a run makes two: {p}", { p: percent(w.bonus.double) }));
     lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 }));
     lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
     return { title: tr(k.name), lines };

@@ -26,36 +26,30 @@ export const STONE_AGE: EraDef = {
       id: "stone",
       line: "building",
       names: [msg("pebble"), msg("stone"), msg("cobble"), msg("rock"), msg("boulder"), msg("cairn"), msg("carved stone")],
-      perk: { kind: "refill", spawners: ["scree", "quarry"], text: msg("Scree slope and Quarry refill faster") },
     },
     {
       id: "wood",
       line: "wood",
       names: [msg("twig"), msg("stick"), msg("branch"), msg("pole"), msg("log"), msg("log stack"), msg("heartwood log")],
-      perk: { kind: "refill", spawners: ["thicket", "grove"], text: msg("Thicket and Grove refill faster") },
     },
     {
       id: "flint",
       names: [msg("flint chip"), msg("flint"), msg("flint nodule"), msg("flint core"), msg("blade core"), msg("flint hoard"), msg("obsidian heart")],
-      perk: { kind: "free", text: msg("Spawners may give an item for free") },
     },
     {
       id: "fibre",
       names: [msg("grass blade"), msg("tuft"), msg("fibre bundle"), msg("cord"), msg("rope"), msg("net"), msg("great net")],
-      perk: { kind: "refill", spawners: ["meadow"], text: msg("Meadow refills faster") },
     },
     {
       id: "berries",
       line: "food",
       names: [msg("berry"), msg("berry cluster"), msg("handful"), msg("berry heap"), msg("berry pouch"), msg("feast basket"), msg("harvest offering")],
-      perk: { kind: "stock", text: msg("Spawners hold more") },
     },
     {
       id: "fire",
       line: "fuel",
       value: 1.5,
       names: [msg("spark"), msg("tinder"), msg("kindling"), msg("embers"), msg("campfire"), msg("bonfire"), msg("First Flame")],
-      perk: { kind: "refill", spawners: ["hearth"], text: msg("Hearth refills faster") },
     },
   ],
   recipes: [

@@ -76,8 +76,6 @@ import {
   machineStatus,
   boostStore,
   starved,
-  research,
-  researchable,
   salePrice,
   refund,
   sell,
@@ -107,7 +105,7 @@ import {
   type GameEvent,
   type MachineStatus,
 } from "../game/rules.ts";
-import { MAP, PLOT, PLOTS, START, perkBonus, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { MAP, PLOT, PLOTS, START, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { experiments } from "../engine/experiments.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { WorldLayer } from "../engine/layer.ts";
@@ -125,7 +123,7 @@ import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, percent, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
+import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
 import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
@@ -227,7 +225,7 @@ function midPivot(scale: number): number {
  * event of a weight: a small change (a move, a drop, an item fed or given
  * back) just bumps it; a merge pops with a squash and stretch, a white
  * flash, a ring and sparks; a big moment (anything bought, built, upgraded
- * or researched, a spawner made, a new find) does all that more; a chain's
+ * or levelled up, a spawner made, a new find) does all that more; a chain's
  * top item more still, in gold. `pop` and `flash` are seconds, `wobble`
  * the squash and stretch, `ring` the radius a ring grows to (0: none),
  * `shape` the sparks' shape (see Spark).
@@ -1111,8 +1109,6 @@ export class GameScene implements Scene {
         return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: -1, ...base });
       case "hint":
         return this.record({ kind: "hint", item: e.recipe, level: -1, ...base });
-      case "researched":
-        return this.record({ kind: "research", ...item(e.item), ...base });
       case "stored":
         return this.record({ kind: "store", ...item(e.item), ...base });
       case "taken":
@@ -1213,11 +1209,6 @@ export class GameScene implements Scene {
         audio.play("error");
         this.say(this.why(e.reason));
         return;
-      case "researched":
-        audio.play("buy");
-        this.mark(e.at, "big");
-        this.say(t("{perk}: {p}", { perk: tr(this.world.cat.chains[e.chain]!.perk!.text), p: percent(perkBonus(this.world.cat.chains[e.chain]!.perk!.step, e.count)) }));
-        break;
       case "sold": {
         audio.play("sell");
         const money = this.world.cat.eras.map(() => 0);
@@ -2182,10 +2173,10 @@ export class GameScene implements Scene {
       this.drawIcon(p, kind.items[0]!, x, y - 4, scale * 0.8);
     }
     // Stock: a small bar under the spawner.
-    const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
+    const fill = Math.min(1, s.stock / w.cat.spawners[s.kind]!.stock);
     this.drawBar(p, x + 2, y + 15, 12, 12 * fill, gauge(fill, "full"));
     // Refilling faster on energy from a store next to it.
-    if (s.stock < w.maxStock[s.kind]! && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty);
+    if (s.stock < w.cat.spawners[s.kind]!.stock && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty);
     if (s.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, s.level, tx, ty);
   }
@@ -2488,19 +2479,12 @@ export class GameScene implements Scene {
     return s ? this.structureSpec(gfx, style, s) : this.itemSpec(w.itemAt(sel.x, sel.y), sel);
   }
 
-  /** An item: its level and selling it (every loose copy too); a top item can be researched with instead, for its chain's perk. */
+  /** An item: its level and selling it (every loose copy too). */
   private itemSpec(item: number, at: At): PanelSpec {
     const w = this.world;
     const cat = w.cat;
     const sale: Action = { label: String(salePrice(w, item)), icon: coinIcon(cat.eras[cat.era[item]!]!.id), run: () => this.apply(sell(w, at)) };
     const base = { picture: itemSprite(cat, item), title: tr(cat.name[item]!), info: () => this.showInfo({ type: "item", kind: item }) };
-    if (researchable(w, item)) {
-      const chain = cat.chain[item]!;
-      const perk = cat.chains[chain]!.perk!;
-      // The research button says what the next step adds.
-      const next: Action = { label: percent(perk.step / (w.research[chain]! + 1)), icon: UP, run: () => this.apply(research(w, at)) };
-      return { ...base, body: [{ kind: "text", text: tr(perk.text), lines: 3 }], actions: [next, sale] };
-    }
     const copies = looseCount(w, item);
     const all: Action[] = copies > 1 ? [{ label: t("Sell all {n}", { n: copies }), run: () => this.apply(sellAllLike(w, item)) }] : [];
     const level = cat.level[item]!;
@@ -2595,7 +2579,7 @@ export class GameScene implements Scene {
     const sp = w.spawners[index]!;
     const secs = Math.round((w.refill(sp) / TICKS_PER_SECOND) * 10) / 10;
     const body: Block[] = [
-      { kind: "text", text: t("Stock {n} of {max}", { n: sp.stock, max: w.maxStock[sp.kind]! }) },
+      { kind: "text", text: t("Stock {n} of {max}", { n: sp.stock, max: w.cat.spawners[sp.kind]!.stock }) },
       { kind: "text", text: t("+1 every {s} s", { s: secs }) },
     ];
     return {
