@@ -535,6 +535,20 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
    * ground, a spawner moved into place, a structure built or moved; "acted"
    * if it did one, else "idle" (nothing to do, or waiting to afford it).
    */
+  /**
+   * Drags what is on `from` to `to`, a structure too: a machine that stands
+   * on foundation gets it laid there first. Whether it moved.
+   */
+  const shift = (from: At, to: At): boolean => {
+    const st = w.structure(from.x, from.y);
+    const ground = st?.type === "machine" ? cat.machines[st.thing.kind]!.ground : -1;
+    if (st && w.groundAt(to.x, to.y) < ground) {
+      if (!groundable(w, st.thing.kind, to.x, to.y)) return false;
+      spend(opts.pace.tap);
+      if (layFoundation(w, to).kind === "ground") report.counts.floors++;
+    }
+    return moved(drag(w, from, to));
+  };
   const layoutStep = (): "acted" | "idle" => {
     const goalKind = cat.machines.findIndex((k) => k.goalRuns > 0 && cat.itemId(`goal:${k.key}`) === cat.goal[w.era]);
     if (goalKind < 0 || use === "off") return "idle";
@@ -562,12 +576,17 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       for (let x = L.x; x < L.x + L.w; x++) {
         const st = w.structure(x, y);
         if (!st || st.thing.locked) continue;
-        if (L.parts.some((p) => st.x === L.x + p.dx && st.y === L.y + p.dy && partDone(w, p, { x: st.x, y: st.y }))) continue;
-        const to = freeOutside(w, L, { x, y });
+        // A part, or a machine made for one item standing unset where it goes (it is set there next).
+        const unsetPart = (p: LayoutPart) => p.makes !== undefined && st.type === "machine" && st.thing.kind === p.id && (st.thing as Machine).output < 0;
+        if (L.parts.some((p) => st.x === L.x + p.dx && st.y === L.y + p.dy && (partDone(w, p, { x: st.x, y: st.y }) || unsetPart(p)))) continue;
+        // A machine that stands on foundation goes onto foundation: some already laid, else laid there.
+        const ground = st.type === "machine" ? cat.machines[st.thing.kind]!.ground : -1;
+        const to = (ground >= 0 ? freeOutside(w, L, { x, y }, (t) => w.groundAt(t.x, t.y) >= ground) : null) ?? freeOutside(w, L, { x, y });
         if (!to) return "idle";
+        if (w.groundAt(to.x, to.y) < ground && !groundable(w, st.thing.kind, to.x, to.y)) return "idle";
         chained.delete(st.thing as Machine | Spawner);
         spend(opts.pace.build);
-        if (drag(w, { x: st.x, y: st.y }, to).kind === "none") report.counts.failed++;
+        if (!shift({ x: st.x, y: st.y }, to)) report.counts.failed++;
         return "acted";
       }
     }
@@ -588,7 +607,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         const from = tileOf(w, part.makes);
         if (!from) continue;
         spend(opts.pace.merge);
-        if (drag(w, from, at).kind === "none") report.counts.failed++;
+        if (!moved(drag(w, from, at))) report.counts.failed++;
         return "acted";
       }
       if (partDone(w, part, at)) {
@@ -601,7 +620,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         if (!s) continue;
         if (clearFor(at)) return "acted";
         spend(opts.pace.build);
-        if (drag(w, { x: s.x, y: s.y }, at).kind === "none") report.counts.failed++;
+        if (!shift({ x: s.x, y: s.y }, at)) report.counts.failed++;
         return "acted";
       }
       const mk = cat.machines[part.id]!;
@@ -612,12 +631,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       if (!groundable(w, part.id, at.x, at.y)) continue;
       if (clearFor(at)) return "acted";
       if (old && !obtainable(w, part.id)) {
-        if (mk.ground >= 0 && w.groundAt(at.x, at.y) < mk.ground) {
-          spend(opts.pace.tap);
-          if (layFoundation(w, at).kind === "ground") report.counts.floors++;
-        }
         spend(opts.pace.build);
-        if (drag(w, { x: old.x, y: old.y }, at).kind === "none") report.counts.failed++;
+        if (!shift({ x: old.x, y: old.y }, at)) report.counts.failed++;
         return "acted";
       }
       place(part.id, at);
@@ -669,7 +684,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       const food = foodFor(w, usefulMachine, chained);
       if (food) {
         spend(opts.pace.build);
-        if (drag(w, food.from, food.to).kind === "none") report.counts.failed++;
+        if (!shift(food.from, food.to)) report.counts.failed++;
         else chained.add(w.spawners[w.spawnerAt(food.to.x, food.to.y)]!);
         continue;
       }
@@ -736,7 +751,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const clear = unblock(w);
     if (clear) {
       spend(opts.pace.merge);
-      if (drag(w, clear.from, clear.to).kind === "none") report.counts.failed++;
+      if (!shift(clear.from, clear.to)) report.counts.failed++;
       continue;
     }
     // A blueprint in hand goes onto the spawner it improves.
@@ -770,7 +785,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       const move = relocate(w, shared, chained);
       if (move) {
         spend(opts.pace.build);
-        if (drag(w, move.from, move.to).kind === "none") report.counts.failed++;
+        if (!shift(move.from, move.to)) report.counts.failed++;
         continue;
       }
       const b: { kind: number; at: At; merge?: number } | null = nextMachine(w, usefulMachine, shared);
@@ -1613,13 +1628,19 @@ function inLayout(l: Layout, t: At): boolean {
   return t.x >= l.x && t.x < l.x + l.w && t.y >= l.y && t.y < l.y + l.h;
 }
 
+/** Whether a drag did something: not nothing, and not refused. */
+function moved(e: GameEvent): boolean {
+  return e.kind !== "none" && e.kind !== "refused";
+}
+
 /** The free tile nearest `near` outside a layout's ground (and not just beside it), or null. */
-function freeOutside(w: World, l: Layout, near: At): At | null {
+function freeOutside(w: World, l: Layout, near: At, ok?: (t: At) => boolean): At | null {
   let best: At | null = null;
   let d = Infinity;
   for (let y = 0; y < MAP; y++) {
     for (let x = 0; x < MAP; x++) {
       if (!w.free(x, y) || (x >= l.x - 1 && x <= l.x + l.w && y >= l.y - 1 && y <= l.y + l.h)) continue;
+      if (ok && !ok({ x, y })) continue;
       const e = (x - near.x) ** 2 + (y - near.y) ** 2;
       if (e < d) [best, d] = [{ x, y }, e];
     }
