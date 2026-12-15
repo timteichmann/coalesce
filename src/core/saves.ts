@@ -9,7 +9,6 @@
 
 import { t } from "../engine/i18n.ts";
 import type { Storage } from "../engine/storage.ts";
-import { migrate } from "./legacy.ts";
 import { STATE_VERSION, newState, parseState, type GameState } from "./state.ts";
 
 export const SAVE_KEY = "save";
@@ -97,7 +96,7 @@ export class SaveManager {
 
 function decode(text: string): GameState | null {
   try {
-    return parseState(migrate(JSON.parse(text)));
+    return parseState(JSON.parse(text));
   } catch {
     return null;
   }
@@ -119,7 +118,9 @@ export function importSave(text: string): GameState {
   if (typeof file !== "object" || file === null || (file as { tag?: unknown }).tag !== TAG) {
     throw new Error(t("This is not a Coalesce save."));
   }
-  const state = parseState(migrate((file as { state?: unknown }).state));
+  const raw = (file as { state?: unknown }).state;
+  if ((raw as { version?: unknown } | undefined)?.version !== STATE_VERSION) throw new Error(t("This save is from another version of the game."));
+  const state = parseState(raw);
   if (!state) throw new Error(t("The save file is damaged."));
   return state;
 }

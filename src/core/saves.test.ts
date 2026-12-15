@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryStorage } from "../engine/storage.ts";
 import { SAVE_KEY, SaveManager, exportSave, importSave } from "./saves.ts";
-import { newState, parseState } from "./state.ts";
+import { STATE_VERSION, newState, parseState } from "./state.ts";
 
 const opts = { seed: () => 7, now: () => new Date("2026-12-11T12:00:00Z") };
 
@@ -61,9 +61,10 @@ describe("SaveManager", () => {
 
 describe("parseState", () => {
   it("repairs damage and drops unknown fields", () => {
-    expect(parseState({ rng: "x", junk: 1 })).toEqual(newState(1));
+    expect(parseState({ version: STATE_VERSION, rng: "x", junk: 1 })).toEqual(newState(1));
     expect(
       parseState({
+        version: STATE_VERSION,
         rng: 5,
         land: [3, 3, -1, "x"],
         items: [[7, "rock:1"], [-2, "rock:1"], ["a", "b"], [8, 9]],
@@ -90,6 +91,12 @@ describe("export and import", () => {
   it("rejects files that aren't saves", () => {
     expect(() => importSave("hello")).toThrow("not a Coalesce save");
     expect(() => importSave(JSON.stringify({ tag: "other" }))).toThrow("not a Coalesce save");
-    expect(() => importSave(JSON.stringify({ tag: "coalesce-save", state: 5 }))).toThrow("damaged");
+    expect(() => importSave(JSON.stringify({ tag: "coalesce-save", state: 5 }))).toThrow("another version");
+    expect(() => importSave(JSON.stringify({ tag: "coalesce-save", state: { version: STATE_VERSION, rng: 1, era: 0 }, junk: 1 }))).not.toThrow();
+  });
+
+  it("reads no save of another version", () => {
+    expect(parseState({ ...newState(1), version: STATE_VERSION - 1 })).toBeNull();
+    expect(parseState({ ...newState(1), version: undefined })).toBeNull();
   });
 });

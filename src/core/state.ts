@@ -7,10 +7,10 @@
 // survive content changes. parseState() takes anything and returns a
 // valid state: it drops what it doesn't know and repairs damage, so a bad
 // save never crashes the game. Content checks (unknown items, overlaps)
-// happen when the world is built from it (game/world.ts). Old formats are
-// not handled here but upgraded first, in legacy.ts.
+// happen when the world is built from it (game/world.ts). A save of another
+// version isn't read at all: the game starts fresh.
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export interface SavedSpawner {
   kind: string;
@@ -126,9 +126,9 @@ function list(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
 }
 
-/** A valid state from untrusted data, or null when nothing is usable. */
+/** A valid state from untrusted data, or null when nothing is usable or it is of another version. */
 export function parseState(raw: unknown): GameState | null {
-  if (!isRecord(raw)) return null;
+  if (!isRecord(raw) || raw["version"] !== STATE_VERSION) return null;
   const currencies: Record<string, number> = {};
   if (isRecord(raw["currencies"])) {
     for (const [k, v] of Object.entries(raw["currencies"])) currencies[k] = count(v);
