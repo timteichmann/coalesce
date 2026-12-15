@@ -97,8 +97,9 @@ describe("plan art", () => {
   const cat = gameCatalog();
 
   it("draws each plan on its era's surface, each one different", () => {
-    const plans = cat.key.flatMap((_, id) => (cat.plan[id]! >= 0 ? [id] : []));
-    expect(plans.length).toBe(cat.spawners.filter((s) => !s.start).length);
+    // Plans bought into spawners, and blueprints dropped onto them.
+    const plans = cat.key.flatMap((_, id) => (cat.plan[id]! >= 0 || cat.blueprint[id] ? [id] : []));
+    expect(plans.length).toBe(cat.spawners.filter((s) => s.plan >= 0).length + cat.upgrades.filter((u) => u.out.type === "spawner" && cat.blueprint[u.item]).length);
     const looks = new Set(plans.map((id) => (itemSprite(cat, id) as unknown as { rows: string[] }).rows.join("")));
     expect(looks.size).toBe(plans.length);
   });

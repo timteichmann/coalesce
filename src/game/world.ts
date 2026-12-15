@@ -96,6 +96,13 @@ export interface Spawner {
   timer: number;
   /** Its level (see LEVEL_SPEED). */
   level: number;
+  /**
+   * Given when an era opened (or put back from the build menu), or made in
+   * part from such a one: at level 0 it comes off for nothing instead of
+   * being taken apart into the items it is made of, so given spawners
+   * never turn into items.
+   */
+  given: boolean;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
 }
@@ -305,6 +312,7 @@ export class World {
       const index = w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), 0);
       const spawner = w.spawners[index]!;
       spawner.level = Math.min(sp.level ?? 0, LEVELS - 1);
+      spawner.given = sp.given === true;
       spawner.timer = Math.min(sp.timer, w.refill(spawner) - 1);
       spawner.locked = sp.locked === true;
     }
@@ -399,7 +407,7 @@ export class World {
       land: plots,
       ground,
       items,
-      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...savedLevel(s), ...locked(s) })),
+      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...savedLevel(s), ...(s.given ? { given: true } : {}), ...locked(s) })),
       machines: this.machines.map((m) => ({
         kind: this.cat.machines[m.kind]!.key,
         x: m.x,
@@ -440,7 +448,7 @@ export class World {
     const mid = MAP / 2;
     this.cat.start.forEach((kind, i) => {
       const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
-      this.addSpawner(kind, x, mid - 1, this.maxStock[kind]!, 0);
+      this.spawners[this.addSpawner(kind, x, mid - 1, this.maxStock[kind]!, 0)]!.given = true;
     });
   }
 
@@ -691,7 +699,7 @@ export class World {
 
   addSpawner(kind: number, x: number, y: number, stock: number, timer: number): number {
     const index = this.spawners.length;
-    this.spawners.push({ kind, x, y, stock, timer, level: 0, locked: false });
+    this.spawners.push({ kind, x, y, stock, timer, level: 0, given: false, locked: false });
     this.cells[y * MAP + x] = -index - 1;
     return index;
   }

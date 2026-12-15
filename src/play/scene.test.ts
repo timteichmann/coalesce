@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { sell, step, type GameEvent } from "../game/rules.ts";
+import { looseCount, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import { GameScene } from "./scene.ts";
@@ -324,15 +324,15 @@ describe("the sell spot", () => {
     s.scene.pointerUp(p);
   }
 
-  it("sells a made spawner dropped on it, and frees its tile", () => {
+  it("takes a spawner made by merging apart: a Quarry into its Scree slope and plan, paying nothing", () => {
     const s = setup();
-    const quarry = s.world.cat.spawnerId("quarry")!;
-    s.world.addSpawner(quarry, 30, 28, 1, 0);
-    const before = s.world.currencies[0]!;
+    const cat = s.world.cat;
+    s.world.addSpawner(cat.spawnerId("quarry")!, 30, 28, 1, 0);
+    const money = [...s.world.currencies];
     dropOnSellSpot(s, 30, 28);
-    expect(s.world.spawnerAt(30, 28)).toBe(-1);
-    expect(s.world.free(30, 28)).toBe(true);
-    expect(s.world.currencies[0]).toBeGreaterThan(before);
+    expect(s.world.spawners[s.world.spawnerAt(30, 28)]!.kind).toBe(cat.spawnerId("scree"));
+    expect(looseCount(s.world, cat.itemId("plan:quarry")!)).toBe(1);
+    expect(s.world.currencies).toEqual(money);
   });
 
   it("takes a start spawner dropped on it off the map for nothing, to be put back from the build drawer", () => {
@@ -359,7 +359,7 @@ describe("a long press on a spawner", () => {
   }
   const selected = (scene: GameScene) => (scene as unknown as { selected: unknown }).selected;
 
-  it("opens its panel instead of dropping an item, and the panel sells it", () => {
+  it("opens its panel instead of dropping an item, and the panel takes it apart", () => {
     const s = withQuarry();
     const p = s.tile(30, 28);
     s.scene.pointerDown(p);
@@ -368,7 +368,7 @@ describe("a long press on a spawner", () => {
     s.scene.pointerUp(p);
     expect(s.world.spawners[s.quarry]!.stock).toBe(3); // no tap
     s.draw();
-    // The panel's button right of the picture (the lock): sell, for half of what the quarry's ingredients sell for.
+    // The panel's button right of the picture (the lock): take it apart.
     const hits = (s.scene as unknown as { buttons: { x: number; y: number; w: number; h: number }[] }).buttons;
     const sell = hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40);
     expect(sell).toHaveLength(1);
@@ -376,9 +376,10 @@ describe("a long press on a spawner", () => {
     const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
     s.scene.pointerDown(b);
     s.scene.pointerUp(b);
-    expect(s.world.spawnerAt(30, 28)).toBe(-1);
-    expect(s.world.currencies[0]).toBeGreaterThan(before);
-    expect(selected(s.scene)).toBeNull();
+    // Taken apart: the Scree slope it grew out of stays, selected, and its plan lands beside it.
+    expect(s.world.spawners[s.world.spawnerAt(30, 28)]!.kind).toBe(s.world.cat.spawnerId("scree"));
+    expect(s.world.currencies[0]).toBe(before);
+    expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
   });
 
   it("shows a start spawner with a Remove button instead of a price", () => {

@@ -87,6 +87,8 @@ export const FIRE_CLAY: EraDef = {
       spawns: [{ item: "fire:0", weight: 45 }, { item: "ash:0", weight: 45 }, { item: "clay:0", weight: 10 }],
       stock: 8,
       refill: 3,
+      // Two First Flames, the Stone Age's goal.
+      made: { a: "fire:6", b: "fire:6" },
     },
     { id: "riverbank", name: msg("Riverbank"), spawns: [{ item: "clay:0", weight: 60 }, { item: "water:0", weight: 40 }], stock: 8, refill: 3 },
     { id: "wildgrass", name: msg("Wild grass"), spawns: [{ item: "grain:0", weight: 1 }], stock: 8, refill: 3 },
@@ -120,6 +122,5 @@ export const FIRE_CLAY: EraDef = {
     },
   ],
   start: ["riverbank", "wildgrass"],
-  fromGoal: "hearth",
   goal: "plan:furnace",
 };

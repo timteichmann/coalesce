@@ -434,6 +434,21 @@ describe("taking apart", () => {
     expect(e.spilled.map((p) => p.item)).toEqual([id("rock:0"), id("rock:0")]);
   });
 
+  it("never turns a given spawner into the items it is made of", () => {
+    const heap = cat.spawnerId("heap")!;
+    const w = world();
+    const h = w.spawners[w.addSpawner(heap, mid + 2, mid, 1, 0)]!;
+    expect(partsOf(w, w.structure(mid + 2, mid)!)).toEqual({ kind: "build", a: id("rock:6"), b: id("rock:6") });
+    h.given = true;
+    expect(partsOf(w, w.structure(mid + 2, mid)!)).toBeNull();
+    // Merged with a made one, the result counts as given too.
+    w.era = 1;
+    w.addSpawner(heap, mid + 3, mid, 1, 0);
+    drag(w, at(3, 0), at(2, 0));
+    expect(w.spawners.find((x) => x.kind === heap)).toMatchObject({ level: 1, given: true });
+    expect(World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!).spawners.find((x) => x.kind === heap)!.given).toBe(true);
+  });
+
   it("leaves bought and given structures to selling, and refuses a locked one", () => {
     const w = world();
     const s = w.structure(w.spawners[0]!.x, w.spawners[0]!.y)!;

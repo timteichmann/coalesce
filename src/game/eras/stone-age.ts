@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 1, the Stone Age: pebbles and twigs to the First Flame. It teaches
+// Era 1, the Stone Age: pebbles and twigs to the Hearth. It teaches
 // merging: two of a kind make the next, two different things may make
-// something new, and recipes make plans for better spawners. Currency:
-// shells. Fire, which starts from a recipe, is worth half as much again.
-// Flint and fibre end with the era; berries burn as fuel in the next.
+// something new, and everything is made by merging. Two top stones make
+// another Scree slope, two top logs another Thicket, two top berries a
+// Bramble. Recipes make plans, which dropped onto a Scree slope or a
+// Thicket turn it into a better spawner. Fire exists only by recipe; two
+// First Flames make the Hearth, which opens Fire & Clay. Currency: shells.
+// Fire, which starts from a recipe, is worth half as much again. Flint
+// and fibre end with the era; berries burn as fuel in the next.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -56,9 +60,15 @@ export const STONE_AGE: EraDef = {
     { a: "flint:1", b: "stone:1", out: "fire:0" },
     { a: "fibre:1", b: "fire:0", out: "fire:1" },
     { a: "wood:1", b: "fire:1", out: "fire:2" },
-    { a: "stone:6", b: "flint:2", out: "spawner:quarry" },
-    { a: "wood:6", b: "fibre:2", out: "spawner:grove" },
-    { a: "fibre:5", b: "stone:1", out: "spawner:meadow" },
+    // Plans, dropped onto the spawner they improve.
+    { a: "flint:5", b: "stone:3", out: "plan:quarry" },
+    { a: "wood:4", b: "fibre:2", out: "plan:grove" },
+    { a: "fibre:5", b: "wood:3", out: "plan:meadow" },
+  ],
+  blueprints: [
+    { id: "quarry", name: msg("Quarry plan") },
+    { id: "grove", name: msg("Grove plan") },
+    { id: "meadow", name: msg("Meadow plan") },
   ],
   spawners: [
     {
@@ -67,6 +77,7 @@ export const STONE_AGE: EraDef = {
       spawns: [{ item: "stone:0", weight: 85 }, { item: "flint:0", weight: 15 }],
       stock: 8,
       refill: 3,
+      made: { a: "stone:6", b: "stone:6" },
     },
     {
       id: "thicket",
@@ -74,27 +85,29 @@ export const STONE_AGE: EraDef = {
       spawns: [{ item: "wood:0", weight: 85 }, { item: "fibre:0", weight: 15 }],
       stock: 8,
       refill: 3,
+      made: { a: "wood:6", b: "wood:6" },
     },
     {
       id: "quarry",
       name: msg("Quarry"),
-      plan: msg("Quarry plan"),
       spawns: [{ item: "stone:0", weight: 60 }, { item: "flint:0", weight: 40 }],
       stock: 10,
       refill: 2,
-      price: 30,
+      made: { a: "spawner:scree", b: "plan:quarry" },
     },
-    { id: "grove", name: msg("Grove"), plan: msg("Grove plan"), spawns: [{ item: "wood:0", weight: 60 }, { item: "wood:1", weight: 40 }], stock: 10, refill: 2, price: 30 },
+    { id: "grove", name: msg("Grove"), spawns: [{ item: "wood:0", weight: 60 }, { item: "wood:1", weight: 40 }], stock: 10, refill: 2, made: { a: "spawner:thicket", b: "plan:grove" } },
     {
       id: "meadow",
       name: msg("Meadow"),
-      plan: msg("Meadow plan"),
       spawns: [{ item: "fibre:0", weight: 60 }, { item: "berries:0", weight: 40 }],
       stock: 8,
       refill: 3,
-      price: 4,
+      made: { a: "spawner:thicket", b: "plan:meadow" },
     },
+    // Berries only, from two top berries.
+    { id: "bramble", name: msg("Bramble"), spawns: [{ item: "berries:0", weight: 1 }], stock: 8, refill: 3, made: { a: "berries:6", b: "berries:6" } },
   ],
   start: ["scree", "thicket"],
-  goal: "fire:6",
+  // The Hearth belongs to Fire & Clay: making it opens that era.
+  goal: "spawner:hearth",
 };

@@ -268,6 +268,7 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
   const held: number[] = [];
   if (s.type === "spawner" && into.type === "spawner") {
     (keep as Spawner).stock = Math.min(w.maxStock[keep.kind]!, s.thing.stock + into.thing.stock);
+    (keep as Spawner).given ||= s.thing.given;
   } else if (s.type === "machine" && into.type === "machine") {
     held.push(...heldBy(w, s.index));
     (keep as Machine).energy += s.thing.energy;
@@ -296,7 +297,7 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
  * undone: above level 0, two of it a level down; a machine made for an
  * item, the unset machine and that item; one grown out of another, that
  * one and the item dropped on it; one made of two items, those items.
- * Null for one not made by merging (bought or given), which is sold.
+ * Null for one not made by merging (bought, or given: see Spawner.given), which is sold.
  */
 export type Parts =
   | { readonly kind: "level" }
@@ -305,6 +306,12 @@ export type Parts =
   | { readonly kind: "build"; readonly a: number; readonly b: number };
 
 export function partsOf(w: World, s: Structure): Parts | null {
+  const parts = lastMerge(w, s);
+  // A given spawner never turns into the items it is made of (see Spawner.given): it comes off for nothing.
+  return parts?.kind === "build" && s.type === "spawner" && s.thing.given ? null : parts;
+}
+
+function lastMerge(w: World, s: Structure): Parts | null {
   if (s.thing.level > 0) return { kind: "level" };
   if (s.type === "machine" && w.cat.machines[s.thing.kind]!.makes && s.thing.output >= 0) return { kind: "target", item: s.thing.output };
   const ref = { type: s.type, kind: s.thing.kind };
@@ -341,8 +348,9 @@ export function takeApart(w: World, at: At): GameEvent {
     if (s.type === "spawner") {
       const half = Math.floor(s.thing.stock / 2);
       s.thing.stock -= half;
-      w.addSpawner(s.thing.kind, beside.x, beside.y, half, 0);
-      w.spawners[w.spawners.length - 1]!.level = s.thing.level;
+      const twin = w.spawners[w.addSpawner(s.thing.kind, beside.x, beside.y, half, 0)]!;
+      twin.level = s.thing.level;
+      twin.given = s.thing.given;
     } else if (s.type === "machine") {
       const m = s.thing;
       held.push(...heldBy(w, s.index));
@@ -373,6 +381,7 @@ export function takeApart(w: World, at: At): GameEvent {
     if (s.type === "machine") held.push(...heldBy(w, s.index));
     else if (s.type === "container") for (let n = 0; n < s.thing.count; n++) held.push(s.thing.item);
     const stock = s.type === "spawner" ? s.thing.stock : 0;
+    const given = s.type === "spawner" && s.thing.given;
     if (parts.kind === "target") {
       w.setMerge(s.index, -1, -1);
       w.setItem(beside.x, beside.y, parts.item);
@@ -381,7 +390,7 @@ export function takeApart(w: World, at: At): GameEvent {
       w.removeStructure(s);
       if (parts.kind === "upgrade") {
         const { type, kind } = parts.on;
-        if (type === "spawner") w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.maxStock[kind]!), 0);
+        if (type === "spawner") w.spawners[w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.maxStock[kind]!), 0)]!.given = given;
         else if (type === "machine") w.addMachine(kind, origin.x, origin.y);
         else w.addContainer(kind, origin.x, origin.y);
         w.setItem(beside.x, beside.y, parts.item);
@@ -514,6 +523,7 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
   if (type === "spawner") {
     index = w.addSpawner(kind, at.x, at.y, w.maxStock[kind]!, 0);
     w.spawners[index]!.locked = locked;
+    w.spawners[index]!.given = s.type === "spawner" && s.thing.given;
   } else if (type === "machine") {
     index = w.addMachine(kind, at.x, at.y);
     const m = w.machines[index]!;
@@ -806,7 +816,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
 function openEra(w: World, at: At | null, onTile = true): At[] {
   const placed: At[] = [];
   const add = (kind: number, t: At) => {
-    w.addSpawner(kind, t.x, t.y, w.maxStock[kind]!, 0);
+    w.spawners[w.addSpawner(kind, t.x, t.y, w.maxStock[kind]!, 0)]!.given = true;
     placed.push(t);
   };
   if (!at) return placed;
@@ -2322,7 +2332,8 @@ export function buildSpawner(w: World, kind: number, at: At): GameEvent {
   pay(w, cost);
   const parked = w.parked.get(kind);
   w.parked.delete(kind);
-  w.addSpawner(kind, at.x, at.y, Math.min(parked?.stock ?? Infinity, w.maxStock[kind]!), parked ? Math.min(parked.timer, w.refillTicks[kind]! - 1) : 0);
+  const placed = w.addSpawner(kind, at.x, at.y, Math.min(parked?.stock ?? Infinity, w.maxStock[kind]!), parked ? Math.min(parked.timer, w.refillTicks[kind]! - 1) : 0);
+  w.spawners[placed]!.given = k.start;
   const retired = w.cat.spawners[kind]!.start ? [] : retireOutgrown(w, kind);
   return { kind: "raised", at, spawner: kind, cost: cost.money[w.cat.spawners[kind]!.era]!, retired };
 }

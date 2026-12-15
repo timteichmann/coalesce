@@ -15,8 +15,8 @@ describe("eras", () => {
   const cat = gameCatalog();
 
   it("compile", () => {
-    // Spawner and machine plans and goal machines' items come after the chains'.
-    const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length + (e.machines ?? []).reduce((k, m) => k + (m.plan ? 1 : 0) + (m.goal ? 1 : 0), 0), 0);
+    // Spawner and machine plans, goal machines' items and blueprints come after the chains'.
+    const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length + (e.blueprints ?? []).length + (e.machines ?? []).reduce((k, m) => k + (m.plan ? 1 : 0) + (m.goal ? 1 : 0), 0), 0);
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
   });
 
@@ -76,9 +76,14 @@ describe("eras", () => {
           changed = true;
         }
       };
-      // Merging an era's goal opens the next one, with its start spawners.
-      cat.goal.forEach((goal, era) => {
-        if (goal < 0 || !items.has(goal) || era + 1 >= cat.eras.length) return;
+      // Making an era's goal (an item, or a structure from two items) opens the next one, with its start spawners.
+      const goalMade = (era: number) => {
+        const g = cat.goalBuild[era];
+        if (!g) return cat.goal[era]! >= 0 && items.has(cat.goal[era]!);
+        return cat.builds.some((b) => b.out.type === g.type && b.out.kind === g.kind && items.has(b.a) && items.has(b.b));
+      };
+      cat.goal.forEach((_, era) => {
+        if (!goalMade(era) || era + 1 >= cat.eras.length) return;
         for (const s of [...cat.starts[era + 1]!, cat.fromGoal[era + 1]!]) {
           if (s >= 0 && !spawners.has(s)) {
             spawners.add(s);
@@ -87,6 +92,14 @@ describe("eras", () => {
         }
       });
       for (const s of spawners) for (const it of cat.spawners[s]!.items) add(it);
+      // Spawners made by merging: from two items, or from a spawner and an item dropped on it.
+      const raise = (kind: number) => {
+        if (spawners.has(kind)) return;
+        spawners.add(kind);
+        changed = true;
+      };
+      for (const b of cat.builds) if (b.out.type === "spawner" && items.has(b.a) && items.has(b.b)) raise(b.out.kind);
+      for (const u of cat.upgrades) if (u.out.type === "spawner" && u.on.type === "spawner" && spawners.has(u.on.kind) && items.has(u.item)) raise(u.out.kind);
       // An open machine makes its output (or its goal item) from what it uses.
       for (const m of cat.machines) {
         const open = m.unlock >= 0 ? items.has(m.unlock) : cat.starts[m.era]!.some((s) => spawners.has(s));

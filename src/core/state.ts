@@ -20,6 +20,8 @@ export interface SavedSpawner {
   timer: number;
   /** Its level (see game/world.ts); left out when 0. */
   level?: number;
+  /** Given, not made (see Spawner.given in game/world.ts); left out when made. */
+  given?: boolean;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
 }
@@ -162,7 +164,7 @@ export function parseState(raw: unknown): GameState | null {
   const spawners: SavedSpawner[] = [];
   for (const s of list(raw["spawners"])) {
     if (!isRecord(s) || typeof s["kind"] !== "string") continue;
-    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...level(s), ...locked(s) });
+    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...level(s), ...(s["given"] === true ? { given: true } : {}), ...locked(s) });
   }
   const machines: SavedMachine[] = [];
   for (const m of list(raw["machines"])) {
