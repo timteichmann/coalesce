@@ -161,6 +161,18 @@ describe("structures made from other structures", () => {
     expect(w.spawners.some((x) => x.kind === pile)).toBe(false);
   });
 
+  it("says which drops stop when the last spawner dropping them grows into one that doesn't", () => {
+    // The Pile drops rock:0 and wood:0, the Mine rock:1 only.
+    const w = world();
+    w.setItem(mid, mid, id("plan:mine"));
+    expect(drag(w, at(0, 0), at(-1, -1))).toMatchObject({ kind: "assembled", stopped: [id("rock:0"), id("wood:0")] });
+    // With a second Pile on the map nothing stops.
+    const v = world();
+    v.addSpawner(pile, mid + 2, mid + 2, 4, 0);
+    v.setItem(mid, mid, id("plan:mine"));
+    expect(drag(v, at(0, 0), at(-1, -1))).toMatchObject({ kind: "assembled", stopped: [] });
+  });
+
   it("grows a machine out of its predecessor once its era opens, keeping an energy store's energy", () => {
     const w = world();
     w.addMachine(camp, mid + 2, mid);

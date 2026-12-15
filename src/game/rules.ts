@@ -48,7 +48,9 @@ export type GameEvent =
    * next era, its start spawners landing on `spawners`. Made from a
    * structure (an item dropped onto it, see MadeDef), what that held came
    * out: `spilled` lists each item and where it landed, `lost` counts
-   * those that found no room.
+   * those that found no room. A spawner grown out of another: `stopped`
+   * lists the items the old one dropped that no spawner on the map drops
+   * any more (taking the new one apart brings the old one back).
    */
   | {
       readonly kind: "assembled";
@@ -62,6 +64,7 @@ export type GameEvent =
       readonly spawners: readonly At[];
       readonly spilled: readonly { readonly item: number; readonly to: At }[];
       readonly lost: number;
+      readonly stopped: readonly number[];
     }
   /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
   | { readonly kind: "refused"; readonly at: At | null; readonly reason: Reason }
@@ -456,7 +459,7 @@ function made(w: World, from: At, to: At, ref: StructureRef, index: number, spil
     // The structure stands on its tile: the next era's first spawner, if any, goes beside it.
     spawners = openEra(w, nearestFree(w, to), false);
   }
-  return { kind: "assembled", from, to, type: ref.type, index, key, found, newEra, spawners, spilled, lost };
+  return { kind: "assembled", from, to, type: ref.type, index, key, found, newEra, spawners, spilled, lost, stopped: NO_IDS };
 }
 
 /** The items a machine holds: its inputs, a run in progress's inputs (its energy stays spent), a finished run's output, a belt's load. */
@@ -534,7 +537,15 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
   }
   if (box && type !== "container") for (let n = 0; n < box.count; n++) held.push(box.item);
   const out = spill(w, at, held);
-  return made(w, from, at, u.out, index, out.spilled, out.lost);
+  const e = made(w, from, at, u.out, index, out.spilled, out.lost);
+  return s.type === "spawner" && e.kind === "assembled" ? { ...e, stopped: stoppedDrops(w, s.thing.kind) } : e;
+}
+
+/** The items a spawner kind drops that no spawner on the map drops now. */
+export function stoppedDrops(w: World, kind: number): number[] {
+  const dropped = new Set<number>();
+  for (const sp of w.spawners) for (const it of w.cat.spawners[sp.kind]!.items) dropped.add(it);
+  return w.cat.spawners[kind]!.items.filter((it) => !dropped.has(it));
 }
 
 /**

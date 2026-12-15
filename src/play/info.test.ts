@@ -52,6 +52,9 @@ describe("infoText", () => {
     const pile = cat.spawnerId("pile")!;
     const before = infoText(w, { type: "spawner", kind: pile }).lines;
     expect(before).toEqual(expect.arrayContaining(["Drops ?: 75%", "Stock: up to 4", "+1 every 2 s"]));
+    // Grown out of the Pile: taking it apart gives the Pile back.
+    expect(infoText(w, { type: "spawner", kind: cat.spawnerId("mine")! }).lines).toContain("Take it apart for a Pile and ?");
+    expect(before.some((l) => l.startsWith("Take it apart"))).toBe(false);
   });
 
   it("tells a machine what it makes and how fast, and a container what it holds", () => {

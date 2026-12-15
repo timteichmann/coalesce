@@ -10,7 +10,7 @@ import { Gfx, type Draw2D } from "../src/engine/gfx.ts";
 import { SceneManager, type Scene } from "../src/engine/scene.ts";
 import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
-import { drag, tap } from "../src/game/rules.ts";
+import { drag, freeSpot, tap, type GameEvent } from "../src/game/rules.ts";
 import { MAP, World } from "../src/game/world.ts";
 import type { PowerSummary } from "../src/core/power.ts";
 import type { Summary } from "../src/core/stats.ts";
@@ -55,6 +55,18 @@ function startedGame(page?: MenuPage): () => Scene {
   };
 }
 
+/** A fresh game whose only Scree slope just became a Quarry: the toast says pebbles stopped, and how to get them back. */
+function lastSpawner(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const cat = world.cat;
+  const scree = world.spawners.find((s) => s.kind === cat.spawnerId("scree"))!;
+  const spot = freeSpot(world, { x: scree.x + 2, y: scree.y + 2 })!;
+  world.setItem(spot.x, spot.y, cat.itemId("plan:quarry")!);
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  (scene as unknown as { apply(e: GameEvent): void }).apply(drag(world, spot, { x: scree.x, y: scree.y }));
+  return scene;
+}
+
 /** The journal early on: one recipe made, one hint bought, enough shells for the next. */
 function journalHint(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
@@ -80,7 +92,7 @@ function journalFull(): Scene {
 }
 
 /** Fire & Clay under way: its spawners, camps boosting the spawners they touch, some items and a jar; optionally a panel, the drawer or a menu open. */
-function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
+function fireClay(open?: "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
@@ -101,7 +113,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
   const items = ["clay:1", "water:0", "pottery:2", "grain:4", "ash:1", "tin:0", "berries:1", "ore:0", "fire:2", "plan:well"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
   world.recipes.add("clay:1+water:1");
-  // A storage jar, upgraded once, half full of clay.
+  // A storage jar at level 1, half full of clay.
   const jar = world.addContainer(cat.containerId("jar")!, mid + 3, mid + 3);
   world.containers[jar]!.level = 1;
   world.containers[jar]!.item = cat.itemId("clay:2")!;
@@ -116,9 +128,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
     world.setItem(mid + 3, mid - 3, cat.itemId("clay:6")!);
     inner.selected = { x: mid + 3, y: mid - 3 };
   }
-  if (open === "drawer") inner.drawer.open = true;
   if (open === "info") {
-    inner.drawer.open = true;
     inner.info.show({ type: "spawner", kind: cat.spawnerId("riverbank")! });
   }
   // A made spawner paid back in two currencies, or a start spawner, opened by a long press.
@@ -148,7 +158,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
     };
     (scene as unknown as { hold: unknown }).hold = { kind: "structure", from: { x: mid + 3, y: mid + 3 }, start: finger, at: finger, moved: true, since: 0 };
   }
-  if (open && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "drawer" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked" && open !== "info") (scene as unknown as { menu: Menu }).menu.show(open);
+  if (open && open !== "jar" && open !== "item" && open !== "top" && open !== "camp" && open !== "sell" && open !== "spawner" && open !== "start" && open !== "locked" && open !== "info") (scene as unknown as { menu: Menu }).menu.show(open);
   return scene;
   };
 }
@@ -159,7 +169,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
  * both, and a storehouse; optionally a panel, the build drawer or the
  * Bronze furnace's info card open.
  */
-function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "drawer" | "info"): () => Scene {
+function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "info"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(11));
@@ -191,15 +201,11 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "drawer
     const items = ["ore:2", "tin:1", "oak:3", "bronze:1", "arms:1", "arms:2", "cutstone:1", "wheel:0", "pottery:2", "ash:0"];
     items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean }; info: { show(s: { type: "machine"; kind: number }): void } };
     if (open === "furnace") inner.selected = { x: mid + 1, y: mid };
     if (open === "workbench") inner.selected = { x: mid, y: mid };
     if (open === "camp") inner.selected = { x: mid + 1, y: mid + 1 };
     if (open === "storehouse") inner.selected = { x: mid - 4, y: mid + 1 };
-    if (open === "drawer" || open === "info") {
-      inner.drawer.open = true;
-      inner.drawer.section = "machine";
-    }
     if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("furnace")! });
     return scene;
   };
@@ -260,14 +266,11 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
     const items = ["steel:2", "timber:3", "cheese:3", "ironware:1", "cutstone:2", "rollers:1"];
     items.forEach((k, i) => world.setItem(mid - 2 + (i % 3), mid - 4 + Math.floor(i / 3), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; laying: string | null };
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean }; laying: string | null };
     if (open === "belt") inner.selected = { x: mid - 1, y: mid + 1 };
     if (open === "warehouse") inner.selected = { x: mid - 4, y: mid - 4 };
     if (open === "bridgeworks") inner.selected = { x: mid + 1, y: mid - 3 };
-    if (open === "drawer") {
-      inner.drawer.open = true;
-      inner.drawer.section = "machine";
-    }
+    if (open === "drawer") inner.drawer.open = true;
     if (open === "laying") inner.laying = "belt";
     if (open === "paving") inner.laying = "foundation";
     return scene;
@@ -280,7 +283,6 @@ export const SCENES: Record<string, () => Scene> = {
   "bronze-workbench": bronze("workbench"),
   "bronze-camp": bronze("camp"),
   "bronze-storehouse": bronze("storehouse"),
-  "bronze-drawer": bronze("drawer"),
   "bronze-info": bronze("info"),
   iron: iron(),
   "iron-belt": iron("belt"),
@@ -290,7 +292,6 @@ export const SCENES: Record<string, () => Scene> = {
   "iron-paving": iron("paving"),
   "iron-warehouse": iron("warehouse"),
   "fire-clay": fireClay(),
-  "fire-clay-drawer": fireClay("drawer"),
   "fire-clay-jar": fireClay("jar"),
   "fire-clay-item": fireClay("item"),
   "fire-clay-top": fireClay("top"),
@@ -305,6 +306,7 @@ export const SCENES: Record<string, () => Scene> = {
   "fire-clay-declutter": fireClay("declutter"),
   title: () => new TitleScene(),
   game: startedGame(),
+  "game-last-spawner": lastSpawner,
   "journal-hint": journalHint,
   "journal-full": journalFull,
   "menu-stats": startedGame("stats"),

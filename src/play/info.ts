@@ -15,7 +15,7 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { TICKS_PER_SECOND, type Catalog } from "../game/catalog.ts";
+import { TICKS_PER_SECOND, type Catalog, type StructureRef } from "../game/catalog.ts";
 import { LEVELS } from "../game/content.ts";
 import { BOOST, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
 import { type World } from "../game/world.ts";
@@ -49,6 +49,12 @@ function seen(w: World, item: number): string {
 export function planUse(cat: Catalog, item: number): string | null {
   const u = cat.blueprint[item] ? cat.upgrades.find((x) => x.item === item) : undefined;
   return u ? t("Drop it on a {on} to make a {out}", { on: tr(cat.structure(u.on).name), out: tr(cat.structure(u.out).name) }) : null;
+}
+
+/** For a structure grown out of another (see MadeDef): what taking it apart gives back. */
+function grownFrom(w: World, ref: StructureRef, lines: string[]): void {
+  const u = w.cat.upgrades.find((x) => x.out.type === ref.type && x.out.kind === ref.kind);
+  if (u) lines.push(t("Take it apart for a {on} and {item}", { on: tr(w.cat.structure(u.on).name), item: seen(w, u.item) }));
 }
 
 /** What the info card says about a subject. */
@@ -102,6 +108,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       else for (const b of boosters) lines.push(t("Refills {x}× as fast with energy from a {store} next to it ({n} energy an item)", { x: BOOST, store: tr(cat.machines[b]!.name), n: cat.machines[b]!.boost }));
     }
     lines.push(t("Drops onto the 8 tiles around it"));
+    grownFrom(w, { type: "spawner", kind: s.kind }, lines);
     lines.push(t("On your land: {n}", { n: w.spawners.filter((sp) => sp.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
@@ -127,6 +134,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     if (k.boost > 0) lines.push(t("Makes spawners next to it refill {x}× as fast ({n} energy an item)", { x: BOOST, n: k.boost }));
     if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }), t("Works only with energy from a {store} next to it", { store: storeNames(w) }));
     lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 }));
+    grownFrom(w, { type: "machine", kind: s.kind }, lines);
     lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
@@ -134,6 +142,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   era(k.era);
   lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
   lines.push(t("Machines next to it fill it and take from it"));
+  grownFrom(w, { type: "container", kind: s.kind }, lines);
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
 }

@@ -1169,6 +1169,14 @@ export class GameScene implements Scene {
         // Made out of another structure: what that held comes out.
         for (const p of e.spilled) this.fx.fly(p.item, e.to, p.to);
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
+        // Grown out of the last spawner of some drops: how to get them back.
+        if (e.stopped.length > 0) {
+          const cat = this.world.cat;
+          const kind = this.world.spawners[e.index]!.kind;
+          const old = cat.upgrades.find((u) => u.out.type === "spawner" && u.out.kind === kind)!.on;
+          const items = e.stopped.map((i) => tr(cat.name[i]!)).join(", ");
+          this.say(t("No spawner drops {items} now. Take the {spawner} apart to get the {old} back.", { items, spawner: tr(cat.spawners[kind]!.name), old: tr(cat.structure(old).name) }));
+        }
         break;
       case "move":
       case "swap":
@@ -1512,8 +1520,9 @@ export class GameScene implements Scene {
     }
   }
 
+  /** Shows a toast: longer text stays up longer, about 18 characters a second, at least 1.6 s. */
   private say(text: string): void {
-    this.toast = { text, time: 1.6 };
+    this.toast = { text, time: Math.max(1.6, text.length / 18) };
   }
 
   // ---- drawing ----
@@ -2218,14 +2227,16 @@ export class GameScene implements Scene {
     // (or, over a modal overlay, the bottom edge). It rises and fades in, and sinks away.
     const r = this.toastReveal;
     if (this.toast && r.visible) {
-      const toast = this.toast.text;
       const left = this.modal() ? 0 : panelRight;
       const room = W - left;
-      const tw = Math.min(room - 8, gfx.measureText(toast) + 14);
-      const ty = (this.modal() ? H : bottom) - 22;
+      // Up to three lines, as wide as the widest.
+      const lines = wrap(gfx, this.toast.text, room - 18, undefined, 3);
+      const tw = Math.min(room - 8, Math.max(...lines.map((l) => gfx.measureText(l))) + 14);
+      const th = 7 + lines.length * LINE;
+      const ty = (this.modal() ? H : bottom) - th - 5;
       gfx.layer(0, (1 - r.amount()) * 8, r.alpha, () => {
-        framePanel(gfx, style, left + Math.floor((room - tw) / 2), ty, tw, 17);
-        gfx.text(clip(gfx, toast, tw - 10), left + Math.floor(room / 2), ty + 5, { ...text, align: "center" });
+        framePanel(gfx, style, left + Math.floor((room - tw) / 2), ty, tw, th);
+        lines.forEach((line, i) => gfx.text(line, left + Math.floor(room / 2), ty + 5 + i * LINE, { ...text, align: "center" }));
       });
     }
   }

@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { looseCount, sell, step, type GameEvent } from "../game/rules.ts";
+import { freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import { GameScene } from "./scene.ts";
@@ -337,6 +337,26 @@ describe("the sell spot", () => {
     dropOnSellSpot(s, start.x, start.y);
     expect(s.world.spawners).toHaveLength(count);
     expect(s.world.currencies).toEqual(money);
+  });
+});
+
+describe("a plan dropped on the last spawner of a kind", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("says which drops stop, and how to get them back", () => {
+    const s = setup();
+    const w = s.world;
+    const scree = w.spawners.find((sp) => sp.kind === w.cat.spawnerId("scree"))!;
+    const on = { x: scree.x, y: scree.y };
+    const spot = freeSpot(w, { x: on.x + 2, y: on.y + 2 })!;
+    w.setItem(spot.x, spot.y, w.cat.itemId("plan:quarry")!);
+    s.draw();
+    s.scene.pointerDown(s.tile(spot.x, spot.y));
+    s.scene.pointerMove(s.tile(on.x, on.y));
+    s.scene.pointerUp(s.tile(on.x, on.y));
+    expect(w.spawners[w.spawnerAt(on.x, on.y)]!.kind).toBe(w.cat.spawnerId("quarry"));
+    // The Scree slope dropped pebbles and flint chips; the Quarry drops flint only.
+    expect((s.scene as unknown as { toast: { text: string } | null }).toast?.text).toBe("No spawner drops pebble now. Take the Quarry apart to get the Scree slope back.");
   });
 });
 
