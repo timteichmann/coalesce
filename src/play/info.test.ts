@@ -82,7 +82,7 @@ describe("infoText", () => {
   it("tells a structure's levels: its own, how far equal ones merge now, when the next opens and what it gives", () => {
     const w = world();
     const pile = cat.spawnerId("pile")!;
-    expect(infoText(w, { type: "spawner", kind: pile }).lines).toEqual(expect.arrayContaining(["Level 1 opens in the Era two era", "Level 1: +1 every 1.4 s"]));
+    expect(infoText(w, { type: "spawner", kind: pile }).lines).toEqual(expect.arrayContaining(["Level 1 opens in Era two", "Level 1: +1 every 1.4 s"]));
     w.era = 1;
     expect(infoText(w, { type: "spawner", kind: pile }).lines).toContain("Two equal ones merge a level up, now up to level 1");
     // One on the map, at level 1: its own numbers, and the next level waits for an era the content doesn't have.

@@ -104,7 +104,7 @@ function levels(w: World, ref: StructureRef, level: number | undefined, lines: s
   if (at < max) lines.push(level === undefined ? t("Two equal ones merge a level up, now up to level {n}", { n: max }) : t("Two merge into level {n}", { n: at + 1 }));
   else {
     const era = w.cat.eras[w.cat.structure(ref).era + at + 1];
-    lines.push(era ? t("Level {n} opens in the {era} era", { n: at + 1, era: tr(era.name) }) : t("Level {n} opens in a later era", { n: at + 1 }));
+    lines.push(era ? t("Level {n} opens in {era}", { n: at + 1, era: tr(era.name) }) : t("Level {n} opens in a later era", { n: at + 1 }));
   }
   const next = levelGives(w, ref, at + 1);
   if (next) lines.push(next);
