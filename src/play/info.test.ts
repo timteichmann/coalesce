@@ -39,22 +39,19 @@ describe("infoText", () => {
 
   it("tells a plan what it builds", () => {
     const w = world();
-    expect(infoText(w, { type: "item", kind: id("plan:quarry") }).lines).toContain("Buy the Quarry with it in the build menu");
-    // A machine's plan too, with no chain level or merge of its own.
-    const kiln = infoText(w, { type: "item", kind: id("plan:kiln") }).lines;
-    expect(kiln).toContain("Buy the Kiln with it in the build menu");
-    expect(kiln.filter((l) => l.startsWith("Level") || l.startsWith("Two merge") || l === "Building material")).toEqual([]);
+    const plan = infoText(w, { type: "item", kind: id("plan:mine") }).lines;
+    expect(plan).toContain("Drop it on a Pile to make a Mine");
+    // No chain level or merge of its own.
+    expect(plan.filter((l) => l.startsWith("Level") || l.startsWith("Two merge") || l === "Building material")).toEqual([]);
     const goal = infoText(w, { type: "item", kind: id("goal:yard") }).lines;
     expect(goal.filter((l) => l.startsWith("Level") || l.startsWith("Two merge"))).toEqual([]);
   });
 
-  it("tells a spawner's drops, stock and refill, and whether it is given or bought", () => {
+  it("tells a spawner's drops, stock and refill", () => {
     const w = world();
     const pile = cat.spawnerId("pile")!;
     const before = infoText(w, { type: "spawner", kind: pile }).lines;
     expect(before).toEqual(expect.arrayContaining(["Drops ?: 75%", "Stock: up to 4", "+1 every 2 s"]));
-    expect(before.some((l) => l === "Only one at a time")).toBe(true);
-    expect(infoText(w, { type: "spawner", kind: cat.spawnerId("quarry")! }).lines).toContain("Bought with its plan");
   });
 
   it("tells a machine what it makes and how fast, and a container what it holds", () => {
@@ -63,7 +60,7 @@ describe("infoText", () => {
     expect(press).toEqual(expect.arrayContaining(["Makes ? from 2x ? + 1x ?", "2 s a run", "Takes from and gives to the 4 tiles along its sides", "On your land: 0"]));
     expect(infoText(w, { type: "machine", kind: cat.machineId("eater")! }).lines).toContain("Uses 2 energy a run");
     expect(infoText(w, { type: "machine", kind: cat.machineId("eater")! }).lines).toContain("Works only with energy from a Camp next to it");
-    expect(infoText(w, { type: "container", kind: cat.containerId("box")! }).lines).toEqual(expect.arrayContaining(["Holds up to 2 of one item", "2 upgrades, each doubling it"]));
+    expect(infoText(w, { type: "container", kind: cat.containerId("box")! }).lines).toEqual(expect.arrayContaining(["Holds up to 2 of one item"]));
   });
 
   it("tells what energy does for a spawner, once a store that speeds spawners up is unlocked", () => {

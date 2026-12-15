@@ -11,37 +11,32 @@ import { BuildDrawer } from "./build.ts";
 describe("the build drawer's entries", () => {
   const cat = compile(TEST_ERAS);
 
-  it("offers spawners once their plan is made, bought ones before start ones, then machines and containers", () => {
+  it("offers the current foundation, then machines not made by merging, once unlocked", () => {
     const w = World.fromSave(cat, newState(1));
-    const spawners = () => BuildDrawer.entries(w).flatMap((e) => (e.type === "spawner" ? [cat.spawners[e.kind]!.key] : []));
-    expect(spawners()).toEqual(["pile"]);
-    w.discover(cat.itemId("plan:quarry")!);
-    expect(spawners()).toEqual(["quarry", "pile"]);
-    const types = BuildDrawer.entries(w).map((e) => e.type);
-    expect(types.indexOf("machine")).toBeGreaterThan(types.lastIndexOf("spawner"));
-    expect(types.indexOf("container")).toBeGreaterThan(types.lastIndexOf("machine"));
+    const keys = () => BuildDrawer.entries(w).map((e) => (e.type === "foundation" ? `floor:${e.era}` : cat.machines[e.kind]!.key));
+    expect(keys()).toEqual(["camp"]);
+    w.discover(cat.itemId("rock:1")!);
+    expect(keys()).toEqual(["digger", "bench", "camp"]);
+    w.era = 1;
+    w.discover(cat.itemId("clay:2")!);
+    expect(keys()[0]).toBe("floor:1");
+    // Made by merging: never offered.
+    expect(keys()).not.toContain("oven");
   });
 
-  it("shows one section at a time, by default only the current era's", () => {
+  it("shows by default only the current era's", () => {
     const w = World.fromSave(cat, newState(1));
     w.era = 1;
+    for (const k of ["rock:0", "rock:1"]) w.discover(cat.itemId(k)!);
     const d = new BuildDrawer();
     const keys = () => {
       d.layout(w, 200, 300, 20);
-      return d.cards.map((e) => (e.type === "foundation" ? `floor:${e.era}` : e.type === "spawner" ? cat.spawners[e.kind]!.key : e.type === "machine" ? cat.machines[e.kind]!.key : cat.containers[e.kind]!.key));
+      return d.cards.map((e) => (e.type === "foundation" ? `floor:${e.era}` : cat.machines[e.kind]!.key));
     };
-    expect(keys()).toEqual(["hearth", "pit"]);
-    // The era's foundation goes with its machines (none of era two is unlocked), once it is unlocked.
-    d.section = "machine";
-    expect(keys()).toEqual([]);
+    expect(keys()).toEqual(["late", "brazier", "yard"]);
     w.discover(cat.itemId("clay:2")!);
-    expect(keys()).toEqual(["floor:1"]);
-    d.section = "spawner";
+    expect(keys()).toEqual(["floor:1", "late", "brazier", "yard"]);
     d.eraOnly = false;
-    expect(keys()).toEqual(["pile", "hearth", "pit"]);
-    d.section = "container";
-    expect(keys()).toEqual(["box"]);
-    d.eraOnly = true;
-    expect(keys()).toEqual([]);
+    expect(keys()).toEqual(["floor:1", "digger", "bench", "camp", "late", "brazier", "yard"]);
   });
 });

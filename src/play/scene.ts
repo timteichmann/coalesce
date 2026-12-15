@@ -30,7 +30,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, UP, coinIcon } from "../art/icons.ts";
+import { BOOK, BROOM, HAMMER, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
 import { beltSprite, containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
@@ -58,14 +58,12 @@ import {
   layFoundation,
   removeFoundation,
   itemsHeld,
-  type Buyable,
   type Reason,
   canPay,
   plotCost,
   plotEra,
   plotNextToLand,
   plotOpen,
-  upgradeCost,
   canBuyPlot,
   drag,
   dropKind,
@@ -100,7 +98,6 @@ import {
   machineCost,
   DIR_DX,
   DIR_DY,
-  upgradeContainer,
   type At,
   type GameEvent,
   type MachineStatus,
@@ -935,7 +932,7 @@ export class GameScene implements Scene {
       this.laying = belt ? "belt" : "foundation";
       return;
     }
-    const e = buyNear(this.world, entry, { x: this.cam.x / TILE, y: this.cam.y / TILE });
+    const e = buyNear(this.world, entry.kind, { x: this.cam.x / TILE, y: this.cam.y / TILE });
     if (e.kind !== "refused") this.drawer.open = false;
     this.apply(e);
   }
@@ -950,8 +947,6 @@ export class GameScene implements Scene {
         return t("No free tile next to it");
       case "locked":
         return t("Unlock it to sell it");
-      case "one":
-        return t("Already on your land");
       case "noRoom":
         return t("No free tile left");
       case "foundation":
@@ -1064,8 +1059,6 @@ export class GameScene implements Scene {
         this.record({ kind: e.recipe ? "recipe" : "merge", ...item(e.item), ...base });
         if (e.newEra) this.record({ kind: "era", item: cat.eras[w.era]!.id, level: -1, ...base });
         return;
-      case "raised":
-        return this.record({ kind: "build", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
       case "parted":
         return this.record({ kind: "sell", item: e.key, level: -1, ...base });
       case "leveled":
@@ -1109,10 +1102,6 @@ export class GameScene implements Scene {
         return this.record({ kind: "store", ...item(e.item), ...base });
       case "taken":
         return this.record({ kind: "take", ...item(e.item), ...base });
-      case "placed":
-        return this.record({ kind: "build", item: cat.containers[w.containers[e.container]!.kind]!.key, level: -1, ...base });
-      case "upgraded":
-        return this.record({ kind: "upgrade", item: cat.containers[w.containers[e.container]!.kind]!.key, level: w.containers[e.container]!.level, ...base });
       case "pulled":
       case "made":
       case "conveyed":
@@ -1132,15 +1121,16 @@ export class GameScene implements Scene {
         this.say(e.locked ? t("Locked in place") : t("Unlocked"));
         break;
       case "merge": {
-        // A plan is a big find: it opens a spawner in the build drawer.
-        const plan = this.world.cat.plan[e.item]! >= 0;
+        // A plan is a big find: it makes a better structure.
+        const plan = this.world.cat.blueprint[e.item]!;
         const level = this.world.cat.level[e.item]!;
         const top = !plan && level >= LEVELS - 1;
         this.mark(e.to, top ? "top" : plan || e.found ? "big" : "merge", level);
         if (e.found && !plan) this.foundLabel(e.to, e.item, e.newItem);
         if (plan) {
           audio.play("spawner");
-          if (e.found) this.say(t("New plan: buy the {spawner} in the build menu", { spawner: tr(this.world.cat.spawners[this.world.cat.plan[e.item]!]!.name) }));
+          const use = planUse(this.world.cat, e.item);
+          if (e.found && use) this.say(use);
         }
         else if (top) audio.play("top");
         else if (e.found) audio.play("found");
@@ -1239,17 +1229,6 @@ export class GameScene implements Scene {
         this.fx.tapSpawner(e.from);
         this.fx.fly(e.item, e.from, e.to);
         break;
-      case "placed":
-        audio.play("buy");
-        this.mark(e.at, "big");
-        this.selected = e.at;
-        break;
-      case "upgraded": {
-        audio.play("buy");
-        const c = this.world.containers[e.container]!;
-        this.mark({ x: c.x, y: c.y }, "big");
-        break;
-      }
       case "hint":
         audio.play("buy");
         this.say(t("A new recipe is in the journal"));
@@ -1297,14 +1276,9 @@ export class GameScene implements Scene {
         break;
       }
       case "built":
-      case "raised":
         audio.play("buy");
         this.mark(e.at, "big");
         this.selected = e.at;
-        if (e.kind === "raised" && e.retired.length > 0) {
-          for (const r of e.retired) this.mark(r.at, "small");
-          this.say(t("{spawner} is outgrown and left your land", { spawner: tr(this.world.cat.spawners[e.retired[0]!.spawner]!.name) }));
-        }
         break;
       case "bench": {
         const m = this.world.machines[e.machine]!;
@@ -1641,7 +1615,7 @@ export class GameScene implements Scene {
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
         const look = this.fx.lookAt(x, y);
         if (c > 0) {
-          if (cat.level[c - 1] === LEVELS - 1 && cat.plan[c - 1]! < 0 && twinklers.length < MAX_TWINKLERS) twinklers.push({ x, y });
+          if (cat.level[c - 1] === LEVELS - 1 && twinklers.length < MAX_TWINKLERS) twinklers.push({ x, y });
           if (inLayer(x, y, c)) continue;
           const sprite = itemSprite(cat, c - 1);
           let wy = y * TILE - midPivot(look.sy);
@@ -2180,9 +2154,9 @@ export class GameScene implements Scene {
         this.drawer.open = false;
       },
       buy: (e: BuildEntry) => this.buy(e),
-      info: (e: Buyable) => {
+      info: (kind: number) => {
         audio.play("button");
-        this.info.show(e);
+        this.info.show({ type: "machine", kind });
       },
     };
     // The info panel's right edge in the column, for the toast to centre beside it.
@@ -2337,12 +2311,10 @@ export class GameScene implements Scene {
     // A structure made by merging is taken apart, not sold.
     const apart = this.apartAt(held.from);
     const r = apart ? null : refund(w, held.from);
-    // A start spawner comes off for nothing and goes back for free.
-    const free = apart || this.startSpawnerAt(held.from);
     const ok = apart || r !== null;
-    const label = apart ? t("Take apart") : free ? t("Remove") : r ? t("Sell") : t("Can't be sold");
+    const label = apart ? t("Take apart") : r ? t("Sell") : t("Can't be sold");
     const chips: { coin: ReturnType<typeof coinIcon>; amount: number }[] = [];
-    if (r && !free) {
+    if (r) {
       r.money.forEach((amount, e) => {
         if (amount > 0) chips.push({ coin: coinIcon(cat.eras[e]!.id), amount });
       });
@@ -2353,7 +2325,7 @@ export class GameScene implements Scene {
     const items = r ? costItems(w, r.items).map((c) => ({ ...c, ok: true })) : [];
     const itemsW = itemCostWidth(gfx, items);
     const sw = Math.max(56, gfx.measureText(label) + 12, moneyW + 12, itemsW + 12);
-    const sh = r && !free ? (items.length > 0 ? 46 : 32) : 22;
+    const sh = r ? (items.length > 0 ? 46 : 32) : 22;
     const x = W - sw - 4;
     const y = bottom - sh - 4;
     this.sellSpot = { x, y, w: sw, h: sh };
@@ -2361,7 +2333,7 @@ export class GameScene implements Scene {
     if (over && ok) buttonPanel(gfx, style, x, y, sw, sh);
     else framePanel(gfx, style, x, y, sw, sh, ok ? 1 : 0.8);
     gfx.text(label, x + Math.floor(sw / 2), y + 6, { key: ok ? style.text : style.shadow, shadow: ok ? style.shadow : undefined, align: "center" });
-    if (!r || free) return;
+    if (!r) return;
     let cx = x + Math.floor((sw - moneyW) / 2);
     for (const c of chips) cx += price(gfx, style, c.coin, c.amount, cx, y + 18, true) + 4;
     if (items.length > 0) itemCost(gfx, style, items, x + Math.floor(sw / 2), y + 28, "center");
@@ -2473,8 +2445,6 @@ export class GameScene implements Scene {
     if (this.apartAt(at)) return { label: t("Take apart"), dim: w.lockedAt(at.x, at.y), run: () => this.apply(takeApart(w, at)) };
     const r = refund(w, at);
     if (!r) return null;
-    const dimmed = w.lockedAt(at.x, at.y);
-    if (this.startSpawnerAt(at)) return { label: t("Remove"), dim: dimmed, run: () => this.apply(sellAt(w, at)) };
     const paid = r.money.flatMap((amount, era) => (amount > 0 ? [{ coin: coinIcon(cat.eras[era]!.id), amount }] : []));
     const items = costItems(w, r.items).map((c) => ({ ...c, ok: true }));
     const dim = w.lockedAt(at.x, at.y);
@@ -2493,12 +2463,6 @@ export class GameScene implements Scene {
   private showInfo(s: InfoSubject): void {
     audio.play("button");
     this.info.show(s);
-  }
-
-  /** Whether a start spawner covers a tile: it comes off for nothing and goes back from the build drawer for free. */
-  private startSpawnerAt(at: At): boolean {
-    const i = this.world.spawnerAt(at.x, at.y);
-    return i >= 0 && this.world.cat.spawners[this.world.spawners[i]!.kind]!.start;
   }
 
   /** A spawner: its stock and refill rate. */
@@ -2561,33 +2525,20 @@ export class GameScene implements Scene {
     return { ...base, body: [{ kind: "row", parts }, ...streak], actions: set };
   }
 
-  /** A container: what it holds and how full it is, upgrade pips on its picture; its next upgrade, and selling everything in it. */
+  /** A container: what it holds and how full it is; selling everything in it. */
   private containerSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
     const w = this.world;
     const cat = w.cat;
     const c = w.containers[index]!;
     const kind = cat.containers[c.kind]!;
     const cap = w.capacity(index);
-    const up = upgradeCost(w, index);
-    const upItems = up ? costItems(w, up.items) : [];
-    const upgrade: Action = up
-      ? { label: String(up.money[kind.era]!), icon: UP, dim: !canPay(w, up), run: () => this.apply(upgradeContainer(w, index)), extra: upItems.length > 0 ? pricePart(gfx, style, [], upItems) : undefined }
-      : { label: t("Max") };
     // Selling what it holds reads like selling every copy of an item, so it isn't taken for selling the container.
     const contents: Action[] = c.count > 0 ? [{ label: t("Sell all {n}", { n: c.count }), run: () => this.apply(sellContainer(w, index)) }] : [];
     return {
       picture: containerSprite(cat, c.kind),
-      // Upgrades as pips along the bottom of the slot: lit for each one bought.
-      overlay: (x, y) => {
-        for (let i = 0; i < kind.upgrades; i++) {
-          const px = x + 18 - kind.upgrades * 2 + i * 4;
-          gfx.rect(px, y + 31, 3, 3, "0");
-          if (i < c.level) gfx.rect(px, y + 31, 3, 2, "A");
-        }
-      },
       title: tr(kind.name),
       body: [{ kind: "row", parts: [slotPart(gfx, style, c.count > 0 ? itemSprite(cat, c.item) : null), gaugePart(gfx, style, `${c.count}/${cap}`, c.count / cap, gauge(c.count / cap, "stuck"))] }],
-      actions: [upgrade, ...contents],
+      actions: contents,
     };
   }
 }

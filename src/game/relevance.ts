@@ -82,11 +82,6 @@ export function relevance(cat: Catalog): number[][] {
       m.inputs.forEach(item);
       m.items.forEach((c) => item(c.item));
     });
-    cat.containers.forEach((k) => {
-      if (k.era !== era) return;
-      k.items.forEach((c) => item(c.item));
-      k.upgradeItems.flat().forEach((c) => item(c.item));
-    });
     const floor = cat.foundation[era];
     if (floor) item(floor.unlock);
     item(cat.goal[era]!);
@@ -124,11 +119,11 @@ export interface FullCost {
 /**
  * The full cost of an item or a structure kind, everything it is made of
  * expanded: an item a given spawner (an era's start spawner) of its era
- * or before drops costs one drop (spawners made or bought on the way are
+ * or before drops costs one drop (spawners made on the way are
  * left out: they have to be made first), a level up two of the
  * level below and a merge, a recipe its ingredients and a merge (the
  * cheaper way in merges where there are two); a structure made by merging
- * its parts and a merge. Given and bought structures cost nothing here
+ * its parts and a merge, a given one too. Bought structures cost nothing here
  * (their currency isn't counted). Infinity merges for what can't be made.
  */
 export function fullCost(cat: Catalog, what: { readonly item: number } | StructureRef): FullCost {

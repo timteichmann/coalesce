@@ -45,12 +45,10 @@ function seen(w: World, item: number): string {
   return w.discovered[item] === 1 ? tr(w.cat.name[item]!) : "?";
 }
 
-/** For a plan (a spawner's or a machine's), what it is for; null for any other item. */
+/** For a blueprint, what it is for (see BlueprintDef); null for any other item. */
 export function planUse(cat: Catalog, item: number): string | null {
-  const spawner = cat.plan[item]!;
-  const machine = cat.machinePlan[item]!;
-  const name = spawner >= 0 ? cat.spawners[spawner]!.name : machine >= 0 ? cat.machines[machine]!.name : null;
-  return name ? t("Buy the {spawner} with it in the build menu", { spawner: tr(name) }) : null;
+  const u = cat.blueprint[item] ? cat.upgrades.find((x) => x.item === item) : undefined;
+  return u ? t("Drop it on a {on} to make a {out}", { on: tr(cat.structure(u.on).name), out: tr(cat.structure(u.out).name) }) : null;
 }
 
 /** What the info card says about a subject. */
@@ -104,8 +102,6 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       else for (const b of boosters) lines.push(t("Refills {x}× as fast with energy from a {store} next to it ({n} energy an item)", { x: BOOST, store: tr(cat.machines[b]!.name), n: cat.machines[b]!.boost }));
     }
     lines.push(t("Drops onto the 8 tiles around it"));
-    if (k.start) lines.push(t("Free to remove and place again"), t("Only one at a time"));
-    else lines.push(t("Bought with its plan"));
     lines.push(t("On your land: {n}", { n: w.spawners.filter((sp) => sp.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
@@ -137,7 +133,6 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   const k = cat.containers[s.kind]!;
   era(k.era);
   lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
-  if (k.upgrades > 0) lines.push(t("{n} upgrades, each doubling it", { n: k.upgrades }));
   lines.push(t("Machines next to it fill it and take from it"));
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };

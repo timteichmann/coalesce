@@ -195,10 +195,7 @@ const UP_ROWS = [
   "..000..",
 ];
 
-/** An upgrade: a pale arrow pointing up. */
-export const UP = sprite("icon:up", UP_ROWS);
-
-/** What goes in and what comes out: the up arrow turned to point right. */
+/** What goes in and what comes out: an arrow pointing right (drawn pointing up, turned). */
 export const ARROW = sprite(
   "icon:arrow",
   UP_ROWS[0]!.split("").map((_, x) => UP_ROWS.map((row) => row[x]!).reverse().join("")),

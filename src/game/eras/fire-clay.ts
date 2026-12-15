@@ -160,7 +160,7 @@ export const FIRE_CLAY: EraDef = {
     // The camp, the energy store of this era: it takes in food (fuel) from next to it,
     // and while it has energy every spawner touching it refills twice as fast, one
     // energy per item, but for one dropping food. A log laid on a campfire.
-    { id: "camp", name: msg("Camp"), inputs: [], store: { capacity: 60, boost: 1 }, price: 0, made: { a: "wood:4", b: "fire:4" } },
+    { id: "camp", name: msg("Camp"), inputs: [], store: { capacity: 60, boost: 1 }, made: { a: "wood:4", b: "fire:4" } },
   ],
   // Fuel: food for camps, energy of level 0, doubling per level. [proposal: numbers]
   fuel: [
@@ -171,10 +171,7 @@ export const FIRE_CLAY: EraDef = {
     {
       id: "jar",
       name: msg("Storage jar"),
-      price: 0,
       capacity: 8,
-      upgrades: 0,
-      upgradePrice: 0,
       made: { a: "pottery:6", b: "pottery:6" },
     },
   ],

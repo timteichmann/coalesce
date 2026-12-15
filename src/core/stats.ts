@@ -26,7 +26,7 @@ export type StatKind =
   | "sell"
   | "plot" // land bought
   | "feed" // an item dragged into a machine
-  | "build" // a machine or container bought and placed
+  | "build" // a structure bought, made or set
   | "store" // an item dragged into a container
   | "take" // an item taken out of a container
   | "upgrade" // a container upgraded

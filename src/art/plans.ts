@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Plans: the item a spawner or machine recipe makes, bought into its
-// structure from the build menu. Each era draws its plans on its own writing surface, so
+// Plans: blueprints a recipe makes, dropped onto a structure to make a
+// better one. Each era draws its plans on its own writing surface, so
 // plans read as one family: the Stone Age paints on a pegged-out hide in
 // charcoal and ochre, Fire & Clay presses marks into a clay tablet. On it
 // is a hand-drawn pictogram of what the plan builds.

@@ -17,8 +17,8 @@ describe("eras", () => {
   const cat = gameCatalog();
 
   it("compile", () => {
-    // Spawner and machine plans, goal machines' items and blueprints come after the chains'.
-    const plans = ERAS.reduce((n, e) => n + e.spawners.filter((s) => s.plan).length + (e.blueprints ?? []).length + (e.machines ?? []).reduce((k, m) => k + (m.plan ? 1 : 0) + (m.goal ? 1 : 0), 0), 0);
+    // Goal machines' items and blueprints come after the chains'.
+    const plans = ERAS.reduce((n, e) => n + (e.blueprints ?? []).length + (e.machines ?? []).reduce((k, m) => k + (m.goal ? 1 : 0), 0), 0);
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
   });
 
@@ -157,12 +157,6 @@ describe("eras", () => {
           const r = a === b ? null : cat.merge(a, b);
           if (!r) continue;
           add(r.item);
-          // A plan lets the player buy its spawner.
-          const kind = cat.plan[r.item]!;
-          if (kind >= 0 && !spawners.has(kind)) {
-            spawners.add(kind);
-            changed = true;
-          }
         }
       }
     }

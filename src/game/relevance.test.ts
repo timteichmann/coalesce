@@ -36,10 +36,11 @@ describe("fullCost", () => {
   it("expands a structure into everything it is made of", () => {
     const heap = fullCost(cat, { type: "spawner", kind: cat.spawnerId("heap")! });
     expect(heap).toEqual({ drops: new Map([[id("rock:0"), 128]]), merges: 127 });
-    // The Mine: the given Pile (free) and its blueprint, two tool:6.
+    // The Mine: the Pile it grows out of, and its blueprint, two tool:6.
     const tool6 = fullCost(cat, { item: id("tool:6") });
+    const pile = fullCost(cat, { type: "spawner", kind: cat.spawnerId("pile")! });
     const mine = fullCost(cat, { type: "spawner", kind: cat.spawnerId("mine")! });
-    expect(mine.merges).toBe(2 * tool6.merges + 2);
+    expect(mine.merges).toBe(pile.merges + 2 * tool6.merges + 2);
     // The stove grows out of a bought camp: just its clay:4.
     expect(fullCost(cat, { type: "machine", kind: cat.machineId("stove")! }).merges).toBe(fullCost(cat, { item: id("clay:4") }).merges + 1);
   });

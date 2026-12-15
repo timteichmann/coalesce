@@ -45,7 +45,17 @@ function setup(clock: () => number = () => 0, landscape = false): { scene: GameS
 describe("the build drawer", () => {
   beforeAll(() => installFakeCanvas());
 
-  type Drawer = { open: boolean; section: string; scroller: { pos: number }; hits: { x: number; y: number; w: number; h: number; run(): void }[] };
+  type Drawer = { open: boolean; scroller: { pos: number }; hits: { x: number; y: number; w: number; h: number; run(): void }[] };
+
+  /** An Iron Age game with belts to buy and money for them. */
+  function ironSetup(): ReturnType<typeof setup> {
+    const s = setup();
+    const cat = s.world.cat;
+    s.world.era = cat.eras.findIndex((e) => e.id === "iron");
+    s.world.discover(cat.itemId("rollers:2")!);
+    s.world.currencies[s.world.era] = 500;
+    return s;
+  }
 
   /** Opens the drawer from the hammer in the bottom-right corner. */
   function openDrawer(scene: GameScene, f: Fit, draw: () => void, at: (x: number, y: number) => PointerAt): Drawer {
@@ -58,7 +68,7 @@ describe("the build drawer", () => {
   }
 
   it("keeps the loop awake while it slides in and out, and takes no taps once shut", () => {
-    const { scene, f, draw, at } = setup();
+    const { scene, f, draw, at } = ironSetup();
     const drawer = openDrawer(scene, f, draw, at);
     const close = drawer.hits[0]!;
     const p = at(close.x + close.w / 2, close.y + close.h / 2);
@@ -76,7 +86,7 @@ describe("the build drawer", () => {
   });
 
   it("scrolls, without buying, when a drag starts on a Buy button", () => {
-    const { scene, world, f, draw, at } = setup();
+    const { scene, world, f, draw, at } = ironSetup();
     const drawer = openDrawer(scene, f, draw, at);
     const b = drawer.hits[1]!; // the first card's Buy (after the close button)
     const p = at(b.x + b.w / 2, b.y + b.h / 2);
@@ -84,7 +94,7 @@ describe("the build drawer", () => {
     scene.pointerMove(at(p.x, p.y - 30));
     scene.pointerUp(at(p.x, p.y - 30));
     expect(world.machines).toHaveLength(0);
-    expect(world.currencies[1]).toBe(500);
+    expect(world.currencies[world.era]).toBe(500);
     expect(drawer.open).toBe(true);
   });
 
@@ -319,15 +329,14 @@ describe("the sell spot", () => {
     expect(s.world.currencies).toEqual(money);
   });
 
-  it("takes a start spawner dropped on it off the map for nothing, to be put back from the build drawer", () => {
+  it("keeps a given spawner dropped on it: it is neither sold nor taken apart", () => {
     const s = setup();
     const start = s.world.spawners[0]!;
     const count = s.world.spawners.length;
     const money = [...s.world.currencies];
     dropOnSellSpot(s, start.x, start.y);
-    expect(s.world.spawners).toHaveLength(count - 1);
+    expect(s.world.spawners).toHaveLength(count);
     expect(s.world.currencies).toEqual(money);
-    expect(s.world.parked.has(start.kind)).toBe(true);
   });
 });
 
@@ -366,7 +375,7 @@ describe("a long press on a spawner", () => {
     expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
   });
 
-  it("shows a start spawner with a Remove button instead of a price", () => {
+  it("shows a given spawner with nothing to sell or take apart", () => {
     const s = withQuarry();
     const start = s.world.spawners[0]!;
     const p = s.tile(start.x, start.y);
@@ -376,7 +385,7 @@ describe("a long press on a spawner", () => {
     s.draw();
     const hits = (s.scene as unknown as { buttons: { x: number; y: number }[] }).buttons;
     expect(selected(s.scene)).toEqual({ x: start.x, y: start.y });
-    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40)).toHaveLength(1);
+    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40)).toHaveLength(0);
   });
 
   it("is still a tap when short", () => {

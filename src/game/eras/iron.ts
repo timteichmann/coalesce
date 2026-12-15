@@ -115,7 +115,7 @@ export const IRON: EraDef = {
   machines: [
     // The era's new mechanic: made for one item by dropping it on it, two of the level
     // below in, that item out. A Bronze furnace with an iron bar.
-    { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 4, energy: 2, price: 0, made: { a: "machine:furnace", b: "steel:2" } },
+    { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 4, energy: 2, made: { a: "machine:furnace", b: "steel:2" } },
     // Steel's machine: bog ore and charcoal make iron filings. A camp with an ore cake.
     {
       id: "bloomery",
@@ -124,7 +124,6 @@ export const IRON: EraDef = {
       output: "steel:0",
       time: 2,
       energy: 1,
-      price: 0,
       made: { a: "machine:camp", b: "iron:3" },
     },
     // Machines for Bronze's chains, which it merged by hand from level 1 items.
@@ -136,7 +135,6 @@ export const IRON: EraDef = {
       output: "arms:0",
       time: 2,
       energy: 1,
-      price: 0,
       made: { a: "machine:camp", b: "steel:1" },
     },
     // Wheels: acorns and awls make wheel discs. A camp with a timber beam.
@@ -147,7 +145,6 @@ export const IRON: EraDef = {
       output: "wheel:0",
       time: 2,
       energy: 1,
-      price: 0,
       made: { a: "machine:camp", b: "timber:4" },
     },
     // Cut stone: pebbles and awls make stone chips. A camp with a chisel.
@@ -158,7 +155,6 @@ export const IRON: EraDef = {
       output: "cutstone:0",
       time: 2,
       energy: 1,
-      price: 0,
       made: { a: "machine:camp", b: "ironware:1" },
     },
     // The goal: the First Bridge stands after 20 runs in a row. A Forge with a windlass.
@@ -169,7 +165,6 @@ export const IRON: EraDef = {
       goal: { runs: 20, wait: 15, item: msg("First Bridge") },
       time: 8,
       energy: 4,
-      price: 0,
       made: { a: "machine:forge", b: "rollers:4" },
     },
     // The era's new logistics: a belt carries items tile by tile. Bought, like paving.
@@ -188,7 +183,7 @@ export const IRON: EraDef = {
   // about 100 energy a minute, enough for two machines of this era.
   fuel: [{ chain: "cheese", energy: 5 }],
   // A warehouse holds four storehouses' worth. A storehouse with an axe head.
-  containers: [{ id: "warehouse", name: msg("Warehouse"), price: 0, capacity: 64, upgrades: 0, upgradePrice: 0, made: { a: "container:storehouse", b: "ironware:3" } }],
+  containers: [{ id: "warehouse", name: msg("Warehouse"), capacity: 64, made: { a: "container:storehouse", b: "ironware:3" } }],
   // Machines from now on stand on paving, bought tile by tile once a sett has been made.
   foundation: { name: msg("Stone paving"), price: 4, unlock: "cutstone:2" },
   start: ["pinewood", "cattle", "orepit"],

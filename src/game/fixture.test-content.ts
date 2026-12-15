@@ -21,14 +21,13 @@ export const TEST_ERAS: readonly EraDef[] = [
     ],
     recipes: [
       { a: "rock:1", b: "wood:1", out: "tool:0" },
-      { a: "rock:3", b: "tool:0", out: "spawner:quarry" },
       // Two top tools make a blueprint, which makes a Pile a Mine.
       { a: "tool:6", b: "tool:6", out: "plan:mine" },
     ],
     blueprints: [{ id: "mine", name: msg("Mine plan") }],
     spawners: [
-      { id: "pile", name: msg("Pile"), spawns: [{ item: "rock:0", weight: 3 }, { item: "wood:0", weight: 1 }], stock: 4, refill: 2 },
-      { id: "quarry", name: msg("Quarry"), plan: msg("Quarry plan"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1 },
+      { id: "pile", name: msg("Pile"), spawns: [{ item: "rock:0", weight: 3 }, { item: "wood:0", weight: 1 }], stock: 4, refill: 2, made: { a: "rock:5", b: "rock:4" } },
+      { id: "quarry", name: msg("Quarry"), spawns: [{ item: "rock:1", weight: 1 }], stock: 6, refill: 1, made: { a: "rock:3", b: "tool:0" } },
       // Made by merging two top rocks.
       { id: "heap", name: msg("Heap"), spawns: [{ item: "rock:0", weight: 1 }], stock: 5, refill: 1, made: { a: "rock:6", b: "rock:6" } },
       { id: "mine", name: msg("Mine"), spawns: [{ item: "rock:1", weight: 1 }], stock: 7, refill: 1, made: { a: "spawner:pile", b: "plan:mine" } },
@@ -52,8 +51,8 @@ export const TEST_ERAS: readonly EraDef[] = [
     ],
     fuel: [{ chain: "rock", energy: 1 }],
     containers: [
-      { id: "box", name: msg("Box"), price: 4, capacity: 2, upgrades: 2, upgradePrice: 6 },
-      { id: "basket", name: msg("Basket"), price: 0, capacity: 3, upgrades: 0, upgradePrice: 0, made: { a: "wood:3", b: "tool:1" } },
+      { id: "box", name: msg("Box"), capacity: 2, made: { a: "rock:4", b: "wood:4" } },
+      { id: "basket", name: msg("Basket"), capacity: 3, made: { a: "wood:3", b: "tool:1" } },
     ],
     start: ["pile"],
     goal: "tool:2",
@@ -65,30 +64,29 @@ export const TEST_ERAS: readonly EraDef[] = [
     baseValue: 10,
     chains: [{ id: "clay", names: names("clay") }],
     recipes: [
-      { a: "clay:2", b: "rock:2", out: "machine:kiln" },
       // Made only of era one's items, but held back until era two opens.
       { a: "rock:5", b: "wood:6", out: "clay:1" },
     ],
     spawners: [
-      { id: "hearth", name: msg("Hearth"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
-      { id: "pit", name: msg("Pit"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
+      { id: "hearth", name: msg("Hearth"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1, made: { a: "clay:5", b: "clay:4" } },
+      { id: "pit", name: msg("Pit"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1, made: { a: "clay:4", b: "clay:3" } },
     ],
     start: ["pit"],
     fromGoal: "hearth",
     foundation: { name: msg("Floor"), price: 4, unlock: "clay:2" },
     // Grows out of era one's basket.
-    containers: [{ id: "chest", name: msg("Chest"), price: 0, capacity: 4, upgrades: 0, upgradePrice: 0, made: { a: "container:basket", b: "clay:3" } }],
+    containers: [{ id: "chest", name: msg("Chest"), capacity: 4, made: { a: "container:basket", b: "clay:3" } }],
     machines: [
       { id: "late", name: msg("Late"), inputs: [], output: "clay:0", time: 1, price: 1, unlock: "rock:0" },
-      { id: "kiln", name: msg("Kiln"), plan: msg("Kiln plan"), inputs: [{ item: "clay:1", count: 1 }], output: "clay:2", time: 1, price: 7, items: [{ item: "clay:3", count: 1 }] },
+      { id: "kiln", name: msg("Kiln"), inputs: [{ item: "clay:1", count: 1 }], output: "clay:2", time: 1, made: { a: "clay:2", b: "rock:2" } },
       { id: "brazier", name: msg("Brazier"), inputs: [], store: { capacity: 6, boost: 1 }, price: 1, unlock: "rock:0" },
       // Made of era one's items, but an era two machine: it waits for era two, and stands on its floor.
-      { id: "oven", name: msg("Oven"), inputs: [], store: { capacity: 5 }, price: 0, made: { a: "rock:4", b: "wood:5" } },
+      { id: "oven", name: msg("Oven"), inputs: [], store: { capacity: 5 }, made: { a: "rock:4", b: "wood:5" } },
       // Grows out of era one's camp.
-      { id: "stove", name: msg("Stove"), inputs: [], store: { capacity: 8 }, price: 0, made: { a: "machine:camp", b: "clay:4" } },
+      { id: "stove", name: msg("Stove"), inputs: [], store: { capacity: 8 }, made: { a: "machine:camp", b: "clay:4" } },
       // Machines made for one item: a level one and a recipe one.
-      { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 1, price: 0, made: { a: "clay:6", b: "clay:6" } },
-      { id: "mixer", name: msg("Mixer"), inputs: [], makes: "recipe", time: 1, price: 0, made: { a: "clay:5", b: "rock:5" } },
+      { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 1, made: { a: "clay:6", b: "clay:6" } },
+      { id: "mixer", name: msg("Mixer"), inputs: [], makes: "recipe", time: 1, made: { a: "clay:5", b: "rock:5" } },
       {
         id: "yard",
         name: msg("Yard"),

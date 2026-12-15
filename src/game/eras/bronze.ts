@@ -76,7 +76,6 @@ export const BRONZE: EraDef = {
       output: "bronze:0",
       time: 2,
       energy: 1,
-      price: 0,
       made: { a: "machine:camp", b: "oak:4" },
     },
     // Pottery's machine: pinch pots from clay and water drops, which Fire & Clay
@@ -88,15 +87,14 @@ export const BRONZE: EraDef = {
       output: "pottery:0",
       time: 2,
       energy: 1,
-      price: 0,
       made: { a: "machine:camp", b: "wheel:1" },
     },
     // A camp with a hammer. Made for one item of a recipe the player has made by hand by
     // dropping it on it. A machine of an item's own (the furnace for bronze) makes it better.
-    { id: "workbench", name: msg("Workbench"), inputs: [], makes: "recipe", time: 4, energy: 2, price: 0, made: { a: "machine:camp", b: "arms:2" } },
+    { id: "workbench", name: msg("Workbench"), inputs: [], makes: "recipe", time: 4, energy: 2, made: { a: "machine:camp", b: "arms:2" } },
   ],
   containers: [
-    { id: "storehouse", name: msg("Storehouse"), price: 0, capacity: 16, upgrades: 0, upgradePrice: 0, made: { a: "container:jar", b: "wheel:3" } },
+    { id: "storehouse", name: msg("Storehouse"), capacity: 16, made: { a: "container:jar", b: "wheel:3" } },
   ],
   start: ["oakwood"],
   goal: "cutstone:6",

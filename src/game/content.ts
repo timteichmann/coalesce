@@ -34,7 +34,7 @@ export interface RecipeDef {
   /** Two different items, or two of a chain's top item. */
   readonly a: string;
   readonly b: string;
-  /** An item key (a blueprint's too, "plan:<id>"), or "spawner:<id>" / "machine:<id>" for that spawner's or machine's plan (see SpawnerDef.plan, MachineDef.plan). */
+  /** An item key (a blueprint's too, "plan:<id>"). */
   readonly out: string;
 }
 
@@ -70,25 +70,19 @@ export interface SpawnDef {
 }
 
 /**
- * A spawner. An era's start spawners and the one its goal turns into are
- * given: the player may take them off the map and put them back for free,
- * one at most. Every other spawner is bought from the build drawer with its
- * plan, an item a recipe makes (out "spawner:<id>"), and currency.
+ * A spawner, made by merging (see MadeDef). An era's start spawners and the
+ * one its goal turns into are also given: placed on the map for free.
  */
 export interface SpawnerDef {
   readonly id: string;
   readonly name: Msg;
-  /** Name of its plan; needed when a recipe makes it. */
-  readonly plan?: Msg;
-  /** Currency it costs besides its plan; by default what the plan sells for. [proposal] */
-  readonly price?: number;
   readonly spawns: readonly SpawnDef[];
   /** Items held when full. */
   readonly stock: number;
   /** Seconds to refill one item. */
   readonly refill: number;
-  /** The merge that makes it (see MadeDef); such a spawner isn't bought. */
-  readonly made?: MadeDef;
+  /** The merge that makes it (see MadeDef). */
+  readonly made: MadeDef;
 }
 
 export interface IngredientDef {
@@ -126,25 +120,18 @@ export interface MachineDef {
    * machine whose output it points away from, or from a belt; it hands over
    * to what is ahead (another belt, a machine that uses the item, an energy
    * store it fuels, a container with room) or drops the item on a free
-   * tile there. It needs no energy and no foundation, and every one costs
-   * the same.
+   * tile there. It needs no energy and no foundation.
    */
   readonly belt?: boolean;
-  /** Price of the first one, in its era's currency. */
-  readonly price: number;
-  /** Item the player must have made to buy it; by default the level above its output (the frontier rule), none for a workbench. */
+  /** For one bought (not made): its price in its era's currency, the same for every one. */
+  readonly price?: number;
+  /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */
   readonly unlock?: string;
-  /** Items it costs besides its price, from the second one of its kind on. */
+  /** For one bought: items it costs besides its price, from the second one of its kind on. */
   readonly items?: readonly IngredientDef[];
-  /**
-   * Name of its plan, an item a recipe makes (out "machine:<id>"). With a
-   * plan it opens once the plan is made, and the plan pays for the first
-   * one (no price); more cost their price and items as usual.
-   */
-  readonly plan?: Msg;
   /** Makes it an era's goal: see GoalDef. */
   readonly goal?: GoalDef;
-  /** The merge that makes it (see MadeDef); such a machine isn't bought. */
+  /** The merge that makes it (see MadeDef); without one it is bought from the build menu. */
   readonly made?: MadeDef;
   /**
    * Makes it a machine made for one item: it comes unset, and the first
@@ -188,27 +175,17 @@ export interface FuelDef {
 }
 
 /**
- * A container: holds up to `capacity` items of one kind, taking the kind of
- * the first item put in and freeing up when empty. Each upgrade doubles
- * what it holds.
+ * A container, made by merging (see MadeDef): holds up to `capacity` items
+ * of one kind, taking the kind of the first item put in and freeing up when
+ * empty. Each level doubles what it holds.
  */
 export interface ContainerDef {
   readonly id: string;
   readonly name: Msg;
-  /** Price of the first one, in its era's currency. */
-  readonly price: number;
-  /** Items held before any upgrade. */
+  /** Items held at level 0. */
   readonly capacity: number;
-  /** How many times it can be upgraded. */
-  readonly upgrades: number;
-  /** Price of the first upgrade; each further one costs twice the last. */
-  readonly upgradePrice: number;
-  /** Items it costs besides its price, from the second one on. */
-  readonly items?: readonly IngredientDef[];
-  /** Items each upgrade costs besides its price, one list per upgrade. */
-  readonly upgradeItems?: readonly (readonly IngredientDef[])[];
-  /** The merge that makes it (see MadeDef); such a container isn't bought. */
-  readonly made?: MadeDef;
+  /** The merge that makes it (see MadeDef). */
+  readonly made: MadeDef;
 }
 
 /** A foundation (see EraDef.foundation): its name, the price of one tile in its era's currency, and the item that unlocks it once made. */

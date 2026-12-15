@@ -90,32 +90,8 @@ export function iconButton(g: Gfx, style: EraStyle, x: number, y: number, size: 
   hits.push({ x, y, w: size, h: size, run: enabled ? run : () => {} });
 }
 
-/** Height of a tab. */
-export const TAB_H = 13;
-
-/**
- * A row of tabs at (x, y), the chosen one raised and the others sunk in,
- * wrapping onto another row when the next one wouldn't fit in `width`.
- * Returns the height used.
- */
-export function tabs(g: Gfx, style: EraStyle, labels: readonly string[], chosen: number, x: number, y: number, width: number, hits: Hit[], pick: (i: number) => void): number {
-  const text = { key: style.text, shadow: style.shadow, align: "center" as const };
-  let tx = x;
-  let ty = y;
-  labels.forEach((label, i) => {
-    const tw = g.measureText(label) + 12;
-    if (tx > x && tx + tw > x + width) {
-      tx = x;
-      ty += TAB_H + 3;
-    }
-    if (i === chosen) buttonPanel(g, style, tx, ty, tw, TAB_H);
-    else g.panel(tx, ty, tw, TAB_H, style.panel, "inset");
-    g.text(label, tx + tw / 2, ty + 3, { ...text, alpha: i === chosen ? 1 : 0.7 });
-    hits.push({ x: tx, y: ty, w: tw, h: TAB_H, run: () => pick(i) });
-    tx += tw + 3;
-  });
-  return ty + TAB_H - y;
-}
+/** Height of a tick box with its label. */
+export const TICK_H = 13;
 
 /** Size of a tick box's box. */
 const TICK = 9;
@@ -125,16 +101,16 @@ export function tickBoxWidth(g: Gfx, label: string): number {
   return TICK + 4 + g.measureText(label);
 }
 
-/** A tick box with its label after it at (x, y), TAB_H high; the whole of it toggles. */
+/** A tick box with its label after it at (x, y), TICK_H high; the whole of it toggles. */
 export function tickBox(g: Gfx, style: EraStyle, label: string, ticked: boolean, x: number, y: number, hits: Hit[], toggle: () => void): void {
-  const by = y + Math.floor((TAB_H - TICK) / 2);
+  const by = y + Math.floor((TICK_H - TICK) / 2);
   g.panel(x, by, TICK, TICK, darker(style.panel), "inset");
   if (ticked) {
     // A tick, two pixels thick: down to the bottom, then up to the right.
     for (const [dx, dy] of [[2, 4], [3, 5], [4, 6], [5, 5], [6, 4], [7, 3], [8, 2]] as const) g.rect(x + dx - 1, by + dy - 1, 1, 2, style.text);
   }
   g.text(label, x + TICK + 4, y + 3, { key: style.text, shadow: style.shadow });
-  hits.push({ x: x - 2, y: y - 2, w: tickBoxWidth(g, label) + 4, h: TAB_H + 4, run: toggle });
+  hits.push({ x: x - 2, y: y - 2, w: tickBoxWidth(g, label) + 4, h: TICK_H + 4, run: toggle });
 }
 
 /** Side of the small "i" button that opens an info card. */

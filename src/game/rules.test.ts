@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, salePrice, PULL_TICKS, sellContainer, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -28,14 +28,15 @@ function withItems(items: [number, number, string][]): World {
 const at = (dx: number, dy: number) => ({ x: mid + dx, y: mid + dy });
 
 const quarry = cat.spawnerId("quarry")!;
-const quarryPlan = id("plan:quarry");
 
-/** Buys a quarry onto a tile relative to the centre, from a plan put down at (3, 3) and enough money. */
-function raiseQuarry(w: World, dx: number, dy: number): GameEvent {
-  w.discover(quarryPlan);
-  w.setItem(mid + 3, mid + 3, quarryPlan);
-  w.currencies[0]! += spawnerPrice(w, quarry);
-  return buildSpawner(w, quarry, at(dx, dy));
+/** Puts a full quarry on a tile relative to the centre, as merging would make one. */
+function addQuarry(w: World, dx: number, dy: number): number {
+  return w.addSpawner(quarry, mid + dx, mid + dy, cat.spawners[quarry]!.stock, 0);
+}
+
+/** Puts an empty container of a kind on a tile, as merging would make one. */
+function addBox(w: World, kind: number, t: { x: number; y: number }): number {
+  return w.addContainer(kind, t.x, t.y);
 }
 
 describe("a new game", () => {
@@ -125,13 +126,6 @@ describe("structures made by merging", () => {
     expect(knownPartners(w, id("wood:3"))[id("tool:1")]).toBe(1);
   });
 
-  it("isn't bought", () => {
-    const w = world();
-    w.currencies[0] = 1000;
-    expect(buildContainer(w, cat.containerId("basket")!, at(0, 0)).kind).toBe("none");
-    expect(buildSpawner(w, cat.spawnerId("heap")!, at(0, 0)).kind).toBe("none");
-  });
-
   it("saves which kinds the player has made", () => {
     const w = withItems([[0, 0, "rock:6"], [1, 1, "rock:6"]]);
     drag(w, at(0, 0), at(1, 1));
@@ -203,7 +197,7 @@ describe("structures made from other structures", () => {
     // The press (era one, takes rock:1 and wood:1) grows into a box of era two.
     const c = compile([
       one,
-      { ...two, containers: [...(two.containers ?? []), { id: "crate", name: one.name, price: 0, capacity: 2, upgrades: 0, upgradePrice: 0, made: { a: "machine:press", b: "clay:5" } }] },
+      { ...two, containers: [...(two.containers ?? []), { id: "crate", name: one.name, capacity: 2, made: { a: "machine:press", b: "clay:5" } }] },
     ]);
     const w = World.fromSave(c, newState(1));
     w.era = 1;
@@ -279,7 +273,7 @@ describe("machines made for one item", () => {
 
   it("grows into another structure only while unset", () => {
     // A set machine made for one item that has a successor refuses, saying why.
-    const c = compile(TEST_ERAS.map((e, i) => (i === 1 ? { ...e, machines: [...e.machines!, { id: "big", name: e.name, inputs: [], makes: "level" as const, time: 1, price: 0, made: { a: "machine:forge", b: "clay:3" } }] } : e)));
+    const c = compile(TEST_ERAS.map((e, i) => (i === 1 ? { ...e, machines: [...e.machines!, { id: "big", name: e.name, inputs: [], makes: "level" as const, time: 1, made: { a: "machine:forge", b: "clay:3" } }] } : e)));
     const v = World.fromSave(c, newState(1));
     v.era = 1;
     v.ground[mid * MAP + mid + 2] = 2;
@@ -501,15 +495,6 @@ describe("drag", () => {
     expect(drag(w, at(2, 0), at(3, 0)).kind).toBe("swap");
   });
 
-  it("makes a spawner's plan from a recipe, which opens the spawner for buying", () => {
-    const w = withItems([[0, 0, "rock:3"], [1, 0, "tool:0"]]);
-    expect(spawnerUnlocked(w, quarry)).toBe(false);
-    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: quarryPlan, recipe: true, found: true });
-    expect(w.itemAt(mid + 1, mid)).toBe(quarryPlan);
-    expect(w.spawners).toHaveLength(1);
-    expect(spawnerUnlocked(w, quarry)).toBe(true);
-  });
-
   it("moves spawners onto free tiles", () => {
     const w = world();
     expect(drag(w, at(-1, -1), at(2, 2)).kind).toBe("move");
@@ -526,7 +511,7 @@ describe("drag", () => {
 
   it("swaps a spawner with another one it is dropped on, unless that one is locked", () => {
     const w = world();
-    raiseQuarry(w, 1, 1);
+    addQuarry(w, 1, 1);
     setLocked(w, at(1, 1), true);
     expect(drag(w, at(-1, -1), at(1, 1)).kind).toBe("none");
     setLocked(w, at(1, 1), false);
@@ -611,16 +596,17 @@ describe("costs", () => {
 });
 
 describe("buyNear", () => {
-  it("places a bought structure on the free land nearest a point, or says why it can't", () => {
+  it("places a bought machine on the free land nearest a point, or says why it can't", () => {
     const w = world();
-    const box = { type: "container", kind: cat.containerId("box")! } as const;
-    expect(buyNear(w, box, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } });
+    const digger = cat.machineId("digger")!;
+    w.discover(id("rock:1"));
+    expect(buyNear(w, digger, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } });
     w.currencies[0] = 1000;
-    const e = buyNear(w, box, { x: mid + 0.5, y: mid + 0.5 });
-    expect(e).toMatchObject({ kind: "placed", at: { x: mid, y: mid } });
+    const e = buyNear(w, digger, { x: mid + 0.5, y: mid + 0.5 });
+    expect(e).toMatchObject({ kind: "built", at: { x: mid, y: mid } });
     // No free tile left.
     for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y)) w.setItem(x, y, 0);
-    expect(buyNear(w, box, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "noRoom" } });
+    expect(buyNear(w, digger, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "noRoom" } });
   });
 });
 
@@ -688,8 +674,8 @@ describe("knownPartners", () => {
     expect(partners(w, "wood:1")).toEqual(["wood:1"]);
     w.hints.add("rock:1+wood:1");
     expect(partners(w, "wood:1")).toEqual(["rock:1", "wood:1"]);
-    expect(partners(w, "rock:3")).toEqual(["rock:3"]); // rock:3 + tool:0 still unknown
-    w.recipes.add("rock:3+tool:0"); // makes a spawner: still a known merge
+    expect(partners(w, "rock:3")).toEqual(["rock:3"]); // rock:3 + tool:0, the quarry, still unknown
+    w.built.add("spawner:quarry"); // a structure merge made: a known merge too
     expect(partners(w, "tool:0")).toEqual(["rock:3", "tool:0"]);
   });
 });
@@ -852,13 +838,14 @@ describe("declutter", () => {
   it("sells every loose item up to a level for each era's currency, keeping materials", () => {
     const w = cluttered();
     const plan = declutterPlan(w, 1, true);
-    expect(plan.tiles).toEqual([at(1, 0), at(2, 0), at(4, 0), at(5, 0)]);
-    expect(plan.kept).toBe(1);
-    const money = [cat.price[id("wood:1")]! + cat.price[id("tool:0")]!, cat.price[id("clay:1")]!];
+    // tool:0 makes the quarry: a material, kept.
+    expect(plan.tiles).toEqual([at(1, 0), at(2, 0), at(5, 0)]);
+    expect(plan.kept).toBe(2);
+    const money = [cat.price[id("wood:1")]!, cat.price[id("clay:1")]!];
     expect(plan.money).toEqual(money);
     expect(declutter(w, 1, true)).toMatchObject({ kind: "cleared", tiles: plan.tiles, money });
     expect(w.currencies).toEqual(money);
-    expect([0, 1, 2, 3, 4, 5, 6, 7].map((dx) => w.itemAt(mid + dx, mid) >= 0)).toEqual([true, false, false, true, false, false, true, true]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((dx) => w.itemAt(mid + dx, mid) >= 0)).toEqual([true, false, false, true, true, false, true, true]);
   });
 
   it("sells materials too when told not to keep them", () => {
@@ -871,7 +858,7 @@ describe("declutter", () => {
   it("never sells top items, and leaves containers alone", () => {
     const w = cluttered();
     w.currencies[0] = 100;
-    expect(buildContainer(w, 0, at(-2, 0)).kind).toBe("placed");
+    addBox(w, 0, at(-2, 0));
     w.containers[0]!.item = id("wood:0");
     w.containers[0]!.count = 2;
     declutter(w, 99, false);
@@ -937,7 +924,7 @@ describe("journal", () => {
   });
 
   it("lists recipes and chains in the catalog", () => {
-    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0", "tool:6+tool:6", "clay:2+rock:2", "rock:5+wood:6"]);
+    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "tool:6+tool:6", "rock:5+wood:6"]);
     expect(cat.chains.map((c) => cat.key[c.first])).toEqual(["rock:0", "wood:0", "tool:0", "clay:0"]);
   });
 });
@@ -973,11 +960,11 @@ describe("machines", () => {
     expect(machineUnlocked(w, late)).toBe(true);
   });
 
-  it("are bought for rising prices onto free owned land", () => {
+  it("are bought for a fixed price onto free owned land", () => {
     const w = rich("rock:1");
     expect(build(w, digger, at(-4, 2))).toMatchObject({ kind: "built", cost: 5 });
     expect(w.currencies[0]).toBe(995);
-    expect(machinePrice(w, digger)).toBe(Math.round(5 * MACHINE_PRICE_GROWTH));
+    expect(machinePrice(w, digger)).toBe(5);
     expect(build(w, digger, at(-4, 2)).kind).toBe("none"); // taken
     expect(build(w, digger, at(-5, 2)).kind).toBe("none"); // not owned
     w.currencies[0] = 1;
@@ -1396,10 +1383,10 @@ describe("recipe hints", () => {
   it("count an item only once it has been made, not when its recipe was hinted", () => {
     const w = world();
     w.hints.add("rock:1+wood:1");
-    // The quarry needs a tool, which no spawner drops.
+    // The Mine plan needs tools, which no spawner drops.
     expect(nextHint(w, 0)).toBeNull();
     w.discover(id("tool:0"));
-    expect(nextHint(w, 0)?.key).toBe("rock:3+tool:0");
+    expect(nextHint(w, 0)?.key).toBe("tool:6+tool:6");
   });
 
   it("skip recipes already made and eras not reached", () => {
@@ -1534,7 +1521,7 @@ describe("item costs", () => {
     w.currencies[0] = 100;
     w.discover(id("wood:0"));
     build(w, eater, at(1, 1));
-    buildContainer(w, cat.containerId("box")!, at(-3, 3));
+    addBox(w, cat.containerId("box")!, at(-3, 3));
     w.containers[0]!.item = id("rock:1");
     w.containers[0]!.count = 1;
     w.setItem(mid - 4, mid - 4, id("rock:1"));
@@ -1560,7 +1547,7 @@ describe("containers", () => {
     w.currencies[0] = 1000;
     w.discover(id("rock:1"));
     build(w, digger, at(-4, 2));
-    if (boxAt) buildContainer(w, box, at(...boxAt));
+    if (boxAt) addBox(w, box, at(...boxAt));
     return w;
   }
   const run = (w: World, n: number) => {
@@ -1569,22 +1556,10 @@ describe("containers", () => {
     return out;
   };
 
-  it("are bought for rising prices onto a free owned tile", () => {
-    const w = world();
-    w.currencies[0] = 10;
-    expect(buildContainer(w, box, at(0, 0))).toMatchObject({ kind: "placed", cost: 4 });
-    expect(w.containerAt(mid, mid)).toBe(0);
-    expect(w.machineAt(mid, mid)).toBe(-1);
-    expect(w.spawnerAt(mid, mid)).toBe(-1);
-    expect(containerPrice(w, box)).toBe(Math.round(4 * MACHINE_PRICE_GROWTH));
-    expect(buildContainer(w, box, at(0, 0)).kind).toBe("none"); // taken
-    expect(buildContainer(w, box, at(-5, 0)).kind).toBe("none"); // not owned
-  });
-
   it("take dropped items of one kind up to their capacity, and give them back one per tap", () => {
     const w = withItems([[1, 0, "rock:0"], [2, 0, "rock:0"], [3, 0, "wood:0"], [1, 1, "rock:0"]]);
     w.currencies[0] = 10;
-    buildContainer(w, box, at(0, 0));
+    addBox(w, box, at(0, 0));
     expect(dropKind(w, at(1, 0), at(0, 0))).toBe("store");
     expect(drag(w, at(1, 0), at(0, 0))).toMatchObject({ kind: "stored", item: id("rock:0") });
     expect(dropKind(w, at(3, 0), at(0, 0))).toBe("none"); // another kind
@@ -1602,7 +1577,7 @@ describe("containers", () => {
   it("give items out only onto the 8 tiles touching them, corners last", () => {
     const w = withItems([[1, 0, "rock:0"], [2, 0, "rock:0"]]);
     w.currencies[0] = 10;
-    buildContainer(w, box, at(0, 0));
+    addBox(w, box, at(0, 0));
     drag(w, at(1, 0), at(0, 0));
     drag(w, at(2, 0), at(0, 0));
     for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]] as const) w.setItem(mid + dx, mid + dy, id("wood:3"));
@@ -1616,7 +1591,7 @@ describe("containers", () => {
   it("move with what they hold", () => {
     const w = withItems([[1, 0, "rock:0"]]);
     w.currencies[0] = 10;
-    buildContainer(w, box, at(0, 0));
+    addBox(w, box, at(0, 0));
     drag(w, at(1, 0), at(0, 0));
     expect(drag(w, at(0, 0), at(2, 2)).kind).toBe("move");
     expect(w.containerAt(mid + 2, mid + 2)).toBe(0);
@@ -1626,8 +1601,7 @@ describe("containers", () => {
 
   it("sell all they hold at once", () => {
     const w = withItems([[1, 0, "rock:2"], [2, 0, "rock:2"]]);
-    w.currencies[0] = 4;
-    buildContainer(w, box, at(0, 0));
+    addBox(w, box, at(0, 0));
     drag(w, at(1, 0), at(0, 0));
     drag(w, at(2, 0), at(0, 0));
     expect(sellContainer(w, 0)).toMatchObject({ kind: "sold", count: 2, amount: 2 * cat.price[id("rock:2")]! });
@@ -1636,20 +1610,12 @@ describe("containers", () => {
     expect(sellContainer(w, 0).kind).toBe("none");
   });
 
-  it("double what they hold with each upgrade, for doubling prices, up to their limit", () => {
+  it("double what they hold with each level", () => {
     const w = world();
-    w.currencies[0] = 100;
-    buildContainer(w, box, at(0, 0));
+    addBox(w, box, at(0, 0));
     expect(w.capacity(0)).toBe(2);
-    expect(upgradePrice(w, 0)).toBe(6);
-    expect(upgradeContainer(w, 0)).toMatchObject({ kind: "upgraded", cost: 6 });
-    expect(w.capacity(0)).toBe(4);
-    expect(upgradePrice(w, 0)).toBe(12);
-    upgradeContainer(w, 0);
+    w.containers[0]!.level = 2;
     expect(w.capacity(0)).toBe(8);
-    expect(upgradePrice(w, 0)).toBe(0);
-    expect(upgradeContainer(w, 0).kind).toBe("none");
-    expect(w.currencies[0]).toBe(100 - 4 - 6 - 12);
   });
 
   it("catch a machine's output next to it, and stop the machine when full", () => {
@@ -1674,12 +1640,12 @@ describe("containers", () => {
     };
     // Two new containers: the one below first.
     const w = setup([-3, 2]);
-    buildContainer(w, box, at(-4, 3));
+    addBox(w, box, at(-4, 3));
     expect(made(w)).toMatchObject({ container: 1, to: at(-4, 3) });
     // Started on the right, it stays there after one is added below, until full.
     const v = setup([-3, 2]);
     expect(made(v)).toMatchObject({ to: at(-3, 2) });
-    buildContainer(v, box, at(-4, 3));
+    addBox(v, box, at(-4, 3));
     expect(made(v)).toMatchObject({ to: at(-3, 2) });
     expect(made(v)).toMatchObject({ to: at(-4, 3) });
     // Emptying the first doesn't draw it back while the one below has room.
@@ -1699,7 +1665,7 @@ describe("containers", () => {
     w.currencies[0] = 1000;
     w.discover(id("rock:1"));
     build(w, digger, at(-4, 2));
-    buildContainer(w, box, at(-3, 2));
+    addBox(w, box, at(-3, 2));
     drag(w, at(0, 0), at(-3, 2));
     const made = run(w, TICKS_PER_SECOND).filter((e) => e.kind === "made");
     expect(made[0]).toMatchObject({ container: -1, to: at(-4, 3) });
@@ -1711,7 +1677,7 @@ describe("containers", () => {
     w.discover(id("tool:1"));
     const press = cat.machineId("press")!;
     build(w, press, at(-3, 0));
-    buildContainer(w, box, at(-2, 0));
+    addBox(w, box, at(-2, 0));
     w.setItem(mid, mid + 3, id("rock:1"));
     drag(w, { x: mid, y: mid + 3 }, at(-2, 0));
     run(w, PULL_TICKS * 2);
@@ -1721,7 +1687,7 @@ describe("containers", () => {
 
   it("survive a save", () => {
     const w = setup([-3, 2]);
-    upgradeContainer(w, 0);
+    w.containers[0]!.level = 1;
     run(w, 2 * TICKS_PER_SECOND);
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
     expect(again.toSave()).toEqual(w.toSave());
@@ -1742,101 +1708,16 @@ describe("selling anything", () => {
     expect(w.itemAt(mid, mid)).toBe(-1);
   });
 
-  it("sells a bought spawner for half of what buying it again costs (its plan at what it sells for)", () => {
+  it("doesn't sell a structure made by merging, nor a given spawner", () => {
     const w = world();
-    raiseQuarry(w, 1, 0);
-    raiseQuarry(w, 3, 0);
-    expect(w.spawners).toHaveLength(3);
-    const half = Math.floor((Math.round(cat.spawners[quarry]!.price * MACHINE_PRICE_GROWTH) + salePrice(w, quarryPlan)) * SELL_BACK);
-    expect(half).toBeGreaterThan(0);
-    const before = w.currencies[0]!;
-    expect(refund(w, at(1, 0))).toEqual({ money: [half, 0], items: [] });
-    expect(sellAt(w, at(1, 0))).toMatchObject({ kind: "dismantled", at: at(1, 0), key: "quarry", items: [] });
-    expect(w.currencies[0]).toBe(before + half);
-    expect(w.spawnerAt(mid + 1, mid)).toBe(-1);
-    expect(w.free(mid + 1, mid)).toBe(true);
-    // The spawner after it keeps its tile under its new index, and still drops.
-    expect(w.spawnerAt(mid + 3, mid)).toBe(1);
-    expect(tap(w, at(3, 0))).toMatchObject({ kind: "spawn", item: id("rock:1") });
-    // The world still saves and loads the same.
-    expect(World.fromSave(cat, w.toSave()).toSave()).toEqual(w.toSave());
-  });
-
-  it("takes a start spawner off for nothing and keeps its stock for when it is put back", () => {
-    const w = world();
-    const pile = cat.spawnerId("pile")!;
-    w.spawners[0]!.stock = 1;
-    w.spawners[0]!.timer = 7;
-    expect(refund(w, at(-1, -1))).toEqual({ money: [0, 0], items: [] });
-    const before = w.currencies[0]!;
-    expect(sellAt(w, at(-1, -1))).toMatchObject({ kind: "dismantled", key: "pile", money: [0, 0] });
-    expect(w.currencies[0]).toBe(before);
-    expect(w.spawners).toHaveLength(0);
-    // Saved while off the map.
-    const again = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
-    expect(again.parked.get(pile)).toEqual({ stock: 1, timer: 7 });
-    // Back for free, at most one, with the stock it left with.
-    expect(spawnerUnlocked(again, pile)).toBe(true);
-    expect(spawnerCost(again, pile)).toEqual(costIn(again, 0, 0));
-    expect(buildSpawner(again, pile, at(2, 2))).toMatchObject({ kind: "raised", spawner: pile, cost: 0 });
-    expect(again.spawners[0]).toMatchObject({ x: mid + 2, y: mid + 2, stock: 1, timer: 7 });
-    expect(again.parked.size).toBe(0);
-    expect(spawnerPlaced(again, pile)).toBe(true);
-    expect(buildSpawner(again, pile, at(3, 2))).toMatchObject({ kind: "refused", reason: { why: "one" } });
-    expect(buyNear(again, { type: "spawner", kind: pile }, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "one" } });
-  });
-
-  it("takes a start spawner off once a bought spawner stands for every chain it drops, and only then", () => {
-    // The Pile drops rock and wood; the Quarry drops rock, a Wood lot (made like the Quarry) wood.
-    const big = compile(
-      TEST_ERAS.map((e, i) =>
-        i > 0
-          ? e
-          : {
-              ...e,
-              recipes: [...e.recipes, { a: "wood:3", b: "tool:0", out: "spawner:woodlot" }],
-              spawners: [...e.spawners, { id: "woodlot", name: e.name, plan: e.name, spawns: [{ item: "wood:1", weight: 1 }], stock: 6, refill: 1 }],
-            },
-      ),
-    );
-    const [p, q, l] = (["pile", "quarry", "woodlot"] as const).map((k) => big.spawnerId(k)!);
-    expect(big.spawners[p!]!.outgrownBy).toEqual([[q], [l]]);
-    expect(cat.spawners[cat.spawnerId("pile")!]!.outgrownBy).toEqual([]); // no bought spawner drops wood
-    const w = World.fromSave(big, newState(1));
-    w.currencies[0] = 1000;
-    for (const s of [q!, l!]) w.discover(big.spawners[s]!.plan);
-    w.spawners[0]!.stock = 2;
-    // One plan of each to pay with.
-    const plans = () => [q!, l!].forEach((s, i) => w.setItem(mid + 3, mid + 3 - i, big.spawners[s]!.plan));
-    plans();
-    expect(buildSpawner(w, q!, at(1, 0))).toMatchObject({ kind: "raised", retired: [] });
-    expect(w.spawnerAt(mid - 1, mid - 1)).toBe(0);
-    expect(buildSpawner(w, l!, at(2, 0))).toMatchObject({ kind: "raised", retired: [{ at: at(-1, -1), spawner: p }] });
-    expect(w.spawners.map((s) => s.kind)).toEqual([q, l]);
-    expect(w.parked.get(p!)?.stock).toBe(2);
-    // Put back, it stays until another spawner that outgrows it is bought.
-    expect(buildSpawner(w, p!, at(-1, -1))).toMatchObject({ kind: "raised", retired: [] });
-    plans();
-    expect(buildSpawner(w, q!, at(1, 1))).toMatchObject({ kind: "raised", retired: [{ spawner: p }] });
-    expect(w.parked.has(p!)).toBe(true);
-  });
-
-  it("buys a spawner with its plan and money, the price growing with each one owned and falling again when one is sold", () => {
-    const w = world();
-    const base = cat.spawners[quarry]!.price;
-    expect(buildSpawner(w, quarry, at(1, 0)).kind).toBe("none"); // no plan made yet
-    w.discover(quarryPlan);
-    expect(spawnerCost(w, quarry)).toEqual(costIn(w, 0, base, [{ item: quarryPlan, count: 1 }]));
-    w.currencies[0] = base;
-    expect(buildSpawner(w, quarry, at(1, 0))).toMatchObject({ kind: "refused", reason: { why: "short" } });
-    w.setItem(mid + 3, mid + 3, quarryPlan);
-    expect(buildSpawner(w, quarry, at(1, 0))).toMatchObject({ kind: "raised", at: at(1, 0), spawner: quarry, cost: base });
-    expect(w.currencies[0]).toBe(0);
-    expect(itemsHeld(w, quarryPlan)).toBe(0);
-    expect(w.spawners[1]).toMatchObject({ kind: quarry, stock: 6 }); // comes full
-    expect(spawnerPrice(w, quarry)).toBe(Math.round(base * MACHINE_PRICE_GROWTH));
-    sellAt(w, at(1, 0));
-    expect(spawnerPrice(w, quarry)).toBe(base);
+    addQuarry(w, 1, 0);
+    addBox(w, box, at(2, 0));
+    w.machines[w.addMachine(cat.machineId("oven")!, mid + 3, mid)]!.energy = 0;
+    for (const t of [at(-1, -1), at(1, 0), at(2, 0), at(3, 0)]) {
+      expect(refund(w, t)).toBeNull();
+      expect(sellAt(w, t).kind).toBe("none");
+    }
+    expect(w.spawners).toHaveLength(2);
   });
 
   it("sells a machine for half of what building it again costs, giving back half its items and its inputs in full", () => {
@@ -1881,23 +1762,6 @@ describe("selling anything", () => {
     expect(w.currencies[0]).toBeLessThan(1000);
   });
 
-  it("sells a container for half its price and upgrades, and what it holds in full", () => {
-    const w = world();
-    w.currencies[0] = 1000;
-    buildContainer(w, box, at(0, 0));
-    upgradeContainer(w, 0);
-    upgradeContainer(w, 0);
-    w.containers[0]!.item = id("rock:2");
-    w.containers[0]!.count = 3;
-    const before = w.currencies[0]!;
-    const cost = 4 + 6 + 12;
-    expect(refund(w, at(0, 0))).toEqual({ money: [Math.floor(cost * SELL_BACK) + 3 * salePrice(w, id("rock:2")), 0], items: [] });
-    expect(sellAt(w, at(0, 0))).toMatchObject({ kind: "dismantled", key: "box" });
-    expect(w.currencies[0]).toBe(before + Math.floor(cost * SELL_BACK) + 3 * salePrice(w, id("rock:2")));
-    expect(w.containers).toHaveLength(0);
-    expect(w.free(mid, mid)).toBe(true);
-  });
-
   it("finds nothing to sell on empty land", () => {
     const w = world();
     expect(refund(w, at(2, 2))).toBeNull();
@@ -1911,11 +1775,11 @@ describe("locks", () => {
 
   function setup(): World {
     const w = world();
-    raiseQuarry(w, 1, 0);
+    addQuarry(w, 1, 0);
     w.currencies[0] = 1000;
     w.discover(id("wood:0"));
     build(w, eater, at(-3, 2));
-    buildContainer(w, box, at(2, 2));
+    addBox(w, box, at(2, 2));
     return w;
   }
 
@@ -1927,14 +1791,14 @@ describe("locks", () => {
       expect(dropKind(w, t, at(3, -3))).toBe("none");
       expect(drag(w, t, at(3, -3)).kind).toBe("none");
       expect(sellAt(w, t)).toMatchObject({ kind: "refused", reason: { why: "locked" } });
-      // Its price still shows, for the panel.
-      expect(refund(w, t)).not.toBeNull();
     }
+    // A bought machine's price still shows, for the panel.
+    expect(refund(w, at(-3, 2))).not.toBeNull();
     expect(w.spawners).toHaveLength(2);
     expect(w.machines).toHaveLength(1);
     expect(w.containers).toHaveLength(1);
-    expect(setLocked(w, at(1, 0), false)).toMatchObject({ kind: "locked", locked: false });
-    expect(drag(w, at(1, 0), at(3, -3)).kind).toBe("move");
+    expect(setLocked(w, at(-3, 2), false)).toMatchObject({ kind: "locked", locked: false });
+    expect(drag(w, at(-3, 2), at(3, -3)).kind).toBe("move");
     expect(w.lockedAt(mid + 3, mid - 3)).toBe(false);
     expect(sellAt(w, at(3, -3)).kind).toBe("dismantled");
   });
@@ -1987,7 +1851,6 @@ describe("skipping quiet ticks", () => {
     const built = [
       build(w, bench, at(0, -1)),
       build(w, digger, at(-4, 2)),
-      buildContainer(w, cat.containerId("box")!, at(-4, 3)),
       build(w, bench, at(-3, 3)),
       build(w, digger, at(2, -3)),
       build(w, cat.machineId("eater")!, at(1, 2)),
@@ -1996,6 +1859,7 @@ describe("skipping quiet ticks", () => {
       setBench(w, 2, id("rock:0"), id("rock:0")),
     ];
     expect(built.map((e) => e.kind)).not.toContain("none");
+    addBox(w, cat.containerId("box")!, at(-4, 3));
     for (const [dx, dy] of [[3, 2], [2, 3], [2, 1]] as const) w.setItem(mid + dx, mid + dy, id("rock:1"));
     return w;
   }
@@ -2058,11 +1922,11 @@ describe("belts", () => {
   function setup(end = true): World {
     const w = World.fromSave(big, newState(1));
     w.currencies[0] = 1000;
-    buildContainer(w, box, at(0, -3));
+    addBox(w, box, at(0, -3));
     w.containers[0]!.item = rock(0);
     w.containers[0]!.count = 2;
     lay(w, 0, at(0, -2), at(0, -1), at(0, 0));
-    if (end) buildContainer(w, box, at(0, 1));
+    if (end) addBox(w, box, at(0, 1));
     return w;
   }
 
@@ -2241,11 +2105,11 @@ describe("foundations", () => {
   it("must lie under the machines that need them, to build or move them there", () => {
     const w = eraTwo(1);
     expect(canBuild(w, late, at(1, 1))).toBe(false);
-    expect(buyNear(w, { type: "machine", kind: late }, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+    expect(buyNear(w, late, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
     layFoundation(w, at(1, 1));
     w.currencies[1] = 1000;
     expect(canBuild(w, late, at(1, 1))).toBe(true);
-    expect(buyNear(w, { type: "machine", kind: late }, { x: mid, y: mid })).toMatchObject({ kind: "built", at: at(1, 1) });
+    expect(buyNear(w, late, { x: mid, y: mid })).toMatchObject({ kind: "built", at: at(1, 1) });
     // Older machines stand anywhere.
     expect(canBuild(w, cat.machineId("digger")!, at(2, 2))).toBe(true);
     // Off its floor it can't go, and says why; onto another floor tile it can.
@@ -2307,21 +2171,6 @@ describe("machine plans, boosts and goal machines", () => {
     return out;
   };
 
-  it("open a machine with its plan, which pays for the first one; more cost money and items", () => {
-    const w = eraTwo();
-    const kiln = cat.machineId("kiln")!;
-    expect(machineUnlocked(w, kiln)).toBe(false);
-    w.setItem(mid + 2, mid + 2, id("plan:kiln"));
-    w.discover(id("plan:kiln"));
-    expect(machineUnlocked(w, kiln)).toBe(true);
-    expect(machineCost(w, kiln)).toMatchObject({ items: [{ item: id("plan:kiln"), count: 1 }] });
-    expect(machineCost(w, kiln).money.every((m) => m === 0)).toBe(true);
-    expect(build(w, kiln, at(0, 1)).kind).toBe("built");
-    expect(w.itemAt(mid + 2, mid + 2)).toBe(-1); // the plan is used up
-    expect(machineCost(w, kiln)).toMatchObject({ items: [{ item: id("clay:3"), count: 1 }] });
-    expect(machineCost(w, kiln).money[1]).toBe(Math.round(7 * MACHINE_PRICE_GROWTH));
-  });
-
   it("never boost a spawner that drops fuel, so a camp can't run on its own boost", () => {
     const w = eraTwo();
     // The pile drops rock, the fuel of era one.
@@ -2331,24 +2180,6 @@ describe("machine plans, boosts and goal machines", () => {
     const ticks = w.cat.spawners[cat.spawnerId("pile")!]!.refillTicks;
     run(w, ticks);
     expect(w.spawners[pile]!.stock).toBe(1);
-  });
-
-  it("give the plan back when the last machine of its kind is sold", () => {
-    const w = eraTwo();
-    const kiln = cat.machineId("kiln")!;
-    w.setItem(mid + 2, mid + 2, id("plan:kiln"));
-    w.discover(id("plan:kiln"));
-    expect(build(w, kiln, at(0, 1)).kind).toBe("built");
-    w.currencies[1] = 100;
-    w.setItem(mid + 2, mid + 2, id("clay:3"));
-    expect(build(w, kiln, at(-2, 1)).kind).toBe("built");
-    // The second sells like any machine; the last gives its plan back.
-    expect(refund(w, at(-2, 1))!.items.some((c) => c.item === id("plan:kiln"))).toBe(false);
-    sellAt(w, at(-2, 1));
-    expect(refund(w, at(0, 1))).toMatchObject({ items: [{ item: id("plan:kiln"), count: 1 }] });
-    const sold = sellAt(w, at(0, 1));
-    expect(sold.kind).toBe("dismantled");
-    expect(w.cells.includes(id("plan:kiln") + 1)).toBe(true);
   });
 
   it("make a spawner touching a store with energy refill twice as fast, using energy per item", () => {

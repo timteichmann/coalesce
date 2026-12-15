@@ -60,7 +60,7 @@ export interface SavedContainer {
   /** Key of the item held, or "" when empty. */
   item: string;
   count: number;
-  /** Upgrades bought. */
+  /** Its level (see game/world.ts). */
   level: number;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
@@ -97,12 +97,10 @@ export interface GameState {
   hints: string[];
   /** Structures the player has made by merging, as "type:key" (e.g. "spawner:scree"), for the journal. */
   built: string[];
-  /** Start spawners taken off the map, by kind: the stock and refill timer they come back with. */
-  parked: Record<string, { stock: number; timer: number }>;
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [], parked: {} };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -134,10 +132,6 @@ export function parseState(raw: unknown): GameState | null {
   const currencies: Record<string, number> = {};
   if (isRecord(raw["currencies"])) {
     for (const [k, v] of Object.entries(raw["currencies"])) currencies[k] = count(v);
-  }
-  const parked: Record<string, { stock: number; timer: number }> = {};
-  if (isRecord(raw["parked"])) {
-    for (const [k, v] of Object.entries(raw["parked"])) if (isRecord(v)) parked[k] = { stock: count(v["stock"]), timer: count(v["timer"]) };
   }
   const index = (p: unknown): p is number => typeof p === "number" && Number.isInteger(p) && p >= 0;
   const land = list(raw["land"]).filter(index);
@@ -196,7 +190,6 @@ export function parseState(raw: unknown): GameState | null {
     recipes: strings(raw["recipes"]),
     hints: strings(raw["hints"]),
     built: strings(raw["built"]),
-    parked,
   };
 }
 

@@ -42,7 +42,7 @@ export interface UpgradeInfo {
   readonly era: number;
 }
 
-/** What a merge of two items gives: an item (for a spawner recipe, the spawner's plan). */
+/** What a merge of two items gives: an item. */
 export interface MergeResult {
   readonly item: number;
 }
@@ -57,21 +57,8 @@ export interface SpawnerKind {
   readonly stock: number;
   /** Ticks to refill one item. */
   readonly refillTicks: number;
-  /** Item id of its plan, or -1 for a start spawner. */
-  readonly plan: number;
-  /** Currency it costs besides its plan; 0 for a start spawner. */
-  readonly price: number;
-  /** Given, not bought: an era's start spawner, or the one its goal turns into. At most one on the map; free to put back. */
+  /** Also given: an era's start spawner, or the one its goal turns into. */
   readonly start: boolean;
-  /**
-   * For a start spawner: per chain it drops, the bought spawners that drop
-   * that chain too. Once one of every list stands it is outgrown and leaves
-   * the map (see retireOutgrown). Empty when it never is: some chain it
-   * drops has no such spawner, so that drop stays rare.
-   */
-  readonly outgrownBy: readonly (readonly number[])[];
-  /** Made by merging two items (see MadeDef), not bought; it never outgrows a start spawner. */
-  readonly made: boolean;
 }
 
 export interface MachineKind {
@@ -87,6 +74,7 @@ export interface MachineKind {
   /** A machine made for one item (see MachineDef.makes), or null. */
   readonly makes: "level" | "recipe" | null;
   readonly workTicks: number;
+  /** For one bought: its price, the same for every one; 0 for one made by merging. */
   readonly price: number;
   /** Item id that must be discovered before it can be bought, or -1 (always for one made by merging). */
   readonly unlock: number;
@@ -98,8 +86,6 @@ export interface MachineKind {
   readonly belt: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
-  /** Item id of its plan (which opens it and pays for the first one), or -1. */
-  readonly plan: number;
   /** A goal machine (see GoalDef): runs in a row it needs, and ticks it may wait between them; 0 for any other machine. */
   readonly goalRuns: number;
   readonly goalWait: number;
@@ -115,16 +101,8 @@ export interface ContainerKind {
   readonly key: string;
   readonly name: Msg;
   readonly era: number;
-  readonly price: number;
+  /** Items held at level 0. */
   readonly capacity: number;
-  readonly upgrades: number;
-  readonly upgradePrice: number;
-  /** Items it costs besides its price, from the second one on. */
-  readonly items: readonly ItemCost[];
-  /** Items each upgrade costs, by the level it upgrades from. */
-  readonly upgradeItems: readonly (readonly ItemCost[])[];
-  /** Made by merging two items (see MadeDef), not bought. */
-  readonly made: boolean;
 }
 
 export interface RecipeInfo {
@@ -155,23 +133,19 @@ export interface Catalog {
   readonly key: readonly string[];
   readonly name: readonly Msg[];
   readonly era: readonly number[];
-  /** Level in its chain; -1 for a plan or a goal machine's item, which belong to no chain. */
+  /** Level in its chain; -1 for a blueprint or a goal machine's item, which belong to no chain. */
   readonly level: readonly number[];
   readonly price: readonly number[];
-  /** Spawner kind an item is the plan of, or -1 for a chain's item. Plans come after every chain's items. */
-  readonly plan: readonly number[];
-  /** Machine kind an item is the plan of, or -1 (see MachineDef.plan). */
-  readonly machinePlan: readonly number[];
   readonly spawners: readonly SpawnerKind[];
   readonly machines: readonly MachineKind[];
   readonly containers: readonly ContainerKind[];
   readonly recipes: readonly RecipeInfo[];
   readonly chains: readonly ChainInfo[];
-  /** Per item id: its chain's index in `chains`, or -1 for a plan. */
+  /** Per item id: its chain's index in `chains`, or -1 for a blueprint or a goal machine's item. */
   readonly chain: readonly number[];
   /** Per item id: energy it gives an energy store, or 0 if it isn't fuel. */
   readonly fuel: readonly number[];
-  /** Per item id: whether something needs it besides merging: a building, upgrade or foundation cost (plans included), energy, or an era goal. */
+  /** Per item id: whether something needs it besides merging: making a structure, a machine's cost, energy, or an era goal. */
   readonly material: readonly boolean[];
   itemId(key: string): number | undefined;
   spawnerId(key: string): number | undefined;
@@ -285,50 +259,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
         cumulative: cumulative.map((c) => c / total),
         stock: s.stock,
         refillTicks: Math.max(1, Math.round(s.refill * TICKS_PER_SECOND)),
-        plan: -1,
-        price: 0,
         start: false,
-        outgrownBy: [],
-        made: s.made !== undefined,
       });
     }
   });
 
-  // Plans: one item per spawner a recipe makes, after every chain's items.
-  // It sells for what the ingredients of its first recipe sell for.
-  const plan = key.map(() => -1);
-  const spawnerDefs = eras.flatMap((e) => e.spawners);
-  eras.forEach((e) => {
-    for (const r of e.recipes) {
-      if (!r.out.startsWith("spawner:")) continue;
-      const where = `recipe ${r.a} + ${r.b}`;
-      const kind = spawnerIds.get(r.out.slice(8));
-      if (kind === undefined) throw new Error(`${where}: unknown spawner "${r.out}"`);
-      const sp = spawners[kind]!;
-      if (sp.plan >= 0) continue;
-      const def = spawnerDefs[kind]!;
-      if (!def.plan) throw new Error(`spawner "${sp.key}" is made by a recipe but has no plan name`);
-      const value = price[item(r.a, where)]! + price[item(r.b, where)]!;
-      if (def.price !== undefined && !(def.price >= 0)) throw new Error(`spawner "${sp.key}" needs price ≥ 0`);
-      const id = key.length;
-      const k = `plan:${sp.key}`;
-      ids.set(k, id);
-      key.push(k);
-      name.push(def.plan);
-      era.push(sp.era);
-      level.push(-1);
-      chain.push(-1);
-      price.push(value);
-      plan.push(kind);
-      spawners[kind] = { ...sp, plan: id, price: def.price ?? Math.max(1, value) };
-    }
-  });
-
-  // Machine plans (as for spawners) and goal machines' items, after them.
-  const machinePlanOf = key.map(() => -1);
+  // Goal machines' items, after every chain's items.
   const machineDefs = new Map<string, { def: MachineDef; era: number }>();
   eras.forEach((e, ei) => (e.machines ?? []).forEach((def) => machineDefs.set(def.id, { def, era: ei })));
-  const machinePlanIds = new Map<string, number>();
   const synthetic = (k: string, n: Msg, ei: number, value: number) => {
     if (ids.has(k)) throw new Error(`item "${k}" defined twice`);
     const id = key.length;
@@ -339,24 +277,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
     level.push(-1);
     chain.push(-1);
     price.push(value);
-    plan.push(-1);
-    machinePlanOf.push(-1);
     return id;
   };
-  // A machine plan belongs to the era whose recipe makes it (the Furnace plan to Fire & Clay), not its machine's.
-  eras.forEach((e, ei) => {
-    for (const r of e.recipes) {
-      if (!r.out.startsWith("machine:")) continue;
-      const mid = r.out.slice(8);
-      const found = machineDefs.get(mid);
-      if (!found) throw new Error(`recipe ${r.a} + ${r.b}: unknown machine "${r.out}"`);
-      if (machinePlanIds.has(mid)) continue;
-      if (!found.def.plan) throw new Error(`machine "${mid}" is made by a recipe but has no plan name`);
-      const where = `recipe ${r.a} + ${r.b}`;
-      machinePlanIds.set(mid, synthetic(`plan:${mid}`, found.def.plan, ei, price[item(r.a, where)]! + price[item(r.b, where)]!));
-    }
-  });
-  for (const [mid, { def }] of machineDefs) if (def.plan && !machinePlanIds.has(mid)) throw new Error(`machine "${mid}" has a plan name but no recipe makes it`);
   const goalItemIds = new Map<string, number>();
   for (const [mid, { def, era: ei }] of machineDefs) if (def.goal) goalItemIds.set(mid, synthetic(`goal:${mid}`, def.goal.item, ei, 0));
   // Blueprints, after them: each sells for what the ingredients of its first recipe sell for.
@@ -392,9 +314,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const b = item(r.b, where);
       if (a === b && level[a] !== LEVELS - 1) throw new Error(`${where}: same items merge into the next level by rule`);
       if (recipes.has(pair(a, b))) throw new Error(`${where}: defined twice`);
-      const out: MergeResult = {
-        item: r.out.startsWith("spawner:") ? spawners[spawnerIds.get(r.out.slice(8))!]!.plan : r.out.startsWith("machine:") ? machinePlanIds.get(r.out.slice(8))! : item(r.out, where),
-      };
+      const out: MergeResult = { item: item(r.out, where) };
       // Merges are held back until the era of what they make opens, so that has to be the recipe's era.
       if (era[out.item] !== ei) throw new Error(`${where}: makes something of another era`);
       recipes.set(pair(a, b), out);
@@ -425,7 +345,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const belt = m.belt === true;
       if (belt && (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
-      if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
+      if (m.made ? m.price !== undefined || m.unlock !== undefined || m.items !== undefined : !(m.price !== undefined && m.price >= 0))
+        throw new Error(m.made ? `${where}: one made by merging has no price, unlock or items` : `${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
       if (!Number.isInteger(energy) || energy < 0) throw new Error(`${where}: energy must be a whole number ≥ 0`);
       const inputs = m.inputs.map((i) => item(i.item, where));
@@ -448,9 +369,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       // The frontier rule: by default a machine opens once the level above its output has been made.
       // One made by merging is there whenever its items are.
       let unlock = -1;
-      const planItem = machinePlanIds.get(m.id) ?? -1;
       if (m.unlock !== undefined) unlock = item(m.unlock, where);
-      else if (planItem >= 0) unlock = planItem; // opens with its plan
       else if (!m.made && output >= 0 && level[output]! >= 0 && level[output]! < LEVELS - 1) unlock = output + 1;
       machineIds.set(m.id, machines.length);
       machines.push({
@@ -463,13 +382,12 @@ export function compile(eras: readonly EraDef[]): Catalog {
         workbench,
         makes: m.makes ?? null,
         workTicks: Math.max(1, Math.round((m.time ?? 1) * TICKS_PER_SECOND)),
-        price: m.price,
+        price: m.price ?? 0,
         unlock,
         energy,
         store,
         belt,
         items: costs(m.items, where),
-        plan: planItem,
         goalRuns: m.goal?.runs ?? 0,
         goalWait: m.goal ? Math.max(1, Math.round(m.goal.wait * TICKS_PER_SECOND)) : 0,
         boost,
@@ -487,21 +405,12 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const where = `container "${c.id}"`;
       if (containerIds.has(c.id) || machineIds.has(c.id)) throw new Error(`${where} defined twice`);
       if (!Number.isInteger(c.capacity) || c.capacity < 1) throw new Error(`${where}: capacity must be ≥ 1`);
-      if (!Number.isInteger(c.upgrades) || c.upgrades < 0) throw new Error(`${where}: upgrades must be ≥ 0`);
-      if (!(c.price >= 0) || !(c.upgradePrice >= 0)) throw new Error(`${where}: prices must be ≥ 0`);
       containerIds.set(c.id, containers.length);
-      if (c.upgradeItems && c.upgradeItems.length !== c.upgrades) throw new Error(`${where}: one upgradeItems list per upgrade`);
       containers.push({
         key: c.id,
         name: c.name,
         era: ei,
-        price: c.price,
         capacity: c.capacity,
-        upgrades: c.upgrades,
-        upgradePrice: c.upgradePrice,
-        items: costs(c.items, where),
-        upgradeItems: (c.upgradeItems ?? []).map((u) => costs(u, where)),
-        made: c.made !== undefined,
       });
     }
   });
@@ -520,26 +429,15 @@ export function compile(eras: readonly EraDef[]): Catalog {
   });
   for (const s of [...starts.flat(), ...fromGoal]) {
     if (s < 0) continue;
-    const sp = spawners[s]!;
-    if (sp.plan >= 0) throw new Error(`spawner "${sp.key}" is given at an era's start and can't also be made by a recipe`);
-    spawners[s] = { ...sp, start: true };
+    spawners[s] = { ...spawners[s]!, start: true };
   }
-  for (const sp of spawners) if (!sp.start && sp.plan < 0 && !sp.made) throw new Error(`spawner "${sp.key}" is neither given nor made by a recipe`);
-  // A start spawner is outgrown by the bought spawners dropping its chains.
-  spawners.forEach((sp, i) => {
-    if (!sp.start) return;
-    const lists = [...new Set(sp.items.map((id) => chain[id]!))].map((c) =>
-      spawners.flatMap((other, j) => (!other.start && !other.made && other.items.some((id) => chain[id] === c) ? [j] : [])),
-    );
-    if (lists.every((l) => l.length > 0)) spawners[i] = { ...sp, outgrownBy: lists };
-  });
   // Structures made by merging two items.
   const builds: BuildInfo[] = [];
   const buildOf = new Map<number, BuildInfo>();
-  const madeDefs: { type: StructureType; kind: number; key: string; era: number; made: { a: string; b: string } | undefined; planned: boolean }[] = [
-    ...spawners.map((k, i) => ({ type: "spawner" as const, kind: i, key: k.key, era: k.era, made: spawnerDefs[i]!.made, planned: k.plan >= 0 })),
-    ...eras.flatMap((e) => e.machines ?? []).map((d, i) => ({ type: "machine" as const, kind: i, key: d.id, era: machines[i]!.era, made: d.made, planned: machines[i]!.plan >= 0 })),
-    ...eras.flatMap((e) => e.containers ?? []).map((d, i) => ({ type: "container" as const, kind: i, key: d.id, era: containers[i]!.era, made: d.made, planned: false })),
+  const madeDefs: { type: StructureType; kind: number; key: string; era: number; made: { a: string; b: string } | undefined }[] = [
+    ...eras.flatMap((e) => e.spawners).map((d, i) => ({ type: "spawner" as const, kind: i, key: d.id, era: spawners[i]!.era, made: d.made })),
+    ...eras.flatMap((e) => e.machines ?? []).map((d, i) => ({ type: "machine" as const, kind: i, key: d.id, era: machines[i]!.era, made: d.made })),
+    ...eras.flatMap((e) => e.containers ?? []).map((d, i) => ({ type: "container" as const, kind: i, key: d.id, era: containers[i]!.era, made: d.made })),
   ];
   const structureRef = (ref: string, where: string): StructureRef => {
     const [type, k = ""] = ref.split(":") as [string, string?];
@@ -556,7 +454,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
   for (const d of madeDefs) {
     if (!d.made) continue;
     const where = `${d.type} "${d.key}" made`;
-    if (d.planned) throw new Error(`${where}: it has a plan too; a structure is made one way`);
     if (isStructure(d.made.a)) {
       const on = structureRef(d.made.a, where);
       const it = item(d.made.b, where);
@@ -602,14 +499,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
 
   const need = (list: readonly ItemCost[]) => list.forEach((c) => (material[c.item] = true));
   for (const m of machines) need(m.items);
-  for (const c of containers) {
-    need(c.items);
-    c.upgradeItems.forEach(need);
-  }
   for (const g of goal) if (g >= 0) material[g] = true;
-  for (const sp of spawners) if (sp.plan >= 0) material[sp.plan] = true;
-  for (const m of machines) if (m.plan >= 0) material[m.plan] = true;
-  machines.forEach((m, kind) => m.plan >= 0 && (machinePlanOf[m.plan] = kind));
 
   return {
     eras,
@@ -618,8 +508,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
     era,
     level,
     price,
-    plan,
-    machinePlan: machinePlanOf,
     spawners,
     machines,
     containers,

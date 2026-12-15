@@ -85,10 +85,9 @@ export interface Spawner {
   /** Its level (see LEVEL_SPEED). */
   level: number;
   /**
-   * Given when an era opened (or put back from the build menu), or made in
-   * part from such a one: at level 0 it comes off for nothing instead of
-   * being taken apart into the items it is made of, so given spawners
-   * never turn into items.
+   * Given when an era opened, or made in part from such a one: at level 0
+   * it isn't taken apart into the items it is made of (it can only be
+   * moved), so given spawners never turn into items.
    */
   given: boolean;
   /** Locked in place by the player: it can't be moved or sold. */
@@ -138,7 +137,7 @@ export interface Container {
   /** The item id held, or -1 while empty. */
   item: number;
   count: number;
-  /** Its level (see LEVEL_SPEED), raised by merging two equal ones or by an upgrade bought; each doubles what it holds. */
+  /** Its level (see LEVEL_SPEED), raised by merging two equal ones; each doubles what it holds. */
   level: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
@@ -188,8 +187,6 @@ export class World {
   readonly hints: Set<string>;
   /** Structures the player has made by merging, as "type:key" (see structureKey). */
   readonly built: Set<string>;
-  /** Per start spawner kind taken off the map: its stock and refill timer, for when it is put back. */
-  readonly parked: Map<number, { stock: number; timer: number }>;
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -213,11 +210,6 @@ export class World {
     this.hints = new Set(s.hints.filter((r) => known.has(r)));
     const buildable = new Set(cat.builds.map((b) => structureKey(cat, b.out)));
     this.built = new Set(s.built.filter((k) => buildable.has(k)));
-    this.parked = new Map();
-    for (const [k, p] of Object.entries(s.parked)) {
-      const kind = cat.spawnerId(k);
-      if (kind !== undefined && cat.spawners[kind]!.start) this.parked.set(kind, { stock: p.stock, timer: p.timer });
-    }
   }
 
   /** How many runs of inputs a machine of a kind holds: one for a workbench. */
@@ -279,11 +271,10 @@ export class World {
     for (const c of s.containers) {
       const kind = cat.containerId(c.kind);
       if (kind === undefined) continue;
-      const k = cat.containers[kind]!;
       if (!w.fits(c.x, c.y)) continue;
       const index = w.addContainer(kind, c.x, c.y);
       const box = w.containers[index]!;
-      box.level = Math.min(c.level, k.upgrades);
+      box.level = Math.min(c.level, LEVELS - 1);
       box.locked = c.locked === true;
       const item = c.item ? cat.itemId(c.item) : undefined;
       if (item !== undefined && c.count > 0) {
@@ -358,7 +349,6 @@ export class World {
       recipes: [...this.recipes].sort(),
       hints: [...this.hints].sort(),
       built: [...this.built].sort(),
-      parked: Object.fromEntries([...this.parked].sort((a, b) => a[0] - b[0]).map(([k, p]) => [this.cat.spawners[k]!.key, { ...p }])),
     };
   }
 

@@ -37,7 +37,7 @@ describe("compile", () => {
 
   it("merges different items by recipe, in either order", () => {
     expect(cat.merge(id("wood:1"), id("rock:1"))).toEqual({ item: id("tool:0") });
-    expect(cat.merge(id("rock:3"), id("tool:0"))).toEqual({ item: id("plan:quarry") });
+    expect(cat.merge(id("tool:6"), id("tool:6"))).toEqual({ item: id("plan:mine") });
     expect(cat.merge(id("rock:0"), id("wood:0"))).toBeNull();
   });
 
@@ -49,17 +49,6 @@ describe("compile", () => {
     expect(cat.goal).toEqual([id("tool:2"), id("goal:yard")]);
   });
 
-  it("makes a plan item for each machine a recipe makes, which opens it", () => {
-    const plan = id("plan:kiln");
-    const kiln = cat.machineId("kiln")!;
-    expect(cat.machinePlan[plan]).toBe(kiln);
-    expect(cat.plan[plan]).toBe(-1);
-    expect([cat.level[plan], cat.chain[plan], cat.era[plan]]).toEqual([-1, -1, 1]);
-    expect(cat.machines[kiln]!.plan).toBe(plan);
-    expect(cat.machines[kiln]!.unlock).toBe(plan);
-    expect(cat.material[plan]).toBe(true);
-  });
-
   it("gives a goal machine its goal item, outside every chain", () => {
     const yard = cat.machines[cat.machineId("yard")!]!;
     expect(yard.output).toBe(id("goal:yard"));
@@ -67,26 +56,16 @@ describe("compile", () => {
     expect(cat.level[yard.output]).toBe(-1);
   });
 
-  it("refuses a machine plan no recipe makes, and a goal machine with an output", () => {
+  it("refuses a goal machine with an output", () => {
     const [one, two] = TEST_ERAS;
-    const kilnless = { ...two!, recipes: [] };
-    expect(() => compile([one!, kilnless])).toThrow(/plan name but no recipe/);
     const bad = { ...two!, machines: two!.machines!.map((m) => (m.id === "yard" ? { ...m, output: "clay:0" } : m)) };
     expect(() => compile([one!, bad])).toThrow(/goal machine/);
   });
 
-  it("makes a plan item for each spawner a recipe makes, outside every chain", () => {
-    const plan = id("plan:quarry");
-    const quarry = cat.spawnerId("quarry")!;
-    expect(cat.plan[plan]).toBe(quarry);
-    expect([cat.level[plan], cat.chain[plan], cat.era[plan]]).toEqual([-1, -1, 0]);
-    expect(cat.price[plan]).toBe(cat.price[id("rock:3")]! + cat.price[id("tool:0")]!);
-    expect(cat.material[plan]).toBe(true);
-    expect(cat.merge(plan, plan)).toBeNull();
-    expect(cat.spawners[quarry]).toMatchObject({ plan, price: cat.price[plan], start: false });
-    expect(cat.spawners[cat.spawnerId("pile")!]).toMatchObject({ plan: -1, price: 0, start: true });
+  it("marks start spawners and the one a goal turns into as given", () => {
+    expect(cat.spawners[cat.spawnerId("pile")!]!.start).toBe(true);
     expect(cat.spawners[cat.spawnerId("hearth")!]!.start).toBe(true);
-    expect(cat.plan[id("rock:3")]).toBe(-1);
+    expect(cat.spawners[cat.spawnerId("quarry")!]!.start).toBe(false);
   });
 
   it("compiles machines with work in ticks and the frontier unlock", () => {
@@ -100,7 +79,7 @@ describe("compile", () => {
     const material = (k: string) => cat.material[cat.itemId(k)!];
     expect(["rock:0", "rock:1", "tool:2"].map(material)).toEqual([true, true, true]);
     // Not a foundation's unlock: it is made once.
-    expect(["wood:0", "wood:2", "wood:6", "tool:0", "tool:3", "clay:1", "clay:2"].map(material)).toEqual([false, false, false, false, false, false, false]);
+    expect(["wood:0", "wood:2", "wood:6", "tool:3", "clay:1"].map(material)).toEqual([false, false, false, false, false]);
   });
 
   it("rejects broken content with clear messages", () => {
@@ -121,11 +100,7 @@ describe("compile", () => {
       }),
     ).toThrow(/defined twice/);
     expect(broken({ chains: [{ id: "short", names: [msg("a")] }] })).toThrow(/1 levels, expected 7/);
-    expect(broken({ recipes: [{ a: "rock:1", b: "wood:1", out: "spawner:nope" }] })).toThrow(/unknown spawner/);
-    const pile = base.spawners[0]!;
-    expect(broken({ spawners: [pile, { ...base.spawners[1]!, plan: undefined }] })).toThrow(/has no plan name/);
-    expect(broken({ spawners: [{ ...pile, plan: msg("Pile plan") }, base.spawners[1]!], recipes: [...plain.recipes, { a: "rock:1", b: "wood:2", out: "spawner:pile" }] })).toThrow(/given at an era's start/);
-    expect(broken({ recipes: [] })).toThrow(/neither given nor made/);
+    expect(broken({ recipes: [{ a: "rock:1", b: "wood:1", out: "spawner:nope" }] })).toThrow(/unknown item "spawner:nope"/);
     const machine = { id: "m", name: msg("M"), inputs: [], output: "rock:0", time: 1, price: 1 };
     expect(broken({ machines: [{ ...machine, output: "nope:0" }] })).toThrow('machine "m": unknown item "nope:0"');
     expect(broken({ machines: [{ ...machine, time: 0 }] })).toThrow(/time > 0/);
@@ -137,6 +112,8 @@ describe("compile", () => {
     expect(() => compile([base, { ...second, recipes: [...second.recipes, { a: "rock:6", b: "wood:3", out: "rock:0" }] }])).toThrow("recipe rock:6 + wood:3: makes something of another era");
     expect(broken({ machines: [{ ...machine, workbench: true }] })).toThrow(/a workbench has no inputs or output/);
     expect(broken({ machines: [{ id: "m", name: msg("M"), inputs: [], time: 1, price: 1 }] })).toThrow(/needs an output/);
+    expect(broken({ machines: [{ ...machine, made: { a: "rock:6", b: "wood:6" } }] })).toThrow(/one made by merging has no price/);
+    expect(broken({ machines: [{ ...machine, price: undefined }] })).toThrow(/needs price/);
   });
 
   it("compiles structures made by merging, with their era, and their ingredients as materials", () => {
@@ -145,9 +122,8 @@ describe("compile", () => {
     expect(cat.build(id("tool:1"), id("wood:3"))).toMatchObject({ out: { type: "container", kind: cat.containerId("basket")! }, era: 0 });
     expect(cat.build(id("rock:4"), id("wood:5"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("oven")! }, era: 1 });
     expect(cat.build(id("rock:5"), id("rock:5"))).toBeNull();
-    expect(cat.builds).toHaveLength(5);
+    expect(cat.builds).toHaveLength(11);
     expect(cat.structure(heap)).toMatchObject({ key: "heap", era: 0 });
-    expect(cat.spawners[heap.kind]!.made).toBe(true);
     expect(["rock:6", "wood:5", "tool:1"].map((k) => cat.material[id(k)])).toEqual([true, true, true]);
     expect(cat.goalBuild).toEqual([null, null]);
   });
@@ -161,10 +137,8 @@ describe("compile", () => {
     expect(withHeap({ a: "rock:1", b: "wood:1" })).toThrow(/rock:1 \+ wood:1 already makes something/);
     expect(withHeap({ a: "rock:6", b: "clay:1" })).toThrow(/an ingredient belongs to a later era/);
     expect(withHeap({ a: "rock:6", b: "nope:1" })).toThrow('spawner "heap" made: unknown item "nope:1"');
-    expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "spawner:pile" })).toThrow(/goal: "spawner:pile" isn't made by merging/);
+    expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "machine:digger" })).toThrow(/goal: "machine:digger" isn't made by merging/);
     expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "spawner:nope" })).toThrow(/goal: unknown structure "spawner:nope"/);
-    const planned = { ...one, spawners: one.spawners.map((s) => (s.id === "quarry" ? { ...s, made: { a: "wood:6", b: "wood:6" } } : s)) };
-    expect(() => compile([planned, two])).toThrow(/it has a plan too/);
   });
 
   it("rejects broken blueprints and structures grown from others", () => {
@@ -175,7 +149,7 @@ describe("compile", () => {
     expect(() => compile([one, loop])).toThrow(/grows out of itself/);
     const twice = { ...two, machines: two.machines!.map((m) => (m.id === "oven" ? { ...m, made: { a: "machine:camp", b: "clay:4" } } : m)) };
     expect(() => compile([one, twice])).toThrow(/machine:camp \+ clay:4 already makes something/);
-    const early = { ...one, machines: [...one.machines!, { id: "x", name: one.name, inputs: [], store: { capacity: 1 }, price: 0, made: { a: "machine:camp", b: "clay:1" } }] };
+    const early = { ...one, machines: [...one.machines!, { id: "x", name: one.name, inputs: [], store: { capacity: 1 }, made: { a: "machine:camp", b: "clay:1" } }] };
     expect(() => compile([early, two])).toThrow(/belongs to a later era than the structure/);
   });
 
