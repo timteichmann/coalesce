@@ -251,7 +251,16 @@ describe("machines made for one item", () => {
   });
 
   it("makes a recipe machine only for a recipe of an era before the one open now", () => {
-    const { w, m } = withMachine("mixer");
+    // Not for what a machine of its own makes: tool:0 is the press's.
+    const set = withMachine("mixer");
+    expect(targetMerge(set.w, set.m, id("tool:0"))).toBeNull();
+    // Without the press it is the mixer's to make.
+    const [one, ...rest] = TEST_ERAS;
+    const free = compile([{ ...one!, machines: one!.machines!.filter((k) => k.id !== "press") }, ...rest]);
+    const w = World.fromSave(free, newState(1));
+    w.era = 1;
+    w.ground[mid * MAP + mid + 2] = 2;
+    const m = w.addMachine(free.machineId("mixer")!, mid + 2, mid);
     expect(targetMerge(w, m, id("tool:0"))).toEqual([id("rock:1"), id("wood:1")]);
     expect(targetMerge(w, m, id("rock:3"))).toBeNull();
     w.era = 0;
