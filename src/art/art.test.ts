@@ -24,21 +24,21 @@ describe("item art", () => {
     expect(cat.spawners.map((s) => s.key).filter((k) => !SPAWNER_ART[k])).toEqual([]);
   });
 
-  it("exists for every machine, as wide as its footprint and at most OVERHANG taller", () => {
+  it("exists for every machine, a tile wide and at most OVERHANG taller", () => {
     expect(cat.machines.map((m) => m.key).filter((k) => !MACHINE_ART[k])).toEqual([]);
     for (const m of cat.machines) {
       const art = MACHINE_ART[m.key]!;
       const p = parseRows(m.key, shadeMask(art.rows, art.mats));
-      expect(p.width, m.key).toBe(m.size * 16);
-      expect(p.height, m.key).toBeGreaterThanOrEqual(m.size * 16);
-      expect(p.height, m.key).toBeLessThanOrEqual(m.size * 16 + (m.belt ? 0 : OVERHANG));
+      expect(p.width, m.key).toBe(16);
+      expect(p.height, m.key).toBeGreaterThanOrEqual(16);
+      expect(p.height, m.key).toBeLessThanOrEqual(16 + (m.belt ? 0 : OVERHANG));
     }
   });
 
-  it("draws spawners and containers as wide as their footprint and at most OVERHANG taller", () => {
+  it("draws spawners and containers a tile wide and at most OVERHANG taller", () => {
     const sized: [string, ItemArt, number][] = [
       ...Object.entries(SPAWNER_ART).map(([k, a]): [string, ItemArt, number] => [k, a, 16]),
-      ...cat.containers.map((c): [string, ItemArt, number] => [c.key, CONTAINER_ART[c.key]!, c.size * 16]),
+      ...cat.containers.map((c): [string, ItemArt, number] => [c.key, CONTAINER_ART[c.key]!, 16]),
     ];
     for (const [key, art, span] of sized) {
       const p = parseRows(key, shadeMask(art.rows, art.mats));

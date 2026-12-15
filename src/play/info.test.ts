@@ -63,10 +63,10 @@ describe("infoText", () => {
     expect(infoText(w, { type: "spawner", kind: cat.spawnerId("quarry")! }).lines).toContain("Bought with its plan");
   });
 
-  it("tells a machine what it makes, how fast and how big it is, and a container what it holds", () => {
+  it("tells a machine what it makes and how fast, and a container what it holds", () => {
     const w = world();
     const press = infoText(w, { type: "machine", kind: cat.machineId("press")! }).lines;
-    expect(press).toEqual(expect.arrayContaining(["Makes ? from 2x ? + 1x ?", "2 s a run", "Size: 2 × 2 tiles", "Takes from and gives to the 8 tiles along its sides", "On your land: 0"]));
+    expect(press).toEqual(expect.arrayContaining(["Makes ? from 2x ? + 1x ?", "2 s a run", "Takes from and gives to the 4 tiles along its sides", "On your land: 0"]));
     expect(infoText(w, { type: "machine", kind: cat.machineId("eater")! }).lines).toContain("Uses 2 energy a run");
     expect(infoText(w, { type: "machine", kind: cat.machineId("eater")! }).lines).toContain("Works only with energy from a Camp next to it");
     expect(infoText(w, { type: "container", kind: cat.containerId("box")! }).lines).toEqual(expect.arrayContaining(["Holds up to 2 of one item", "2 upgrades, each doubling it"]));

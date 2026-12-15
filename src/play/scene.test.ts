@@ -634,7 +634,7 @@ describe("a drag that starts just beside something", () => {
   });
 });
 
-/** Paves two 2 × 2 spots with a tile between them, for an Iron Age machine. */
+/** Paves a row of five tiles and the row below, for Iron Age machines. */
 function pave(w: World, x: number, y: number): void {
   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 5; dx++) w.ground[(y + dy) * MAP + x + dx] = w.cat.eras.length;
 }
@@ -649,7 +649,7 @@ describe("a lifted machine", () => {
     // Two spots on owned land with a free tile between them, paved for an Iron Age machine.
     let x = 0;
     let y = 0;
-    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 1) && w.fits(x + 2, y, 1)) break search;
+    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y) && w.fits(x + 2, y)) break search;
     pave(w, x, y);
     w.addMachine(forge, x, y);
     s.draw();
@@ -684,7 +684,7 @@ describe("a selection", () => {
     const w = s.world;
     let x = 0;
     let y = 0;
-    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y, 1) && w.fits(x + 2, y, 1)) break search;
+    search: for (y = 0; y < 126; y++) for (x = 0; x < 123; x++) if (w.fits(x, y) && w.fits(x + 2, y)) break search;
     pave(w, x, y);
     const forge = w.addMachine(w.cat.machineId("forge")!, x, y);
     s.draw();
@@ -960,22 +960,21 @@ describe("a drop that can't be", () => {
     expect(w.itemAt(26, 32)).toBe(clay);
     expect(slides(s.scene)).toHaveLength(1);
     const sl = slides(s.scene)[0]!;
-    expect(sl).toMatchObject({ item: clay, to: { x: 26, y: 32 }, size: 1 });
+    expect(sl).toMatchObject({ item: clay, to: { x: 26, y: 32 } });
     expect(Math.abs(sl.from.x - far.x)).toBeLessThan(0.2);
     expect(Math.abs(sl.from.y - far.y)).toBeLessThan(0.2);
   });
 
-  it("slides a structure back home whole", () => {
+  it("slides a structure back home", () => {
     const s = setup();
     const w = s.world;
     const m = w.addMachine(w.cat.machineId("bloomery")!, 30, 28);
-    const size = w.cat.machines[w.machines[m]!.kind]!.size;
     s.draw();
     s.scene.pointerDown(s.tile(30, 28));
     s.scene.pointerMove(s.tile(30, 18));
     s.scene.pointerUp(s.tile(30, 18));
     expect(w.machineAt(30, 28)).toBe(m);
-    expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 30, y: 28 }, size })]);
+    expect(slides(s.scene)).toEqual([expect.objectContaining({ item: null, to: { x: 30, y: 28 } })]);
   });
 
   it("doesn't slide anything when let go over its own place", () => {

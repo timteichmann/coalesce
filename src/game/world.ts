@@ -109,7 +109,7 @@ export interface Spawner {
 
 export interface Machine {
   kind: number;
-  /** Top-left tile of its footprint. */
+  /** Its tile. */
   x: number;
   y: number;
   /** A workbench's merge, or what a machine made for one item makes from: its two items (the same one twice for same + same), or -1 while unset. */
@@ -160,14 +160,14 @@ export interface Container {
 
 /**
  * A spawner, machine or container on the map, seen as one kind of thing:
- * which array it is in and where, the object itself, its footprint (top-left
- * tile and size) and its catalog key.
+ * which array it is in and where, the object itself, its tile and its
+ * catalog key.
  */
 export type Structure = (
   | { readonly type: "spawner"; readonly thing: Spawner }
   | { readonly type: "machine"; readonly thing: Machine }
   | { readonly type: "container"; readonly thing: Container }
-) & { readonly index: number; readonly x: number; readonly y: number; readonly size: number; readonly key: string };
+) & { readonly index: number; readonly x: number; readonly y: number; readonly key: string };
 
 /** Machine cells count down from here, below every spawner cell; container cells below every machine cell. */
 const MACHINE_BASE = 1 << 20;
@@ -320,7 +320,7 @@ export class World {
       const kind = cat.machineId(m.kind);
       if (kind === undefined) continue;
       const k = cat.machines[kind]!;
-      if (!w.fits(m.x, m.y, k.size)) continue;
+      if (!w.fits(m.x, m.y)) continue;
       const machine = w.machines[w.addMachine(kind, m.x, m.y)]!;
       machine.level = Math.min(m.level ?? 0, LEVELS - 1);
       if ((k.workbench || k.makes) && m.merge) {
@@ -347,7 +347,7 @@ export class World {
         machine.load = load ?? -1;
         machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.work(machine))) : -1;
       }
-      machine.last = m.last !== undefined && m.last < 4 * k.size ? m.last : -1;
+      machine.last = m.last !== undefined && m.last < 4 ? m.last : -1;
       if (k.goalRuns > 0) {
         machine.streak = Math.min(m.streak ?? 0, k.goalRuns);
         machine.idle = machine.streak > 0 ? Math.min(m.idle ?? 0, k.goalWait) : 0;
@@ -358,7 +358,7 @@ export class World {
       const kind = cat.containerId(c.kind);
       if (kind === undefined) continue;
       const k = cat.containers[kind]!;
-      if (!w.fits(c.x, c.y, k.size)) continue;
+      if (!w.fits(c.x, c.y)) continue;
       const index = w.addContainer(kind, c.x, c.y);
       const box = w.containers[index]!;
       box.level = Math.min(c.level, k.upgrades);
@@ -506,18 +506,18 @@ export class World {
     const s = this.spawnerAt(x, y);
     if (s >= 0) {
       const thing = this.spawners[s]!;
-      return { type: "spawner", thing, index: s, x: thing.x, y: thing.y, size: 1, key: cat.spawners[thing.kind]!.key };
+      return { type: "spawner", thing, index: s, x: thing.x, y: thing.y, key: cat.spawners[thing.kind]!.key };
     }
     const m = this.machineAt(x, y);
     if (m >= 0) {
       const thing = this.machines[m]!;
       const k = cat.machines[thing.kind]!;
-      return { type: "machine", thing, index: m, x: thing.x, y: thing.y, size: k.size, key: k.key };
+      return { type: "machine", thing, index: m, x: thing.x, y: thing.y, key: k.key };
     }
     const b = this.containerAt(x, y);
     const thing = this.containers[b]!;
     const k = cat.containers[thing.kind]!;
-    return { type: "container", thing, index: b, x: thing.x, y: thing.y, size: k.size, key: k.key };
+    return { type: "container", thing, index: b, x: thing.x, y: thing.y, key: k.key };
   }
 
   /** The spawner, machine or container object covering a tile, or null for an item or empty ground. */
@@ -525,14 +525,14 @@ export class World {
     return this.structure(x, y)?.thing ?? null;
   }
 
-  /** Moves a structure so its top-left tile is (x, y); the footprint there must fit (see fits). */
+  /** Moves a structure to (x, y); the tile there must fit (see fits). */
   moveStructure(s: Structure, x: number, y: number): void {
     if (s.type === "spawner") this.moveSpawner(s.index, x, y);
     else if (s.type === "machine") this.moveMachine(s.index, x, y);
     else this.moveContainer(s.index, x, y);
   }
 
-  /** Two structures of the same size trade places. */
+  /** Two structures trade places. */
   swapStructures(a: Structure, b: Structure): void {
     // Moving a onto b's tiles overwrites b there, and moving b then clears them; stamping a again puts it back.
     this.moveStructure(a, b.x, b.y);
@@ -605,22 +605,13 @@ export class World {
 
   private coverBox(index: number, cell: Cell): void {
     const c = this.containers[index]!;
-    const size = this.cat.containers[c.kind]!.size;
-    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) this.cells[(c.y + dy) * MAP + c.x + dx] = cell;
+    this.cells[c.y * MAP + c.x] = cell;
   }
 
-  /**
-   * Whether a size × size footprint at (x, y) lies on owned land and is
-   * free, apart from tiles taken by `ignore` (a structure being moved).
-   */
-  fits(x: number, y: number, size: number, ignore: Structure | null = null): boolean {
-    for (let dy = 0; dy < size; dy++) {
-      for (let dx = 0; dx < size; dx++) {
-        if (this.free(x + dx, y + dy)) continue;
-        if (!ignore || !this.owned(x + dx, y + dy) || this.structureAt(x + dx, y + dy) !== ignore.thing) return false;
-      }
-    }
-    return true;
+  /** Whether (x, y) is owned land and free, or taken by `ignore` (a structure being moved). */
+  fits(x: number, y: number, ignore: Structure | null = null): boolean {
+    if (this.free(x, y)) return true;
+    return ignore !== null && this.owned(x, y) && this.structureAt(x, y) === ignore.thing;
   }
 
   /** Places a machine, empty and idle (a workbench unset). */
@@ -687,8 +678,7 @@ export class World {
 
   private cover(index: number, cell: Cell): void {
     const m = this.machines[index]!;
-    const size = this.cat.machines[m.kind]!.size;
-    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) this.cells[(m.y + dy) * MAP + m.x + dx] = cell;
+    this.cells[m.y * MAP + m.x] = cell;
   }
 
   /** Puts an item on a tile (or clears it with -1). Whatever is on the map counts as seen. */

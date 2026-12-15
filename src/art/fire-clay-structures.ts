@@ -3,9 +3,8 @@
 
 // Spawners and machines of Fire & Clay, in 3/4 view like the items, top
 // faces lit. Spawners show the place they draw from; machines show the
-// device and some of its work. Each is as wide as its footprint (16 for
-// one tile, 32 for 2 × 2) and up to OVERHANG taller, standing on the
-// footprint's bottom edge.
+// device and some of its work. Each is a tile (16 pixels) wide and up to
+// OVERHANG taller, standing on the tile's bottom edge.
 
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";

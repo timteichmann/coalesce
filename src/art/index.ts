@@ -93,7 +93,7 @@ export function spawnerSprite(cat: Catalog, kind: number): Sprite | null {
   return spawners.get(kind)!;
 }
 
-/** A machine's own sprite (its footprint's size), or null when it has none yet. */
+/** A machine's own sprite, or null when it has none yet. */
 export function machineSprite(cat: Catalog, kind: number): Sprite | null {
   if (!machines.has(kind)) {
     const key = cat.machines[kind]!.key;

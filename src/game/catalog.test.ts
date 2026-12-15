@@ -91,7 +91,7 @@ describe("compile", () => {
 
   it("compiles machines with work in ticks and the frontier unlock", () => {
     const press = cat.machines[cat.machineId("press")!]!;
-    expect(press).toMatchObject({ inputs: [id("rock:1"), id("wood:1")], counts: [2, 1], output: id("tool:0"), workTicks: 40, size: 2, unlock: id("tool:1") });
+    expect(press).toMatchObject({ inputs: [id("rock:1"), id("wood:1")], counts: [2, 1], output: id("tool:0"), workTicks: 40, unlock: id("tool:1") });
     expect(cat.machines[cat.machineId("late")!]).toMatchObject({ era: 1, unlock: id("rock:0") });
   });
 
@@ -127,7 +127,6 @@ describe("compile", () => {
     const machine = { id: "m", name: msg("M"), inputs: [], output: "rock:0", time: 1, price: 1 };
     expect(broken({ machines: [{ ...machine, output: "nope:0" }] })).toThrow('machine "m": unknown item "nope:0"');
     expect(broken({ machines: [{ ...machine, time: 0 }] })).toThrow(/time > 0/);
-    expect(broken({ machines: [{ ...machine, size: 4 }] })).toThrow(/size must be 1 to 3/);
     expect(broken({ machines: [{ ...machine, inputs: [{ item: "rock:1", count: 0 }] }] })).toThrow(/count of "rock:1"/);
     expect(broken({ machines: [machine, machine] })).toThrow(/defined twice/);
     expect(broken({ fromGoal: "pile" })).toThrow(/first era has no goal before it/);
@@ -162,8 +161,6 @@ describe("compile", () => {
     expect(withHeap({ a: "rock:6", b: "nope:1" })).toThrow('spawner "heap" made: unknown item "nope:1"');
     expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "spawner:pile" })).toThrow(/goal: "spawner:pile" isn't made by merging/);
     expect(withHeap({ a: "rock:6", b: "rock:6" }, { goal: "spawner:nope" })).toThrow(/goal: unknown structure "spawner:nope"/);
-    const big = { ...two, machines: two.machines!.map((m) => (m.id === "oven" ? { ...m, size: 2 } : m)) };
-    expect(() => compile([one, big])).toThrow('machine "oven" made: a structure made by merging is 1 × 1');
     const planned = { ...one, spawners: one.spawners.map((s) => (s.id === "quarry" ? { ...s, made: { a: "wood:6", b: "wood:6" } } : s)) };
     expect(() => compile([planned, two])).toThrow(/it has a plan too/);
   });

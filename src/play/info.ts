@@ -161,8 +161,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     if (k.boost > 0) lines.push(t("Makes spawners next to it refill {x}× as fast ({n} energy an item)", { x: BOOST, n: k.boost }));
     if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }), t("Works only with energy from a {store} next to it", { store: storeNames(w) }));
     if (w.bonus.double > 0) lines.push(t("Chance a run makes two: {p}", { p: percent(w.bonus.double) }));
-    lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
-    lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 * k.size }));
+    lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 }));
     lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
@@ -171,7 +170,6 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
   if (k.upgrades > 0) lines.push(t("{n} upgrades, each doubling it", { n: k.upgrades }));
   lines.push(t("Machines next to it fill it and take from it"));
-  if (k.size > 1) lines.push(t("Size: {n} × {n} tiles", { n: k.size }));
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
 }

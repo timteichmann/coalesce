@@ -90,7 +90,6 @@ export interface MachineKind {
   readonly price: number;
   /** Item id that must be discovered before it can be bought, or -1. */
   readonly unlock: number;
-  readonly size: number;
   /** Energy used per run, from an energy store touching it; 0 if it needs none. */
   readonly energy: number;
   /** For an energy store: the energy it fills up to; 0 for any other machine. */
@@ -120,8 +119,6 @@ export interface ContainerKind {
   readonly era: number;
   readonly price: number;
   readonly capacity: number;
-  /** Side of its square footprint in tiles. */
-  readonly size: number;
   readonly upgrades: number;
   readonly upgradePrice: number;
   /** Items it costs besides its price, from the second one on. */
@@ -442,16 +439,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const cart = m.cart?.range ?? 0;
       if (m.cart) {
         if (!Number.isInteger(cart) || cart < 1) throw new Error(`${where}: a cart needs a range ≥ 1`);
-        if (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0 || (m.size ?? 1) !== 1) throw new Error(`${where}: a cart is 1 × 1 with no inputs or output`);
+        if (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0) throw new Error(`${where}: a cart has no inputs or output`);
       }
       const belt = m.belt === true;
-      if (belt && (m.workbench || m.store || m.cart || m.output !== undefined || m.inputs.length > 0 || (m.size ?? 1) !== 1 || m.energy))
-        throw new Error(`${where}: a belt is 1 × 1 with no inputs, output or energy use`);
+      if (belt && (m.workbench || m.store || m.cart || m.output !== undefined || m.inputs.length > 0 || m.energy))
+        throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
       if (!Number.isInteger(energy) || energy < 0) throw new Error(`${where}: energy must be a whole number ≥ 0`);
-      const size = m.size ?? 1;
-      if (!Number.isInteger(size) || size < 1 || size > 3) throw new Error(`${where}: size must be 1 to 3`);
       const inputs = m.inputs.map((i) => item(i.item, where));
       if (new Set(inputs).size !== inputs.length) throw new Error(`${where}: an input is listed twice`);
       const counts = m.inputs.map((i) => {
@@ -488,7 +483,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
         workTicks: Math.max(1, Math.round((m.time ?? 1) * TICKS_PER_SECOND)),
         price: m.price,
         unlock,
-        size,
         energy,
         store,
         cart,
@@ -513,8 +507,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (containerIds.has(c.id) || machineIds.has(c.id)) throw new Error(`${where} defined twice`);
       if (!Number.isInteger(c.capacity) || c.capacity < 1) throw new Error(`${where}: capacity must be ≥ 1`);
       if (!Number.isInteger(c.upgrades) || c.upgrades < 0) throw new Error(`${where}: upgrades must be ≥ 0`);
-      const size = c.size ?? 1;
-      if (!Number.isInteger(size) || size < 1) throw new Error(`${where}: size must be ≥ 1`);
       if (!(c.price >= 0) || !(c.upgradePrice >= 0)) throw new Error(`${where}: prices must be ≥ 0`);
       containerIds.set(c.id, containers.length);
       if (c.upgradeItems && c.upgradeItems.length !== c.upgrades) throw new Error(`${where}: one upgradeItems list per upgrade`);
@@ -524,7 +516,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
         era: ei,
         price: c.price,
         capacity: c.capacity,
-        size,
         upgrades: c.upgrades,
         upgradePrice: c.upgradePrice,
         items: costs(c.items, where),
@@ -606,7 +597,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
     if (!d.made) continue;
     const where = `${d.type} "${d.key}" made`;
     if (d.planned) throw new Error(`${where}: it has a plan too; a structure is made one way`);
-    if (d.type !== "spawner" && (d.type === "machine" ? machines : containers)[d.kind]!.size !== 1) throw new Error(`${where}: a structure made by merging is 1 × 1`);
     if (isStructure(d.made.a)) {
       const on = structureRef(d.made.a, where);
       const it = item(d.made.b, where);

@@ -35,7 +35,7 @@ export const TEST_ERAS: readonly EraDef[] = [
     ],
     machines: [
       { id: "digger", name: msg("Digger"), inputs: [], output: "rock:0", time: 1, price: 5 },
-      { id: "press", name: msg("Press"), inputs: [{ item: "rock:1", count: 2 }, { item: "wood:1", count: 1 }], output: "tool:0", time: 2, price: 10, size: 2 },
+      { id: "press", name: msg("Press"), inputs: [{ item: "rock:1", count: 2 }, { item: "wood:1", count: 1 }], output: "tool:0", time: 2, price: 10 },
       { id: "bench", name: msg("Bench"), inputs: [], workbench: true, time: 4, price: 3, unlock: "rock:1" },
       { id: "camp", name: msg("Camp"), inputs: [], store: { capacity: 4 }, price: 1 },
       {

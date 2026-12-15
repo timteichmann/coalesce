@@ -173,8 +173,6 @@ export interface MachineDef {
   readonly price: number;
   /** Item the player must have made to buy it; by default the level above its output (the frontier rule), none for a workbench. */
   readonly unlock?: string;
-  /** Side of its square footprint in tiles; 1 by default. */
-  readonly size?: number;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items?: readonly IngredientDef[];
   /**
@@ -251,8 +249,6 @@ export interface ContainerDef {
   readonly price: number;
   /** Items held before any upgrade. */
   readonly capacity: number;
-  /** Side of its square footprint in tiles; 1 by default. */
-  readonly size?: number;
   /** How many times it can be upgraded. */
   readonly upgrades: number;
   /** Price of the first upgrade; each further one costs twice the last. */

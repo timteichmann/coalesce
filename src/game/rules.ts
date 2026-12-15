@@ -70,7 +70,7 @@ export type GameEvent =
   /** Loose items sold off the land in one go (Declutter, or every copy of one item): `money` per era index. */
   | { readonly kind: "cleared"; readonly tiles: readonly At[]; readonly items: readonly number[]; readonly money: readonly number[] }
   /** A spawner, machine or container sold off: `at` its top-left tile, `key` its catalog key, `items` where given-back items landed. */
-  | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly size: number; readonly money: readonly number[]; readonly items: readonly At[] }
+  | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly money: readonly number[]; readonly items: readonly At[] }
   /** The player bought a plot, paying `cost` in era `era`'s currency. */
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly era: number; readonly cost: number }
   /** The player laid a foundation of era `era` on `at`, or took one off (`era` -1); what was given back (an older foundation replaced, or the one taken off) is `item` on `to`, or -1 and null. */
@@ -127,7 +127,7 @@ export type Reason =
   | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
   | { readonly why: "locked" }
   | { readonly why: "one" }
-  | { readonly why: "noRoom"; readonly size: number }
+  | { readonly why: "noRoom" }
   /** A cart on its way can't be turned. */
   | { readonly why: "busy" }
   /** A machine must stand on a foundation of era `era` or later. */
@@ -160,9 +160,8 @@ export type DropKind = "none" | "move" | "swap" | "merge" | "feed" | "store" | "
  * What dragging whatever is on `from` onto `to` would do: an item moves,
  * merges (same items up a level, different ones by recipe) or swaps; a
  * structure (spawner, machine or container, with what it holds) moves,
- * held by the tile it was picked up at, onto owned tiles for its whole
- * footprint: free, with items on them, or exactly covering one unlocked
- * structure of its size, which swap places with it (see shoves); an item dropped on a machine that uses it and has room is fed to it,
+ * onto an owned tile: free, with an item on it, or with an unlocked
+ * structure on it, which swap places with it (see shoves); an item dropped on a machine that uses it and has room is fed to it,
  * and onto a container that takes it and has room is stored. A structure
  * locked in place doesn't move at all. Changes nothing, so the scene can
  * show it while the player is still dragging.
@@ -171,7 +170,7 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   if ((from.x === to.x && from.y === to.y) || !w.owned(from.x, from.y) || !w.owned(to.x, to.y) || w.lockedAt(from.x, from.y)) return "none";
   const s = w.structure(from.x, from.y);
   if (s) {
-    const o = dropOrigin(s, from, to);
+    const o = to;
     const pair = twin(w, s, o);
     if (pair && levelOpen(w, pair)) return "merge";
     const pushed = shoves(w, s, o);
@@ -291,7 +290,7 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
     for (; c.count > cap; c.count--) held.push(c.item);
   }
   const at = { x: into.x, y: into.y };
-  const out = spill(w, at, into.size, held);
+  const out = spill(w, at, held);
   const index = into.type === "spawner" ? w.spawners.indexOf(keep as Spawner) : into.type === "machine" ? w.machines.indexOf(keep as Machine) : w.containers.indexOf(keep as Container);
   return { kind: "leveled", from, to: at, type: into.type, index, level: keep.level, spilled: out.spilled, lost: out.lost };
 }
@@ -341,7 +340,7 @@ export function takeApart(w: World, at: At): GameEvent {
   if (!parts) return NONE;
   if (s.thing.locked) return refused(at, { why: "locked" });
   const origin = { x: s.x, y: s.y };
-  const beside = outlet(w, origin, s.size);
+  const beside = outlet(w, origin);
   if (!beside) return refused(at, { why: "full" });
   const key = s.key;
   const items: { item: number; to: At }[] = [];
@@ -406,7 +405,7 @@ export function takeApart(w: World, at: At): GameEvent {
       }
     }
   }
-  const out = spill(w, origin, s.size, held);
+  const out = spill(w, origin, held);
   return { kind: "parted", at: origin, key, items, copy, spilled: out.spilled, lost: out.lost };
 }
 
@@ -489,11 +488,11 @@ function heldBy(w: World, index: number): number[] {
   return held;
 }
 
-/** Puts items out around a structure's footprint, as everything that comes out lands (see outlet); returns where each went and how many found no room. */
-function spill(w: World, corner: At, size: number, items: readonly number[]): { spilled: { item: number; to: At }[]; lost: number } {
+/** Puts items out around a structure, as everything that comes out lands (see outlet); returns where each went and how many found no room. */
+function spill(w: World, at: At, items: readonly number[]): { spilled: { item: number; to: At }[]; lost: number } {
   const spilled: { item: number; to: At }[] = [];
   for (const item of items) {
-    const t = outlet(w, corner, size);
+    const t = outlet(w, at);
     if (!t) break;
     w.setItem(t.x, t.y, item);
     spilled.push({ item, to: t });
@@ -545,7 +544,7 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
     }
   }
   if (box && type !== "container") for (let n = 0; n < box.count; n++) held.push(box.item);
-  const out = spill(w, at, 1, held);
+  const out = spill(w, at, held);
   return made(w, from, at, u.out, index, out.spilled, out.lost);
 }
 
@@ -586,11 +585,6 @@ export function takers(w: World, item: number): Structure[] {
   return out;
 }
 
-/** Where a structure's top-left tile goes when the tile it is held by, `from`, is dropped on `to`. */
-export function dropOrigin(s: Structure, from: At, to: At): At {
-  return { x: s.x + to.x - from.x, y: s.y + to.y - from.y };
-}
-
 /** An item pushed aside from `from` to `to`. */
 export interface Shove {
   readonly from: At;
@@ -598,44 +592,16 @@ export interface Shove {
 }
 
 /**
- * What a structure moving to a new footprint (top-left `o`) pushes aside,
- * one for one as items swap. Another structure only when it is unlocked,
- * of the same size and lies exactly under the new footprint: the two trade
- * places (its shove goes from `o` to the mover's top-left). Else the items
- * there, each the way back the structure came, through it, to the first
- * tile it no longer covers: for one tile a plain swap, for a bigger one
- * every item gets one of the tiles it leaves. Null when the footprint
- * can't take it: land not owned, a structure locked, of another size or
- * partly covered, or more than one.
+ * What a structure moving to tile `o` pushes aside. Another structure there
+ * when it is unlocked: the two trade places (its shove goes from `o` to the
+ * mover's tile). Else an item there swaps with it. Null when the tile can't
+ * take it: land not owned, or a structure locked.
  */
 export function shoves(w: World, s: Structure, o: At): Shove[] | null {
+  if (!w.owned(o.x, o.y)) return null;
   const other = w.structure(o.x, o.y);
-  if (other && other.thing !== s.thing) {
-    const clean = other.size === s.size && other.x === o.x && other.y === o.y && !other.thing.locked;
-    return clean ? [{ from: o, to: { x: s.x, y: s.y } }] : null;
-  }
-  const dx = o.x - s.x;
-  const dy = o.y - s.y;
-  const covers = (x: number, y: number) => x >= o.x && x < o.x + s.size && y >= o.y && y < o.y + s.size;
-  const out: Shove[] = [];
-  for (let y = o.y; y < o.y + s.size; y++) {
-    for (let x = o.x; x < o.x + s.size; x++) {
-      if (!w.owned(x, y)) return null;
-      if (w.free(x, y)) continue;
-      if (w.itemAt(x, y) < 0) {
-        if (w.structureAt(x, y) === s.thing) continue;
-        return null;
-      }
-      let tx = x - dx;
-      let ty = y - dy;
-      while (covers(tx, ty)) {
-        tx -= dx;
-        ty -= dy;
-      }
-      out.push({ from: { x, y }, to: { x: tx, y: ty } });
-    }
-  }
-  return out;
+  if (other && other.thing !== s.thing) return other.thing.locked ? null : [{ from: o, to: { x: s.x, y: s.y } }];
+  return w.itemAt(o.x, o.y) >= 0 ? [{ from: o, to: { x: s.x, y: s.y } }] : [];
 }
 
 /** The input slot of a machine that takes an item and has room for it, or -1. */
@@ -689,9 +655,8 @@ export function boostStore(w: World, s: Spawner): number {
 /** The first energy store straight next to a machine holding at least `energy`, or -1. */
 function energyStore(w: World, index: number, energy: number): number {
   const m = w.machines[index]!;
-  const size = w.cat.machines[m.kind]!.size;
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     const c = w.machineAt(t.x, t.y);
     if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.store > 0 && w.machines[c]!.energy >= energy) return c;
   }
@@ -730,13 +695,13 @@ export function drag(w: World, from: At, to: At): GameEvent {
     if (later) return refused(to, w.structureAt(to.x, to.y)!.level > 0 ? { why: "levelled" } : setMachine(w, to) ? { why: "set" } : { why: "later", era: later.era });
     const s = from.x === to.x && from.y === to.y ? null : w.structure(from.x, from.y);
     if (!s || s.thing.locked || !w.owned(to.x, to.y)) return NONE;
-    const o = dropOrigin(s, from, to);
+    const o = to;
     const era = shoves(w, s, o) ? groundShort(w, s, o) : -1;
     return era >= 0 ? refused(to, { why: "foundation", era }) : NONE;
   }
   const s = w.structure(from.x, from.y);
   if (s) {
-    const o = dropOrigin(s, from, to);
+    const o = to;
     const pair = twin(w, s, o);
     if (kind === "merge") return levelUp(w, from, s, pair!);
     const pushed = shoves(w, s, o)!;
@@ -848,7 +813,7 @@ export function tap(w: World, at: At): GameEvent {
   if (box >= 0) {
     const c = w.containers[box]!;
     if (c.count <= 0) return refused(at, { why: "empty", refills: false });
-    const to = outlet(w, c, w.cat.containers[c.kind]!.size);
+    const to = outlet(w, c);
     if (!to) return refused(at, { why: "full" });
     const item = unstore(w, box);
     w.setItem(to.x, to.y, item);
@@ -858,7 +823,7 @@ export function tap(w: World, at: At): GameEvent {
   if (index < 0) return NONE;
   const s = w.spawners[index]!;
   if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
-  const to = outlet(w, at, 1);
+  const to = outlet(w, at);
   if (!to) return refused(at, { why: "full" });
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
@@ -1117,19 +1082,19 @@ export function sellAt(w: World, at: At): GameEvent {
   const r = refund(w, at)!;
   if (s.type === "spawner" && w.cat.spawners[s.thing.kind]!.start) w.parked.set(s.thing.kind, { stock: s.thing.stock, timer: s.thing.timer });
   const origin = { x: s.x, y: s.y };
-  const { key, size } = s;
+  const { key } = s;
   w.removeStructure(s);
   r.money.forEach((m, e) => (w.currencies[e]! += m));
   const placed: At[] = [];
   for (const c of r.items) {
     for (let n = 0; n < c.count; n++) {
-      const to = outlet(w, origin, size, true);
+      const to = outlet(w, origin, true);
       if (!to) break;
       w.setItem(to.x, to.y, c.item);
       placed.push(to);
     }
   }
-  return { kind: "dismantled", at: origin, key, size, money: r.money, items: placed };
+  return { kind: "dismantled", at: origin, key, money: r.money, items: placed };
 }
 
 /**
@@ -1226,7 +1191,7 @@ export function containerCost(w: World, kind: number): Cost {
 }
 
 export function canPlaceContainer(w: World, kind: number, at: At): boolean {
-  return containerUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.containers[kind]!.size);
+  return containerUnlocked(w, kind) && w.fits(at.x, at.y);
 }
 
 /** The player buys a container and places it on a free tile. */
@@ -1338,18 +1303,16 @@ export function foundationCost(w: World, era: number): Cost {
   return costIn(w, era, 0, [{ item: w.cat.foundation[era]!, count: 1 }]);
 }
 
-/** Whether a machine of a kind could stand with its top-left tile at (x, y): every tile has its foundation or a later one. */
+/** Whether a machine of a kind could stand on (x, y): the tile has its foundation or a later one. */
 export function grounded(w: World, kind: number, x: number, y: number): boolean {
   const k = w.cat.machines[kind]!;
-  if (k.ground < 0) return true;
-  for (let dy = 0; dy < k.size; dy++) for (let dx = 0; dx < k.size; dx++) if (w.groundAt(x + dx, y + dy) < k.ground) return false;
-  return true;
+  return k.ground < 0 || w.groundAt(x, y) >= k.ground;
 }
 
 /**
- * The foundation a structure moving to top-left `o` lacks there, as the
- * era it needs, or -1 when it has what it needs: a machine needs its
- * foundation under its new footprint, and one it trades places with (see
+ * The foundation a structure moving to `o` lacks there, as the era it
+ * needs, or -1 when it has what it needs: a machine needs its foundation
+ * under its new tile, and one it trades places with (see
  * shoves) needs it where the mover was.
  */
 function groundShort(w: World, s: Structure, o: At): number {
@@ -1366,7 +1329,7 @@ export function foundationBack(w: World, era: number): number {
 
 /** Puts what a foundation taken off `at` gives back on the tile itself if it is free, else beside it (see outlet); null when there is no room. */
 function giveBack(w: World, at: At, item: number): At | null {
-  const to = w.free(at.x, at.y) ? at : outlet(w, at, 1);
+  const to = w.free(at.x, at.y) ? at : outlet(w, at);
   if (to) w.setItem(to.x, to.y, item);
   return to;
 }
@@ -1508,9 +1471,9 @@ function machinePriceAfter(w: World, kind: number, built: number): number {
   return Math.round((k.price * (k.belt ? 1 : MACHINE_PRICE_GROWTH ** built)) / (1 + w.bonus.build));
 }
 
-/** Whether a machine could be placed with its top-left tile at `at`. */
+/** Whether a machine could be placed on `at`. */
 export function canBuild(w: World, kind: number, at: At): boolean {
-  return machineUnlocked(w, kind) && w.fits(at.x, at.y, w.cat.machines[kind]!.size) && grounded(w, kind, at.x, at.y);
+  return machineUnlocked(w, kind) && w.fits(at.x, at.y) && grounded(w, kind, at.x, at.y);
 }
 
 /** What the next machine of a kind costs: its price in its era's currency, and items (none for the first). */
@@ -1585,7 +1548,7 @@ export function setBench(w: World, index: number, a: number, b: number): GameEve
   if (keep) return { kind: "bench", machine: index, output: m.output, items: NO_IDS, to: NO_TILES, lost: 0 };
   const held = heldBy(w, index);
   w.setMerge(index, a, b);
-  const out = spill(w, m, w.cat.machines[m.kind]!.size, held);
+  const out = spill(w, m, held);
   const items = out.spilled.map((p) => p.item);
   const to = out.spilled.map((p) => p.to);
   return { kind: "bench", machine: index, output: m.output, items, to, lost: out.lost };
@@ -1697,7 +1660,7 @@ export function quietTicks(w: World): number {
     if (m.progress < 0) {
       if (hasInputs(m) && (kind.energy <= 0 || energyStore(w, i, kind.energy) >= 0)) next = 1;
     } else if (m.progress < ticks) next = Math.min(next, ticks - m.progress);
-    else if (outputTarget(w, i, kind.size)) next = 1;
+    else if (outputTarget(w, i)) next = 1;
   }
   return next;
 }
@@ -1757,7 +1720,7 @@ function work(w: World, index: number): GameEvent | null {
       return { kind: "ran", machine: index, streak: m.streak };
     }
   }
-  const out = outputTarget(w, index, kind.size);
+  const out = outputTarget(w, index);
   if (!out) return null;
   if (kind.goalRuns > 0) m.streak = 0;
   // Its level, or the double perk: now and then a run makes a second item.
@@ -1920,10 +1883,10 @@ export function turnCart(w: World, at: At): GameEvent {
   return { kind: "turned", at: { x: m.x, y: m.y }, dir: m.dir };
 }
 
-/** Whether the tile behind a belt lies in the footprint at `corner`, `size` tiles square: the belt points away from it. */
-function beltBehindIn(belt: Machine, corner: At, size: number): boolean {
+/** Whether the tile behind a belt is `at`: the belt points away from it. */
+function beltBehindIn(belt: Machine, at: At): boolean {
   const b = cartTile(belt, -1);
-  return b.x >= corner.x && b.x < corner.x + size && b.y >= corner.y && b.y < corner.y + size;
+  return b.x === at.x && b.y === at.y;
 }
 
 /** What a belt carrying nothing takes from the tile behind it: an item lying there, else a container's item, else a spawner's drop; null if nothing. */
@@ -2013,21 +1976,15 @@ function beltQuiet(w: World, index: number): number {
   return beltTarget(w, index, m.load) ? 1 : Infinity;
 }
 
-/** The footprint of the structure (machine, spawner or container) covering `at`: its top-left tile and size, or null for items and free tiles. */
-export function footprint(w: World, at: At): { readonly corner: At; readonly size: number } | null {
-  const s = w.structure(at.x, at.y);
-  return s ? { corner: { x: s.x, y: s.y }, size: s.size } : null;
-}
-
 /**
- * The tiles a structure with this footprint works with: those straight next
- * to it, never diagonal. Machines and energy stores take, hand over and power
+ * The tiles a structure on `at` works with: those straight next to it,
+ * never diagonal. Machines and energy stores take, hand over and power
  * only there, and only from there can a machine reach a spawner or container.
  */
-export function edgeTiles(corner: At, size: number): At[] {
+export function edgeTiles(at: At): At[] {
   const out: At[] = [];
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(corner, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(at, i);
     if (t.x >= 0 && t.y >= 0 && t.x < MAP && t.y < MAP) out.push(t);
   }
   return out;
@@ -2035,15 +1992,14 @@ export function edgeTiles(corner: At, size: number): At[] {
 
 /** The tiles the structure on `at` works with (see edgeTiles); empty for items and free tiles. */
 export function reach(w: World, at: At): At[] {
-  const f = footprint(w, at);
-  if (!f) return [];
+  if (!w.structure(at.x, at.y)) return [];
   const index0 = w.machineAt(at.x, at.y);
   // A belt works only the tiles behind and ahead of it.
   if (index0 >= 0 && w.cat.machines[w.machines[index0]!.kind]!.belt) {
     const m = w.machines[index0]!;
     return [cartTile(m, -1), cartTile(m, 1)].filter((t) => w.inMap(t.x, t.y));
   }
-  const tiles = edgeTiles(f.corner, f.size);
+  const tiles = edgeTiles(at);
   // A cart also works the tiles ahead of it, up to the end of its way (or its range).
   const index = w.machineAt(at.x, at.y);
   if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.cart > 0) {
@@ -2059,26 +2015,24 @@ export function reach(w: World, at: At): At[] {
 }
 
 /**
- * Tile i (0 to 4 × size − 1) straight next to a machine's footprint, never
- * diagonal: the row below first (in front of it), then the right and left
- * sides, then the row above.
+ * Tile i (0 to 3) straight next to a structure, never diagonal: the one
+ * below first (in front of it), then right, left and above.
  */
-function edgeTile(m: At, size: number, i: number): At {
-  const k = i % size;
-  switch ((i / size) | 0) {
+function edgeTile(m: At, i: number): At {
+  switch (i) {
     case 0:
-      return { x: m.x + k, y: m.y + size };
+      return { x: m.x, y: m.y + 1 };
     case 1:
-      return { x: m.x + size, y: m.y + k };
+      return { x: m.x + 1, y: m.y };
     case 2:
-      return { x: m.x - 1, y: m.y + k };
+      return { x: m.x - 1, y: m.y };
     default:
-      return { x: m.x + k, y: m.y - 1 };
+      return { x: m.x, y: m.y - 1 };
   }
 }
 
 /**
- * Where a machine's output goes, straight next to its footprint (see
+ * Where a machine's output goes, straight next to it (see
  * edgeTile): straight into a machine there that uses it and has room, so
  * machines placed side by side work as a chain. Else into a container
  * there that holds its output or is empty: the one it last put into while
@@ -2087,24 +2041,24 @@ function edgeTile(m: At, size: number, i: number): At {
  * waits rather than drop it on the ground. With no such container, onto
  * the first free tile. `slot` is the edge tile used (see Machine.last).
  */
-function outputTarget(w: World, index: number, size: number): { at: At; into: number; container: number; slot: number } | null {
+function outputTarget(w: World, index: number): { at: At; into: number; container: number; slot: number } | null {
   const m = w.machines[index]!;
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     const next = w.machineAt(t.x, t.y);
     if (next < 0 || next === index || room(w, next, m.output) < 0) continue;
     // A belt takes it only when it points away from the machine.
-    if (w.cat.machines[w.machines[next]!.kind]!.belt && !beltBehindIn(w.machines[next]!, m, size)) continue;
+    if (w.cat.machines[w.machines[next]!.kind]!.belt && !beltBehindIn(w.machines[next]!, m)) continue;
     return { at: t, into: next, container: -1, slot: i };
   }
   if (m.last >= 0) {
-    const t = edgeTile(m, size, m.last);
+    const t = edgeTile(m, m.last);
     const box = w.containerAt(t.x, t.y);
     if (box >= 0 && accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: m.last };
   }
   let claimed = false;
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     const box = w.containerAt(t.x, t.y);
     if (box < 0) continue;
     const c = w.containers[box]!;
@@ -2113,8 +2067,8 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
     if (accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: i };
   }
   if (claimed) return null;
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     if (w.free(t.x, t.y)) return { at: t, into: -1, container: -1, slot: i };
   }
   return null;
@@ -2122,7 +2076,7 @@ function outputTarget(w: World, index: number, size: number): { at: At; into: nu
 
 /**
  * A machine with room for an input reaches for one, straight next to its
- * footprint (see edgeTile): an item lying there first, then a container
+ * it (see edgeTile): an item lying there first, then a container
  * there holding one, else a spawner there that can drop one. Taking from
  * a spawner uses its stock like a tap, but the machine gets only drops it
  * can use, at their odds among those. One a perk raised past what it uses
@@ -2154,7 +2108,7 @@ function pull(w: World, index: number): GameEvent | null {
     put(w, index, slot, item);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: w.discover(item) };
   }
-  const spill = outlet(w, t, 1);
+  const spill = outlet(w, t);
   if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
   w.setItem(spill.x, spill.y, item);
   return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
@@ -2164,19 +2118,18 @@ function pull(w: World, index: number): GameEvent | null {
 function pullSource(w: World, index: number): { readonly from: "item" | "container" | "spawner"; readonly at: At; readonly index: number } | null {
   if (!wantsInput(w, index)) return null;
   const m = w.machines[index]!;
-  const size = w.cat.machines[m.kind]!.size;
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     const item = w.itemAt(t.x, t.y);
     if (item >= 0 && room(w, index, item) >= 0) return { from: "item", at: t, index: -1 };
   }
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     const box = w.containerAt(t.x, t.y);
     if (box >= 0 && w.containers[box]!.count > 0 && room(w, index, w.containers[box]!.item) >= 0) return { from: "container", at: t, index: box };
   }
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(m, size, i);
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(m, i);
     const s = w.spawnerAt(t.x, t.y);
     if (s < 0 || w.spawners[s]!.stock <= 0) continue;
     if (w.cat.spawners[w.spawners[s]!.kind]!.items.some((d) => room(w, index, d) >= 0)) return { from: "spawner", at: t, index: s };
@@ -2185,31 +2138,24 @@ function pullSource(w: World, index: number): { readonly from: "item" | "contain
 }
 
 /**
- * Where the next thing coming out of a structure (top-left `corner`,
- * `size` tiles square) lands, the same for everything that comes out: an
+ * Where the next thing coming out of a structure on `at` lands, the same for everything that comes out: an
  * item tapped from a spawner or container, a spawner's drop a machine
  * can't use, what a workbench held when it is set anew, and what a sold
  * structure gives back. Only the tiles touching it: first those of its
- * own footprint if it has just left them (`own`), then the free tiles
+ * own tile if it has just left it (`own`), then the free tiles
  * straight next to it (see edgeTile: the row below, in front of it,
  * first), then its four corners (below first). Null when all are taken.
  * (A machine's finished output has its own rule: see outputTarget.)
  */
-export function outlet(w: World, corner: At, size: number, own = false): At | null {
-  if (own) {
-    for (let i = 0; i < size * size; i++) {
-      const x = corner.x + (i % size);
-      const y = corner.y + Math.floor(i / size);
-      if (w.free(x, y)) return { x, y };
-    }
-  }
-  for (let i = 0; i < 4 * size; i++) {
-    const t = edgeTile(corner, size, i);
+export function outlet(w: World, at: At, own = false): At | null {
+  if (own && w.free(at.x, at.y)) return { x: at.x, y: at.y };
+  for (let i = 0; i < 4; i++) {
+    const t = edgeTile(at, i);
     if (w.free(t.x, t.y)) return t;
   }
-  for (const [dx, dy] of [[-1, size], [size, size], [-1, -1], [size, -1]] as const) {
-    const x = corner.x + dx;
-    const y = corner.y + dy;
+  for (const [dx, dy] of [[-1, 1], [1, 1], [-1, -1], [1, -1]] as const) {
+    const x = at.x + dx;
+    const y = at.y + dy;
     if (w.free(x, y)) return { x, y };
   }
   return null;
@@ -2346,35 +2292,33 @@ export function buildSpawner(w: World, kind: number, at: At): GameEvent {
 /**
  * The player buys a structure and it goes on the free land nearest `near`
  * (in tiles, fractions allowed; see freeSpot), or is refused: when it
- * can't be paid for, or no free land of its size is left.
+ * can't be paid for, or no free land is left.
  */
 export function buyNear(w: World, b: Buyable, near: { x: number; y: number }): GameEvent {
   if (b.type === "spawner" && spawnerPlaced(w, b.kind)) return refused(null, { why: "one" });
   const no = unpaid(w, buyableCost(w, b));
   if (no) return no;
-  const size = b.type === "machine" ? w.cat.machines[b.kind]!.size : b.type === "container" ? w.cat.containers[b.kind]!.size : 1;
   const ground = b.type === "machine" ? w.cat.machines[b.kind]!.ground : -1;
-  const spot = freeSpot(w, size, near, ground < 0 ? undefined : (x, y) => grounded(w, b.kind, x, y));
-  if (!spot) return refused(null, ground >= 0 && freeSpot(w, size, near) ? { why: "foundation", era: ground } : { why: "noRoom", size });
+  const spot = freeSpot(w, near, ground < 0 ? undefined : (x, y) => grounded(w, b.kind, x, y));
+  if (!spot) return refused(null, ground >= 0 && freeSpot(w, near) ? { why: "foundation", era: ground } : { why: "noRoom" });
   if (b.type === "spawner") return buildSpawner(w, b.kind, spot);
   return b.type === "machine" ? build(w, b.kind, spot) : buildContainer(w, b.kind, spot);
 }
 
 /**
- * Top-left tile of the free owned land of `size` × `size` tiles whose
- * middle is nearest to `near` (in tiles, fractions allowed) and, given
- * `ok`, that it accepts; null when none is left. Ties go to the first in
- * reading order.
+ * The free owned tile whose middle is nearest to `near` (in tiles,
+ * fractions allowed) and, given `ok`, that it accepts; null when none is
+ * left. Ties go to the first in reading order.
  */
-export function freeSpot(w: World, size: number, near: { x: number; y: number }, ok?: (x: number, y: number) => boolean): At | null {
+export function freeSpot(w: World, near: { x: number; y: number }, ok?: (x: number, y: number) => boolean): At | null {
   let best: At | null = null;
   let bestD = Infinity;
-  for (let y = 0; y + size <= MAP; y++) {
-    for (let x = 0; x + size <= MAP; x++) {
-      const dx = x + size / 2 - near.x;
-      const dy = y + size / 2 - near.y;
+  for (let y = 0; y < MAP; y++) {
+    for (let x = 0; x < MAP; x++) {
+      const dx = x + 0.5 - near.x;
+      const dy = y + 0.5 - near.y;
       const d = dx * dx + dy * dy;
-      if (d < bestD && w.fits(x, y, size) && (!ok || ok(x, y))) {
+      if (d < bestD && w.fits(x, y) && (!ok || ok(x, y))) {
         best = { x, y };
         bestD = d;
       }

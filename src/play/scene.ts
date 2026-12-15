@@ -69,12 +69,10 @@ import {
   canBuyPlot,
   drag,
   dropKind,
-  dropOrigin,
   type Shove,
   knownPartners,
   takers,
   edgeTiles,
-  footprint,
   machineStatus,
   boostStore,
   starved,
@@ -216,7 +214,7 @@ function plate(gfx: Frame["gfx"], x: number, y: number, w: number, alpha: number
  * How far up to draw an item scaled by `scale` so it grows about the middle
  * of its tile, where its art stands, not about its bottom edge.
  */
-/** How far a structure's sprite stands up out of its footprint `span` pixels tall (see OVERHANG). */
+/** How far a structure's sprite stands up out of its tile, `span` pixels tall (see OVERHANG). */
 function rise(s: Sprite, span: number): number {
   return s.height - span;
 }
@@ -288,9 +286,8 @@ const PINCH_STEP = 1.2;
 const OVERHANG = 0.25;
 
 /** Width of the bar under a machine of `size` tiles on the map, in world pixels. */
-function machineBar(size: number): number {
-  return size * TILE - 4;
-}
+/** Pixels of a machine's bar. */
+const MACHINE_BAR = TILE - 4;
 
 export class GameScene implements Scene {
   private readonly world: World;
@@ -674,7 +671,7 @@ export class GameScene implements Scene {
       // So does what a belt carries.
       if (kind.belt && m.load >= 0 && m.progress < ticks) next = 1;
       if (kind.store > 0 || m.output < 0 || m.progress < 0 || m.progress >= ticks) continue;
-      next = Math.min(next, i === selected ? 1 : nextBarStep(m.progress, ticks, machineBar(kind.size)) - m.progress);
+      next = Math.min(next, i === selected ? 1 : nextBarStep(m.progress, ticks, MACHINE_BAR) - m.progress);
     }
     return next;
   }
@@ -843,11 +840,8 @@ export class GameScene implements Scene {
   /** A lifted thing that stays where it was slides back there from where pointer `p` let it go. */
   private slideHome(from: At, p: PointerAt): void {
     const w = this.world;
-    const f = footprint(w, from);
-    const corner = f?.corner ?? from;
     const c = this.heldCorner(p);
-    const start = { x: c.x / TILE + corner.x - from.x, y: c.y / TILE + corner.y - from.y };
-    this.fx.slide(f ? null : w.itemAt(from.x, from.y), start, corner, f?.size ?? 1, SLIDE_HOME);
+    this.fx.slide(w.structure(from.x, from.y) ? null : w.itemAt(from.x, from.y), { x: c.x / TILE, y: c.y / TILE }, from, SLIDE_HOME);
   }
 
   /** World pixels of the top-left of a tile-sized item whose middle is where a lifted item is drawn at pointer `p`. */
@@ -856,11 +850,10 @@ export class GameScene implements Scene {
     return { x: c.x - TILE / 2, y: c.y - TILE / 2 };
   }
 
-  /** The middle of a machine's footprint, in (fractional) tiles. */
+  /** A machine's tile. */
   private machineMiddle(index: number): At {
     const m = this.world.machines[index]!;
-    const half = (this.world.cat.machines[m.kind]!.size - 1) / 2;
-    return { x: m.x + half, y: m.y + half };
+    return { x: m.x, y: m.y };
   }
 
   pointerCancel(): void {
@@ -964,7 +957,7 @@ export class GameScene implements Scene {
       case "one":
         return t("Already on your land");
       case "noRoom":
-        return r.size > 1 ? t("No free land of its size") : t("No free tile left");
+        return t("No free tile left");
       case "busy":
         return t("Wait until it is back");
       case "foundation":
@@ -1202,7 +1195,7 @@ export class GameScene implements Scene {
         if (e.kind === "swap") {
           for (const p of e.items) {
             const item = this.world.itemAt(p.to.x, p.to.y);
-            this.fx.slide(item >= 0 ? item : null, p.from, p.to, footprint(this.world, p.to)?.size ?? 1);
+            this.fx.slide(item >= 0 ? item : null, p.from, p.to);
           }
         } else this.mark(e.to, "small");
         this.followItem(e.from, e.to, e.kind === "swap" ? e.items : []);
@@ -1246,7 +1239,7 @@ export class GameScene implements Scene {
       case "dismantled": {
         audio.play("sell");
         for (const to of e.items) this.mark(to, "small");
-        this.payout(e.money, [{ x: (e.at.x + e.size / 2) * TILE, y: (e.at.y + e.size / 2) * TILE }], 4);
+        this.payout(e.money, [{ x: (e.at.x + 0.5) * TILE, y: (e.at.y + 0.5) * TILE }], 4);
         break;
       }
       case "stored":
@@ -1600,9 +1593,7 @@ export class GameScene implements Scene {
     }
     const held = this.lifted();
     const lifted = held ? held.from : null;
-    // A lifted structure leaves its whole footprint.
-    const liftedThing = lifted ? w.structureAt(lifted.x, lifted.y) : null;
-    const isLifted = (x: number, y: number) => !!lifted && ((lifted.x === x && lifted.y === y) || (!!liftedThing && w.structureAt(x, y) === liftedThing));
+    const isLifted = (x: number, y: number) => !!lifted && lifted.x === x && lifted.y === y;
 
     // Land for sale: outline the offered plot.
     if (this.plot) {
@@ -1611,13 +1602,7 @@ export class GameScene implements Scene {
       p.rect(px, py, PLOT * TILE, PLOT * TILE, "B", 0.18);
     }
     if (this.selected) {
-      // A selected machine lights its whole footprint.
-      const m = w.machineAt(this.selected.x, this.selected.y);
-      const mm = m >= 0 ? w.machines[m]! : null;
-      const size = mm ? cat.machines[mm.kind]!.size : 1;
-      const sx = mm ? mm.x : this.selected.x;
-      const sy = mm ? mm.y : this.selected.y;
-      p.rect(sx * TILE, sy * TILE, size * TILE, size * TILE, "B", 0.25);
+      p.rect(this.selected.x * TILE, this.selected.y * TILE, TILE, TILE, "B", 0.25);
     }
     this.drawReaches(p, held);
     // The selected or lifted item lights up everywhere it can go: what it is known to merge with, and what would take it in.
@@ -1657,9 +1642,9 @@ export class GameScene implements Scene {
       for (let x = x0; x <= x1; x++) {
         const c = w.cell(x, y);
         if (c === 0 || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y) || inLayer(x, y, c)) continue;
-        // A machine casts its shadow from the bottom row of its footprint only; a belt lies flat.
+        // A belt lies flat.
         const m = w.machineAt(x, y);
-        if (m >= 0 && (y !== w.machines[m]!.y + w.cat.machines[w.machines[m]!.kind]!.size - 1 || w.cat.machines[w.machines[m]!.kind]!.belt)) continue;
+        if (m >= 0 && w.cat.machines[w.machines[m]!.kind]!.belt) continue;
         p.shadow(SHADOW, x * TILE + 2, y * TILE + (c > 0 ? itemFoot(cat, c - 1) : TILE) - 4, 12, 5, 0.28);
       }
     }
@@ -1701,7 +1686,7 @@ export class GameScene implements Scene {
     for (const sl of this.fx.slides) {
       const q = this.fx.slidePos(sl);
       const foot = sl.item === null ? TILE : itemFoot(cat, sl.item);
-      for (let i = 0; i < sl.size; i++) p.shadow(SHADOW, q.x + i * TILE + 2, q.y + (sl.size - 1) * TILE + foot - 4, 12, 5, 0.28);
+      p.shadow(SHADOW, q.x + 2, q.y + foot - 4, 12, 5, 0.28);
       if (sl.item !== null) p.sprite(itemSprite(cat, sl.item), q.x, q.y);
       else {
         const st = w.structure(sl.to.x, sl.to.y);
@@ -1755,16 +1740,13 @@ export class GameScene implements Scene {
     // The held item follows the finger, centred under it.
     if (held) {
       const centre = this.heldCentre(held.at);
-      // A structure is held by the tile it was picked up at: draw its footprint from there, as it would land.
-      const f = footprint(w, held.from);
-      const size = f?.size ?? 1;
-      const wx = centre.x - TILE / 2 + (f ? f.corner.x - held.from.x : 0) * TILE;
+      const wx = centre.x - TILE / 2;
       // Sprites grow about their bottom centre; put the grown middle on the centre.
-      const wy = centre.y + (TILE * HELD_SCALE) / 2 - TILE + (f ? f.corner.y - held.from.y : 0) * TILE;
+      const wy = centre.y + (TILE * HELD_SCALE) / 2 - TILE;
       const c = w.cell(held.from.x, held.from.y);
       // An item's shadow falls under its drawn pixels, which stand in the middle of its cell.
       const foot = c > 0 ? TILE - (TILE - itemFoot(cat, c - 1)) * HELD_SCALE : TILE;
-      for (let i = 0; i < size; i++) p.shadow(SHADOW, wx + i * TILE + 1, wy + (size - 1) * TILE + foot + 3, 14, 6, 0.22);
+      p.shadow(SHADOW, wx + 1, wy + foot + 3, 14, 6, 0.22);
       if (c > 0) p.sprite(itemSprite(cat, c - 1), wx, wy, "normal", 1, HELD_SCALE);
       else this.drawStructure(p, w.structure(held.from.x, held.from.y)!, wx / TILE, wy / TILE, HELD_SCALE);
     }
@@ -1912,25 +1894,21 @@ export class GameScene implements Scene {
    */
   private drawReaches(p: WorldPainter, held: ReturnType<GameScene["lifted"]>): void {
     const w = this.world;
-    const f = held ? footprint(w, held.from) : null;
-    if (held && f) {
+    if (held && w.structure(held.from.x, held.from.y)) {
       // A structure being dragged: around where it would land, nothing while it can't.
       const to = this.dropAt(held.at);
       const kind = this.overSell(held.at) ? "none" : dropKind(w, held.from, to);
-      if (kind === "move" || kind === "swap") {
-        this.drawReach(p, { x: f.corner.x + to.x - held.from.x, y: f.corner.y + to.y - held.from.y }, f.size);
-      }
+      if (kind === "move" || kind === "swap") this.drawReach(p, to);
       return;
     }
-    const sel = this.selected ? footprint(w, this.selected) : null;
-    if (sel) this.drawReach(p, sel.corner, sel.size);
+    if (this.selected && w.structure(this.selected.x, this.selected.y)) this.drawReach(p, this.selected);
   }
 
-  /** A light tint over the tiles around a footprint, framed on every side that faces neither another of them nor the footprint. */
-  private drawReach(p: WorldPainter, corner: At, size: number): void {
-    const tiles = edgeTiles(corner, size);
+  /** A light tint over the tiles around a structure's tile, framed on every side that faces neither another of them nor the structure. */
+  private drawReach(p: WorldPainter, at: At): void {
+    const tiles = edgeTiles(at);
     const ring = new Set(tiles.map((t) => t.y * MAP + t.x));
-    const inside = (x: number, y: number) => x >= corner.x && x < corner.x + size && y >= corner.y && y < corner.y + size;
+    const inside = (x: number, y: number) => x === at.x && y === at.y;
     const open = (x: number, y: number) => !ring.has(y * MAP + x) && !inside(x, y);
     const px = Math.max(1, Math.round(this.cam.zoom / 2));
     for (const t of tiles) {
@@ -1956,24 +1934,24 @@ export class GameScene implements Scene {
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const other = w.itemAt(x, y);
-        if (other >= 0 && partners[other] === 1 && (x !== from.x || y !== from.y)) this.drawGoes(p, x, y, 1);
+        if (other >= 0 && partners[other] === 1 && (x !== from.x || y !== from.y)) this.drawGoes(p, x, y);
       }
     }
-    for (const s of takers(w, item)) this.drawGoes(p, s.x, s.y, s.size);
+    for (const s of takers(w, item)) this.drawGoes(p, s.x, s.y);
   }
 
-  /** The mark of a place a selected or lifted item can go (see drawWhereTo), `size` tiles square from (tx, ty). */
-  private drawGoes(p: WorldPainter, tx: number, ty: number, size: number): void {
-    p.rect(tx * TILE, ty * TILE, size * TILE, size * TILE, "z", 0.22);
-    this.drawFrame(p, tx, ty, size, "A", 0.55);
+  /** The mark of a place a selected or lifted item can go (see drawWhereTo). */
+  private drawGoes(p: WorldPainter, tx: number, ty: number): void {
+    p.rect(tx * TILE, ty * TILE, TILE, TILE, "z", 0.22);
+    this.drawFrame(p, tx, ty, "A", 0.55);
   }
 
-  /** A frame around the `size` tiles square from (tx, ty), its lines as thick as the zoom asks. */
-  private drawFrame(p: WorldPainter, tx: number, ty: number, size: number, key: string, alpha: number): void {
+  /** A frame around tile (tx, ty), its lines as thick as the zoom asks. */
+  private drawFrame(p: WorldPainter, tx: number, ty: number, key: string, alpha: number): void {
     const px = Math.max(1, Math.round(this.cam.zoom / 2));
     const x = tx * TILE;
     const y = ty * TILE;
-    const span = size * TILE;
+    const span = TILE;
     p.line(x, y, span, 0, key, alpha, px);
     p.line(x, y + span, span, 0, key, alpha, px);
     p.line(x, y, 0, span, key, alpha, px);
@@ -1981,34 +1959,26 @@ export class GameScene implements Scene {
   }
 
   /**
-   * Where a lifted thing would land, to be lit up: the whole of what it
-   * lands on or would cover (see dropArea), gold for a merge, pale for
+   * Where a lifted thing would land, to be lit up: the tile it lands on,
+   * gold for a merge, pale for
    * anything else it would do, red where it can't go. Null over its own
    * place, where letting go puts it back.
    */
-  private dropTarget(from: At, to: At): { corner: At; size: number; look: (typeof DROP_LOOK)[keyof typeof DROP_LOOK] } | null {
+  private dropTarget(from: At, to: At): { corner: At; look: (typeof DROP_LOOK)[keyof typeof DROP_LOOK] } | null {
     if (to.x === from.x && to.y === from.y) return null;
     const kind = dropKind(this.world, from, to);
     const look = kind === "merge" || kind === "upgrade" || kind === "target" ? DROP_LOOK.merge : kind === "none" ? DROP_LOOK.no : DROP_LOOK.ok;
-    return { ...this.dropArea(from, to), look };
+    return { corner: to, look };
   }
 
   /** Draws a drop target (see dropTarget): its fill, under what is on the map, or its frame, over it. */
   private drawTarget(p: WorldPainter, target: NonNullable<ReturnType<GameScene["dropTarget"]>>, part: "fill" | "frame"): void {
-    const { corner, size, look } = target;
-    if (part === "fill") p.rect(corner.x * TILE, corner.y * TILE, size * TILE, size * TILE, look.fill, look.fillAlpha);
-    else this.drawFrame(p, corner.x, corner.y, size, look.edge, look.edgeAlpha);
+    const { corner, look } = target;
+    if (part === "fill") p.rect(corner.x * TILE, corner.y * TILE, TILE, TILE, look.fill, look.fillAlpha);
+    else this.drawFrame(p, corner.x, corner.y, look.edge, look.edgeAlpha);
   }
 
-  /** The tiles a drop of what is on `from` onto `to` concerns: the footprint a structure would cover, else the whole of what is on `to`. */
-  private dropArea(from: At, to: At): { corner: At; size: number } {
-    const w = this.world;
-    const s = w.structure(from.x, from.y);
-    if (s) return { corner: dropOrigin(s, from, to), size: s.size };
-    return footprint(w, to) ?? { corner: to, size: 1 };
-  }
-
-  /** A structure with its top-left at tile (tx, ty), at `scale`. */
+  /** A structure on tile (tx, ty), at `scale`. */
   private drawStructure(p: WorldPainter, s: Structure, tx: number, ty: number, scale: number): void {
     if (s.type === "spawner") this.drawSpawner(p, s.index, tx, ty, scale);
     else if (s.type === "machine") this.drawMachine(p, s.index, tx, ty, scale);
@@ -2024,20 +1994,20 @@ export class GameScene implements Scene {
     const w = this.world;
     const m = w.machines[index]!;
     const kind = w.cat.machines[m.kind]!;
-    const span = kind.size * TILE;
+    const span = TILE;
     const x = tx * TILE;
     const y = ty * TILE;
     if (kind.cart > 0) {
       this.drawCartHome(p, index, x, y, scale);
-      this.drawEnergyMark(p, index, tx, ty, 1);
-      if (m.locked) this.drawPadlock(p, tx, ty, 1);
+      this.drawEnergyMark(p, index, tx, ty);
+      if (m.locked) this.drawPadlock(p, tx, ty);
       this.drawLevel(p, m.level, tx, ty);
       return;
     }
     if (kind.belt) {
       // What it carries is drawn over the map's structures (see drawBeltLoads).
       p.sprite(beltSprite(w.cat, m.kind, m.dir), x, y, "normal", 1, scale);
-      if (m.locked) this.drawPadlock(p, tx, ty, 1);
+      if (m.locked) this.drawPadlock(p, tx, ty);
       this.drawLevel(p, m.level, tx, ty);
       return;
     }
@@ -2048,16 +2018,16 @@ export class GameScene implements Scene {
       if (kind.workbench && m.output >= 0) this.drawIcon(p, m.output, x + 4, y - 6, scale * 0.6);
     } else {
       p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
-      p.sprite(platformSprite(), x + (span - TILE) / 2, y + span - TILE, "normal", 1, scale * kind.size);
-      if (m.output >= 0) this.drawIcon(p, m.output, x + (span - TILE) / 2, y + span - TILE - 4 * kind.size, scale * 0.7 * kind.size);
+      p.sprite(platformSprite(), x, y, "normal", 1, scale);
+      if (m.output >= 0) this.drawIcon(p, m.output, x, y - 4, scale * 0.7);
     }
     // An energy store's bar shows its energy; another machine's, the run in progress.
     // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
-    const bar = machineBar(kind.size);
+    const bar = MACHINE_BAR;
     const filled = kind.store > 0 ? bar * Math.min(1, m.energy / w.storeCap(m)) : m.progress < 0 ? 0 : barPixels(m.progress, w.work(m), bar);
     this.drawBar(p, x + 2, y + span - 1, bar, filled, gauge(filled / bar, kind.store > 0 ? "full" : "stuck"));
-    this.drawEnergyMark(p, index, tx, ty, kind.size);
-    if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
+    this.drawEnergyMark(p, index, tx, ty);
+    if (m.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, m.level, tx, ty);
   }
 
@@ -2147,19 +2117,19 @@ export class GameScene implements Scene {
   }
 
   /** A machine or cart using energy: a lightning bolt while it runs on it, a red "!" while it has none for its next run (see starved). */
-  private drawEnergyMark(p: WorldPainter, index: number, tx: number, ty: number, size: number): void {
+  private drawEnergyMark(p: WorldPainter, index: number, tx: number, ty: number): void {
     const w = this.world;
     if (w.cat.machines[w.machines[index]!.kind]!.energy === 0) return;
-    if (starved(w, index)) this.drawMark(p, NO_ENERGY, tx, ty, size);
-    else if (machineStatus(w, index) === "working") this.drawMark(p, ENERGY, tx, ty, size);
+    if (starved(w, index)) this.drawMark(p, NO_ENERGY, tx, ty);
+    else if (machineStatus(w, index) === "working") this.drawMark(p, ENERGY, tx, ty);
   }
 
-  /** A mark on a structure about its energy, in the top right of its footprint. */
-  private drawMark(p: WorldPainter, mark: Sprite, tx: number, ty: number, size: number): void {
-    p.sprite(mark, tx * TILE + size * TILE - mark.width - 1, ty * TILE + 1);
+  /** A mark on a structure about its energy, in the top right of its tile. */
+  private drawMark(p: WorldPainter, mark: Sprite, tx: number, ty: number): void {
+    p.sprite(mark, tx * TILE + TILE - mark.width - 1, ty * TILE + 1);
   }
 
-  /** A structure's level above 0: a row of bright dots on an ink strip in the top left of its footprint. [proposal: placeholder until its art] */
+  /** A structure's level above 0: a row of bright dots on an ink strip in the top left of its tile. [proposal: placeholder until its art] */
   private drawLevel(p: WorldPainter, level: number, tx: number, ty: number): void {
     if (level <= 0) return;
     const x = tx * TILE + 1;
@@ -2168,10 +2138,9 @@ export class GameScene implements Scene {
     for (let i = 0; i < level; i++) p.rect(x + 1 + 2 * i, y + 1, 1, 1, gauge(1, "full"));
   }
 
-  /** A structure locked in place: a small padlock in the bottom right of its footprint, just above its bar. */
-  private drawPadlock(p: WorldPainter, tx: number, ty: number, size: number): void {
-    const span = size * TILE;
-    p.sprite(PADLOCK, tx * TILE + span - PADLOCK.width - 1, ty * TILE + span - PADLOCK.height - 2);
+  /** A structure locked in place: a small padlock in the bottom right of its tile, just above its bar. */
+  private drawPadlock(p: WorldPainter, tx: number, ty: number): void {
+    p.sprite(PADLOCK, tx * TILE + TILE - PADLOCK.width - 1, ty * TILE + TILE - PADLOCK.height - 2);
   }
 
   /**
@@ -2187,20 +2156,16 @@ export class GameScene implements Scene {
   private drawContainer(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
     const w = this.world;
     const c = w.containers[index]!;
-    const size = w.cat.containers[c.kind]!.size;
-    const span = size * TILE;
+    const span = TILE;
     const x = tx * TILE;
     const y = ty * TILE;
     const sprite = containerSprite(w.cat, c.kind);
     p.sprite(sprite, x, y - rise(sprite, span), "normal", 1, scale);
-    // What it holds peeks out of a jar's mouth, or hangs as a sign over a bigger store's door.
-    if (c.count > 0) {
-      if (size === 1) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
-      else this.drawIcon(p, c.item, x + span / 2 - TILE * 0.4, y + 1, scale * 0.8);
-    }
+    // What it holds peeks out of its top.
+    if (c.count > 0) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
     const fill = c.count / w.capacity(index);
     this.drawBar(p, x + 2, y + span - 1, span - 4, (span - 4) * fill, gauge(fill, "stuck"));
-    if (c.locked) this.drawPadlock(p, tx, ty, size);
+    if (c.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, c.level, tx, ty);
   }
 
@@ -2220,8 +2185,8 @@ export class GameScene implements Scene {
     const fill = Math.min(1, s.stock / w.maxStock[s.kind]!);
     this.drawBar(p, x + 2, y + 15, 12, 12 * fill, gauge(fill, "full"));
     // Refilling faster on energy from a store next to it.
-    if (s.stock < w.maxStock[s.kind]! && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty, 1);
-    if (s.locked) this.drawPadlock(p, tx, ty, 1);
+    if (s.stock < w.maxStock[s.kind]! && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty);
+    if (s.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, s.level, tx, ty);
   }
 

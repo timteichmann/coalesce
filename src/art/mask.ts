@@ -14,7 +14,7 @@ export interface ItemArt {
 /**
  * How far a structure may reach up into the tile behind it, in pixels: in
  * the 3/4 view tall things (a kiln's chimney, a tree's crown) stand up out
- * of their footprint. The map draws back to front, so the overhang covers
+ * of their tile. The map draws back to front, so the overhang covers
  * the lower edge of what stands behind.
  */
 export const OVERHANG = 4;
@@ -44,9 +44,9 @@ export function art(mats: readonly Material[], body: string, size = 16): ItemArt
 }
 
 /**
- * A structure's art, `size` pixels wide for its footprint and as tall as
- * its rows, up to OVERHANG more: it stands on the footprint's bottom edge.
+ * A structure's art, a tile (16 pixels) wide and as tall as its rows, up
+ * to OVERHANG more: it stands on the tile's bottom edge.
  */
-export function tall(mats: readonly Material[], body: string, size = 16): ItemArt {
-  return block(mats, body, size, size, size + OVERHANG);
+export function tall(mats: readonly Material[], body: string): ItemArt {
+  return block(mats, body, 16, 16, 16 + OVERHANG);
 }

@@ -30,7 +30,7 @@
 // workbenches are left out: with them the bot clutters its land with
 // their output and stalls in the Bronze Age. An era's goal made by a goal machine (the Bridge works) is
 // built as a layout (see layoutParts): the machine with a source touching
-// it for every input, paving under it and camps beside it, so it runs
+// it for every input, paving under it and a camp beside it, so it runs
 // steadily on its own.
 // When the goal of one era is reached the bot plays on in the next, up to
 // `untilEra`.
@@ -100,7 +100,7 @@ export interface SimReport {
   plots: number[];
   /** Machines bought: key and game seconds. */
   machines: { key: string; at: number }[];
-  counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number; failed: number; floors: number; chains: number };
+  counts: { taps: number; merges: number; recipes: number; sells: number; feeds: number; made: number; failed: number; floors: number };
   /**
    * Energy through the camps over the game: food they took in on their own
    * (from what touches them) and food fed by hand; what machine runs used,
@@ -240,7 +240,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     spawners: [],
     plots: [],
     machines: [],
-    counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0, failed: 0, floors: 0, chains: 0 },
+    counts: { taps: 0, merges: 0, recipes: 0, sells: 0, feeds: 0, made: 0, failed: 0, floors: 0 },
     energy: { pulled: 0, fed: 0, runs: 0, boosts: 0, left: 0 },
     idle: 0,
     work: [],
@@ -311,8 +311,6 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
   const reserve = new Map<number, number>();
   /** Items the machines still to buy cost, wished for (see wish). */
   const wished: number[] = [];
-  /** Wished items that unlock a machine for a chain: they get first claim, as plans do. */
-  const unlocks = new Set<number>();
   /** Items needed for the goal (or wished for) besides feeding machines: a machine mustn't eat them straight off a spawner. */
   let shared = new Uint8Array(0) as Uint8Array;
   /** Per item: how many more the bot still wants (see demand). */
@@ -321,7 +319,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
   let spare = new Int32Array(0) as Int32Array;
   /** Machine plans the bot wants made: a useful machine's, the era's goal machine's, and an energy store's. */
   const machinePlans = new Set<number>();
-  /** Per item: how many more the plans (and chain unlocks) still to make want. */
+  /** Per item: how many more the plans still to make want. */
   let planMore = new Int32Array(0) as Int32Array;
   /**
    * Whether an item may be used up for `out` (-1: fuel): what plans want
@@ -365,7 +363,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     for (const [x, n] of reserve) targets.push({ item: x, count: n });
     ({ first: planMore, want: wantMore, spare } = demand(
       w,
-      [...[...plans, ...unlocks].map((p) => ({ item: p, count: 1 })), ...builds],
+      [...plans.map((p) => ({ item: p, count: 1 })), ...builds],
       targets,
     ));
   };
@@ -373,7 +371,6 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     if (planned !== w.era && planned >= 0) w.currencies[w.era]! += opts.grant ?? 0;
     if (planned !== w.era) {
       wished.length = 0;
-      unlocks.clear();
     }
     planned = w.era;
     reserve.clear();
@@ -425,9 +422,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       if (floor >= 0 && cat.machines.some((k, i) => usefulMachine[i] && k.ground >= 0)) {
         const item = cat.foundation[floor]!;
         if (!useful[item]) seeds.push(item);
-        // Enough for the biggest of them.
-        const tiles = Math.max(...cat.machines.filter((k, i) => usefulMachine[i] && k.ground >= 0).map((k) => k.size * k.size));
-        reserve.set(item, Math.max(FOUNDATION_RESERVE, tiles));
+        reserve.set(item, FOUNDATION_RESERVE);
       }
     }
     for (const x of wished) reserve.set(x, Math.max(reserve.get(x) ?? 0, 1));
@@ -440,8 +435,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
 
   /**
    * Items the machines still to buy cost (and the energy store they need)
-   * become worth making and keeping, so the bot can pay for them; for a
-   * machine that could stand in a chain, so do its unlock and a workbench.
+   * become worth making and keeping, so the bot can pay for them.
    */
   const wish = () => {
     const before = wished.length;
@@ -449,23 +443,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       for (const c of cost) if (!wished.includes(c.item) && itemsHeld(w, c.item) < c.count) wished.push(c.item);
     };
     let energy = false;
-    // An unlock made is no longer worth keeping.
-    for (const x of unlocks) {
-      if (!w.discovered[x]) continue;
-      unlocks.delete(x);
-      wished.splice(wished.indexOf(x), 1);
-    }
-    const bench = cat.machines.findIndex((k) => k.workbench);
     cat.machines.forEach((k, kind) => {
       if (!usefulMachine[kind] || w.machines.some((m) => m.kind === kind)) return;
-      // A machine a spawner the bot has could feed in a chain: merge up to
-      // what unlocks it, and keep what a workbench for it costs.
-      const canChain = bench >= 0 && chainable(kind);
-      if (canChain && !machineUnlocked(w, kind) && k.unlock >= 0) {
-        if (!wished.includes(k.unlock)) wished.push(k.unlock);
-        unlocks.add(k.unlock);
-      }
-      if (canChain) want(machineItems(w, bench));
       if (!machineUnlocked(w, kind)) return;
       want(machineItems(w, kind));
       if (k.energy > 0) energy = true;
@@ -480,41 +459,17 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     if (wished.length > before) plan();
   };
 
-  /** Per machine kind: times no chain fitted though it could pay, and the loop to look again. */
-  const chainFails: number[] = [];
-  const chainRetry: number[] = [];
-  /** Whether a spawner the bot has could feed a machine kind of this era in a chain. */
-  const chainable = (kind: number) => cat.machines[kind]!.era === w.era && w.spawners.some((sp) => chainMerge(w, kind, sp.kind) >= 0);
-  /** A machine kind left to a chain: one could feed it, and a spot hasn't failed too often. */
-  const forChain = (kind: number) => chainable(kind) && (chainFails[kind] ?? 0) < CHAIN_TRIES;
-  /** Machines and spawners in a chain the bot built: they stay where they are. */
+  /** Machines and spawners the bot set up together: they stay where they are. */
   const chained = new Set<Machine | Spawner>();
-  /** A chain for the first useful machine kind the bot has none of yet that has one. */
-  const nextChain = (): ChainPlan | null => {
-    for (let kind = 0; kind < cat.machines.length; kind++) {
-      if (!usefulMachine[kind] || w.machines.some((m) => m.kind === kind)) continue;
-      // Looked for in full only every so often, once it is affordable and has no spot.
-      if (loops < (chainRetry[kind] ?? 0)) continue;
-      const plan = chainSpot(w, kind);
-      if (plan) return plan;
-      if (chainable(kind) && obtainable(w, kind)) {
-        chainFails[kind] = (chainFails[kind] ?? 0) + 1;
-        chainRetry[kind] = loops + 50;
-      }
-    }
-    return null;
-  };
   /**
    * Lays the foundation a machine lacks, a tap a tile, buys it and (a
    * workbench) sets its merge; the machine's index, or -1.
    */
   const place = (kind: number, at: At, merge?: number): number => {
     const k = cat.machines[kind]!;
-    for (let i = 0; i < k.size * k.size && k.ground >= 0; i++) {
-      const t = { x: at.x + (i % k.size), y: at.y + Math.floor(i / k.size) };
-      if (w.groundAt(t.x, t.y) >= k.ground) continue;
+    if (k.ground >= 0 && w.groundAt(at.x, at.y) < k.ground) {
       spend(opts.pace.tap);
-      if (layFoundation(w, t).kind === "ground") report.counts.floors++;
+      if (layFoundation(w, at).kind === "ground") report.counts.floors++;
     }
     const index = k.made ? make(kind, at) : buy(kind, at);
     if (index < 0) {
@@ -604,14 +559,14 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const floor = foundationEra(w);
     if (floor >= 0) {
       const item = cat.foundation[floor]!;
-      const tiles = L.parts.reduce((n, p) => n + (p.type === "machine" && cat.machines[p.id]!.ground >= 0 ? cat.machines[p.id]!.size ** 2 : 0), 0);
+      const tiles = L.parts.filter((p) => p.type === "machine" && cat.machines[p.id]!.ground >= 0).length;
       if ((reserve.get(item) ?? 0) < tiles) reserve.set(item, tiles);
     }
-    // Structures that aren't its parts off its ground (1 × 1 ones; bigger ones stay).
+    // Structures that aren't its parts off its ground.
     for (let y = L.y; y < L.y + L.h; y++) {
       for (let x = L.x; x < L.x + L.w; x++) {
         const st = w.structure(x, y);
-        if (!st || st.size !== 1 || st.thing.locked) continue;
+        if (!st || st.thing.locked) continue;
         if (L.parts.some((p) => st.x === L.x + p.dx && st.y === L.y + p.dy && partDone(w, p, { x: st.x, y: st.y }))) continue;
         const to = freeOutside(w, L, { x, y });
         if (!to) return "idle";
@@ -622,18 +577,13 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       }
     }
     /** An item on a part's ground carried out of the layout, before the part goes there; whether it did. */
-    const clearFor = (part: LayoutPart, at: At): boolean => {
-      const size = part.type === "machine" ? cat.machines[part.id]!.size : 1;
-      for (let i = 0; i < size * size; i++) {
-        const x = at.x + (i % size), y = at.y + Math.floor(i / size);
-        if (w.itemAt(x, y) < 0) continue;
-        const to = freeOutside(w, L, { x, y });
-        if (!to) return false;
-        spend(opts.pace.merge);
-        drag(w, { x, y }, to);
-        return true;
-      }
-      return false;
+    const clearFor = (at: At): boolean => {
+      if (w.itemAt(at.x, at.y) < 0) return false;
+      const to = freeOutside(w, L, at);
+      if (!to) return false;
+      spend(opts.pace.merge);
+      drag(w, at, to);
+      return true;
     };
     for (const part of L.parts) {
       const at = { x: L.x + part.dx, y: L.y + part.dy };
@@ -645,7 +595,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       if (part.type === "spawner") {
         const s = w.spawners.find((o) => o.kind === part.id && !(o.x >= L.x && o.x < L.x + L.w && o.y >= L.y && o.y < L.y + L.h && partDone(w, part, o)));
         if (!s) continue;
-        if (clearFor(part, at)) return "acted";
+        if (clearFor(at)) return "acted";
         spend(opts.pace.build);
         if (drag(w, { x: s.x, y: s.y }, at).kind === "none") report.counts.failed++;
         return "acted";
@@ -656,13 +606,11 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       const old = mk.store === 0 ? w.machines.find((m) => m.kind === part.id && !inLayout(L, m)) : undefined;
       if (!obtainable(w, part.id) && !old) continue;
       if (!groundable(w, part.id, at.x, at.y)) continue;
-      if (clearFor(part, at)) return "acted";
+      if (clearFor(at)) return "acted";
       if (old && !obtainable(w, part.id)) {
-        for (let i = 0; i < mk.size * mk.size && mk.ground >= 0; i++) {
-          const t = { x: at.x + (i % mk.size), y: at.y + Math.floor(i / mk.size) };
-          if (w.groundAt(t.x, t.y) >= mk.ground) continue;
+        if (mk.ground >= 0 && w.groundAt(at.x, at.y) < mk.ground) {
           spend(opts.pace.tap);
-          if (layFoundation(w, t).kind === "ground") report.counts.floors++;
+          if (layFoundation(w, at).kind === "ground") report.counts.floors++;
         }
         spend(opts.pace.build);
         if (drag(w, { x: old.x, y: old.y }, at).kind === "none") report.counts.failed++;
@@ -711,7 +659,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     // Every so often a machine worth having is built before more merging, as a player would.
     if (use !== "off" && loops % 10 === 0) {
       // Camps to boost spawners only once the bot waits for refills: a boost speeds up nothing else.
-      const b = nextMachine(w, usefulMachine, shared, forChain) ?? (waited.length >= WAITS_FOR_BOOST ? boostCamp(w, usefulSpawner) : null);
+      const b = nextMachine(w, usefulMachine, shared) ?? (waited.length >= WAITS_FOR_BOOST ? boostCamp(w, usefulSpawner) : null);
       if (b && place(b.kind, b.at) >= 0) continue;
       // A camp powering a machine gets a food spawner beside it, so it feeds itself.
       const food = foodFor(w, usefulMachine, chained);
@@ -750,7 +698,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const low = use !== "off" && w.machines.some((m) => {
       const k = cat.machines[m.kind]!;
       if (k.store === 0 || m.energy >= w.storeCap(m) / 2) return false;
-      return w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, k.size, o.x, o.y, cat.machines[o.kind]!.size));
+      return w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, o.x, o.y));
     });
     const action =
       structureMerge(w, board, wantedBuilds()) ??
@@ -821,26 +769,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
         if (drag(w, move.from, move.to).kind === "none") report.counts.failed++;
         continue;
       }
-      // A chain for a useful machine, when one fits and the bot can pay for its parts.
-      const chain = nextChain();
-      if (chain) {
-        if (chain.store) place(chain.store.kind, chain.store.at);
-        if (chain.spawner.x !== chain.to.x || chain.spawner.y !== chain.to.y) {
-          spend(opts.pace.build);
-          if (drag(w, { x: chain.spawner.x, y: chain.spawner.y }, chain.to).kind === "none") report.counts.failed++;
-        }
-        const made = place(chain.kind, chain.at);
-        const bench = place(w.cat.machines.findIndex((k) => k.workbench), chain.bench, chain.merge);
-        if (made >= 0 && bench >= 0) {
-          chained.add(w.machines[made]!);
-          chained.add(w.machines[bench]!);
-          chained.add(chain.spawner);
-          report.counts.chains++;
-        }
-        continue;
-      }
-      // Workbenches clutter the land like producers, so the bot builds none on its own (only in chains).
-      const b: { kind: number; at: At; merge?: number } | null = nextMachine(w, usefulMachine, shared, forChain);
+      const b: { kind: number; at: At; merge?: number } | null = nextMachine(w, usefulMachine, shared);
       if (b) {
         place(b.kind, b.at, b.merge);
         continue;
@@ -857,15 +786,11 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       continue;
     }
     // Still short: sell a spare item of that era, the dearest first, keeping fuel.
-    // For a machine that could stand in a chain it pays back, so it may sell what
-    // the goal wants too, but never the goal's own chain or what it keeps.
     if (saving) {
-      const invest = saving.machine && w.spawners.some((sp) => chainMerge(w, saving.kind, sp.kind) >= 0);
-      const goalChain = cat.chain[cat.goal[w.era]!];
       let best: At | null = null;
       for (const [id, tiles] of board.byItem) {
         if (cat.era[id] !== saving.era || cat.price[id]! <= 0 || cat.fuel[id]! > 0 || cat.plan[id]! >= 0) continue;
-        if (spare[id]! <= 0 && !(invest && cat.chain[id] !== goalChain && !reserve.has(id) && planMore[id]! <= 0)) continue;
+        if (spare[id]! <= 0) continue;
         if (!best || cat.price[id]! > cat.price[w.itemAt(best.x, best.y)]!) best = tiles[0]!;
       }
       if (best) {
@@ -1018,11 +943,8 @@ function demand(w: World, first: readonly { item: number; count: number }[], tar
   return { first: firstWant, want, spare: have };
 }
 
-/** Foundation items the bot keeps in hand: enough for a 2 × 2 machine. */
+/** Foundation items the bot keeps in hand: enough for a few machines. */
 const FOUNDATION_RESERVE = 4;
-
-/** Times the bot looks for a chain's spot in vain before it places the machine on its own. */
-const CHAIN_TRIES = 20;
 
 /** Copies the bot keeps of an item that is only a recipe input. */
 const SPARES = 2;
@@ -1136,7 +1058,7 @@ function nextSpawner(w: World, usefulSpawner: boolean[], lastTap: number[]): num
   let best = -1;
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i]!;
-    if (!usefulSpawner[s.kind] || s.stock <= 0 || !outlet(w, s, 1)) continue;
+    if (!usefulSpawner[s.kind] || s.stock <= 0 || !outlet(w, s)) continue;
     if (best < 0 || (lastTap[i] ?? -1) < (lastTap[best] ?? -1)) best = i;
   }
   return best;
@@ -1160,7 +1082,7 @@ function makeRoom(w: World, usefulSpawner: boolean[], lastTap: number[], before:
   }
   for (let i = 0; i < w.spawners.length; i++) {
     const s = w.spawners[i]!;
-    if (!usefulSpawner[s.kind] || s.stock <= 0 || outlet(w, s, 1) || (lastTap[i] ?? -1) >= before) continue;
+    if (!usefulSpawner[s.kind] || s.stock <= 0 || outlet(w, s) || (lastTap[i] ?? -1) >= before) continue;
     let from: At | null = null;
     for (let dy = -1; dy <= 1 && !from; dy++) for (let dx = -1; dx <= 1 && !from; dx++) if (w.itemAt(s.x + dx, s.y + dy) >= 0) from = { x: s.x + dx, y: s.y + dy };
     if (!from) {
@@ -1202,8 +1124,7 @@ function unblock(w: World): { from: At; to: At } | null {
   for (let i = 0; i < w.machines.length; i++) {
     if (machineStatus(w, i) !== "blocked") continue;
     const m = w.machines[i]!;
-    const size = w.cat.machines[m.kind]!.size;
-    const from = around(m.x, m.y, size).find((t) => w.itemAt(t.x, t.y) >= 0);
+    const from = around(m.x, m.y).find((t) => w.itemAt(t.x, t.y) >= 0);
     if (!from) {
       // Walled in by structures: the machine itself moves to a spot with room.
       const to = m.locked ? null : spot(w, m.kind, undefined, undefined, m);
@@ -1272,7 +1193,7 @@ function feed(w: World, board: Board, usefulMachine: boolean[], kept: (id: numbe
   }
   // An energy store running low (the lowest first) gets the fuel worth the most energy that still fits, so a feed counts.
   // Once machines are worth having, only camps powering one are fed; before, every camp (they boost spawners).
-  const powers = (m: Machine) => w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, w.cat.machines[m.kind]!.size, o.x, o.y, w.cat.machines[o.kind]!.size));
+  const powers = (m: Machine) => w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, o.x, o.y));
   const anyUseful = usefulMachine.some((u) => u);
   const stores = w.machines
     .filter((m) => w.cat.machines[m.kind]!.store > 0 && (!anyUseful || powers(m)))
@@ -1332,10 +1253,10 @@ function obtainable(w: World, kind: number): boolean {
   return true;
 }
 
-function nextMachine(w: World, usefulMachine: boolean[], shared: Uint8Array, forChain: (kind: number) => boolean): { kind: number; at: At } | null {
+function nextMachine(w: World, usefulMachine: boolean[], shared: Uint8Array): { kind: number; at: At } | null {
   let needsStore = false;
   for (let kind = 0; kind < w.cat.machines.length; kind++) {
-    if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind) || forChain(kind)) continue;
+    if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
     // A goal machine goes up in its layout (see planLayout).
     if (w.cat.machines[kind]!.goalRuns > 0 || !obtainable(w, kind)) continue;
     const at = spot(w, kind, undefined, shared);
@@ -1344,8 +1265,7 @@ function nextMachine(w: World, usefulMachine: boolean[], shared: Uint8Array, for
     const bare = w.cat.machines[kind]!.energy > 0 ? spot(w, kind, undefined, shared, undefined, true) : null;
     if (bare) {
       const store = newestStore(w);
-      const size = w.cat.machines[kind]!.size;
-      const t = store >= 0 && obtainable(w, store) ? around(bare.x, bare.y, size).find((a) => canBuild(w, store, a)) : undefined;
+      const t = store >= 0 && obtainable(w, store) ? around(bare.x, bare.y).find((a) => canBuild(w, store, a)) : undefined;
       if (t) return { kind: store, at: t };
       needsStore = true;
     }
@@ -1361,7 +1281,7 @@ function relocate(w: World, shared: Uint8Array, chained: ReadonlySet<Machine | S
   for (const m of w.machines) {
     const k = w.cat.machines[m.kind]!;
     if (m.locked || k.inputs.length === 0 || chained.has(m)) continue;
-    const bad = w.spawners.some((s) => touches(m.x, m.y, k.size, s) && w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d) && shared[d] === 1));
+    const bad = w.spawners.some((s) => touches(m.x, m.y, s) && w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d) && shared[d] === 1));
     if (!bad) continue;
     const to = spot(w, m.kind, undefined, shared, m);
     if (to && (to.x !== m.x || to.y !== m.y)) return { from: { x: m.x, y: m.y }, to };
@@ -1387,9 +1307,8 @@ function foodFor(w: World, usefulMachine: boolean[], chained: ReadonlySet<Machin
   const free = w.spawners.filter((s) => dropsFood(w, s) && !s.locked && !chained.has(s) && !camps.some((c) => near(c, s))).sort((a, b) => richest(b) - richest(a));
   if (free.length === 0) return null;
   for (const c of camps) {
-    const k = cat.machines[c.kind]!;
-    if (k.size !== 1 || w.spawners.some((s) => dropsFood(w, s) && near(c, s))) continue;
-    if (!w.machines.some((o) => usefulMachine[o.kind] && besides(c.x, c.y, 1, o.x, o.y, cat.machines[o.kind]!.size))) continue;
+    if (w.spawners.some((s) => dropsFood(w, s) && near(c, s))) continue;
+    if (!w.machines.some((o) => usefulMachine[o.kind] && besides(c.x, c.y, o.x, o.y))) continue;
     const to = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx!, y: c.y + dy! })).find((t) => w.free(t.x, t.y));
     if (to) return { from: { x: free[0]!.x, y: free[0]!.y }, to };
   }
@@ -1406,7 +1325,7 @@ const BOOST_CAMPS = 2;
  */
 function boostCamp(w: World, usefulSpawner: boolean[]): { kind: number; at: At } | null {
   const kind = newestStore(w);
-  if (kind < 0 || w.cat.machines[kind]!.boost <= 0 || w.cat.machines[kind]!.size !== 1 || !obtainable(w, kind)) return null;
+  if (kind < 0 || w.cat.machines[kind]!.boost <= 0 || !obtainable(w, kind)) return null;
   const camps = w.machines.filter((m) => w.cat.machines[m.kind]!.boost > 0);
   const boosted = (s: Spawner) => camps.some((m) => Math.abs(m.x - s.x) + Math.abs(m.y - s.y) === 1);
   const open = w.spawners.filter((s) => usefulSpawner[s.kind] && !boosted(s));
@@ -1437,15 +1356,14 @@ function newestStore(w: World): number {
 function nextStore(w: World): { kind: number; at: At } | null {
   const kind = newestStore(w);
   if (kind < 0 || !obtainable(w, kind)) return null;
-  const size = w.cat.machines[kind]!.size;
   let best: { at: At; d: number } | null = null;
-  const c = MAP / 2 - size / 2;
+  const c = MAP / 2 - 0.5;
   for (let y = 0; y < MAP; y++) {
     for (let x = 0; x < MAP; x++) {
       if (!canBuild(w, kind, { x, y })) continue;
       // Room for machines around it: free owned tiles in a ring two tiles wide.
       let room = 0;
-      for (let dy = -2; dy < size + 2; dy++) for (let dx = -2; dx < size + 2; dx++) if (w.free(x + dx, y + dy)) room++;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (w.free(x + dx, y + dy)) room++;
       const d = (x - c) ** 2 + (y - c) ** 2 - room * 40;
       if (!best || d < best.d) best = { at: { x, y }, d };
     }
@@ -1453,11 +1371,9 @@ function nextStore(w: World): { kind: number; at: At } | null {
   return best ? { kind, at: best.at } : null;
 }
 
-/** Whether two square footprints share an edge. */
-function besides(ax: number, ay: number, as: number, bx: number, by: number, bs: number): boolean {
-  const overlapX = ax < bx + bs && bx < ax + as;
-  const overlapY = ay < by + bs && by < ay + as;
-  return ((ax + as === bx || bx + bs === ax) && overlapY) || ((ay + as === by || by + bs === ay) && overlapX);
+/** Whether two tiles share an edge. */
+function besides(ax: number, ay: number, bx: number, by: number): boolean {
+  return Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 }
 
 /** A useful, unlocked machine kind the bot has none of yet but can't afford. */
@@ -1485,7 +1401,7 @@ function nextBench(w: World, useful: Uint8Array): { kind: number; at: At; merge:
   if (kind < 0 || !machineUnlocked(w, kind)) return null;
   if (!obtainable(w, kind)) return null;
   for (const s of w.spawners) {
-    if (w.machines.some((m) => touches(m.x, m.y, w.cat.machines[m.kind]!.size, s))) continue;
+    if (w.machines.some((m) => touches(m.x, m.y, s))) continue;
     const drops = w.cat.spawners[s.kind]!.items.filter((d) => useful[d] === 1 && mergesOn(w, useful, d) && canMergeOnBench(w, d, d));
     if (drops.length === 0) continue;
     const merge = drops.reduce((a, b) => (w.cat.level[b]! < w.cat.level[a]! ? b : a));
@@ -1495,11 +1411,9 @@ function nextBench(w: World, useful: Uint8Array): { kind: number; at: At; merge:
   return null;
 }
 
-/** Whether a tile lies straight next to a size × size footprint at (x, y). */
-function touches(x: number, y: number, size: number, t: At): boolean {
-  const alongX = t.x >= x && t.x < x + size && (t.y === y - 1 || t.y === y + size);
-  const alongY = t.y >= y && t.y < y + size && (t.x === x - 1 || t.x === x + size);
-  return alongX || alongY;
+/** Whether a tile lies straight next to (x, y). */
+function touches(x: number, y: number, t: At): boolean {
+  return besides(x, y, t.x, t.y);
 }
 
 /**
@@ -1510,7 +1424,6 @@ function touches(x: number, y: number, size: number, t: At): boolean {
  */
 function spot(w: World, kind: number, feeders?: readonly At[], shared?: Uint8Array, self?: Machine, anyEnergy = false): At | null {
   const k = w.cat.machines[kind]!;
-  const size = k.size;
   // Spawners whose drops it takes: beside one it feeds itself, unless the drop is needed elsewhere too.
   const drops = w.spawners.filter((s) => w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d)));
   const eats = (s: Spawner) => w.cat.spawners[s.kind]!.items.some((d) => k.inputs.includes(d) && shared?.[d] === 1);
@@ -1519,18 +1432,16 @@ function spot(w: World, kind: number, feeders?: readonly At[], shared?: Uint8Arr
   // Machines whose output it takes: beside one, that output goes straight into it.
   const makers = feeders ? [] : w.machines.filter((m) => m !== self && m.output >= 0 && k.inputs.includes(m.output));
   let best: { at: At; d: number } | null = null;
-  const c = MAP / 2 - size / 2;
+  const c = MAP / 2 - 0.5;
   for (let y = 0; y < MAP; y++) {
     for (let x = 0; x < MAP; x++) {
-      if (!w.owned(x, y) || !machineUnlocked(w, kind) || !w.fits(x, y, size, self ? w.structure(self.x, self.y) : null)) continue;
-      if (avoid.some((s) => touches(x, y, size, s))) continue;
+      if (!w.owned(x, y) || !machineUnlocked(w, kind) || !w.fits(x, y, self ? w.structure(self.x, self.y) : null)) continue;
+      if (avoid.some((s) => touches(x, y, s))) continue;
       if (!groundable(w, kind, x, y)) continue;
       // A machine that needs energy stands beside an energy store.
-      if (k.energy > 0 && !anyEnergy && !w.machines.some((m) => w.cat.machines[m.kind]!.store > 0 && besides(x, y, size, m.x, m.y, w.cat.machines[m.kind]!.size))) continue;
-      let open = 0;
-      for (let i = 0; i < size; i++) if (w.free(x + i, y + size) || w.free(x + size, y + i)) open++;
-      if (open === 0) continue;
-      const fed = near.some((s) => touches(x, y, size, s)) || makers.some((m) => besides(x, y, size, m.x, m.y, w.cat.machines[m.kind]!.size));
+      if (k.energy > 0 && !anyEnergy && !w.machines.some((m) => w.cat.machines[m.kind]!.store > 0 && besides(x, y, m.x, m.y))) continue;
+      if (!around(x, y).some((t) => w.free(t.x, t.y))) continue;
+      const fed = near.some((s) => touches(x, y, s)) || makers.some((m) => besides(x, y, m.x, m.y));
       if (feeders && !fed) continue;
       const d = (x - c) ** 2 + (y - c) ** 2 - (fed ? MAP * MAP * 4 : 0);
       if (!best || d < best.d) best = { at: { x, y }, d };
@@ -1543,117 +1454,19 @@ function spot(w: World, kind: number, feeders?: readonly At[], shared?: Uint8Arr
 function groundable(w: World, kind: number, x: number, y: number): boolean {
   const k = w.cat.machines[kind]!;
   if (k.ground < 0) return true;
-  let missing = 0;
-  for (let i = 0; i < k.size * k.size; i++) if (w.groundAt(x + (i % k.size), y + Math.floor(i / k.size)) < k.ground) missing++;
-  if (missing === 0) return true;
+  if (w.groundAt(x, y) >= k.ground) return true;
   const floor = foundationEra(w);
   const cost = floor >= k.ground ? foundationCost(w, floor).items[0] : undefined;
-  return !!cost && itemsHeld(w, cost.item) >= missing * cost.count;
+  return !!cost && itemsHeld(w, cost.item) >= cost.count;
 }
 
-/**
- * A chain to build: a machine beside a spawner that drops one of its
- * inputs, and a workbench beside both that merges another of the
- * spawner's drops into an input, with an energy store touching the
- * machine and the workbench (`store` null: one is there already).
- */
-interface ChainPlan {
-  kind: number;
-  at: At;
-  spawner: Spawner;
-  /** Where the spawner stands in the chain (it moves there first if it isn't). */
-  to: At;
-  bench: At;
-  merge: number;
-  store: { kind: number; at: At } | null;
+
+
+/** The tiles straight next to (x, y). */
+function around(x: number, y: number): At[] {
+  return [{ x, y: y - 1 }, { x: x + 1, y }, { x, y: y + 1 }, { x: x - 1, y }];
 }
 
-/**
- * For a machine kind and a spawner kind that could feed it in a chain (it
- * drops one input, and a lower drop a workbench merges into another
- * input): that lower drop; else -1.
- */
-function chainMerge(w: World, kind: number, spawner: number): number {
-  const cat = w.cat;
-  const k = cat.machines[kind]!;
-  if (k.inputs.length < 2 || k.workbench) return -1;
-  const drops = cat.spawners[spawner]!.items;
-  if (!k.inputs.some((i) => drops.includes(i))) return -1;
-  return drops.find((d) => cat.level[d]! >= 0 && k.inputs.includes(d + 1) && cat.chain[d + 1] === cat.chain[d]) ?? -1;
-}
-
-/** The tiles straight next to a size × size footprint at (x, y). */
-function around(x: number, y: number, size: number): At[] {
-  const out: At[] = [];
-  for (let i = 0; i < size; i++) out.push({ x: x + i, y: y - 1 }, { x: x + size, y: y + i }, { x: x + i, y: y + size }, { x: x - 1, y: y + i });
-  return out;
-}
-
-/**
- * The chain nearest the centre for a machine kind, preferring one that
- * keeps the spawner where it is and an energy store already there; null
- * when its parts aren't unlocked or affordable, or nothing fits.
- */
-function chainSpot(w: World, kind: number): ChainPlan | null {
-  const cat = w.cat;
-  const k = cat.machines[kind]!;
-  const benchKind = cat.machines.findIndex((m) => m.workbench);
-  if (benchKind < 0 || k.inputs.length < 2 || k.workbench || !machineUnlocked(w, kind) || !machineUnlocked(w, benchKind)) return null;
-  if (!obtainable(w, kind) || !obtainable(w, benchKind)) return null;
-  let storeKind = -1;
-  cat.machines.forEach((m, i) => {
-    if (m.store > 0 && machineUnlocked(w, i)) storeKind = i;
-  });
-  const storeOk = storeKind >= 0 && obtainable(w, storeKind);
-  const ss = storeKind >= 0 ? cat.machines[storeKind]!.size : 0;
-  const size = k.size;
-  const c = MAP / 2 - size / 2;
-  let best: (ChainPlan & { d: number }) | null = null;
-  for (const sp of w.spawners) {
-    if (sp.locked) continue;
-    const merge = chainMerge(w, kind, sp.kind);
-    if (merge < 0 || !canMergeOnBench(w, merge, merge)) continue;
-    for (let y = 0; y < MAP; y++) {
-      for (let x = 0; x < MAP; x++) {
-        if (!w.owned(x, y) || !w.fits(x, y, size) || !groundable(w, kind, x, y)) continue;
-        for (const p of around(x, y, size)) {
-          const stays = p.x === sp.x && p.y === sp.y;
-          if (!stays && !w.free(p.x, p.y)) continue;
-          for (const t of around(p.x, p.y, 1)) {
-            if (!touches(x, y, size, t) || !w.free(t.x, t.y) || !w.owned(t.x, t.y)) continue;
-            // Energy for both from one store: one touching both, or room for a new one.
-            const has = w.machines.some((m) => {
-              const mk = cat.machines[m.kind]!;
-              return mk.store > 0 && besides(x, y, size, m.x, m.y, mk.size) && besides(t.x, t.y, 1, m.x, m.y, mk.size);
-            });
-            let store: { kind: number; at: At } | null = null;
-            if (!has) {
-              if (!storeOk) continue;
-              for (let qy = t.y - ss; qy <= t.y + 1 && !store; qy++) {
-                for (let qx = t.x - ss; qx <= t.x + 1 && !store; qx++) {
-                  if (!besides(x, y, size, qx, qy, ss) || !besides(t.x, t.y, 1, qx, qy, ss) || !w.fits(qx, qy, ss)) continue;
-                  let clear = true;
-                  for (let i = 0; i < ss * ss && clear; i++) {
-                    const tx = qx + (i % ss), ty = qy + Math.floor(i / ss);
-                    clear = w.owned(tx, ty) && !(tx === p.x && ty === p.y) && !(tx === t.x && ty === t.y);
-                  }
-                  if (clear) store = { kind: storeKind, at: { x: qx, y: qy } };
-                }
-              }
-              if (!store) continue;
-            }
-            // A free tile left beside the machine for what it makes.
-            const open = around(x, y, size).some((o) => w.free(o.x, o.y) && !(o.x === p.x && o.y === p.y) && !(o.x === t.x && o.y === t.y) && !(store && o.x >= store.at.x && o.x < store.at.x + ss && o.y >= store.at.y && o.y < store.at.y + ss));
-            if (!open) continue;
-            const d = (x - c) ** 2 + (y - c) ** 2 + (stays ? 0 : 50) + (store ? 50 : 0);
-            if (!best || d < best.d) best = { kind, at: { x, y }, spawner: sp, to: p, bench: t, merge, store, d };
-          }
-        }
-      }
-    }
-  }
-  return best;
-}
 
 /** A plot next to owned land, nearest the centre (land grows outward evenly). */
 /** A part of a goal machine's layout: a spawner or machine kind at an offset from the layout's corner. */
@@ -1675,61 +1488,57 @@ interface Layout {
 
 /**
  * Where the parts of a goal machine go, relative to the layout's corner:
- * the machine (G) at (2, 1); every input from a source touching it: a
- * spawner dropping it above (row 0), or a machine making it to the left or
- * right, with a spawner feeding that one above it; a camp below each side
- * touching both the side's machine and G, and a food spawner beside each
- * camp so it feeds itself.
+ * the machine (G) in the middle with a camp (c) below it; every input from
+ * a source on one of its other three sides: a spawner dropping it, or a
+ * machine (M) making it, with a spawner (f) feeding that machine beyond it
+ * and a camp beside it; a food spawner (e) beside every camp so it feeds
+ * itself.
  *
- *   f . s s s . f     f feeder spawner, s input spawner
- *   L L G G G R R     L, R machines making an input
- *   L L G G G R R
- *   e c G G G c e     c camps, e food spawners
+ *   . e f . .
+ *   . c M . .      one side shown in full (the top)
+ *   s . G . s
+ *   . . c . .
+ *   . . e . .
  */
 function layoutParts(w: World, goalKind: number): { parts: LayoutPart[]; w: number; h: number } | null {
   const cat = w.cat;
   const g = cat.machines[goalKind]!;
-  if (g.size !== 3) return null;
-  const parts: LayoutPart[] = [];
   const have = (kind: number) => w.spawners.some((s) => s.kind === kind);
   const dropper = (item: number) => cat.spawners.findIndex((sp, kind) => have(kind) && sp.items.includes(item));
-  const tops = [3, 2, 4];
-  const sides = [{ x: 0, feeder: 0 }, { x: 5, feeder: 6 }];
-  const machines: LayoutPart[] = [];
-  for (const input of g.inputs) {
-    const sp = dropper(input);
-    if (sp >= 0 && tops.length > 0) {
-      parts.push({ type: "spawner", id: sp, dx: tops.shift()!, dy: 0 });
-      continue;
-    }
-    const mk = cat.machines.findIndex((k, kind) => k.output === input && machineUnlocked(w, kind) && k.size <= 2);
-    const side = sides.shift();
-    if (mk < 0 || !side) return null;
-    const k = cat.machines[mk]!;
-    const x = side.x === 0 ? 2 - k.size : 5;
-    machines.push({ type: "machine", id: mk, dx: x, dy: 1 });
-    // Its inputs from one spawner above it (left side: the corner; right: the corner).
-    if (k.inputs.length > 0) {
-      const feeder = cat.spawners.findIndex((sp, kind) => have(kind) && k.inputs.every((i) => sp.items.includes(i)));
-      if (feeder < 0) return null;
-      parts.push({ type: "spawner", id: feeder, dx: side.x === 0 ? x : x + k.size - 1, dy: 0 });
-    }
-  }
   const store = newestStore(w);
-  if (store < 0) return null;
-  // The goal machine, the camps, then the machines feeding it.
-  parts.push({ type: "machine", id: goalKind, dx: 2, dy: 1 });
-  const left = machines.find((m) => m.dx < 2);
-  const right = machines.find((m) => m.dx >= 5);
-  const below = (m: LayoutPart | undefined) => (m ? 1 + cat.machines[m.id]!.size : 3);
-  parts.push({ type: "machine", id: store, dx: 1, dy: Math.min(3, below(left)) });
-  if (right) parts.push({ type: "machine", id: store, dx: 5, dy: Math.min(3, below(right)) });
-  // A food spawner beside each camp (the richest food the bot has; the same kind twice if it has two).
+  if (store < 0 || g.inputs.length > 3) return null;
+  // Per side: the source's tile, its feeder's beyond it, and a camp and its food beside it.
+  const sides = [
+    { at: [2, 1], feeder: [2, 0], camp: [1, 1], food: [1, 0] },
+    { at: [1, 2], feeder: [0, 2], camp: [1, 3], food: [0, 3] },
+    { at: [3, 2], feeder: [4, 2], camp: [3, 3], food: [4, 3] },
+  ];
   const foods = w.spawners.filter((s) => dropsFood(w, s)).sort((a, b) => Math.max(...cat.spawners[b.kind]!.items.map((i) => cat.fuel[i]!)) - Math.max(...cat.spawners[a.kind]!.items.map((i) => cat.fuel[i]!)));
-  if (foods[0]) parts.push({ type: "spawner", id: foods[0].kind, dx: 0, dy: 3 });
-  if (right && foods[1]) parts.push({ type: "spawner", id: foods[1].kind, dx: 6, dy: 3 });
+  const food = foods[0]?.kind;
+  const parts: LayoutPart[] = [{ type: "machine", id: goalKind, dx: 2, dy: 2 }, { type: "machine", id: store, dx: 2, dy: 3 }];
+  if (food !== undefined) parts.push({ type: "spawner", id: food, dx: 2, dy: 4 });
+  const machines: LayoutPart[] = [];
+  g.inputs.forEach((input, n) => {
+    const side = sides[n]!;
+    const sp = dropper(input);
+    if (sp >= 0) {
+      parts.push({ type: "spawner", id: sp, dx: side.at[0]!, dy: side.at[1]! });
+      return;
+    }
+    const mk = cat.machines.findIndex((k, kind) => k.output === input && machineUnlocked(w, kind));
+    if (mk < 0) return;
+    const k = cat.machines[mk]!;
+    machines.push({ type: "machine", id: mk, dx: side.at[0]!, dy: side.at[1]! });
+    const feeder = cat.spawners.findIndex((sp, kind) => have(kind) && k.inputs.every((i) => sp.items.includes(i)));
+    if (feeder >= 0) parts.push({ type: "spawner", id: feeder, dx: side.feeder[0]!, dy: side.feeder[1]! });
+    if (k.energy > 0) {
+      parts.push({ type: "machine", id: store, dx: side.camp[0]!, dy: side.camp[1]! });
+      if (food !== undefined) parts.push({ type: "spawner", id: food, dx: side.food[0]!, dy: side.food[1]! });
+    }
+  });
+  if (parts.length + machines.length < 2 + g.inputs.length) return null;
   parts.push(...machines);
-  return { parts, w: 7, h: 4 };
+  return { parts, w: 5, h: 5 };
 }
 
 /** The layout nearest the middle of the map whose ground is owned and holds no structure; or null. */
@@ -1739,7 +1548,7 @@ function planLayout(w: World, shape: { parts: LayoutPart[]; w: number; h: number
     for (let x = 0; x + shape.w <= MAP; x++) {
       const l = { x, y, w: shape.w, h: shape.h, parts: shape.parts };
       if (!layoutValid(w, l)) continue;
-      const d = (x + 3 - MAP / 2) ** 2 + (y + 2 - MAP / 2) ** 2;
+      const d = (x + 2.5 - MAP / 2) ** 2 + (y + 2.5 - MAP / 2) ** 2;
       if (!best || d < best.d) best = { l, d };
     }
   }

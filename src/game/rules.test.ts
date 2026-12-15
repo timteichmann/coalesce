@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, perkBonus, plotRing, speedSteps } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -202,7 +202,7 @@ describe("structures made from other structures", () => {
     const two = TEST_ERAS[1]!;
     // The press (era one, takes rock:1 and wood:1) grows into a box of era two.
     const c = compile([
-      { ...one, machines: one.machines!.map((m) => (m.id === "press" ? { ...m, size: 1 } : m)) },
+      one,
       { ...two, containers: [...(two.containers ?? []), { id: "crate", name: one.name, price: 0, capacity: 2, upgrades: 0, upgradePrice: 0, made: { a: "machine:press", b: "clay:5" } }] },
     ]);
     const w = World.fromSave(c, newState(1));
@@ -623,9 +623,9 @@ describe("buyNear", () => {
     w.currencies[0] = 1000;
     const e = buyNear(w, box, { x: mid + 0.5, y: mid + 0.5 });
     expect(e).toMatchObject({ kind: "placed", at: { x: mid, y: mid } });
-    // A 2 × 2 press with no 2 × 2 spot left.
-    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y) && (x + y) % 2 === 0) w.setItem(x, y, 0);
-    expect(buyNear(w, { type: "machine", kind: cat.machineId("press")! }, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "noRoom", size: 2 } });
+    // No free tile left.
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y)) w.setItem(x, y, 0);
+    expect(buyNear(w, box, { x: mid, y: mid })).toMatchObject({ kind: "refused", reason: { why: "noRoom" } });
   });
 });
 
@@ -634,14 +634,15 @@ describe("structures", () => {
     const w = world();
     const spawner = w.structure(w.spawners[0]!.x, w.spawners[0]!.y)!;
     expect(spawner.type).toBe("spawner");
-    expect(spawner.size).toBe(1);
     const press = cat.machineId("press")!;
     w.addMachine(press, mid + 1, mid + 1);
-    const m = w.structure(mid + 2, mid + 2)!;
-    expect([m.type, m.x, m.y, m.size, m.key]).toEqual(["machine", mid + 1, mid + 1, 2, "press"]);
+    const m = w.structure(mid + 1, mid + 1)!;
+    expect([m.type, m.x, m.y, m.key]).toEqual(["machine", mid + 1, mid + 1, "press"]);
     expect(w.structureAt(mid + 1, mid + 1)).toBe(m.thing);
-    // Moving by a tile overlaps its old footprint: still fits, ignoring itself.
-    expect(w.fits(mid + 2, mid + 1, m.size, m)).toBe(true);
+    // Its own tile fits it, ignoring itself.
+    expect(w.fits(mid + 1, mid + 1)).toBe(false);
+    expect(w.fits(mid + 1, mid + 1, m)).toBe(true);
+    expect(w.fits(mid + 2, mid + 1)).toBe(true);
     w.moveStructure(m, mid + 2, mid + 1);
     expect(w.structure(mid + 2, mid + 1)!.thing).toBe(m.thing);
     expect(w.free(mid + 1, mid + 1)).toBe(true);
@@ -654,28 +655,17 @@ describe("structures", () => {
 describe("reach", () => {
   const sorted = (l: readonly { x: number; y: number }[]) => l.map((t) => `${t.x - mid},${t.y - mid}`).sort();
 
-  it("is the tiles straight next to a machine's whole footprint, from any of its tiles", () => {
+  it("is the tiles straight next to a machine", () => {
     const w = world();
     w.currencies[0] = 100;
     w.discover(id("tool:1"));
-    expect(build(w, cat.machineId("press")!, at(2, 2)).kind).toBe("built"); // covers (2..3, 2..3)
-    const ring = ["1,2", "1,3", "2,1", "2,4", "3,1", "3,4", "4,2", "4,3"];
-    expect(sorted(reach(w, at(2, 2)))).toEqual(ring);
-    expect(sorted(reach(w, at(3, 3)))).toEqual(ring);
+    expect(build(w, cat.machineId("press")!, at(2, 2)).kind).toBe("built");
+    expect(sorted(reach(w, at(2, 2)))).toEqual(["1,2", "2,1", "2,3", "3,2"]);
   });
 
-  it("can be worked out for a footprint not built yet, staying on the map", () => {
-    expect(sorted(edgeTiles(at(2, 2), 2))).toEqual(["1,2", "1,3", "2,1", "2,4", "3,1", "3,4", "4,2", "4,3"]);
-    expect(edgeTiles({ x: 0, y: 0 }, 1)).toEqual([{ x: 0, y: 1 }, { x: 1, y: 0 }]);
-  });
-
-  it("starts from a structure's footprint, whichever of its tiles is asked", () => {
-    const w = world();
-    w.currencies[0] = 100;
-    w.discover(id("tool:1"));
-    build(w, cat.machineId("press")!, at(2, 2));
-    expect(footprint(w, at(3, 3))).toEqual({ corner: at(2, 2), size: 2 });
-    expect(footprint(w, at(4, 4))).toBeNull();
+  it("can be worked out for a tile not built on yet, staying on the map", () => {
+    expect(sorted(edgeTiles(at(2, 2)))).toEqual(["1,2", "2,1", "2,3", "3,2"]);
+    expect(edgeTiles({ x: 0, y: 0 })).toEqual([{ x: 0, y: 1 }, { x: 1, y: 0 }]);
   });
 
   it("is a spawner's four straight neighbours, and nothing for an item or a free tile", () => {
@@ -851,24 +841,21 @@ describe("spawners", () => {
 });
 
 describe("freeSpot", () => {
-  it("finds the free land nearest a point that the footprint fits on", () => {
+  it("finds the free tile nearest a point", () => {
     const w = world();
-    // The start spawner sits at (mid - 1, mid - 1); a 1 × 1 spot by it goes next door.
-    expect(freeSpot(w, 1, { x: mid - 0.5, y: mid - 0.5 })).toEqual({ x: mid - 1, y: mid - 2 });
-    // A 2 × 2 one keeps clear of it, centred as near as it can be.
-    const s = freeSpot(w, 2, { x: mid, y: mid })!;
-    expect(w.fits(s.x, s.y, 2)).toBe(true);
-    expect(s).toEqual({ x: mid, y: mid - 1 });
+    // The start spawner sits at (mid - 1, mid - 1); a spot by it goes next door.
+    expect(freeSpot(w, { x: mid - 0.5, y: mid - 0.5 })).toEqual({ x: mid - 1, y: mid - 2 });
   });
 
   it("stays on owned land, however far the point is", () => {
     const w = world();
-    expect(freeSpot(w, 1, { x: 0, y: 0 })).toEqual({ x: mid - 4, y: mid - 4 });
+    expect(freeSpot(w, { x: 0, y: 0 })).toEqual({ x: mid - 4, y: mid - 4 });
   });
 
-  it("is null when nothing of that size fits", () => {
+  it("is null when no tile is free", () => {
     const w = world();
-    expect(freeSpot(w, 9, { x: mid, y: mid })).toBeNull();
+    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y)) w.setItem(x, y, 0);
+    expect(freeSpot(w, { x: mid, y: mid })).toBeNull();
   });
 });
 
@@ -1077,14 +1064,14 @@ describe("machines", () => {
     expect(build(w, digger, at(0, 2))).toMatchObject({ kind: "refused", reason: { why: "short", short: { era: 0 } } }); // too dear
   });
 
-  it("need their whole footprint free", () => {
+  it("need a free tile", () => {
     const w = rich("tool:1");
     w.setItem(mid + 1, mid + 1, id("rock:0"));
-    expect(canBuild(w, press, at(0, 0))).toBe(false);
+    expect(canBuild(w, press, at(1, 1))).toBe(false);
+    expect(canBuild(w, press, at(-1, -1))).toBe(false); // the start spawner
     expect(canBuild(w, press, at(2, 2))).toBe(true);
     build(w, press, at(2, 2));
-    for (const [dx, dy] of [[2, 2], [3, 2], [2, 3], [3, 3]] as const) expect(w.machineAt(mid + dx, mid + dy)).toBe(0);
-    expect(w.spawnerAt(mid + 2, mid + 2)).toBe(-1);
+    expect(w.machineAt(mid + 2, mid + 2)).toBe(0);
   });
 
   it("produce on their own and drop the output below first", () => {
@@ -1133,8 +1120,8 @@ describe("machines", () => {
     const w = rich("tool:1");
     build(w, press, at(0, 0));
     w.setItem(mid - 2, mid, id("rock:1"));
-    expect(dropKind(w, at(-2, 0), at(1, 1))).toBe("feed");
-    expect(drag(w, at(-2, 0), at(1, 1))).toMatchObject({ kind: "fed", item: id("rock:1"), machine: 0 });
+    expect(dropKind(w, at(-2, 0), at(0, 0))).toBe("feed");
+    expect(drag(w, at(-2, 0), at(0, 0))).toMatchObject({ kind: "fed", item: id("rock:1"), machine: 0 });
     expect(w.itemAt(mid - 2, mid)).toBe(-1);
     // Room for two runs: four rocks, then no more.
     for (let i = 0; i < 4; i++) {
@@ -1149,82 +1136,65 @@ describe("machines", () => {
     expect(dropKind(w, at(-3, 0), at(0, 0))).toBe("none");
     expect(run(w, ticks(5))).toEqual([]);
     w.setItem(mid - 3, mid, id("wood:1"));
-    drag(w, at(-3, 0), at(0, 1));
+    drag(w, at(-3, 0), at(0, 0));
     expect(w.machines[0]!.buffer).toEqual([4, 1]);
     run(w, 1);
     expect(w.machines[0]!.buffer).toEqual([2, 0]);
     const made = run(w, ticks(2));
-    expect(made).toMatchObject([{ kind: "made", item: id("tool:0"), to: at(0, 2) }]);
+    expect(made).toMatchObject([{ kind: "made", item: id("tool:0"), to: at(0, 1) }]);
   });
 
   it("take inputs lying straight next to them, one every PULL_TICKS ticks", () => {
     const w = rich("tool:1");
     build(w, press, at(0, 0));
-    w.setItem(mid - 1, mid + 1, id("rock:1")); // left side
-    w.setItem(mid + 2, mid, id("rock:1")); // right side
-    w.setItem(mid - 1, mid - 1, id("rock:1")); // diagonal: out of reach
-    w.setItem(mid, mid + 2, id("wood:0")); // below, but not an input
+    w.setItem(mid - 1, mid, id("rock:1")); // left
+    w.setItem(mid + 1, mid, id("rock:1")); // right
+    w.setItem(mid + 1, mid + 1, id("rock:1")); // diagonal: out of reach
+    w.setItem(mid, mid + 1, id("wood:0")); // below, but not an input
     const pulls = run(w, PULL_TICKS * 3).filter((e) => e.kind === "pulled");
     expect(pulls).toMatchObject([
-      { from: at(2, 0), to: at(0, 0), item: id("rock:1"), machine: 0 },
-      { from: at(-1, 1), to: at(0, 0), item: id("rock:1"), machine: 0 },
+      { from: at(1, 0), to: at(0, 0), item: id("rock:1"), machine: 0 },
+      { from: at(-1, 0), to: at(0, 0), item: id("rock:1"), machine: 0 },
     ]);
     expect(w.machines[0]!.buffer).toEqual([2, 0]);
-    expect(w.itemAt(mid - 1, mid - 1)).toBe(id("rock:1"));
-    expect(w.itemAt(mid, mid + 2)).toBe(id("wood:0"));
+    expect(w.itemAt(mid + 1, mid + 1)).toBe(id("rock:1"));
+    expect(w.itemAt(mid, mid + 1)).toBe(id("wood:0"));
   });
 
-  it("move by any tile of their footprint, onto free land", () => {
+  it("move onto free land", () => {
     const w = rich("tool:1");
     build(w, press, at(0, 0));
-    w.setItem(mid + 3, mid + 3, id("rock:0"));
-    expect(dropKind(w, at(1, 1), at(2, 1))).toBe("move"); // overlaps itself
-    expect(dropKind(w, at(1, 1), at(3, 3))).toBe("swap"); // onto the rock
-    expect(dropKind(w, at(1, 1), at(4, 4))).toBe("none"); // off owned land
-    drag(w, at(1, 1), at(2, 1));
+    w.setItem(mid + 1, mid + 1, id("rock:0"));
+    expect(dropKind(w, at(0, 0), at(1, 0))).toBe("move");
+    expect(dropKind(w, at(0, 0), at(1, 1))).toBe("swap"); // onto the rock
+    expect(dropKind(w, at(0, 0), at(4, 4))).toBe("none"); // off owned land
+    drag(w, at(0, 0), at(1, 0));
     expect(w.machines[0]).toMatchObject({ x: mid + 1, y: mid });
     expect(w.machineAt(mid, mid)).toBe(-1);
-    expect(w.machineAt(mid + 2, mid + 1)).toBe(0);
+    expect(w.machineAt(mid + 1, mid)).toBe(0);
   });
 
-  it("swap places with the items under where they land, each to a tile they leave", () => {
+  it("swap places with the item under where they land", () => {
     const w = rich("tool:1");
     build(w, press, at(0, 0));
-    // One step right: the two items on the right column go through to the left one.
-    w.setItem(mid + 2, mid, id("rock:0"));
-    w.setItem(mid + 2, mid + 1, id("wood:0"));
-    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({
-      kind: "swap",
-      items: [{ from: at(2, 0), to: at(0, 0) }, { from: at(2, 1), to: at(0, 1) }],
-    });
+    w.setItem(mid + 1, mid, id("rock:0"));
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "swap", items: [{ from: at(1, 0), to: at(0, 0) }] });
     expect(w.machines[0]).toMatchObject({ x: mid + 1, y: mid });
     expect(w.itemAt(mid, mid)).toBe(id("rock:0"));
-    expect(w.itemAt(mid, mid + 1)).toBe(id("wood:0"));
-    // Diagonally onto items: the far corner goes to the near one.
-    w.setItem(mid + 3, mid + 2, id("rock:1"));
-    drag(w, at(1, 0), at(2, 1));
-    expect(w.machines[0]).toMatchObject({ x: mid + 2, y: mid + 1 });
-    expect(w.itemAt(mid + 1, mid)).toBe(id("rock:1"));
-    expect(w.free(mid + 1, mid + 1)).toBe(true);
-    expect(w.free(mid + 2, mid)).toBe(true);
   });
 
-  it("swap places with one of their size lying exactly where they land, nothing else", () => {
+  it("swap places with another structure where they land, unless it is locked", () => {
     const w = rich("tool:1");
     build(w, press, at(-3, -3));
     build(w, press, at(0, 0));
-    // Partly over the other: refused, and so is any spot over a smaller structure (the start spawner).
-    expect(dropKind(w, at(-3, -3), at(-1, -1))).toBe("none");
-    expect(dropKind(w, at(0, 0), at(-1, -1))).toBe("none");
-    expect(dropKind(w, at(0, 0), at(-2, -2))).toBe("none");
-    // A small one onto the big one doesn't fit either.
-    expect(dropKind(w, at(-1, -1), at(0, 0))).toBe("none");
-    // Exactly over it, held by any of its tiles: they trade places.
     // Two equal ones whose next level opens only in era two say so.
-    expect(drag(w, at(-2, -2), at(1, 1))).toEqual({ kind: "swap", from: at(-2, -2), to: at(1, 1), items: [{ from: at(0, 0), to: at(-3, -3) }], later: 1 });
+    expect(drag(w, at(-3, -3), at(0, 0))).toEqual({ kind: "swap", from: at(-3, -3), to: at(0, 0), items: [{ from: at(0, 0), to: at(-3, -3) }], later: 1 });
     expect(w.machines[0]).toMatchObject({ x: mid, y: mid });
     expect(w.machines[1]).toMatchObject({ x: mid - 3, y: mid - 3 });
-    for (const [x, y, m] of [[0, 0, 0], [1, 1, 0], [-3, -3, 1], [-2, -2, 1]] as const) expect(w.machineAt(mid + x, mid + y)).toBe(m);
+    // Onto the start spawner, too, but not once it is locked.
+    expect(dropKind(w, at(0, 0), at(-1, -1))).toBe("swap");
+    w.spawners[0]!.locked = true;
+    expect(dropKind(w, at(0, 0), at(-1, -1))).toBe("none");
   });
 
   it("are saved and loaded with their buffer and progress", () => {
@@ -1235,7 +1205,7 @@ describe("machines", () => {
     run(w, 5);
     const again = World.fromSave(cat, w.toSave());
     expect(again.machines).toEqual(w.machines);
-    expect(again.machineAt(mid + 1, mid + 1)).toBe(0);
+    expect(again.machineAt(mid, mid)).toBe(0);
     expect(again.toSave()).toEqual(w.toSave());
   });
 });
@@ -1566,7 +1536,7 @@ describe("energy", () => {
     const powered = compile(TEST_ERAS.map((e, i) => (i > 0 ? e : { ...e, machines: e.machines!.map((m) => (m.id === "press" || m.id === "bench" ? { ...m, energy: 1 } : m)) })));
     const w = World.fromSave(powered, newState(1));
     w.discover(powered.itemId("rock:1")!);
-    const press = w.addMachine(powered.machineId("press")!, mid + 1, mid + 1);
+    const press = w.addMachine(powered.machineId("press")!, mid + 2, mid + 1);
     const bench = w.addMachine(powered.machineId("bench")!, mid + 4, mid + 1);
     expect(machineStatus(w, press)).toBe("waiting");
     expect(starved(w, press)).toBe(true);
@@ -1621,26 +1591,6 @@ describe("energy", () => {
     const made = run(w, TICKS_PER_SECOND + 1).filter((e) => e.kind === "made");
     expect(made[0]).toMatchObject({ into: 1 });
     expect(w.machines[1]!.energy).toBe(1);
-  });
-
-  it("reaches two machines touching each other from a 2 × 2 store, fed from one side", () => {
-    // A 1 × 1 store never touches two machines that touch each other: its four neighbours are all one colour of the chessboard.
-    const big = compile(TEST_ERAS.map((e) => ({ ...e, machines: e.machines?.map((m) => (m.id === "camp" ? { ...m, size: 2 } : m)) })));
-    const w = World.fromSave(big, newState(1));
-    w.currencies[0] = 100;
-    w.discover(big.itemId("wood:0")!);
-    w.setItem(mid - 3, mid - 3, big.itemId("rock:1")!); // the second eater's item cost
-    w.setItem(mid - 3, mid - 2, big.itemId("rock:1")!);
-    const kind = big.machineId("eater")!;
-    build(w, kind, at(1, 1));
-    build(w, kind, at(2, 1));
-    build(w, big.machineId("camp")!, at(1, 2)); // covers (1..2, 2..3), below both eaters
-    w.setItem(mid + 1, mid + 4, big.itemId("rock:2")!); // 2 energy, below the camp
-    w.setItem(mid + 2, mid + 4, big.itemId("rock:2")!);
-    const made = run(w, TICKS_PER_SECOND + PULL_TICKS * 2).filter((e) => e.kind === "made");
-    expect(new Set(made.map((e) => (e.kind === "made" ? e.machine : -1)))).toEqual(new Set([0, 1]));
-    expect(w.itemAt(mid + 1, mid + 4)).toBe(-1);
-    expect(w.itemAt(mid + 2, mid + 4)).toBe(-1);
   });
 
   it("perks: fuel gives more energy, stores hold more", () => {
@@ -1776,28 +1726,6 @@ describe("containers", () => {
     expect(w.cell(mid, mid)).toBe(0);
   });
 
-  it("may be bigger than a tile: the whole footprint is the container", () => {
-    const big = compile(TEST_ERAS.map((e) => ({ ...e, containers: e.containers?.map((c) => (c.made ? c : { ...c, size: 2 })) })));
-    const w = World.fromSave(big, newState(1));
-    w.currencies[0] = 1000;
-    w.setItem(mid + 3, mid, big.itemId("rock:0")!);
-    const kind = big.containerId("box")!;
-    expect(buyNear(w, { type: "container", kind }, { x: mid + 1, y: mid + 1 })).toMatchObject({ kind: "placed", at: at(0, 0) });
-    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) expect(w.containerAt(mid + dx, mid + dy)).toBe(0);
-    expect(w.structure(mid + 1, mid + 1)).toMatchObject({ type: "container", size: 2, x: mid, y: mid });
-    expect(drag(w, at(3, 0), at(1, 1))).toMatchObject({ kind: "stored" });
-    // A tap anywhere on it gives out onto the tiles touching its footprint, the row below first.
-    expect(tap(w, at(1, 0))).toMatchObject({ kind: "taken", to: at(0, 2) });
-    expect(canPlaceContainer(w, kind, at(1, 1))).toBe(false);
-    expect(drag(w, at(0, 0), at(2, 2)).kind).toBe("move");
-    expect(w.cell(mid, mid)).toBe(0);
-    expect(w.containerAt(mid + 3, mid + 3)).toBe(0);
-    const again = World.fromSave(big, JSON.parse(JSON.stringify(w.toSave())));
-    expect(again.containerAt(mid + 3, mid + 3)).toBe(0);
-    expect(sellAt(again, at(2, 2)).kind).toBe("dismantled");
-    expect(again.containerAt(mid + 3, mid + 3)).toBe(-1);
-  });
-
   it("sell all they hold at once", () => {
     const w = withItems([[1, 0, "rock:2"], [2, 0, "rock:2"]]);
     w.currencies[0] = 4;
@@ -1884,7 +1812,7 @@ describe("containers", () => {
     w.currencies[0] = 1000;
     w.discover(id("tool:1"));
     const press = cat.machineId("press")!;
-    build(w, press, at(-4, 0));
+    build(w, press, at(-3, 0));
     buildContainer(w, box, at(-2, 0));
     w.setItem(mid, mid + 3, id("rock:1"));
     drag(w, { x: mid, y: mid + 3 }, at(-2, 0));
@@ -2029,10 +1957,10 @@ describe("selling anything", () => {
     expect(build(w, eater, at(1, 1)).kind).toBe("built"); // took both rock:1
     // The press, alone of its kind: half its price and no items back, its inputs at full price.
     let before = w.currencies[0]!;
-    expect(sellAt(w, at(-1, -2))).toMatchObject({ kind: "dismantled", at: at(-2, -3), key: "press", size: 2, items: [] });
+    expect(sellAt(w, at(-2, -3))).toMatchObject({ kind: "dismantled", at: at(-2, -3), key: "press", items: [] });
     expect(w.currencies[0]).toBe(before + Math.floor(pressPrice * SELL_BACK) + 2 * salePrice(w, id("rock:1")));
     expect(w.machineAt(mid - 2, mid - 3)).toBe(-1);
-    expect(w.free(mid - 1, mid - 2)).toBe(true);
+    expect(w.free(mid - 2, mid - 3)).toBe(true);
     // The second eater: half its price and one of its two rock:1, on the tile it stood on.
     before = w.currencies[0]!;
     expect(sellAt(w, at(1, 1))).toMatchObject({ kind: "dismantled", items: [at(1, 1)] });
@@ -2135,8 +2063,7 @@ describe("locks", () => {
     const w = setup();
     w.discover(id("tool:1"));
     expect(build(w, cat.machineId("press")!, at(-2, -3)).kind).toBe("built");
-    // Any tile of a bigger machine locks all of it.
-    setLocked(w, at(-1, -2), true);
+    setLocked(w, at(-2, -3), true);
     setLocked(w, at(2, 2), true);
     expect(w.lockedAt(mid - 2, mid - 3)).toBe(true);
     const s = w.toSave();
@@ -2145,7 +2072,7 @@ describe("locks", () => {
     expect(s.spawners.every((sp) => !("locked" in sp))).toBe(true);
     const again = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(s)))!);
     expect(again.toSave()).toEqual(s);
-    expect(again.lockedAt(mid - 1, mid - 2)).toBe(true);
+    expect(again.lockedAt(mid - 2, mid - 3)).toBe(true);
     expect(again.lockedAt(mid - 3, mid + 2)).toBe(false);
   });
 });

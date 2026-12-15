@@ -27,12 +27,10 @@ export interface Flight {
 
 /** Something sliding from `from` to its tile `to` (both in tiles, `from` maybe fractional). */
 export interface Slide {
-  /** The item sliding, or null for the structure whose top-left is `to`. */
+  /** The item sliding, or null for the structure on `to`. */
   item: number | null;
   from: At;
   to: At;
-  /** Tiles square it covers at `to`, hidden there while it slides. */
-  size: number;
   t: number;
   duration: number;
 }
@@ -113,9 +111,9 @@ export class Effects {
     this.flights.push({ item, fx: start?.x ?? fromTile.x * 16, fy: start?.y ?? fromTile.y * 16, to, t: 0, duration: 0.24, into: true });
   }
 
-  /** An item (or, for null, the structure `size` tiles square whose top-left is `to`) sliding from `from` to `to`. */
-  slide(item: number | null, from: At, to: At, size = 1, duration = SLIDE): void {
-    this.slides.push({ item, from, to, size, t: 0, duration });
+  /** An item (or, for null, the structure on `to`) sliding from `from` to `to`. */
+  slide(item: number | null, from: At, to: At, duration = SLIDE): void {
+    this.slides.push({ item, from, to, t: 0, duration });
   }
 
   pop(at: At, duration = 0.18, wobble = 0, flash = 0): void {
@@ -181,7 +179,7 @@ export class Effects {
 
   /** Whether a tile's content is drawn by an effect instead (in flight or sliding there). */
   hides(x: number, y: number): boolean {
-    return this.flights.some((f) => !f.into && f.to.x === x && f.to.y === y) || this.slides.some((s) => x >= s.to.x && y >= s.to.y && x < s.to.x + s.size && y < s.to.y + s.size);
+    return this.flights.some((f) => !f.into && f.to.x === x && f.to.y === y) || this.slides.some((s) => s.to.x === x && s.to.y === y);
   }
 
   /** Adds the tiles whose content an effect hides, moves or flashes right now, as `index(x, y)`, to `out`. */
@@ -189,7 +187,7 @@ export class Effects {
     for (const p of this.pops) out.add(index(p.at.x, p.at.y));
     for (const q of this.squash) out.add(index(q.at.x, q.at.y));
     for (const f of this.flights) if (!f.into) out.add(index(f.to.x, f.to.y));
-    for (const s of this.slides) for (let dy = 0; dy < s.size; dy++) for (let dx = 0; dx < s.size; dx++) out.add(index(s.to.x + dx, s.to.y + dy));
+    for (const s of this.slides) out.add(index(s.to.x, s.to.y));
   }
 
   /** Scale for a tile's content: a pop overshoots and settles. */
