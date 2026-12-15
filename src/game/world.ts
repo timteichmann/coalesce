@@ -69,12 +69,6 @@ export function structureKey(cat: Catalog, ref: StructureRef): string {
   return `${ref.type}:${cat.structure(ref).key}`;
 }
 
-/** The id a save uses for a chain: its item keys without the level. */
-export function chainKey(cat: Catalog, chain: number): string {
-  const k = cat.key[cat.chains[chain]!.first]!;
-  return k.slice(0, k.lastIndexOf(":"));
-}
-
 export interface Spawner {
   kind: number;
   x: number;
