@@ -734,9 +734,26 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       for (let l = 0; l <= top; l++) held += (board.byItem.get(first + l)?.length ?? 0) * 2 ** l;
       return held < Math.max(2, reserve.get(first + top) ?? 0) * 2 ** top;
     };
+    // An ingredient a short recipe on the goal's way needs, with none of it on the board nor
+    // enough below it to merge one: higher levels of its chain can't stand in (items don't split).
+    const ingredientShort = (item: number): boolean => {
+      const c = cat.chain[item]!;
+      const first = item - cat.level[item]!;
+      const missing = (x: number): boolean => {
+        if ((board.byItem.get(x)?.length ?? 0) > 0) return false;
+        let below = 0;
+        for (let l = 0; l < cat.level[x]!; l++) below += (board.byItem.get(first + l)?.length ?? 0) * 2 ** l;
+        return below < 2 ** cat.level[x]!;
+      };
+      return cat.recipes.some((r) => {
+        if (onPath[r.out.item] !== 1 || !chainShort(r.out.item)) return false;
+        return [r.a, r.b].some((x) => cat.chain[x] === c && cat.level[x]! >= cat.level[item]! && missing(x));
+      });
+    };
     // Short: its chain is short, and when it goes into recipes on the goal's way, what one of
     // them makes is short too (no tin tapped while the bronze waits for wood).
     const shortOf = (item: number, depth = 0): boolean => {
+      if (depth === 0 && onPath[item] === 1 && ingredientShort(item)) return true;
       if (!chainShort(item)) return false;
       const c = cat.chain[item]!;
       if (onPath[item] !== 1 || lacking.has(c) || depth >= 3) return true;
@@ -745,7 +762,9 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     };
     // The goal machine is fed only from a full stock, and then first.
     const feedable = gm && !ready ? usefulMachine.map((u, kind) => u && kind !== gm.kind) : usefulMachine;
-    const feeding = use === "off" ? null : feed(w, board, feedable, (id, out) => !spendable(id, out));
+    // Not a machine whose output piles up unused (else feeding it could take every turn, and nothing gets tapped).
+    const wants = (m: Machine) => m.output < 0 || (board.byItem.get(m.output)?.length ?? 0) < (reserve.get(m.output) ?? 0) + OUTPUT_PILE;
+    const feeding = use === "off" ? null : feed(w, board, feedable, (id, out) => !spendable(id, out), false, wants);
     const goalFeed = ready ? feed(w, board, usefulMachine.map((_, kind) => kind === gm.kind), () => false) : null;
     // A camp powering a machine and running low is fed before anything else.
     const low = use !== "off" && w.machines.some((m) => {
@@ -998,6 +1017,9 @@ function demand(w: World, first: readonly { item: number; count: number }[], tar
 }
 
 /** Foundation items the bot keeps in hand: enough for a few machines. */
+/** How many of a machine's output may lie unused, beyond what is kept in stock, before the bot stops feeding it. */
+const OUTPUT_PILE = 8;
+
 /** Tiles of foundation the bot saves up for while a useful machine needing one is still to come. */
 const FOUNDATION_RESERVE = 4;
 
@@ -1237,9 +1259,9 @@ function openGround(w: World, near: At): At | null {
 }
 
 /** An item on the board that a useful machine has room for, and the machine to carry it to. */
-function feed(w: World, board: Board, usefulMachine: boolean[], kept: (id: number, out: number) => boolean, fuelOnly = false): { from: At; to: At } | null {
+function feed(w: World, board: Board, usefulMachine: boolean[], kept: (id: number, out: number) => boolean, fuelOnly = false, wants: (m: Machine) => boolean = () => true): { from: At; to: At } | null {
   for (const m of fuelOnly ? [] : w.machines) {
-    if (!usefulMachine[m.kind]) continue;
+    if (!usefulMachine[m.kind] || !wants(m)) continue;
     for (let i = 0; i < m.inputs.length; i++) {
       if (m.buffer[i]! >= m.counts[i]! * m.runs) continue;
       const tiles = board.byItem.get(m.inputs[i]!);
