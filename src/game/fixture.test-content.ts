@@ -64,7 +64,11 @@ export const TEST_ERAS: readonly EraDef[] = [
     currency: msg("coins"),
     baseValue: 10,
     chains: [{ id: "clay", names: names("clay") }],
-    recipes: [{ a: "clay:2", b: "rock:2", out: "machine:kiln" }],
+    recipes: [
+      { a: "clay:2", b: "rock:2", out: "machine:kiln" },
+      // Made only of era one's items, but held back until era two opens.
+      { a: "rock:5", b: "wood:6", out: "clay:1" },
+    ],
     spawners: [
       { id: "hearth", name: msg("Hearth"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },
       { id: "pit", name: msg("Pit"), spawns: [{ item: "clay:0", weight: 1 }], stock: 3, refill: 1 },

@@ -190,7 +190,9 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   if (box >= 0) return accepts(w, box, a) ? "store" : "none";
   const b = w.itemAt(to.x, to.y);
   if (b < 0) return "none"; // a spawner
-  if (w.cat.merge(a, b)) return "merge";
+  const result = w.cat.merge(a, b);
+  // A recipe making something of an era not open yet swaps, like one making a structure.
+  if (result) return w.cat.era[result.item]! <= w.era ? "merge" : "swap";
   const made = w.cat.build(a, b);
   if (made && buildOpen(w, made)) return builds(w, made, to) ? "merge" : "none";
   return "swap";
@@ -778,8 +780,9 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (kind === "swap") {
     w.setItem(from.x, from.y, b);
     w.setItem(to.x, to.y, a);
-    const made = w.cat.build(a, b);
-    return { kind: "swap", from, to, items: [{ from: to, to: from }], ...(made ? { later: made.era } : {}) };
+    const made = w.cat.merge(a, b)?.item ?? -1;
+    const later = made >= 0 ? w.cat.era[made]! : w.cat.build(a, b)?.era;
+    return { kind: "swap", from, to, items: [{ from: to, to: from }], ...(later !== undefined ? { later } : {}) };
   }
   const result = w.cat.merge(a, b);
   if (!result) return assemble(w, from, to, w.cat.build(a, b)!);

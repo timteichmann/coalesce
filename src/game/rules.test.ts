@@ -83,6 +83,15 @@ describe("structures made by merging", () => {
     expect(w.machines).toHaveLength(0);
   });
 
+  it("swaps two items whose recipe makes something of an era not open yet, and merges them once it is", () => {
+    const w = withItems([[0, 0, "rock:5"], [1, 0, "wood:6"]]);
+    expect(dropKind(w, at(0, 0), at(1, 0))).toBe("swap");
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "swap", later: 1 });
+    expect(w.itemAt(mid, mid)).toBe(id("wood:6"));
+    w.era = 1;
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "merge", item: id("clay:1") });
+  });
+
   it("makes a machine only on its era's foundation, saying so", () => {
     const w = withItems([[0, 0, "rock:4"], [1, 0, "wood:5"]]);
     w.era = 1;
@@ -1012,7 +1021,7 @@ describe("journal", () => {
   });
 
   it("lists recipes and chains in the catalog", () => {
-    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0", "tool:6+tool:6", "clay:2+rock:2"]);
+    expect(cat.recipes.map((r) => r.key)).toEqual(["rock:1+wood:1", "rock:3+tool:0", "tool:6+tool:6", "clay:2+rock:2", "rock:5+wood:6"]);
     expect(cat.chains.map((c) => cat.key[c.first])).toEqual(["rock:0", "wood:0", "tool:0", "clay:0"]);
   });
 });
