@@ -261,7 +261,7 @@ export class Menu implements Overlay {
     return rows;
   }
 
-  /** Label and value per line of the stats page: the numbers a pacing model needs. */
+  /** Label and value per line of the stats page: the numbers a pace estimate needs. */
   private statRows(): Row[] {
     const s = this.actions.stats();
     if (!s) return [[t("No stats yet"), ""]];

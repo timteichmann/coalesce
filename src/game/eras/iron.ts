@@ -14,7 +14,7 @@
 // bought tile by tile. New logistics: belts, bought tile by tile, which carry
 // items and need no energy and no foundation. Every structure is 1 × 1.
 // Currency: bars. Chains that start from recipes are worth half as much
-// again. Numbers are proposals, to be tuned with the pacing simulator.
+// again. Numbers are proposals; npm run eras shows what they ask.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";

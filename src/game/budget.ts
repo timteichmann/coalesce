@@ -26,7 +26,15 @@
 import { TICKS_PER_SECOND, type Catalog, type StructureRef } from "./catalog.ts";
 
 /** Seconds a player's action takes: a tap, a merge (also making a structure), a feed (an item carried into a machine), a sell (a drop not used, cleared away). */
-export const PACE = { tap: 0.9, merge: 1.4, feed: 1.4, sell: 1.5 } as const;
+export interface Pace {
+  readonly tap: number;
+  readonly merge: number;
+  readonly feed: number;
+  readonly sell: number;
+}
+
+/** A guess at how fast people play, until play stats say otherwise. */
+export const PACE: Pace = { tap: 0.9, merge: 1.4, feed: 1.4, sell: 1.5 };
 
 /** The two ways to play that bound an era (see the top of this file). */
 export type Scenario = "hand" | "built";
@@ -104,7 +112,7 @@ interface Settled {
   readonly seconds: number;
 }
 
-function settle(cat: Catalog, w: Work): Settled {
+function settle(cat: Catalog, w: Work, pace: Pace): Settled {
   if (!Number.isFinite(w.merges)) return { taps: Infinity, sells: Infinity, taken: new Map(), seconds: Infinity };
   const byKind = new Map<number, { chains: Map<number, number>; pulled: number }>();
   for (const [key, n] of w.drops) {
@@ -131,7 +139,7 @@ function settle(cat: Catalog, w: Work): Settled {
     sells += Math.max(0, t - used);
     taken.set(kind, t + k.pulled);
   }
-  return { taps, sells, taken, seconds: taps * PACE.tap + w.merges * PACE.merge + w.feeds * PACE.feed + sells * PACE.sell };
+  return { taps, sells, taken, seconds: taps * pace.tap + w.merges * pace.merge + w.feeds * pace.feed + sells * pace.sell };
 }
 
 /** Something the fully built player may make: a spawner or machine kind, a machine made for one item with that item. */
@@ -163,7 +171,7 @@ function dropRates(cat: Catalog, kind: number): Map<number, { level: number; rat
  * The work an era's goal takes in a scenario (see the top of this file).
  * Infinite when it can't be reached that way.
  */
-export function eraBudget(cat: Catalog, era: number, scenario: Scenario): Budget {
+export function eraBudget(cat: Catalog, era: number, scenario: Scenario, pace: Pace = PACE): Budget {
   const improved = new Set(cat.upgrades.filter((u) => u.on.type === "spawner" && u.out.type === "spawner").map((u) => u.out.kind));
   const rates = cat.spawners.map((_, k) => dropRates(cat, k));
   const builtBy = (ref: StructureRef) => cat.builds.find((b) => b.out.type === ref.type && b.out.kind === ref.kind);
@@ -209,7 +217,7 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario): Budget
       memo.set(id, NONE); // a loop costs too much to take
       let best = NONE;
       // Each way on its own, as if its spawner were tapped for nothing else.
-      const cost = (w: Work) => w.taps * PACE.tap + w.merges * PACE.merge + w.feeds * PACE.feed;
+      const cost = (w: Work) => w.taps * pace.tap + w.merges * pace.merge + w.feeds * pace.feed;
       const take = (w: Work) => {
         if (cost(w) < cost(best)) best = w;
       };
@@ -324,7 +332,7 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario): Budget
       if (have.includes(o)) continue;
       const next = [...have, o];
       const result = evaluate(next);
-      if (settle(cat, result.work).seconds < settle(cat, (pick?.result ?? best).work).seconds - 1e-9) pick = { have: next, result };
+      if (settle(cat, result.work, pace).seconds < settle(cat, (pick?.result ?? best).work, pace).seconds - 1e-9) pick = { have: next, result };
     }
     if (!pick) break;
     have = pick.have;
@@ -332,7 +340,7 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario): Budget
   }
 
   const w = best.work;
-  const done = settle(cat, w);
+  const done = settle(cat, w, pace);
   const refill = Math.max(0, ...[...done.taken].map(([k, n]) => (n * cat.spawners[k]!.refillTicks) / TICKS_PER_SECOND));
   const running = Math.max(0, ...[...w.runs].map(([k, n]) => (n * cat.machines[k]!.workTicks) / TICKS_PER_SECOND));
   const action = done.seconds;

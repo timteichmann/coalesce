@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 import { newState } from "../../core/state.ts";
 import { LEVELS } from "../content.ts";
-import { relevance } from "../relevance.ts";
+import { PACE } from "../budget.ts";
+import { fullCost, relevance } from "../relevance.ts";
 import { step } from "../rules.ts";
 import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
@@ -81,6 +82,22 @@ describe("eras", () => {
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
     expect(cat.machines.filter((m) => m.made && m.unlock >= 0).map((m) => m.key)).toEqual([]);
+  });
+
+  it("make every machine save hand play: its output takes at least 1.25 times its inputs' to make by hand", () => {
+    // An input some spawner of the machine's era or before drops is a tap; the rest, and the
+    // output, cost what they take by hand (see fullCost), merges and taps.
+    const hand = (id: number, era: number): number => {
+      if (cat.spawners.some((s) => s.era <= era && s.items.includes(id))) return PACE.tap;
+      const c = fullCost(cat, { item: id });
+      return c.merges * PACE.merge + [...c.drops.values()].reduce((a, b) => a + b, 0) * PACE.tap;
+    };
+    const weak = cat.machines.filter((m) => {
+      if (m.output < 0 || m.inputs.length === 0 || m.goalRuns > 0) return false;
+      const inputs = m.inputs.reduce((s, x, i) => s + hand(x, m.era) * m.counts[i]!, 0);
+      return hand(m.output, -1) < 1.25 * inputs;
+    });
+    expect(weak.map((m) => m.key)).toEqual([]);
   });
 
   it("make a machine of an item's own better at it than a Workbench", () => {

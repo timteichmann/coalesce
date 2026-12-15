@@ -12,7 +12,7 @@
 // plan from a sacred basin and an oak plank makes it an Oak grove. The
 // Storehouse grows out of a Storage jar. Every structure is 1 × 1.
 // Currency: rings. Chains that start from recipes are worth half as much
-// again. Numbers are proposals, to be tuned with the pacing simulator.
+// again. Numbers are proposals; npm run eras shows what they ask.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";

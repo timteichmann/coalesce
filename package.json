@@ -14,7 +14,6 @@
     "shots": "SHOTS=1 vitest run tools/shots.test.ts",
     "browse": "node tools/browse.ts",
     "bench:stress": "node tools/bench-stress.ts",
-    "pace": "node tools/pace.ts",
     "costs": "node tools/costs.ts",
     "eras": "node tools/eras.ts"
   },

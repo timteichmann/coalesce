@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryStorage } from "../engine/storage.ts";
-import { IDLE_MS, SEGMENT, Stats, statsCsv, summarize, type StatInput, type StatKind, type StatRow } from "./stats.ts";
+import { IDLE_MS, SEGMENT, Stats, parseStatsCsv, statsCsv, summarize, type StatInput, type StatKind, type StatRow } from "./stats.ts";
 
 const row = (kind: StatKind, more: Partial<StatInput> = {}): StatInput => ({ kind, item: "", level: -1, dist: 0, hold: 0, tick: 0, ...more });
 
@@ -119,5 +119,13 @@ describe("statsCsv", () => {
       "1,1,1970-01-01T00:00:31.001Z,31001,merge,,-1,0,0,0,1000",
       "",
     ]);
+  });
+
+  it("reads back what it writes", () => {
+    const back: StatRow[] = [
+      { run: 1, session: 1, at: 1000, kind: "session", item: "", level: -1, dist: 0, hold: 0, tick: 0 },
+      { run: 1, session: 1, at: 2500, kind: "merge", item: 'odd, "name"', level: 2, dist: 1.4, hold: 350, tick: 30 },
+    ];
+    expect(parseStatsCsv(statsCsv(back))).toEqual(back);
   });
 });

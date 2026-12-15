@@ -3,7 +3,7 @@
 
 // Play stats, for balancing: every player action is logged with the time it
 // happened, how long the finger was down and how far an item was dragged,
-// so the pacing simulator can be fed with how fast real people play. The
+// so the era budget (npm run eras) can use how fast real people play. The
 // log stays on the device and exports as CSV. It is kept apart from the
 // save: resetting progress starts a new run in the same log instead of
 // wiping it, so a fresh playthrough can be measured on its own.
@@ -212,8 +212,8 @@ const COLUMNS = ["run", "session", "time", "ms", "kind", "item", "level", "dist"
 /**
  * The log as CSV, one row per action. `ms` is the time since the run's
  * first row; `active_ms` is the same but leaving out breaks (gaps over
- * IDLE_MS, and the time between sessions), which is the clock the pacing
- * simulator wants.
+ * IDLE_MS, and the time between sessions), which is the clock to time
+ * play by.
  */
 export function statsCsv(rows: readonly StatRow[]): string {
   const out: string[] = [COLUMNS.join(",")];
@@ -232,6 +232,30 @@ export function statsCsv(rows: readonly StatRow[]): string {
     );
   }
   return out.join("\n") + "\n";
+}
+
+/** Reads back a CSV the game exported (see statsCsv). */
+export function parseStatsCsv(text: string): StatRow[] {
+  const lines = text.trim().split("\n");
+  const head = lines[0]!.split(",");
+  const col = (name: string) => head.indexOf(name);
+  const rows: StatRow[] = [];
+  for (const line of lines.slice(1)) {
+    // Quoted fields may hold commas and doubled quotes.
+    const cells = line.match(/("([^"]|"")*"|[^,]*)(,|$)/g)!.map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
+    rows.push({
+      run: Number(cells[col("run")]),
+      session: Number(cells[col("session")]),
+      at: Date.parse(cells[col("time")]!),
+      kind: cells[col("kind")] as StatKind,
+      item: cells[col("item")]!,
+      level: Number(cells[col("level")]),
+      dist: Number(cells[col("dist")]),
+      hold: Number(cells[col("hold_ms")]),
+      tick: Number(cells[col("tick")]),
+    });
+  }
+  return rows;
 }
 
 function csvText(s: string): string {
@@ -260,7 +284,7 @@ export interface Summary {
   eras: number[];
 }
 
-/** Key numbers of one run, the ones a pacing model needs. */
+/** Key numbers of one run, the ones a pace estimate needs. */
 export function summarize(rows: readonly StatRow[], run: number): Summary {
   const sessions = new Set<number>();
   const count: Partial<Record<StatKind, number>> = {};
