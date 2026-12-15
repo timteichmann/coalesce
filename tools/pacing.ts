@@ -640,6 +640,22 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     return "idle";
   };
+  /** The era's goal machine, once it stands. */
+  const goalMachine = (): Machine | undefined => w.machines.find((m) => cat.machines[m.kind]!.goalRuns > 0 && cat.itemId(`goal:${cat.machines[m.kind]!.key}`) === cat.goal[w.era]);
+  /**
+   * What the goal machine's runs still to go take, per item (minus what it holds): the bot keeps
+   * it in stock and feeds the machine only once all of it is there, so the
+   * runs come in a row (as a player filling storage beside it would).
+   */
+  const goalNeed = (): Map<number, number> => {
+    const need = new Map<number, number>();
+    const gm = goalMachine();
+    if (!gm) return need;
+    const left = cat.machines[gm.kind]!.goalRuns - gm.streak;
+    gm.inputs.forEach((it, i) => need.set(it, (need.get(it) ?? 0) + Math.max(0, left * gm.counts[i]! - gm.buffer[i]!)));
+    return need;
+  };
+  const stocked = () => [...goalNeed()].every(([it, n]) => loose(w, it) >= n);
   /** Chains of parts that a machine the bot wants to make still lacks (see shortOf), and the part's level. */
   const lacking = new Set<number>();
   const lackingLevel = new Map<number, number>();
@@ -669,6 +685,8 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       });
       wish();
       plansWanted();
+      // The goal machine standing: what its runs still to go take is kept in stock.
+      for (const [it, n] of goalNeed()) reserve.set(it, Math.max(reserve.get(it) ?? 0, n));
       // A machine the bot could build has no room anywhere: more land.
       roomless = cat.machines.some((k, kind) => usefulMachine[kind] && k.goalRuns === 0 && machineUnlocked(w, kind) && !w.machines.some((m) => m.kind === kind) && obtainable(w, kind) && !spot(w, kind, undefined, undefined, undefined, true));
     }
@@ -690,18 +708,31 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       }
     }
     const board = scan(w, useful, reserve, onPath);
+    const gm = goalMachine();
+    const ready = !!gm && stocked();
     // How much the board holds of an item's chain, up to the highest level the goal itself
     // wants if it wants this item (unless a machine it wants lacks a part of this chain), else
     // the highest useful one: short while that is less than two of the top level's worth.
+    // What a useful machine standing has room for: it takes that very item, so the chain's higher levels don't stand in for it.
+    const hungryFor = new Set<number>();
+    if (use !== "off") {
+      for (const m of w.machines) {
+        if (!usefulMachine[m.kind] || (gm && m === gm && !ready)) continue;
+        m.inputs.forEach((it, i) => {
+          if (m.buffer[i]! < m.counts[i]! * m.runs) hungryFor.add(it);
+        });
+      }
+    }
     const chainShort = (item: number): boolean => {
       if (useful[item] !== 1) return false;
+      if (hungryFor.has(item) && (board.byItem.get(item)?.length ?? 0) < 2) return true;
       const first = item - cat.level[item]!;
       const to = onPath[item] === 1 && !lacking.has(cat.chain[item]!) ? onPath : useful;
       let top = cat.level[item]!;
       while (top + 1 < LEVELS && to[first + top + 1] === 1) top++;
       let held = 0;
       for (let l = 0; l <= top; l++) held += (board.byItem.get(first + l)?.length ?? 0) * 2 ** l;
-      return held < 2 * 2 ** top;
+      return held < Math.max(2, reserve.get(first + top) ?? 0) * 2 ** top;
     };
     // Short: its chain is short, and when it goes into recipes on the goal's way, what one of
     // them makes is short too (no tin tapped while the bronze waits for wood).
@@ -712,7 +743,10 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       const outs = cat.recipes.filter((r) => onPath[r.out.item] === 1 && cat.chain[r.out.item] !== c && (cat.chain[r.a] === c || cat.chain[r.b] === c));
       return outs.length === 0 || outs.some((r) => shortOf(r.out.item, depth + 1));
     };
-    const feeding = use === "off" ? null : feed(w, board, usefulMachine, (id, out) => !spendable(id, out));
+    // The goal machine is fed only from a full stock, and then first.
+    const feedable = gm && !ready ? usefulMachine.map((u, kind) => u && kind !== gm.kind) : usefulMachine;
+    const feeding = use === "off" ? null : feed(w, board, feedable, (id, out) => !spendable(id, out));
+    const goalFeed = ready ? feed(w, board, usefulMachine.map((_, kind) => kind === gm.kind), () => false) : null;
     // A camp powering a machine and running low is fed before anything else.
     const low = use !== "off" && w.machines.some((m) => {
       const k = cat.machines[m.kind]!;
@@ -720,6 +754,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       return w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, o.x, o.y));
     });
     const action =
+      goalFeed ??
       structureMerge(w, board, wantedBuilds()) ??
       (low ? feed(w, board, usefulMachine, (id, out) => !spendable(id, out), true) : null) ??
       recipe(w, board, useful, pathSpawner, perKind, (id, out) => !spendable(id, out) || forPart(id), machinePlans, (out) => onPath[out] === 1 && !chainShort(out)) ??
