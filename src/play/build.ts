@@ -263,7 +263,7 @@ export class BuildDrawer implements Overlay {
 
   /** One card; its Buy button reacts only while wholly in view (between `top` and `bottom`), so a half-hidden one is never pressed by mistake. */
   private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
-    if (e.type === "foundation") return this.floorCard(g, style, w, e, x, y, top, bottom, actions);
+    if (e.type === "foundation") return this.floorCard(g, style, w, e, x, y, coin, top, bottom, actions);
     const cat = w.cat;
     const machine = e.type === "machine" ? cat.machines[e.kind]! : null;
     const c = buyableCost(w, e);
@@ -303,8 +303,8 @@ export class BuildDrawer implements Overlay {
     if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
   }
 
-  /** A foundation's card: a patch of it, its name, the item one tile costs; Buy starts laying it. */
-  private floorCard(g: Gfx, style: EraStyle, w: World, e: { readonly era: number }, x: number, y: number, top: number, bottom: number, actions: DrawerActions): void {
+  /** A foundation's card: a patch of it, its name, what one tile costs; Buy starts laying it. */
+  private floorCard(g: Gfx, style: EraStyle, w: World, e: { readonly era: number }, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
     const cost = foundationCost(w, e.era);
     const afford = canPay(w, cost);
     g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
@@ -317,7 +317,8 @@ export class BuildDrawer implements Overlay {
     const one = wrap(g, name, room).length === 1;
     textLines(g, name, x + CARD_W / 2, y + 42 + (one ? 5 : 0), room, { key: style.text, shadow: style.shadow, align: "center" });
     textLines(g, t("Per tile"), x + CARD_W / 2, y + 64, room, { key: style.text, shadow: style.shadow, align: "center" });
-    itemCost(g, style, costItems(w, cost.items), x + CARD_W / 2, y + 74, "center");
+    const each = cost.money[e.era]!;
+    price(g, style, coin, each, x + CARD_W / 2, y + 74, w.currencies[e.era]! >= each, undefined, "center");
     const label = t("Buy");
     const by = y + CARD_H - BUTTON_H - 3;
     const hits: Hit[] = [];

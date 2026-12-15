@@ -307,7 +307,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
   /** Spawner kinds worth making or improving (see plan). */
   let pathSpawner: boolean[] = [];
   let usefulMachine: boolean[] = [];
-  /** Items to keep this many of, unmerged and unsold: a foundation's, for the machines to come. */
+  /** Items to keep this many of, unmerged and unsold: those the machines still to buy cost. */
   const reserve = new Map<number, number>();
   /** Items the machines still to buy cost, wished for (see wish). */
   const wished: number[] = [];
@@ -420,12 +420,10 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       if (cat.machines.some((k, i) => usefulMachine[i] && k.energy > 0)) {
         for (const c of cat.chains) if (c.era <= w.era && cat.fuel[c.first]! > 0 && !useful[c.first + 2]) seeds.push(c.first + 2);
       }
-      const floor = foundationEra(w);
-      if (floor >= 0 && cat.machines.some((k, i) => usefulMachine[i] && k.ground >= 0)) {
-        const item = cat.foundation[floor]!;
-        if (!useful[item]) seeds.push(item);
-        reserve.set(item, FOUNDATION_RESERVE);
-      }
+      // A foundation still locked: its item is worth making once.
+      const floor = newestFloor(w);
+      const unlock = floor >= 0 ? cat.foundation[floor]!.unlock : -1;
+      if (unlock >= 0 && !w.discovered[unlock] && cat.machines.some((k, i) => usefulMachine[i] && k.ground >= 0) && !useful[unlock]) seeds.push(unlock);
     }
     for (const x of wished) reserve.set(x, Math.max(reserve.get(x) ?? 0, 1));
     usefulSpawner = cat.spawners.map((sp) => sp.items.some((i) => useful[i] === 1));
@@ -559,13 +557,6 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const L = layout;
     // Until the goal machine stands the layout may still move, so nothing else of it goes up.
     if (!built && !obtainable(w, goalKind)) return "idle";
-    // Foundation for all of it kept in hand.
-    const floor = foundationEra(w);
-    if (floor >= 0) {
-      const item = cat.foundation[floor]!;
-      const tiles = L.parts.filter((p) => p.type === "machine" && cat.machines[p.id]!.ground >= 0).length;
-      if ((reserve.get(item) ?? 0) < tiles) reserve.set(item, tiles);
-    }
     // Structures that aren't its parts off its ground.
     for (let y = L.y; y < L.y + L.h; y++) {
       for (let x = L.x; x < L.x + L.w; x++) {
@@ -957,6 +948,7 @@ function demand(w: World, first: readonly { item: number; count: number }[], tar
 }
 
 /** Foundation items the bot keeps in hand: enough for a few machines. */
+/** Tiles of foundation the bot saves up for while a useful machine needing one is still to come. */
 const FOUNDATION_RESERVE = 4;
 
 /** Copies the bot keeps of an item that is only a recipe input. */
@@ -1396,18 +1388,30 @@ function besides(ax: number, ay: number, bx: number, by: number): boolean {
   return Math.abs(ax - bx) + Math.abs(ay - by) === 1;
 }
 
-/** A useful, unlocked machine kind the bot has none of yet but can't afford. */
-function wanted(w: World, usefulMachine: boolean[]): { kind: number; era: number; machine: boolean } | null {
+/** The newest era up to now that brings a foundation, unlocked or not; -1 before any. */
+function newestFloor(w: World): number {
+  for (let e = w.era; e >= 0; e--) if (w.cat.foundation[e]) return e;
+  return -1;
+}
+
+/** What the bot saves up for: a useful, unlocked machine kind it has none of yet but can't afford, or the foundation such machines need. */
+function wanted(w: World, usefulMachine: boolean[]): { era: number } | null {
   // A spawner whose plan it holds comes first.
   for (let kind = 0; kind < w.cat.spawners.length; kind++) {
     const k = w.cat.spawners[kind]!;
-    if (k.plan >= 0 && itemsHeld(w, k.plan) > 0 && w.currencies[k.era]! < spawnerPrice(w, kind)) return { kind, era: k.era, machine: false };
+    if (k.plan >= 0 && itemsHeld(w, k.plan) > 0 && w.currencies[k.era]! < spawnerPrice(w, kind)) return { era: k.era };
   }
   for (let kind = 0; kind < w.cat.machines.length; kind++) {
     if (!usefulMachine[kind] || !machineUnlocked(w, kind) || w.machines.some((m) => m.kind === kind)) continue;
     const k = w.cat.machines[kind]!;
-    if (w.currencies[k.era]! < machinePrice(w, kind)) return { kind, era: k.era, machine: true };
+    if (w.currencies[k.era]! < machinePrice(w, kind)) return { era: k.era };
   }
+  // A few tiles of foundation for the machines still to come that stand on it.
+  const floor = foundationEra(w);
+  if (floor < 0) return null;
+  const price = foundationCost(w, floor).money[floor]!;
+  const ahead = w.cat.machines.some((k, kind) => usefulMachine[kind] && k.ground >= 0 && k.ground <= floor && !w.machines.some((m) => m.kind === kind));
+  if (ahead && w.currencies[floor]! < price * FOUNDATION_RESERVE) return { era: floor };
   return null;
 }
 
@@ -1470,14 +1474,13 @@ function spot(w: World, kind: number, feeders?: readonly At[], shared?: Uint8Arr
   return best ? best.at : null;
 }
 
-/** Whether a machine at (x, y) has the ground it needs, or the items in hand to lay what it lacks. */
+/** Whether a machine at (x, y) has the ground it needs, or the money to lay what it lacks. */
 function groundable(w: World, kind: number, x: number, y: number): boolean {
   const k = w.cat.machines[kind]!;
   if (k.ground < 0) return true;
   if (w.groundAt(x, y) >= k.ground) return true;
   const floor = foundationEra(w);
-  const cost = floor >= k.ground ? foundationCost(w, floor).items[0] : undefined;
-  return !!cost && itemsHeld(w, cost.item) >= cost.count;
+  return floor >= k.ground && canPay(w, foundationCost(w, floor));
 }
 
 

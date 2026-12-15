@@ -112,7 +112,7 @@ import { experiments } from "../engine/experiments.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { WorldLayer } from "../engine/layer.ts";
 import { colour } from "../engine/palette.ts";
-import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, paintGroundChunk } from "./ground.ts";
+import { CHUNK, MAX_CHUNK_SCALE, SHADOW, TILE, Terrain, floorTiles, paintGroundChunk } from "./ground.ts";
 import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
 import { Journal } from "../menu/journal.ts";
@@ -1277,7 +1277,7 @@ export class GameScene implements Scene {
       case "ground":
         audio.play(e.era >= 0 ? "drop" : "pick");
         this.mark(e.at, "small");
-        if (e.to) this.mark(e.to, "small");
+        this.payout(e.money, [{ x: (e.at.x + 0.5) * TILE, y: (e.at.y + 0.5) * TILE }], 2);
         this.groundChanged(e.at);
         break;
       case "fed":
@@ -2337,8 +2337,9 @@ export class GameScene implements Scene {
   }
 
   /**
-   * While laying, a bar under the top bar: the item one tile costs with how
-   * many the player has, what to do, and Done.
+   * While laying, a bar under the top bar: what one tile costs (a belt's
+   * item with how many the player has, a foundation's price), what to do,
+   * and Done.
    */
   private drawLaying(gfx: Frame["gfx"], style: EraStyle, W: number): void {
     const w = this.world;
@@ -2347,20 +2348,23 @@ export class GameScene implements Scene {
     const h = LAYING_H;
     const y = TOP + 2;
     framePanel(gfx, style, 2, y, W - 4, h);
-    // The item the next tile costs (a belt's first costs none: its picture stands in).
+    // The item the next belt costs (the first costs none: its picture stands in), or a tile of the foundation with its price.
     const belts = this.laying === "belt";
-    const cost = belts ? machineCost(w, this.beltKind()).items[0] : foundationCost(w, era).items[0]!;
+    const cost = belts ? machineCost(w, this.beltKind()).items[0] : undefined;
+    const each = belts ? 0 : foundationCost(w, era).money[era]!;
     const held = cost ? itemsHeld(w, cost.item) : 1;
+    const afford = belts ? held > 0 : w.currencies[era]! >= each;
     slot(gfx, style, 6, y + Math.floor((h - 20) / 2), 20, 20);
-    const picture = cost ? itemSprite(w.cat, cost.item) : (machineSprite(w.cat, this.beltKind()) ?? platformSprite());
-    gfx.sprite(picture, 8, y + Math.floor((h - 20) / 2) + 2, { alpha: held > 0 ? 1 : 0.6 });
+    const picture = cost ? itemSprite(w.cat, cost.item) : belts ? (machineSprite(w.cat, this.beltKind()) ?? platformSprite()) : floorTiles(w.cat.eras[era]!.id)[0]!;
+    gfx.sprite(picture, 8, y + Math.floor((h - 20) / 2) + 2, { alpha: afford ? 1 : 0.6 });
     const count = String(held);
     if (cost) gfx.text(count, 25 - gfx.measureText(count, SMALL), y + Math.floor((h - 20) / 2) + 14, { key: held > 0 ? style.text : "s", shadow: style.shadow, font: SMALL });
     const done = t("Done");
     const left = labelButton(gfx, style, done, W - 6, y + Math.floor((h - BUTTON_H) / 2), this.buttons, () => {
       this.laying = null;
     });
-    const tx = 30;
+    let tx = 30;
+    if (!belts) tx += price(gfx, style, coinIcon(w.cat.eras[era]!.id), each, tx, y + Math.floor((h - 8) / 2), afford) + 4;
     const say = belts ? t("Tap your land to place belts, a belt to turn it") : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
     // One line sits in the middle.
     const lines = wrap(gfx, say, left - 4 - tx).length;

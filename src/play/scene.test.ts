@@ -108,9 +108,10 @@ describe("laying a foundation", () => {
   it("starts from the drawer's card; taps then lay and remove it, without lifting items, until Done", () => {
     const { scene, world, f, draw, at, tile } = setup();
     world.era = 3;
-    const sett = world.cat.itemId("cutstone:2")!;
     const mid = MAP / 2;
-    world.setItem(mid - 4, mid - 4, sett);
+    world.discover(world.cat.itemId("cutstone:2")!);
+    const price = world.cat.foundation[3]!.price;
+    world.currencies[3] = price;
     world.setItem(mid + 2, mid + 2, world.cat.itemId("ore:0")!);
     const inner = scene as unknown as { buy(e: { type: "foundation"; era: number }): void; laying: boolean; buttons: { x: number; y: number; w: number; h: number }[] };
     inner.buy({ type: "foundation", era: 3 });
@@ -123,12 +124,13 @@ describe("laying a foundation", () => {
     // Laid under an item, which is neither lifted nor selected.
     tap(tile(mid + 2, mid + 2));
     expect(world.groundAt(mid + 2, mid + 2)).toBe(3);
+    expect(world.currencies[3]).toBe(0);
     expect(world.itemAt(mid + 2, mid + 2)).toBe(world.cat.itemId("ore:0"));
     expect((scene as unknown as { selected: unknown }).selected).toBe(null);
-    // Again: it comes off, giving back a cobble beside the item.
+    // Again: it comes off, giving back half its price.
     tap(tile(mid + 2, mid + 2));
     expect(world.groundAt(mid + 2, mid + 2)).toBe(-1);
-    expect(world.cat.key.filter((_, id) => world.cells.includes(id + 1))).toContain("cutstone:1");
+    expect(world.currencies[3]).toBe(Math.floor(price / 2));
     draw();
     // Done is the last button drawn in the bar.
     const done = inner.buttons.find((b) => b.y > 20 && b.y < 40 && b.x > f.width / 2)!;

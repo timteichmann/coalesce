@@ -261,10 +261,11 @@ export interface ContainerDef {
   readonly made?: MadeDef;
 }
 
-/** A foundation (see EraDef.foundation): its name and the item one tile of it costs. */
+/** A foundation (see EraDef.foundation): its name, the price of one tile in its era's currency, and the item that unlocks it once made. */
 export interface FoundationDef {
   readonly name: Msg;
-  readonly item: string;
+  readonly price: number;
+  readonly unlock: string;
 }
 
 export interface EraDef {
@@ -288,7 +289,7 @@ export interface EraDef {
   readonly goal?: string;
   /**
    * The foundation this era brings: ground laid tile by tile on the
-   * player's land, one `item` per tile, which this era's machines and those
+   * player's land, bought tile by tile once unlocked, which this era's machines and those
    * of later eras without one of their own must stand on.
    */
   readonly foundation?: FoundationDef;

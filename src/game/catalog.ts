@@ -214,8 +214,8 @@ export interface Catalog {
   readonly goal: readonly number[];
   /** Per era: the structure whose making opens the next era, or null. */
   readonly goalBuild: readonly (StructureRef | null)[];
-  /** Per era: the item one tile of its foundation costs, or -1 when it brings none (see EraDef.foundation). */
-  readonly foundation: readonly number[];
+  /** Per era: its foundation's price per tile and the item that unlocks it, or null when it brings none (see EraDef.foundation). */
+  readonly foundation: readonly ({ readonly price: number; readonly unlock: number } | null)[];
 }
 
 /** Simulation ticks per second (see rules.ts). */
@@ -416,15 +416,14 @@ export function compile(eras: readonly EraDef[]): Catalog {
   });
 
   const foundation = eras.map((e) => {
-    if (!e.foundation) return -1;
-    const id = item(e.foundation.item, `era "${e.id}" foundation`);
-    // Taking one off gives back the level below (half its worth), so level 0 can't be one.
-    if (level[id]! < 1) throw new Error(`era "${e.id}" foundation: "${e.foundation.item}" must be level 1 or higher`);
-    return id;
+    if (!e.foundation) return null;
+    const where = `era "${e.id}" foundation`;
+    if (!Number.isInteger(e.foundation.price) || e.foundation.price < 1) throw new Error(`${where}: price must be a whole number ≥ 1`);
+    return { price: e.foundation.price, unlock: item(e.foundation.unlock, where) };
   });
   // Per era: the foundation its machines stand on, the newest up to it.
   const groundOf: number[] = [];
-  foundation.forEach((f, ei) => groundOf.push(f >= 0 ? ei : ei > 0 ? groundOf[ei - 1]! : -1));
+  foundation.forEach((f, ei) => groundOf.push(f ? ei : ei > 0 ? groundOf[ei - 1]! : -1));
   const machines: MachineKind[] = [];
   const machineIds = new Map<string, number>();
   eras.forEach((e, ei) => {
@@ -646,7 +645,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
     need(c.items);
     c.upgradeItems.forEach(need);
   }
-  for (const f of foundation) if (f >= 0) material[f] = true;
   for (const g of goal) if (g >= 0) material[g] = true;
   for (const sp of spawners) if (sp.plan >= 0) material[sp.plan] = true;
   for (const m of machines) if (m.plan >= 0) material[m.plan] = true;

@@ -87,7 +87,8 @@ export function relevance(cat: Catalog): number[][] {
       k.items.forEach((c) => item(c.item));
       k.upgradeItems.flat().forEach((c) => item(c.item));
     });
-    item(cat.foundation[era]!);
+    const floor = cat.foundation[era];
+    if (floor) item(floor.unlock);
     item(cat.goal[era]!);
     const goal = cat.goalBuild[era];
     if (goal) structure(goal);

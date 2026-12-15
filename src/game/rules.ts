@@ -73,8 +73,8 @@ export type GameEvent =
   | { readonly kind: "dismantled"; readonly at: At; readonly key: string; readonly money: readonly number[]; readonly items: readonly At[] }
   /** The player bought a plot, paying `cost` in era `era`'s currency. */
   | { readonly kind: "plot"; readonly px: number; readonly py: number; readonly era: number; readonly cost: number }
-  /** The player laid a foundation of era `era` on `at`, or took one off (`era` -1); what was given back (an older foundation replaced, or the one taken off) is `item` on `to`, or -1 and null. */
-  | { readonly kind: "ground"; readonly at: At; readonly era: number; readonly item: number; readonly to: At | null }
+  /** The player laid a foundation of era `era` on `at`, or took one off (`era` -1); `money` per era index is what came back (an older foundation replaced, or the one taken off). */
+  | { readonly kind: "ground"; readonly at: At; readonly era: number; readonly money: readonly number[] }
   | { readonly kind: "fed"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number }
   /** A machine took an item from a tile or spawner next to it (machine ≥ 0); or, rolled from a spawner but not one it takes, the item spilled onto `to` (see outlet; machine -1), or was thrown away for want of any room (machine -1, `to` equal to `from`). */
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
@@ -1291,16 +1291,20 @@ export function buyPlot(w: World, px: number, py: number): GameEvent {
 
 /**
  * The foundation the player lays now: the newest era reached that brings
- * one, or -1 before any. Laying it over an older one replaces that.
+ * one and is unlocked (its item made once), or -1 before any. Laying it
+ * over an older one replaces that.
  */
 export function foundationEra(w: World): number {
-  for (let e = w.era; e >= 0; e--) if (w.cat.foundation[e]! >= 0) return e;
+  for (let e = w.era; e >= 0; e--) {
+    const f = w.cat.foundation[e];
+    if (f && w.discovered[f.unlock]) return e;
+  }
   return -1;
 }
 
-/** What one tile of an era's foundation costs: one of its item, no money. */
+/** What one tile of an era's foundation costs: its price in that era's currency. */
 export function foundationCost(w: World, era: number): Cost {
-  return costIn(w, era, 0, [{ item: w.cat.foundation[era]!, count: 1 }]);
+  return costIn(w, era, w.cat.foundation[era]!.price, []);
 }
 
 /** Whether a machine of a kind could stand on (x, y): the tile has its foundation or a later one. */
@@ -1322,21 +1326,16 @@ function groundShort(w: World, s: Structure, o: At): number {
   return -1;
 }
 
-/** The item taking an era's foundation off a tile gives back: its item one level down, half its worth. */
-export function foundationBack(w: World, era: number): number {
-  return w.cat.foundation[era]! - 1;
-}
-
-/** Puts what a foundation taken off `at` gives back on the tile itself if it is free, else beside it (see outlet); null when there is no room. */
-function giveBack(w: World, at: At, item: number): At | null {
-  const to = w.free(at.x, at.y) ? at : outlet(w, at);
-  if (to) w.setItem(to.x, to.y, item);
-  return to;
+/** What taking an era's foundation off a tile gives back: half its price, per era index. */
+export function foundationBack(w: World, era: number): number[] {
+  const money = w.cat.eras.map(() => 0);
+  money[era] = Math.floor(w.cat.foundation[era]!.price / 2);
+  return money;
 }
 
 /**
  * The player lays the current foundation (see foundationEra) on a tile of
- * their land, whatever lies or stands on it, paying its item. An older
+ * their land, whatever lies or stands on it, paying its price. An older
  * foundation there is replaced and gives back what taking it off would.
  */
 export function layFoundation(w: World, at: At): GameEvent {
@@ -1348,15 +1347,14 @@ export function layFoundation(w: World, at: At): GameEvent {
   if (no) return no;
   pay(w, cost);
   w.ground[at.y * MAP + at.x] = era + 1;
-  const item = old >= 0 ? foundationBack(w, old) : -1;
-  const to = item >= 0 ? giveBack(w, at, item) : null;
-  return { kind: "ground", at, era, item: to ? item : -1, to };
+  const money = old >= 0 ? foundationBack(w, old) : w.cat.eras.map(() => 0);
+  money.forEach((m, e) => (w.currencies[e]! += m));
+  return { kind: "ground", at, era, money };
 }
 
 /**
- * The player takes the foundation off a tile: it gives back its item one
- * level down (see foundationBack), on the tile or beside it, lost when
- * there is no room. Not from under a machine that needs it.
+ * The player takes the foundation off a tile: it gives back half its price
+ * (see foundationBack). Not from under a machine that needs it.
  */
 export function removeFoundation(w: World, at: At): GameEvent {
   const old = w.groundAt(at.x, at.y);
@@ -1364,9 +1362,9 @@ export function removeFoundation(w: World, at: At): GameEvent {
   const m = w.machineAt(at.x, at.y);
   if (m >= 0 && w.cat.machines[w.machines[m]!.kind]!.ground >= 0) return refused(at, { why: "standing" });
   w.ground[at.y * MAP + at.x] = 0;
-  const item = foundationBack(w, old);
-  const to = giveBack(w, at, item);
-  return { kind: "ground", at, era: -1, item: to ? item : -1, to };
+  const money = foundationBack(w, old);
+  money.forEach((m, e) => (w.currencies[e]! += m));
+  return { kind: "ground", at, era: -1, money };
 }
 
 /** What a hint costs per level of its two ingredients, in its era's currency. [proposal] */

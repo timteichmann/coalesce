@@ -75,7 +75,7 @@ export const TEST_ERAS: readonly EraDef[] = [
     ],
     start: ["pit"],
     fromGoal: "hearth",
-    foundation: { name: msg("Floor"), item: "clay:2" },
+    foundation: { name: msg("Floor"), price: 4, unlock: "clay:2" },
     // Grows out of era one's basket.
     containers: [{ id: "chest", name: msg("Chest"), price: 0, capacity: 4, upgrades: 0, upgradePrice: 0, made: { a: "container:basket", b: "clay:3" } }],
     machines: [

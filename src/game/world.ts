@@ -303,7 +303,7 @@ export class World {
     }
     for (const [id, tiles] of Object.entries(s.ground)) {
       const era = cat.eras.findIndex((e) => e.id === id);
-      if (era < 0 || cat.foundation[era]! < 0) continue;
+      if (era < 0 || !cat.foundation[era]) continue;
       for (const i of tiles) if (i < w.ground.length && w.owned(i % MAP, Math.floor(i / MAP))) w.ground[i] = era + 1;
     }
     for (const sp of s.spawners) {

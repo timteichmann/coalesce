@@ -10,8 +10,8 @@
 // chips, which Bronze merged by hand. The goal is the Bridge works, grown
 // out of a Forge: it builds the First Bridge from a steady supply of
 // steel, timber and cut stone, counting its runs in a row; a long wait
-// for an input starts the count over. Machines stand on stone paving, one
-// sett per tile. New logistics: belts, bought tile by tile, which carry
+// for an input starts the count over. Machines stand on stone paving,
+// bought tile by tile. New logistics: belts, bought tile by tile, which carry
 // items and need no energy and no foundation. Every structure is 1 × 1.
 // Currency: bars. Chains that start from recipes are worth half as much
 // again. Numbers are proposals, to be tuned with the pacing simulator.
@@ -195,8 +195,8 @@ export const IRON: EraDef = {
   fuel: [{ chain: "cheese", energy: 5 }],
   // A warehouse holds four storehouses' worth. A storehouse with an axe head.
   containers: [{ id: "warehouse", name: msg("Warehouse"), price: 0, capacity: 64, upgrades: 0, upgradePrice: 0, made: { a: "container:storehouse", b: "ironware:3" } }],
-  // Machines from now on stand on paving, one sett per tile.
-  foundation: { name: msg("Stone paving"), item: "cutstone:2" },
+  // Machines from now on stand on paving, bought tile by tile once a sett has been made.
+  foundation: { name: msg("Stone paving"), price: 4, unlock: "cutstone:2" },
   start: ["pinewood", "cattle", "orepit"],
   goal: "goal:bridgeworks",
 };

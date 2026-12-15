@@ -31,8 +31,10 @@ describe("the build drawer's entries", () => {
       return d.cards.map((e) => (e.type === "foundation" ? `floor:${e.era}` : e.type === "spawner" ? cat.spawners[e.kind]!.key : e.type === "machine" ? cat.machines[e.kind]!.key : cat.containers[e.kind]!.key));
     };
     expect(keys()).toEqual(["hearth", "pit"]);
-    // The era's foundation goes with its machines (none of era two is unlocked).
+    // The era's foundation goes with its machines (none of era two is unlocked), once it is unlocked.
     d.section = "machine";
+    expect(keys()).toEqual([]);
+    w.discover(cat.itemId("clay:2")!);
     expect(keys()).toEqual(["floor:1"]);
     d.section = "spawner";
     d.eraOnly = false;

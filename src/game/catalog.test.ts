@@ -95,11 +95,12 @@ describe("compile", () => {
     expect(cat.machines[cat.machineId("late")!]).toMatchObject({ era: 1, unlock: id("rock:0") });
   });
 
-  it("marks materials: fuel, item costs, foundations, era goals", () => {
+  it("marks materials: fuel, item costs, era goals", () => {
     const cat = compile(TEST_ERAS);
     const material = (k: string) => cat.material[cat.itemId(k)!];
-    expect(["rock:0", "rock:1", "clay:2", "tool:2"].map(material)).toEqual([true, true, true, true]);
-    expect(["wood:0", "wood:2", "wood:6", "tool:0", "tool:3", "clay:1"].map(material)).toEqual([false, false, false, false, false, false]);
+    expect(["rock:0", "rock:1", "tool:2"].map(material)).toEqual([true, true, true]);
+    // Not a foundation's unlock: it is made once.
+    expect(["wood:0", "wood:2", "wood:6", "tool:0", "tool:3", "clay:1", "clay:2"].map(material)).toEqual([false, false, false, false, false, false, false]);
   });
 
   it("rejects broken content with clear messages", () => {
@@ -109,7 +110,8 @@ describe("compile", () => {
     const broken = (patch: Partial<EraDef>) => () => compile([{ ...plain, ...patch }]);
     expect(broken({ recipes: [{ a: "rock:1", b: "nope:1", out: "tool:0" }] })).toThrow('recipe rock:1 + nope:1: unknown item "nope:1"');
     expect(broken({ recipes: [{ a: "rock:1", b: "rock:1", out: "tool:0" }] })).toThrow(/same items/);
-    expect(broken({ foundation: { name: msg("Floor"), item: "rock:0" } })).toThrow(/foundation: "rock:0" must be level 1 or higher/);
+    expect(broken({ foundation: { name: msg("Floor"), price: 0, unlock: "rock:2" } })).toThrow(/foundation: price must be a whole number ≥ 1/);
+    expect(broken({ foundation: { name: msg("Floor"), price: 2, unlock: "nope:2" } })).toThrow(/foundation: unknown item "nope:2"/);
     expect(
       broken({
         recipes: [
