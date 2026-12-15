@@ -673,6 +673,11 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     }
     return "idle";
   };
+  /** Chains of parts that a machine the bot wants to make still lacks (see shortOf), and the part's level. */
+  const lacking = new Set<number>();
+  const lackingLevel = new Map<number, number>();
+  /** Whether an item is held back from recipes for a part its chain lacks, of a higher level. */
+  const forPart = (id: number) => cat.chain[id]! >= 0 && cat.level[id]! < (lackingLevel.get(cat.chain[id]!) ?? -1);
   /** When the bot waited for a refill, in the last five minutes. */
   const waited: number[] = [];
   const maxTicks = opts.maxSeconds * 20;
@@ -681,6 +686,20 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
   while (report.eraGoals[until] === null && ticks < maxTicks) {
     if (w.era !== planned) plan();
     if (use !== "off" && loops++ % 50 === 0) {
+      // Chains of the parts a wanted machine made by merging still lacks.
+      lacking.clear();
+      lackingLevel.clear();
+      cat.machines.forEach((k, kind) => {
+        if (!k.made || !(usefulMachine[kind] || (k.store > 0 && cat.machines.some((o, i) => usefulMachine[i] && o.energy > 0))) || w.machines.some((m) => m.kind === kind)) return;
+        const need = new Map<number, number>();
+        for (const i of madeItems(cat, kind)) need.set(i, (need.get(i) ?? 0) + 1);
+        for (const [i, n] of need) {
+          if (loose(w, i) >= n) continue;
+          const c = cat.chain[i]!;
+          lacking.add(c);
+          lackingLevel.set(c, Math.max(lackingLevel.get(c) ?? 0, cat.level[i]!));
+        }
+      });
       wish();
       plansWanted();
       // A machine the bot could build has no room anywhere: more land.
@@ -704,6 +723,28 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
       }
     }
     const board = scan(w, useful, reserve, onPath);
+    // How much the board holds of an item's chain, up to the highest level the goal itself
+    // wants if it wants this item (unless a machine it wants lacks a part of this chain), else
+    // the highest useful one: short while that is less than two of the top level's worth.
+    const chainShort = (item: number): boolean => {
+      if (useful[item] !== 1) return false;
+      const first = item - cat.level[item]!;
+      const to = onPath[item] === 1 && !lacking.has(cat.chain[item]!) ? onPath : useful;
+      let top = cat.level[item]!;
+      while (top + 1 < LEVELS && to[first + top + 1] === 1) top++;
+      let held = 0;
+      for (let l = 0; l <= top; l++) held += (board.byItem.get(first + l)?.length ?? 0) * 2 ** l;
+      return held < 2 * 2 ** top;
+    };
+    // Short: its chain is short, and when it goes into recipes on the goal's way, what one of
+    // them makes is short too (no tin tapped while the bronze waits for wood).
+    const shortOf = (item: number, depth = 0): boolean => {
+      if (!chainShort(item)) return false;
+      const c = cat.chain[item]!;
+      if (onPath[item] !== 1 || lacking.has(c) || depth >= 3) return true;
+      const outs = cat.recipes.filter((r) => onPath[r.out.item] === 1 && cat.chain[r.out.item] !== c && (cat.chain[r.a] === c || cat.chain[r.b] === c));
+      return outs.length === 0 || outs.some((r) => shortOf(r.out.item, depth + 1));
+    };
     const feeding = use === "off" ? null : feed(w, board, usefulMachine, (id, out) => !spendable(id, out));
     // A camp powering a machine and running low is fed before anything else.
     const low = use !== "off" && w.machines.some((m) => {
@@ -714,7 +755,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     const action =
       structureMerge(w, board, wantedBuilds()) ??
       (low ? feed(w, board, usefulMachine, (id, out) => !spendable(id, out), true) : null) ??
-      recipe(w, board, useful, pathSpawner, perKind, (id, out) => !spendable(id, out), machinePlans) ??
+      recipe(w, board, useful, pathSpawner, perKind, (id, out) => !spendable(id, out) || forPart(id), machinePlans, (out) => onPath[out] === 1 && !chainShort(out)) ??
       (use === "first" ? feeding : null) ??
       pair(w, board, useful, reserve, onPath) ??
       (use === "spare" ? feeding : null);
@@ -858,17 +899,6 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     // A spawner is worth a tap while a useful item it drops is short on the board: its chain,
     // up to the highest useful level, holds less than two of that level's worth. What is
     // plentiful isn't tapped for, as a player wouldn't.
-    const shortOf = (item: number): boolean => {
-      if (useful[item] !== 1) return false;
-      const first = item - cat.level[item]!;
-      // Up to the highest level the goal itself wants, if it wants this item; else the highest useful one.
-      const to = onPath[item] === 1 ? onPath : useful;
-      let top = cat.level[item]!;
-      while (top + 1 < LEVELS && to[first + top + 1] === 1) top++;
-      let held = 0;
-      for (let l = 0; l <= top; l++) held += (board.byItem.get(first + l)?.length ?? 0) * 2 ** l;
-      return held < 2 * 2 ** top;
-    };
     const short = usefulSpawner.map((u, kind) => u && cat.spawners[kind]!.items.some(shortOf));
     const tappable = short.some((x, kind) => x && w.spawners.some((sp) => sp.kind === kind && sp.stock > 0)) ? short : usefulSpawner;
     const s = nextSpawner(w, hungry ? cat.spawners.map((sp) => sp.items.some((i) => cat.fuel[i]! > 0)) : tappable, lastTap);
@@ -1055,7 +1085,7 @@ function nextUpgrade(w: World, board: Board, usefulSpawner: boolean[], chained: 
 }
 
 /** The best recipe on the board: spawner plans first (up to `perKind` spawners each, plans held counted), then the highest useful result. */
-function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boolean[], perKind: number, kept: (id: number, out: number) => boolean, machinePlans: ReadonlySet<number>): { from: At; to: At } | null {
+function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boolean[], perKind: number, kept: (id: number, out: number) => boolean, machinePlans: ReadonlySet<number>, plenty: (item: number) => boolean = () => false): { from: At; to: At } | null {
   let best: { from: At; to: At; score: number } | null = null;
   for (const r of w.cat.recipes) {
     const a = board.byItem.get(r.a);
@@ -1078,7 +1108,8 @@ function recipe(w: World, board: Board, useful: Uint8Array, usefulSpawner: boole
       if (!usefulSpawner[kind] || w.spawners.filter((s) => s.kind === kind).length + itemsHeld(w, r.out.item) >= perKind) continue;
       score = 100;
     } else {
-      if (!useful[r.out.item]) continue;
+      // Not more of what lies ready in plenty: it would only be sold.
+      if (!useful[r.out.item] || plenty(r.out.item)) continue;
       // Nearer the goal first: a newer era's item (cut stone before the malachite it competes with for cobbles), then a higher level.
       score = w.cat.era[r.out.item]! * 10 + w.cat.level[r.out.item]!;
     }
