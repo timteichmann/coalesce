@@ -52,8 +52,8 @@ export const BRONZE: EraDef = {
   ],
   recipes: [
     { a: "bronze:1", b: "wood:2", out: "arms:0" },
-    { a: "stone:2", b: "arms:0", out: "cutstone:0" },
-    { a: "oak:3", b: "arms:0", out: "wheel:0" },
+    { a: "stone:2", b: "arms:1", out: "cutstone:0" },
+    { a: "oak:3", b: "arms:1", out: "wheel:0" },
     // The plan that makes an Oak wood an Oak grove: Fire & Clay's top water and a plank.
     { a: "water:6", b: "oak:3", out: "plan:oakgrove" },
   ],

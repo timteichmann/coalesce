@@ -43,6 +43,13 @@ describe("eras", () => {
     expect(dead).toEqual([]);
   });
 
+  it("start every chain without a spawner of its own from level 1 items by hand", () => {
+    // So a machine made for it, taking level 0 straight from spawners, halves the work.
+    // An item of the chain itself may go in (fire:0 with fibre makes fire:1).
+    const low = cat.recipes.filter((r) => cat.chain[r.out.item]! >= 0 && [r.a, r.b].some((i) => cat.level[i] === 0 && cat.chain[i] !== cat.chain[r.out.item]));
+    expect(low.map((r) => r.key)).toEqual([]);
+  });
+
   it("give every chain a perk for researching with its top item", () => {
     expect(cat.chains.filter((c) => !c.perk).map((c) => cat.key[c.first])).toEqual([]);
   });

@@ -80,10 +80,12 @@ export const FIRE_CLAY: EraDef = {
     },
   ],
   recipes: [
-    { a: "clay:1", b: "water:0", out: "pottery:0" },
-    // Malachite, washed out of cobbles; with tin sand it makes bronze.
-    { a: "stone:2", b: "water:0", out: "ore:0" },
-    { a: "ore:0", b: "tin:0", out: "bronze:0" },
+    // A chain without a spawner of its own starts from level 1 items by hand; a machine made
+    // for it (the Bronze furnace) takes level 0 straight from spawners, so it halves the work.
+    { a: "clay:1", b: "water:1", out: "pottery:0" },
+    // Malachite, washed out of cobbles; green stone with tin pebbles makes bronze.
+    { a: "stone:2", b: "water:1", out: "ore:0" },
+    { a: "ore:1", b: "tin:1", out: "bronze:0" },
     { a: "ore:2", b: "ash:2", out: "ore:4" },
     { a: "ore:4", b: "pottery:3", out: "ore:5" },
     // Plans, dropped onto a Riverbank or Wild grass: a Stone Age top item and one of this era.

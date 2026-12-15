@@ -65,7 +65,7 @@ export const IRON: EraDef = {
   recipes: [
     // There is no hand recipe for steel: it comes from the Bloomery.
     { a: "steel:1", b: "timber:1", out: "ironware:0" },
-    { a: "wheel:0", b: "timber:1", out: "rollers:0" },
+    { a: "wheel:1", b: "timber:1", out: "rollers:0" },
     { a: "cheese:2", b: "pottery:3", out: "cheese:3" },
     // Machine plans: the Bloomery from ore and charcoal, the goal from ironware and rollers.
     { a: "iron:3", b: "ash:3", out: "machine:bloomery" },

@@ -118,7 +118,7 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
   world.machines[machine("camp", -2, 0)]!.energy = 3;
   const items = ["clay:1", "water:0", "pottery:2", "grain:4", "ash:1", "tin:0", "berries:1", "ore:0", "fire:2", "plan:well"];
   items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
-  world.recipes.add("clay:1+water:0");
+  world.recipes.add("clay:1+water:1");
   // A storage jar, upgraded once, half full of clay.
   const jar = world.addContainer(cat.containerId("jar")!, mid + 3, mid + 3);
   world.containers[jar]!.level = 1;
