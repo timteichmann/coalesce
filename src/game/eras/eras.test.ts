@@ -50,6 +50,35 @@ describe("eras", () => {
     expect(low.map((r) => r.key)).toEqual([]);
   });
 
+  it("put every chain in one of three classes", () => {
+    // 1. A spawner made without a plan drops it often.
+    // 2. One drops it rarely or not at all, and an improved spawner (made from a
+    //    spawner and a plan) drops it often.
+    // 3. Nothing drops it at first: level 0 is merged by hand from level 1 items,
+    //    and by the next era a spawner drops it often or a machine makes it from
+    //    level 0 drops.
+    const OFTEN = 0.3;
+    const improved = new Set(cat.upgrades.filter((u) => u.on.type === "spawner" && u.out.type === "spawner").map((u) => u.out.kind));
+    const rate = (sp: (typeof cat.spawners)[number], c: number): number =>
+      sp.items.reduce((sum, item, i) => sum + (cat.chain[item] === c ? sp.cumulative[i]! - (sp.cumulative[i - 1] ?? 0) : 0), 0);
+    const classOf = (c: number): number => {
+      const { era, first } = cat.chains[c]!;
+      if (cat.recipes.some((r) => r.out.item === first)) {
+        const spawned = cat.spawners.some((sp) => sp.era <= era + 1 && rate(sp, c) >= OFTEN);
+        const machined = cat.machines.some((m) => m.era <= era + 1 && m.output === first);
+        return spawned || machined ? 3 : 0;
+      }
+      // A spawner made from the chain's own items (the Bramble) comes after it.
+      const ownMade = (k: number): boolean => cat.builds.some((b) => b.out.type === "spawner" && b.out.kind === k && cat.chain[b.a] === c && cat.chain[b.b] === c);
+      const basic = Math.max(0, ...cat.spawners.filter((sp, k) => !improved.has(k) && (sp.start || !ownMade(k))).map((sp) => rate(sp, c)));
+      if (basic >= OFTEN) return 1;
+      return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
+    };
+    const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
+    // To do: a reward for pottery, arms and wheels; Iron isn't reworked yet.
+    expect(none).toEqual(["pottery", "arms", "wheel", "steel", "ironware", "rollers"]);
+  });
+
   it("give every chain a perk for researching with its top item", () => {
     expect(cat.chains.filter((c) => !c.perk).map((c) => cat.key[c.first])).toEqual([]);
   });
