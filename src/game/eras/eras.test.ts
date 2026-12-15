@@ -79,6 +79,10 @@ describe("eras", () => {
     expect(none).toEqual(["ironware", "rollers"]);
   });
 
+  it("lock no machine made by merging: it is there whenever its items are", () => {
+    expect(cat.machines.filter((m) => m.made && m.unlock >= 0).map((m) => m.key)).toEqual([]);
+  });
+
   it("make a machine of an item's own better at it than a Workbench", () => {
     // Faster, for no more energy, and from level 0 where the Workbench takes a recipe's level 1 items.
     const bench = cat.machines.find((m) => m.makes === "recipe")!;

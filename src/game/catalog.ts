@@ -88,7 +88,7 @@ export interface MachineKind {
   readonly makes: "level" | "recipe" | null;
   readonly workTicks: number;
   readonly price: number;
-  /** Item id that must be discovered before it can be bought, or -1. */
+  /** Item id that must be discovered before it can be bought, or -1 (always for one made by merging). */
   readonly unlock: number;
   /** Energy used per run, from an energy store touching it; 0 if it needs none. */
   readonly energy: number;
@@ -464,11 +464,12 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
       // The frontier rule: by default a machine opens once the level above its output has been made.
+      // One made by merging is there whenever its items are.
       let unlock = -1;
       const planItem = machinePlanIds.get(m.id) ?? -1;
       if (m.unlock !== undefined) unlock = item(m.unlock, where);
       else if (planItem >= 0) unlock = planItem; // opens with its plan
-      else if (output >= 0 && level[output]! >= 0 && level[output]! < LEVELS - 1) unlock = output + 1;
+      else if (!m.made && output >= 0 && level[output]! >= 0 && level[output]! < LEVELS - 1) unlock = output + 1;
       machineIds.set(m.id, machines.length);
       machines.push({
         key: m.id,
