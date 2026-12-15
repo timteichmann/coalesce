@@ -112,13 +112,6 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   if (s.type === "machine") {
     const k = cat.machines[s.kind]!;
     era(k.era);
-    if (k.cart > 0) {
-      lines.push(t("Takes one item at a time from the container behind it"), t("Brings it to the first structure up to {n} tiles ahead", { n: k.cart }));
-      lines.push(t("{s} s a tile", { s: secs(k.workTicks) }));
-      if (k.energy > 0) lines.push(t("Uses {n} energy a trip", { n: k.energy }), t("Drives only with energy from a {store} next to it", { store: storeNames(w) }));
-      lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
-      return { title: tr(k.name), lines };
-    }
     if (k.belt) {
       lines.push(t("Carries one item at a time from behind it to the tile ahead"), t("Takes from items, containers, spawners and machines behind it"), t("Hands over to belts, machines and containers, or drops on free land"));
       lines.push(t("{s} s a tile", { s: secs(k.workTicks) }));

@@ -119,8 +119,6 @@ export interface MachineDef {
   readonly energy?: number;
   /** Makes it an energy store: it takes in fuel from next to it and holds its energy for the machines touching it. */
   readonly store?: StoreDef;
-  /** Makes it a cart (see CartDef); its time is then seconds per tile driven, its energy per trip. */
-  readonly cart?: CartDef;
   /**
    * Makes it a belt: one tile facing one way, carrying one item at a time
    * from behind it to the tile ahead, `time` seconds per tile. It takes from
@@ -181,17 +179,6 @@ export interface StoreDef {
    * spawner it speeds up. None by default.
    */
   readonly boost?: number;
-}
-
-/**
- * A cart: it faces one way, takes one item at a time out of the container
- * straight behind it and drives it ahead to the first structure in its way,
- * up to `range` tiles off, that takes it (a machine that uses it, an energy
- * store it fuels, a container with room for it), then drives back.
- */
-export interface CartDef {
-  /** How far ahead it drives, in tiles. */
-  readonly range: number;
 }
 
 /** A chain whose items are fuel (food, later e.g. coal): level 0 gives `energy`, each level up twice as much. */

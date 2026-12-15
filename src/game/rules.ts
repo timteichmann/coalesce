@@ -90,7 +90,7 @@ export type GameEvent =
   | { readonly kind: "upgraded"; readonly container: number; readonly cost: number }
   /** A belt took an item from behind it (from a tile, container or spawner), or passed it on to the belt `to`. */
   | { readonly kind: "conveyed"; readonly from: At; readonly to: At; readonly item: number; readonly belt: number }
-  /** The player turned the cart or belt on `at` to a new heading. */
+  /** The player turned the belt on `at` to a new heading. */
   | { readonly kind: "turned"; readonly at: At; readonly dir: number }
   /** The player locked (or unlocked) the structure on `at` in place. */
   | { readonly kind: "locked"; readonly at: At; readonly locked: boolean }
@@ -126,8 +126,6 @@ export type Reason =
   | { readonly why: "locked" }
   | { readonly why: "one" }
   | { readonly why: "noRoom" }
-  /** A cart on its way can't be turned. */
-  | { readonly why: "busy" }
   /** A machine must stand on a foundation of era `era` or later. */
   | { readonly why: "foundation"; readonly era: number }
   /** A machine that needs the foundation stands on it. */
@@ -358,7 +356,6 @@ export function takeApart(w: World, at: At): GameEvent {
       m.progress = -1;
       m.extra = false;
       m.load = -1;
-      m.dist = 0;
       const i = w.addMachine(m.kind, beside.x, beside.y);
       const twin = w.machines[i]!;
       twin.level = m.level;
@@ -466,7 +463,7 @@ function made(w: World, from: At, to: At, ref: StructureRef, index: number, spil
   return { kind: "assembled", from, to, type: ref.type, index, key, found, newEra, spawners, spilled, lost };
 }
 
-/** The items a machine holds: its inputs, a run in progress's inputs (its energy stays spent), a finished run's output, a cart's or belt's load. */
+/** The items a machine holds: its inputs, a run in progress's inputs (its energy stays spent), a finished run's output, a belt's load. */
 function heldBy(w: World, index: number): number[] {
   const m = w.machines[index]!;
   const held: number[] = [];
@@ -474,7 +471,7 @@ function heldBy(w: World, index: number): number[] {
     for (let n = 0; n < m.buffer[i]!; n++) held.push(id);
   });
   const k = w.cat.machines[m.kind]!;
-  if (k.cart === 0 && !k.belt && m.output >= 0) {
+  if (!k.belt && m.output >= 0) {
     if (m.progress >= w.work(m)) held.push(...(m.extra ? [m.output, m.output] : [m.output]));
     else if (m.progress >= 0) m.inputs.forEach((id, i) => {
       for (let n = 0; n < m.counts[i]!; n++) held.push(id);
@@ -640,7 +637,7 @@ export const BOOST = 2;
 export function boostStore(w: World, s: Spawner): number {
   if (w.cat.spawners[s.kind]!.items.some((i) => w.cat.fuel[i]! > 0)) return -1;
   for (let i = 0; i < 4; i++) {
-    const c = w.machineAt(s.x + CART_DX[i]!, s.y + CART_DY[i]!);
+    const c = w.machineAt(s.x + DIR_DX[i]!, s.y + DIR_DY[i]!);
     if (c < 0) continue;
     const k = w.cat.machines[w.machines[c]!.kind]!;
     if (k.boost > 0 && w.machines[c]!.energy >= k.boost) return c;
@@ -1535,7 +1532,6 @@ export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "bloc
 
 export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.cart > 0) return cartStatus(w, index);
   if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? "waiting" : m.progress < w.work(m) ? "working" : "blocked";
   if (m.output < 0) return "unset";
   if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "noEnergy" : "waiting";
@@ -1543,15 +1539,14 @@ export function machineStatus(w: World, index: number): MachineStatus {
 }
 
 /**
- * Whether a machine or cart that uses energy has none to start its next run
- * or trip: it isn't under way, and no energy store touching it holds enough.
+ * Whether a machine that uses energy has none to start its next run: it isn't under way, and no energy store touching it holds enough.
  * Unlike machineStatus's noEnergy, it doesn't wait for the inputs to be
  * there; a workbench not set yet needs nothing.
  */
 export function starved(w: World, index: number): boolean {
   const m = w.machines[index]!;
   const kind = w.cat.machines[m.kind]!;
-  if (kind.energy === 0 || m.progress >= 0 || (kind.cart === 0 && m.output < 0)) return false;
+  if (kind.energy === 0 || m.progress >= 0 || m.output < 0) return false;
   return energyStore(w, index, kind.energy) < 0;
 }
 
@@ -1585,11 +1580,6 @@ export function step(w: World): readonly GameEvent[] {
   }
   let events: GameEvent[] | null = null;
   for (let i = 0; i < w.machines.length; i++) {
-    if (w.cat.machines[w.machines[i]!.kind]!.cart > 0) {
-      const e = drive(w, i);
-      if (e) (events ??= []).push(e);
-      continue;
-    }
     if (w.cat.machines[w.machines[i]!.kind]!.belt) {
       const e = convey(w, i);
       if (e) (events ??= []).push(e);
@@ -1617,10 +1607,6 @@ export function quietTicks(w: World): number {
   }
   for (let i = 0; i < w.machines.length && next > 1; i++) {
     const m = w.machines[i]!;
-    if (w.cat.machines[m.kind]!.cart > 0) {
-      next = Math.min(next, cartQuiet(w, i));
-      continue;
-    }
     if (w.cat.machines[m.kind]!.belt) {
       next = Math.min(next, beltQuiet(w, i));
       continue;
@@ -1649,10 +1635,7 @@ export function skip(w: World, n: number): void {
     // A goal machine waiting with runs in a row counts the wait (see work).
     const k = w.cat.machines[m.kind]!;
     if (k.goalRuns > 0 && m.progress < 0 && m.streak > 0 && (m.idle += n) > k.goalWait) m.streak = m.idle = 0;
-    if (w.cat.machines[m.kind]!.cart > 0) {
-      // On the way there or back; never while waiting at the end with its load (see cartQuiet).
-      if (m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * w.work(m))) m.progress += n;
-    } else if (w.cat.machines[m.kind]!.belt) {
+    if (w.cat.machines[m.kind]!.belt) {
       if (m.load >= 0 && m.progress < w.work(m)) m.progress += n;
     } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.work(m)) m.progress += n;
   }
@@ -1718,146 +1701,29 @@ function work(w: World, index: number): GameEvent | null {
   return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found, ...(spawners ? { newEra: true, spawners } : {}) };
 }
 
-/** A cart's step along each heading (see Machine.dir): down, right, left, up, the order of edgeTile's sides. */
-export const CART_DX: readonly number[] = [0, 1, -1, 0];
-export const CART_DY: readonly number[] = [1, 0, 0, -1];
+/** A step along each heading (see Machine.dir): down, right, left, up, the order of edgeTile's sides. */
+export const DIR_DX: readonly number[] = [0, 1, -1, 0];
+export const DIR_DY: readonly number[] = [1, 0, 0, -1];
 /** The heading after a quarter turn clockwise on screen: down → left → up → right → down. */
 const TURN: readonly number[] = [2, 0, 3, 1];
 
-/** The tile `n` steps ahead of a cart (negative: behind it). */
-export function cartTile(m: Machine, n: number): At {
-  return { x: m.x + CART_DX[m.dir]! * n, y: m.y + CART_DY[m.dir]! * n };
+/** The tile `n` steps ahead of a belt (negative: behind it). */
+export function aheadTile(m: Machine, n: number): At {
+  return { x: m.x + DIR_DX[m.dir]! * n, y: m.y + DIR_DY[m.dir]! * n };
 }
 
-/**
- * Where a cart works: the container straight behind it it takes from (-1
- * if none), and how many tiles ahead the first structure in its way is
- * (0 if none within its range; items lying in its way don't stop it).
- */
-export function cartRoute(w: World, index: number): { readonly box: number; readonly dist: number } {
-  const m = w.machines[index]!;
-  const back = cartTile(m, -1);
-  const box = w.containerAt(back.x, back.y);
-  const range = w.cat.machines[m.kind]!.cart;
-  for (let n = 1; n <= range; n++) {
-    const t = cartTile(m, n);
-    if (!w.owned(t.x, t.y)) break;
-    if (w.cell(t.x, t.y) < 0) return { box, dist: n };
-  }
-  return { box, dist: 0 };
-}
-
-/** Whether the structure on a tile takes an item from a cart: a machine with room for it, an energy store it fuels, a container with room. */
-function cartTakes(w: World, at: At, item: number): boolean {
-  const m = w.machineAt(at.x, at.y);
-  if (m >= 0) return w.cat.machines[w.machines[m]!.kind]!.cart === 0 && room(w, m, item) >= 0;
-  const box = w.containerAt(at.x, at.y);
-  return box >= 0 && accepts(w, box, item);
-}
-
-/** What a cart home now would set off with: its load, or the next item of the container behind it; -1 if nothing, or nothing the end of its way takes. */
-function cartCargo(w: World, index: number): { readonly item: number; readonly box: number; readonly dist: number } | null {
-  const m = w.machines[index]!;
-  const r = cartRoute(w, index);
-  if (r.dist === 0) return null;
-  const item = m.load >= 0 ? m.load : r.box >= 0 && w.containers[r.box]!.count > 0 ? w.containers[r.box]!.item : -1;
-  if (item < 0 || !cartTakes(w, cartTile(m, r.dist), item)) return null;
-  return { item, box: m.load >= 0 ? -1 : r.box, dist: r.dist };
-}
-
-/**
- * One tick of a cart. Home, on its turn (like a machine's pull), it sets
- * off when the end of its way takes what it would bring and an energy
- * store touching it has a trip's energy: it loads one item from the
- * container behind it. It takes its work time per tile there; at the end
- * it hands its load over, or waits until it can, and drives back. If what
- * was at the end is gone, it drives back with its load and sets off with
- * it again once it can.
- */
-function drive(w: World, index: number): GameEvent | null {
-  const m = w.machines[index]!;
-  const kind = w.cat.machines[m.kind]!;
-  if (m.progress < 0) {
-    if ((w.tick + index) % PULL_TICKS !== 0) return null;
-    const go = cartCargo(w, index);
-    if (!go) return null;
-    if (kind.energy > 0) {
-      const source = energyStore(w, index, kind.energy);
-      if (source < 0) return null;
-      w.machines[source]!.energy -= kind.energy;
-    }
-    m.dist = go.dist;
-    m.progress = 0;
-    if (go.box < 0) return null;
-    m.load = unstore(w, go.box);
-    return { kind: "pulled", from: cartTile(m, -1), to: { x: m.x, y: m.y }, item: m.load, machine: index, found: false };
-  }
-  const there = m.dist * w.work(m);
-  if (!(m.load >= 0 && m.progress === there)) {
-    if (++m.progress >= 2 * there) {
-      m.progress = -1;
-      m.dist = 0;
-    }
-    if (m.load < 0 || m.progress !== there) return null;
-  }
-  // At the end of its way with its load.
-  const end = cartTile(m, m.dist);
-  if (!cartTakes(w, end, m.load)) {
-    if (w.cell(end.x, end.y) >= 0) m.progress++; // gone: back home with it
-    return null; // else wait for room
-  }
-  {
-    const item = m.load;
-    m.load = -1;
-    const into = w.machineAt(end.x, end.y);
-    const box = into >= 0 ? -1 : w.containerAt(end.x, end.y);
-    if (into >= 0) put(w, into, room(w, into, item), item);
-    else store(w, box, item);
-    return { kind: "made", from: cartTile(m, m.dist - 1), to: end, item, machine: index, into, container: box, found: false };
-  }
-}
-
-/** Ticks until a cart's step may do more than count (see quietTicks). */
-function cartQuiet(w: World, index: number): number {
-  const m = w.machines[index]!;
-  const kind = w.cat.machines[m.kind]!;
-  if (m.progress < 0) {
-    if (!cartCargo(w, index) || (kind.energy > 0 && energyStore(w, index, kind.energy) < 0)) return Infinity;
-    return PULL_TICKS - ((w.tick + index) % PULL_TICKS);
-  }
-  const there = m.dist * w.work(m);
-  if (m.load >= 0 && m.progress < there) return there - m.progress;
-  if (m.load >= 0 && m.progress === there) {
-    const end = cartTile(m, m.dist);
-    return cartTakes(w, end, m.load) || w.cell(end.x, end.y) >= 0 ? 1 : Infinity;
-  }
-  // The last tick back home ends the trip.
-  return Math.max(1, 2 * there - m.progress);
-}
-
-/** What a cart is doing: waiting (nothing to bring, or nowhere to), noEnergy, working (on its way), or blocked (waiting at the end to hand over its load). */
-function cartStatus(w: World, index: number): MachineStatus {
-  const m = w.machines[index]!;
-  if (m.progress >= 0) return m.load >= 0 && m.progress === m.dist * w.work(m) ? "blocked" : "working";
-  const energy = w.cat.machines[m.kind]!.energy;
-  return cartCargo(w, index) && energy > 0 && energyStore(w, index, energy) < 0 ? "noEnergy" : "waiting";
-}
-
-/** The player turns a cart (only while it is home) or a belt (any time, with what it carries) a quarter turn clockwise. */
-export function turnCart(w: World, at: At): GameEvent {
+/** The player turns a belt (with what it carries) a quarter turn clockwise. */
+export function turnBelt(w: World, at: At): GameEvent {
   const index = w.machineAt(at.x, at.y);
-  if (index < 0) return NONE;
-  const kind = w.cat.machines[w.machines[index]!.kind]!;
-  if (kind.cart === 0 && !kind.belt) return NONE;
+  if (index < 0 || !w.cat.machines[w.machines[index]!.kind]!.belt) return NONE;
   const m = w.machines[index]!;
-  if (kind.cart > 0 && m.progress >= 0) return refused(at, { why: "busy" });
   m.dir = TURN[m.dir]!;
   return { kind: "turned", at: { x: m.x, y: m.y }, dir: m.dir };
 }
 
 /** Whether the tile behind a belt is `at`: the belt points away from it. */
 function beltBehindIn(belt: Machine, at: At): boolean {
-  const b = cartTile(belt, -1);
+  const b = aheadTile(belt, -1);
   return b.x === at.x && b.y === at.y;
 }
 
@@ -1865,7 +1731,7 @@ function beltBehindIn(belt: Machine, at: At): boolean {
 function beltSource(w: World, index: number): { readonly from: "item" | "container" | "spawner"; readonly at: At; readonly index: number } | null {
   const m = w.machines[index]!;
   if (m.load >= 0) return null;
-  const t = cartTile(m, -1);
+  const t = aheadTile(m, -1);
   if (!w.inMap(t.x, t.y)) return null;
   if (w.itemAt(t.x, t.y) >= 0) return { from: "item", at: t, index: -1 };
   const box = w.containerAt(t.x, t.y);
@@ -1878,18 +1744,18 @@ function beltSource(w: World, index: number): { readonly from: "item" | "contain
  * Where a belt hands its item over, on the tile ahead: into a belt (not
  * one facing straight back), a machine that takes it or an energy store
  * it fuels (into ≥ 0), a container with room (container ≥ 0), or onto the
- * tile if it is free; null while none of those can take it. Carts and
- * spawners ahead take nothing.
+ * tile if it is free; null while none of those can take it. Spawners
+ * ahead take nothing.
  */
 function beltTarget(w: World, index: number, item: number): { readonly at: At; readonly into: number; readonly container: number } | null {
   const m = w.machines[index]!;
-  const t = cartTile(m, 1);
+  const t = aheadTile(m, 1);
   const next = w.machineAt(t.x, t.y);
   if (next >= 0) {
     const n = w.machines[next]!;
     const k = w.cat.machines[n.kind]!;
-    if (k.cart > 0 || room(w, next, item) < 0) return null;
-    if (k.belt && n.x + CART_DX[n.dir]! === m.x && n.y + CART_DY[n.dir]! === m.y) return null;
+    if (room(w, next, item) < 0) return null;
+    if (k.belt && n.x + DIR_DX[n.dir]! === m.x && n.y + DIR_DY[n.dir]! === m.y) return null;
     return { at: t, into: next, container: -1 };
   }
   const box = w.containerAt(t.x, t.y);
@@ -1899,8 +1765,8 @@ function beltTarget(w: World, index: number, item: number): { readonly at: At; r
 
 /**
  * One tick of a belt. Carrying nothing, on its turn (like a machine's
- * pull), it takes what is behind it (see beltSource); a machine, cart or
- * belt may also put an item on it (see room). It carries the item over
+ * pull), it takes what is behind it (see beltSource); a machine or belt
+ * may also put an item on it (see room). It carries the item over
  * its tile in its work time, then hands it over ahead (see beltTarget), or
  * waits until it can.
  */
@@ -1965,25 +1831,13 @@ export function edgeTiles(at: At): At[] {
 /** The tiles the structure on `at` works with (see edgeTiles); empty for items and free tiles. */
 export function reach(w: World, at: At): At[] {
   if (!w.structure(at.x, at.y)) return [];
-  const index0 = w.machineAt(at.x, at.y);
-  // A belt works only the tiles behind and ahead of it.
-  if (index0 >= 0 && w.cat.machines[w.machines[index0]!.kind]!.belt) {
-    const m = w.machines[index0]!;
-    return [cartTile(m, -1), cartTile(m, 1)].filter((t) => w.inMap(t.x, t.y));
-  }
-  const tiles = edgeTiles(at);
-  // A cart also works the tiles ahead of it, up to the end of its way (or its range).
   const index = w.machineAt(at.x, at.y);
-  if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.cart > 0) {
+  // A belt works only the tiles behind and ahead of it.
+  if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
     const m = w.machines[index]!;
-    const r = cartRoute(w, index);
-    const last = r.dist || w.cat.machines[m.kind]!.cart;
-    for (let n = 2; n <= last; n++) {
-      const t = cartTile(m, n);
-      if (w.inMap(t.x, t.y)) tiles.push(t);
-    }
+    return [aheadTile(m, -1), aheadTile(m, 1)].filter((t) => w.inMap(t.x, t.y));
   }
-  return tiles;
+  return edgeTiles(at);
 }
 
 /**

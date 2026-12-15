@@ -95,11 +95,11 @@ import {
   step,
   tap,
   tappable,
-  turnCart,
+  turnBelt,
   build,
   machineCost,
-  CART_DX,
-  CART_DY,
+  DIR_DX,
+  DIR_DY,
   upgradeContainer,
   type At,
   type GameEvent,
@@ -317,7 +317,7 @@ export class GameScene implements Scene {
   /** Laying mode (from the build drawer's foundation card): taps on the land lay the current foundation or take it off, until Done. */
   /** What taps on the land lay, until Done: a foundation, or belts (see layAt). */
   private laying: "foundation" | "belt" | null = null;
-  /** The heading the next belt laid faces: the last one placed or turned (see CART_DX). */
+  /** The heading the next belt laid faces: the last one placed or turned (see DIR_DX). */
   private beltDir = 1;
   private buttons: Hit[] = [];
   /** A press on one of `buttons`, which fires on letting go. */
@@ -664,9 +664,7 @@ export class GameScene implements Scene {
       const m = w.machines[i]!;
       const kind = w.cat.machines[m.kind]!;
       const ticks = w.work(m);
-      // A cart on its way moves about a world pixel a tick.
-      if (kind.cart > 0 && m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * ticks)) next = 1;
-      // So does what a belt carries.
+      // What a belt carries moves about a world pixel a tick.
       if (kind.belt && m.load >= 0 && m.progress < ticks) next = 1;
       if (kind.store > 0 || m.output < 0 || m.progress < 0 || m.progress >= ticks) continue;
       next = Math.min(next, i === selected ? 1 : nextBarStep(m.progress, ticks, MACHINE_BAR) - m.progress);
@@ -896,7 +894,7 @@ export class GameScene implements Scene {
     if (this.laying === "belt") {
       const index = w.machineAt(at.x, at.y);
       if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
-        const e = turnCart(w, at);
+        const e = turnBelt(w, at);
         if (e.kind === "turned") this.beltDir = e.dir;
         return this.apply(e, held);
       }
@@ -956,8 +954,6 @@ export class GameScene implements Scene {
         return t("Already on your land");
       case "noRoom":
         return t("No free tile left");
-      case "busy":
-        return t("Wait until it is back");
       case "foundation":
         return t("Lay {foundation} first", { foundation: tr(w.cat.eras[r.era]!.foundation!.name) });
       case "standing":
@@ -1669,7 +1665,6 @@ export class GameScene implements Scene {
     if (target) this.drawTarget(p, target, "frame");
 
     this.drawBeltLoads(p, isLifted);
-    this.drawCarts(p, isLifted);
 
     measure("tiles", since);
     since = mark();
@@ -1988,13 +1983,6 @@ export class GameScene implements Scene {
     const span = TILE;
     const x = tx * TILE;
     const y = ty * TILE;
-    if (kind.cart > 0) {
-      this.drawCartHome(p, index, x, y, scale);
-      this.drawEnergyMark(p, index, tx, ty);
-      if (m.locked) this.drawPadlock(p, tx, ty);
-      this.drawLevel(p, m.level, tx, ty);
-      return;
-    }
     if (kind.belt) {
       // What it carries is drawn over the map's structures (see drawBeltLoads).
       p.sprite(beltSprite(w.cat, m.kind, m.dir), x, y, "normal", 1, scale);
@@ -2023,50 +2011,6 @@ export class GameScene implements Scene {
   }
 
   /**
-   * A cart's home tile: wheel ruts pointing the way it drives, and the cart
-   * itself while it is home (on its way, see drawCarts).
-   */
-  private drawCartHome(p: WorldPainter, index: number, x: number, y: number, scale: number): void {
-    const w = this.world;
-    const m = w.machines[index]!;
-    const dx = CART_DX[m.dir]!;
-    const dy = CART_DY[m.dir]!;
-    // Two ruts from the middle out over the front edge, and an arrowhead.
-    const cx = x + TILE / 2;
-    const cy = y + TILE / 2;
-    for (const side of [-3, 2]) {
-      const rx = dx === 0 ? cx + side : dx > 0 ? cx : x;
-      const ry = dy === 0 ? cy + side : dy > 0 ? cy : y;
-      p.rect(rx, ry, dx === 0 ? 1 : TILE / 2, dy === 0 ? 1 : TILE / 2, "h", 0.45);
-    }
-    const ax = cx + dx * 6;
-    const ay = cy + dy * 6;
-    p.rect(ax - 1 + (dx === 0 ? 0 : -dx), ay - 1 + (dy === 0 ? 0 : -dy), 2, 2, "z", 0.9);
-    if (m.progress < 0) this.drawCart(p, index, x, y, scale);
-  }
-
-  /** The cart's sprite at (x, y), what it carries on top. */
-  private drawCart(p: WorldPainter, index: number, x: number, y: number, scale: number): void {
-    const w = this.world;
-    const m = w.machines[index]!;
-    const s = machineSprite(w.cat, m.kind) ?? platformSprite();
-    p.sprite(s, x, y - rise(s, TILE), "normal", 1, scale);
-    if (m.load >= 0) this.drawIcon(p, m.load, x + 4, y - 3, scale * 0.6);
-  }
-
-  /** Where a cart on its way is drawn, in world pixels from its home tile's corner, or null while it is home. */
-  private cartOffset(index: number): { x: number; y: number } | null {
-    const w = this.world;
-    const m = w.machines[index]!;
-    if (m.progress < 0) return null;
-    const there = m.dist * w.work(m);
-    const done = (m.progress <= there ? m.progress : 2 * there - m.progress) / Math.max(1, there);
-    // It stops in front of the end of its way, whole world pixels at a time.
-    const d = Math.round(done * (m.dist - 1) * TILE);
-    return { x: CART_DX[m.dir]! * d, y: CART_DY[m.dir]! * d };
-  }
-
-  /**
    * What belts carry, a little smaller than an item lying on the ground,
    * moving from the back edge of the belt's tile to its front edge in its
    * work time, so it goes on straight over the next belt.
@@ -2079,25 +2023,10 @@ export class GameScene implements Scene {
       if (m.load < 0 || !w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
       const done = Math.min(1, Math.max(0, m.progress) / w.work(m));
       const d = Math.round((done - 0.5) * TILE);
-      const x = m.x * TILE + (TILE - size) / 2 + CART_DX[m.dir]! * d;
-      const y = m.y * TILE + (TILE - size) / 2 + CART_DY[m.dir]! * d;
+      const x = m.x * TILE + (TILE - size) / 2 + DIR_DX[m.dir]! * d;
+      const y = m.y * TILE + (TILE - size) / 2 + DIR_DY[m.dir]! * d;
       p.shadow(SHADOW, x + 1, y + size - 3, size - 2, 4, 0.25);
       this.drawIcon(p, m.load, x, y - (TILE - size) / 2, size / TILE);
-    }
-  }
-
-  /** Carts on their way, over the items they drive past. */
-  private drawCarts(p: WorldPainter, isLifted: (x: number, y: number) => boolean): void {
-    const w = this.world;
-    for (let i = 0; i < w.machines.length; i++) {
-      const m = w.machines[i]!;
-      if (w.cat.machines[m.kind]!.cart === 0) continue;
-      const o = this.cartOffset(i);
-      if (!o || isLifted(m.x, m.y)) continue;
-      const x = m.x * TILE + o.x;
-      const y = m.y * TILE + o.y;
-      p.shadow(SHADOW, x + 2, y + TILE - 4, 12, 5, 0.28);
-      this.drawCart(p, i, x, y, 1);
     }
   }
 
@@ -2107,7 +2036,7 @@ export class GameScene implements Scene {
     if (filled > 0) p.rect(x, y, filled, 2, key);
   }
 
-  /** A machine or cart using energy: a lightning bolt while it runs on it, a red "!" while it has none for its next run (see starved). */
+  /** A machine using energy: a lightning bolt while it runs on it, a red "!" while it has none for its next run (see starved). */
   private drawEnergyMark(p: WorldPainter, index: number, tx: number, ty: number): void {
     const w = this.world;
     if (w.cat.machines[w.machines[index]!.kind]!.energy === 0) return;
@@ -2598,23 +2527,13 @@ export class GameScene implements Scene {
     const m = w.machines[index]!;
     const kind = cat.machines[m.kind]!;
     const base = { picture: machineSprite(cat, m.kind) ?? platformSprite(), title: tr(kind.name) };
-    if (kind.cart > 0) {
-      // What it carries, and what it is doing; it turns a quarter clockwise.
-      const status = machineStatus(w, index);
-      const there = m.dist * w.work(m);
-      const fill = m.progress < 0 ? 0 : Math.min(1, (m.progress <= there ? m.progress : 2 * there - m.progress) / Math.max(1, there));
-      const label = status === "waiting" ? t("Nothing to bring") : statusText(status);
-      const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
-      const turn: Action = { label: t("Turn"), dim: m.progress >= 0, run: () => this.apply(turnCart(w, { x: m.x, y: m.y })) };
-      return { ...base, body: [{ kind: "row", parts }], actions: [turn] };
-    }
     if (kind.belt) {
       // What it carries, and a quarter turn clockwise.
       const status = machineStatus(w, index);
       const fill = m.load < 0 ? 0 : Math.min(1, Math.max(0, m.progress) / w.work(m));
       const label = status === "waiting" ? t("Nothing to carry") : statusText(status);
       const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
-      const turn: Action = { label: t("Turn"), run: () => this.apply(turnCart(w, { x: m.x, y: m.y })) };
+      const turn: Action = { label: t("Turn"), run: () => this.apply(turnBelt(w, { x: m.x, y: m.y })) };
       return { ...base, body: [{ kind: "row", parts }], actions: [turn] };
     }
     if (kind.store > 0) {

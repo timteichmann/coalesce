@@ -116,12 +116,10 @@ export interface Machine {
   extra: boolean;
   /** An energy store's stored energy, given to the machines touching it; 0 for other machines. */
   energy: number;
-  /** A cart's or belt's heading: 0 down, 1 right, 2 left, 3 up (see CART_DX); 0 for other machines. */
+  /** A belt's heading: 0 down, 1 right, 2 left, 3 up (see DIR_DX); 0 for other machines. */
   dir: number;
-  /** The item a cart or belt carries, or -1. */
+  /** The item a belt carries, or -1. */
   load: number;
-  /** How many tiles ahead a cart's trip ends (its progress counts ticks there and back); 0 while it is home. */
-  dist: number;
   /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1. */
   last: number;
   /** A goal machine's runs in a row so far, and ticks it has waited since the last (see GoalDef); 0 for other machines. */
@@ -265,15 +263,6 @@ export class World {
       machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.work(machine));
       // An energy store may hold more than it fills up to: the last fuel taken in may overshoot.
       machine.energy = k.store > 0 ? m.energy : 0;
-      if (k.cart > 0) {
-        machine.dir = m.dir ?? 0;
-        const load = m.load ? cat.itemId(m.load) : undefined;
-        machine.load = load ?? -1;
-        machine.dist = Math.min(m.dist ?? 0, k.cart);
-        // A trip needs where it ends; without, the cart is home (what it carried stays loaded).
-        machine.progress = machine.dist > 0 ? Math.min(m.progress, 2 * machine.dist * w.work(machine)) : -1;
-        if (machine.progress < 0) machine.dist = 0;
-      }
       if (k.belt) {
         machine.dir = m.dir ?? 0;
         const load = m.load ? cat.itemId(m.load) : undefined;
@@ -352,7 +341,6 @@ export class World {
         ...savedLevel(m),
         ...(m.dir ? { dir: m.dir } : {}),
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
-        ...(m.dist > 0 ? { dist: m.dist } : {}),
         ...(m.last >= 0 ? { last: m.last } : {}),
         ...(m.streak > 0 ? { streak: m.streak, idle: m.idle } : {}),
         ...locked(m),
@@ -506,7 +494,7 @@ export class World {
     return s.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(s.level)));
   }
 
-  /** Ticks a machine takes per run (a cart or belt per tile) and its level. */
+  /** Ticks a machine takes per run (a belt per tile) and its level. */
   work(m: { readonly kind: number; readonly level: number }): number {
     const t = this.cat.machines[m.kind]!.workTicks;
     return m.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(m.level)));
@@ -566,7 +554,6 @@ export class World {
       energy: 0,
       dir: 0,
       load: -1,
-      dist: 0,
       last: -1,
       streak: 0,
       idle: 0,

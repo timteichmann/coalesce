@@ -94,8 +94,6 @@ export interface MachineKind {
   readonly energy: number;
   /** For an energy store: the energy it fills up to; 0 for any other machine. */
   readonly store: number;
-  /** For a cart: how many tiles ahead it drives (its workTicks are per tile); 0 for any other machine. */
-  readonly cart: number;
   /** A belt (see MachineDef.belt); its workTicks are per tile. */
   readonly belt: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
@@ -424,13 +422,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
         if (!(store > 0)) throw new Error(`${where}: an energy store needs capacity > 0`);
         if (m.workbench || m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: an energy store has no inputs, output or energy use`);
       } else if (!(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
-      const cart = m.cart?.range ?? 0;
-      if (m.cart) {
-        if (!Number.isInteger(cart) || cart < 1) throw new Error(`${where}: a cart needs a range ≥ 1`);
-        if (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0) throw new Error(`${where}: a cart has no inputs or output`);
-      }
       const belt = m.belt === true;
-      if (belt && (m.workbench || m.store || m.cart || m.output !== undefined || m.inputs.length > 0 || m.energy))
+      if (belt && (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (!(m.price >= 0)) throw new Error(`${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
@@ -444,11 +437,11 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const workbench = m.workbench === true;
       if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
       if (m.goal) {
-        if (m.output !== undefined || m.inputs.length === 0 || workbench || m.store || m.cart || belt) throw new Error(`${where}: a goal machine has inputs and no output of its own`);
+        if (m.output !== undefined || m.inputs.length === 0 || workbench || m.store || belt) throw new Error(`${where}: a goal machine has inputs and no output of its own`);
         if (!Number.isInteger(m.goal.runs) || m.goal.runs < 1 || !(m.goal.wait > 0)) throw new Error(`${where}: a goal needs runs ≥ 1 and wait > 0`);
       }
-      if (m.makes && (m.output !== undefined || m.inputs.length > 0 || workbench || m.store || m.cart || belt || m.goal)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
-      if (!workbench && !m.makes && !m.store && !m.cart && !belt && !m.goal && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (m.makes && (m.output !== undefined || m.inputs.length > 0 || workbench || m.store || belt || m.goal)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
+      if (!workbench && !m.makes && !m.store && !belt && !m.goal && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.goal ? goalItemIds.get(m.id)! : m.output === undefined ? -1 : item(m.output, where);
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
@@ -474,7 +467,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
         unlock,
         energy,
         store,
-        cart,
         belt,
         items: costs(m.items, where),
         plan: planItem,

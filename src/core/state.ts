@@ -38,11 +38,10 @@ export interface SavedMachine {
   progress: number;
   /** An energy store's stored energy; 0 for other machines. */
   energy: number;
-  /** A cart's heading (see Machine.dir); left out when 0. */
+  /** A belt's heading (see Machine.dir); left out when 0. */
   dir?: number;
-  /** The item key a cart carries, and how many tiles off its trip's end is; left out when it carries nothing / is home. */
+  /** The item key a belt carries; left out when it carries nothing. */
   load?: string;
-  dist?: number;
   /** The edge tile of the container it last put its output into (see Machine.last); left out when none. */
   last?: number;
   /** Its level (see game/world.ts); left out when 0. */
@@ -168,7 +167,6 @@ export function parseState(raw: unknown): GameState | null {
     const optional: Partial<SavedMachine> = {};
     if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) optional.dir = m["dir"];
     if (typeof m["load"] === "string" && m["load"]) optional.load = m["load"];
-    if (count(m["dist"]) > 0) optional.dist = count(m["dist"]);
     if (typeof m["last"] === "number" && Number.isInteger(m["last"]) && m["last"] >= 0) optional.last = m["last"];
     if (count(m["streak"]) > 0) {
       optional.streak = count(m["streak"]);
