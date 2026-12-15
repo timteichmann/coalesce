@@ -90,6 +90,33 @@ export function iconButton(g: Gfx, style: EraStyle, x: number, y: number, size: 
   hits.push({ x, y, w: size, h: size, run: enabled ? run : () => {} });
 }
 
+/** Height of a tab. */
+export const TAB_H = 13;
+
+/**
+ * A row of tabs at (x, y), the chosen one raised and the others sunk in,
+ * wrapping onto another row when the next one wouldn't fit in `width`.
+ * Returns the height used.
+ */
+export function tabs(g: Gfx, style: EraStyle, labels: readonly string[], chosen: number, x: number, y: number, width: number, hits: Hit[], pick: (i: number) => void): number {
+  const text = { key: style.text, shadow: style.shadow, align: "center" as const };
+  let tx = x;
+  let ty = y;
+  labels.forEach((label, i) => {
+    const tw = g.measureText(label) + 12;
+    if (tx > x && tx + tw > x + width) {
+      tx = x;
+      ty += TAB_H + 3;
+    }
+    if (i === chosen) buttonPanel(g, style, tx, ty, tw, TAB_H);
+    else g.panel(tx, ty, tw, TAB_H, style.panel, "inset");
+    g.text(label, tx + tw / 2, ty + 3, { ...text, alpha: i === chosen ? 1 : 0.7 });
+    hits.push({ x: tx, y: ty, w: tw, h: TAB_H, run: () => pick(i) });
+    tx += tw + 3;
+  });
+  return ty + TAB_H - y;
+}
+
 /** Height of a tick box with its label. */
 export const TICK_H = 13;
 

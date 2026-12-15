@@ -1215,9 +1215,9 @@ describe("the world while the loop sleeps", () => {
 describe("the info card", () => {
   beforeAll(() => installFakeCanvas());
 
-  type Hit = { x: number; y: number; w: number; h: number; item?: number };
+  type Hit = { x: number; y: number; w: number; h: number; label?: string; subject?: { type: string; kind: number } | null };
   type Inner = {
-    journal: { show(): void; entries: Hit[]; head: Hit[] };
+    journal: { show(): void; showTab(tab: string): void; entries: Hit[]; head: Hit[] };
     info: { open: boolean; subject: { type: string; kind: number } | null };
   };
   const press = (s: ReturnType<typeof setup>, b: Hit) => {
@@ -1233,7 +1233,7 @@ describe("the info card", () => {
     s.world.discover(item);
     inner.journal.show();
     s.draw();
-    press(s, inner.journal.entries.find((e) => e.item === item)!);
+    press(s, inner.journal.entries.find((e) => e.subject?.type === "item" && e.subject.kind === item)!);
     s.draw();
     // The badge is the last thing in the head: drawn in the footer after the close button and tabs.
     press(s, inner.journal.head[inner.journal.head.length - 1]!);
@@ -1241,6 +1241,21 @@ describe("the info card", () => {
     expect(s.scene.back()).toBe(true);
     expect(inner.info.open).toBe(false);
     expect((s.scene as unknown as { journal: { open: boolean } }).journal.open).toBe(true);
+  });
+
+  it("opens from the journal's Structures tab for a structure on your land", () => {
+    const s = setup();
+    const inner = s.scene as unknown as Inner;
+    inner.journal.show();
+    inner.journal.showTab("structures");
+    s.draw();
+    const kind = s.world.spawners[0]!.kind;
+    const entry = inner.journal.entries.find((e) => e.subject?.type === "spawner" && e.subject.kind === kind)!;
+    expect(entry.label).toContain("levels up to");
+    press(s, entry);
+    s.draw();
+    press(s, inner.journal.head[inner.journal.head.length - 1]!);
+    expect(inner.info.subject).toEqual({ type: "spawner", kind });
   });
 
   it("opens from the selection panel's badge", () => {

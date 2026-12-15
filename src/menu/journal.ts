@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The Journal: everything the player has discovered, grouped by era. Each
-// chain shows all seven levels, those not found yet as dark silhouettes;
-// recipes (merges of two different items) appear once they have been made.
-// A player who is stuck can buy a hint per era: it shows the two
-// ingredients of a recipe they could make now, the result stays hidden.
-// Drag to scroll, tap an entry to read its name.
+// The Journal: everything the player has discovered, grouped by era, on
+// two tabs. Items: each chain shows all seven levels, those not found yet
+// as dark silhouettes; recipes (merges of two different items, and of two
+// items into a structure) appear once they have been made. A player who
+// is stuck can buy a hint per era: it shows the two ingredients of a
+// recipe they could make now, the result stays hidden. Structures: each
+// structure kind with its levels (reached on your land, open now, opening
+// later), then the structures grown out of others with an item, once
+// made. Drag to scroll, tap an entry to read its name.
 
 import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
@@ -16,12 +19,13 @@ import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
-import type { RecipeInfo } from "../game/catalog.ts";
-import { canPay, hintCost, hintPrice } from "../game/rules.ts";
-import type { World } from "../game/world.ts";
+import type { StructureRef, StructureType } from "../game/catalog.ts";
+import { canPay, hintCost, hintPrice, maxLevel } from "../game/rules.ts";
+import { structureKey, type World } from "../game/world.ts";
+import { infoSprite, type InfoSubject } from "../play/info.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { ButtonPress, INFO_SIZE, infoButton, clip, closeButton, hitAt, type Hit } from "../play/widgets.ts";
+import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, tabs, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -32,6 +36,21 @@ const HEADER = 19;
 const FOOTER = 16;
 /** How far (logical pixels) the journal rises as it comes in. */
 const JOURNAL_SLIDE = 24;
+/** Width of one level pip on the Structures tab, and the room after it. */
+const PIP = 5;
+
+export type JournalTab = "items" | "structures";
+const TABS: readonly JournalTab[] = ["items", "structures"];
+
+/** A merge shown as "a + b → c": its three pictures, whether its result is known yet, what tapping it says and opens. */
+interface Shown {
+  readonly a: Sprite;
+  readonly b: Sprite;
+  readonly out: Sprite;
+  readonly known: boolean;
+  readonly label: string;
+  readonly subject: InfoSubject | null;
+}
 
 interface Entry {
   x: number;
@@ -39,8 +58,8 @@ interface Entry {
   w: number;
   h: number;
   label: string;
-  /** The found item it shows, whose info card the footer's badge opens; -1 for none. */
-  item: number;
+  /** What it shows, whose info card the footer's badge opens; null for something not found yet. */
+  subject: InfoSubject | null;
 }
 
 export class Journal implements Overlay {
@@ -60,14 +79,16 @@ export class Journal implements Overlay {
   /** Hint buttons drawn this frame, by era. */
   private hintBoxes: { x: number; y: number; w: number; h: number; era: number }[] = [];
   private label: string | null = null;
-  /** The found item of the tapped entry, or -1. */
-  private item = -1;
+  /** What the tapped entry shows, or null. */
+  private subject: InfoSubject | null = null;
+  /** The tab shown; kept between openings. */
+  tab: JournalTab = "items";
   private readonly click: () => void;
   private readonly buyHint: (era: number) => void;
-  private readonly info: (item: number) => void;
+  private readonly info: (s: InfoSubject) => void;
 
-  /** `buyHint` buys a hint for an era (the caller tells the player how that went); `info` opens an item's info card. */
-  constructor(click: () => void, buyHint: (era: number) => void = () => {}, info: (item: number) => void = () => {}) {
+  /** `buyHint` buys a hint for an era (the caller tells the player how that went); `info` opens an info card. */
+  constructor(click: () => void, buyHint: (era: number) => void = () => {}, info: (s: InfoSubject) => void = () => {}) {
     this.click = click;
     this.buyHint = buyHint;
     this.info = info;
@@ -77,7 +98,16 @@ export class Journal implements Overlay {
     this.open = true;
     this.unseen = false;
     this.label = null;
-    this.item = -1;
+    this.subject = null;
+  }
+
+  /** Turns to a tab, at the top of its list. */
+  showTab(tab: JournalTab): void {
+    if (tab === this.tab) return;
+    this.tab = tab;
+    this.scroller.reset();
+    this.label = null;
+    this.subject = null;
   }
 
   pointerDown(p: PointerAt): boolean {
@@ -108,7 +138,7 @@ export class Journal implements Overlay {
     }
     const hit = hitAt(this.entries, p);
     this.label = hit ? hit.label : null;
-    this.item = hit ? hit.item : -1;
+    this.subject = hit ? hit.subject : null;
     if (hit) this.click();
   }
 
@@ -173,13 +203,14 @@ export class Journal implements Overlay {
     closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.open = false));
 
     const ty = py + HEADER;
-    const top = ty;
+    tabs(g, style, [t("Items"), t("Structures")], TABS.indexOf(this.tab), px + 6, ty, pw - 12, this.head, (i) => this.showTab(TABS[i]!));
+    const top = ty + TAB_H + 4;
     const viewH = py + ph - FOOTER - 2 - top;
     const left = px + 6;
     const innerW = pw - 14;
     let y = 0;
     g.clip(left, top, innerW, viewH, () => {
-      y = this.drawChains(g, style, world, left, top, innerW, viewH);
+      y = this.tab === "items" ? this.drawItems(g, style, world, left, top, innerW, viewH) : this.drawStructures(g, style, world, left, top, innerW, viewH);
     });
     this.contentH = y;
     this.scroller.setRange(this.contentH, viewH);
@@ -195,14 +226,14 @@ export class Journal implements Overlay {
     // Footer: the tapped entry, with the info badge for a found item.
     const fy = py + ph - FOOTER;
     g.rect(px + 5, fy - 1, pw - 10, 1, style.shadow, 0.5);
-    const badge = this.item >= 0 ? INFO_SIZE + 4 : 0;
+    const badge = this.subject ? INFO_SIZE + 4 : 0;
     g.text(clip(g, this.label ?? t("Tap an entry to read it"), pw - 12 - 2 * badge), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
-    const item = this.item;
-    if (item >= 0) infoButton(g, style, px + pw - 6 - INFO_SIZE, fy + 1, this.head, () => this.info(item));
+    const subject = this.subject;
+    if (subject) infoButton(g, style, px + pw - 6 - INFO_SIZE, fy + 1, this.head, () => this.info(subject));
   }
 
-  /** Per era its chains, then its recipes. Returns the content's height. */
-  private drawChains(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
+  /** The Items tab: per era its chains, then its recipes. Returns the content's height. */
+  private drawItems(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
     const cat = world.cat;
     const text = { key: style.text, shadow: style.shadow };
     let y = 0;
@@ -213,6 +244,9 @@ export class Journal implements Overlay {
       for (const c of chains) for (let l = 0; l < LEVELS; l++) found += world.discovered[c.first + l]!;
       const made = recipes.filter((r) => world.recipes.has(r.key));
       const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
+      // Merges of two items into a structure, once made: how spawners and containers come from items.
+      const allBuilds = cat.builds.filter((b) => b.era === era);
+      const builds = allBuilds.filter((b) => world.built.has(structureKey(cat, b.out)));
 
       // Era header with progress.
       const sy = top + y - this.scroll;
@@ -236,7 +270,7 @@ export class Journal implements Overlay {
             w: CELL,
             h: CELL,
             label: world.discovered[id] ? `${tr(cat.name[id]!)}, ${t("level {n}", { n: l })}` : t("Not found yet"),
-            item: world.discovered[id] ? id : -1,
+            subject: world.discovered[id] ? { type: "item", kind: id } : null,
           });
         }
         y += CELL;
@@ -247,7 +281,7 @@ export class Journal implements Overlay {
       const hint = hintCost(world, era);
       const hintLabel = hint ? t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) }) : "";
       const hintW = hint ? g.measureText(hintLabel) + 12 : 0;
-      g.text(t("Recipes {n}/{m}", { n: made.length, m: recipes.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
+      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length, m: recipes.length + allBuilds.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
       if (hint) {
         // A hint button at the right of the heading, with its price.
         const label = hintLabel;
@@ -262,25 +296,8 @@ export class Journal implements Overlay {
         }
       }
       y += 12;
-      const pitch = RECIPE_W + COL_GAP;
-      const cols = Math.max(1, Math.floor((innerW + COL_GAP) / pitch));
-      const colX = left + Math.floor((innerW - cols * pitch + COL_GAP) / 2);
-      // Made recipes first, then hinted ones with their result hidden.
-      const shown = [...made, ...hinted];
-      // Dividers between the columns, as tall as the rows they part.
-      const rowsH = Math.ceil(shown.length / cols) * CELL;
-      const ry0 = top + y - this.scroll;
-      if (shown.length > 1 && ry0 < top + viewH && ry0 + rowsH > top) {
-        for (let c = 1; c < Math.min(cols, shown.length); c++) style.skin.rule(g, colX + c * pitch - Math.ceil(COL_GAP / 2), ry0 + 1, rowsH - 2);
-      }
-      shown.forEach((r, i) => {
-        const known = i < made.length;
-        const rx = colX + (i % cols) * pitch;
-        const ry = top + y + Math.floor(i / cols) * CELL - this.scroll;
-        if (ry > top - CELL && ry < top + viewH) this.recipe(g, style, world, r, rx, ry, known);
-        this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: this.recipeLabel(world, r, known), item: known ? r.out.item : -1 });
-      });
-      y += Math.ceil(shown.length / cols) * CELL + 8;
+      const shown: Shown[] = [...made.map((r) => this.itemRecipe(world, r, true)), ...builds.map((b) => this.made(world, b)), ...hinted.map((r) => this.itemRecipe(world, r, false))];
+      y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;
     }
     return y;
   }
@@ -294,22 +311,165 @@ export class Journal implements Overlay {
     }
   }
 
-  private recipe(g: Gfx, style: EraStyle, world: World, r: RecipeInfo, x: number, y: number, known: boolean): void {
+  /**
+   * Merges as "a + b → c" in as many columns as fit, from `y` (on screen),
+   * with dividers between the columns. Returns the y below them.
+   */
+  private drawMerges(g: Gfx, style: EraStyle, shown: readonly Shown[], left: number, y: number, innerW: number, viewH: number, top: number): number {
+    const pitch = RECIPE_W + COL_GAP;
+    const cols = Math.max(1, Math.floor((innerW + COL_GAP) / pitch));
+    const colX = left + Math.floor((innerW - cols * pitch + COL_GAP) / 2);
+    // Dividers between the columns, as tall as the rows they part.
+    const rowsH = Math.ceil(shown.length / cols) * CELL;
+    const ry0 = y - this.scroll;
+    if (shown.length > 1 && ry0 < top + viewH && ry0 + rowsH > top) {
+      for (let c = 1; c < Math.min(cols, shown.length); c++) style.skin.rule(g, colX + c * pitch - Math.ceil(COL_GAP / 2), ry0 + 1, rowsH - 2);
+    }
+    shown.forEach((m, i) => {
+      const rx = colX + (i % cols) * pitch;
+      const ry = y + Math.floor(i / cols) * CELL - this.scroll;
+      if (ry > top - CELL && ry < top + viewH) this.merge(g, style, m, rx, ry);
+      this.entries.push({ x: rx, y: ry, w: RECIPE_W, h: CELL, label: m.label, subject: m.subject });
+    });
+    return y + rowsH + 8;
+  }
+
+  private merge(g: Gfx, style: EraStyle, m: Shown, x: number, y: number): void {
     const text = { key: style.text, shadow: style.shadow, align: "center" as const };
-    g.sprite(itemSprite(world.cat, r.a), x, y + 1);
+    this.small(g, m.a, x, y + 1);
     g.text("+", x + 20, y + 5, text);
-    g.sprite(itemSprite(world.cat, r.b), x + 24, y + 1);
+    this.small(g, m.b, x + 24, y + 1);
     g.text("→", x + 47, y + 5, text);
-    if (known) g.sprite(itemSprite(world.cat, r.out.item), x + 55, y + 1);
+    if (m.known) this.small(g, m.out, x + 55, y + 1);
     else {
       g.rect(x + 55, y + 1, 16, 16, style.shadow, 0.25);
       g.text("?", x + 63, y + 5, { key: style.accent, align: "center" });
     }
   }
 
-  private recipeLabel(world: World, r: RecipeInfo, known: boolean): string {
-    const cat = world.cat;
-    const out = !known ? "?" : tr(cat.name[r.out.item]!);
-    return `${tr(cat.name[r.a]!)} + ${tr(cat.name[r.b]!)} → ${out}`;
+  /** A picture in a 16 × 16 cell: an item as it is, a bigger structure scaled down to fit. */
+  private small(g: Gfx, s: Sprite, x: number, y: number): void {
+    if (s.width <= 16 && s.height <= 16) return void g.sprite(s, x, y);
+    const k = 16 / Math.max(s.width, s.height);
+    g.sprite(s, x + Math.floor((16 - s.width * k) / 2), y + Math.floor((16 - s.height * k) / 2), { scale: k });
   }
+
+  /** An item recipe, its result shown once made. */
+  private itemRecipe(world: World, r: { a: number; b: number; out: { item: number } }, known: boolean): Shown {
+    const cat = world.cat;
+    const out = known ? tr(cat.name[r.out.item]!) : "?";
+    return {
+      a: itemSprite(cat, r.a),
+      b: itemSprite(cat, r.b),
+      out: itemSprite(cat, r.out.item),
+      known,
+      label: `${tr(cat.name[r.a]!)} + ${tr(cat.name[r.b]!)} → ${out}`,
+      subject: known ? { type: "item", kind: r.out.item } : null,
+    };
+  }
+
+  /** Two items merged into a structure, made already. */
+  private made(world: World, b: { a: number; b: number; out: StructureRef }): Shown {
+    const cat = world.cat;
+    const out: InfoSubject = { type: b.out.type, kind: b.out.kind };
+    return { a: itemSprite(cat, b.a), b: itemSprite(cat, b.b), out: infoSprite(world, out), known: true, label: `${tr(cat.name[b.a]!)} + ${tr(cat.name[b.b]!)} → ${tr(cat.structure(b.out).name)}`, subject: out };
+  }
+
+  /**
+   * The Structures tab: per era each structure kind with its levels, then
+   * the structures grown out of another with an item (made ones shown,
+   * the rest as "?"). Returns the content's height.
+   */
+  private drawStructures(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
+    const cat = world.cat;
+    const text = { key: style.text, shadow: style.shadow };
+    let y = 0;
+    for (let era = 0; era <= world.era; era++) {
+      const kinds = structureKinds(world).filter((r) => cat.structure(r).era === era);
+      const known = kinds.filter((r) => knownKind(world, r));
+      const sy = top + y - this.scroll;
+      const progress = `${known.length}/${kinds.length}`;
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent, width: innerW - 10 - g.measureText(progress) });
+      g.text(progress, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      y += 13;
+      const pipsW = LEVELS * PIP;
+      for (const r of kinds) {
+        const ry = top + y - this.scroll;
+        const seen = knownKind(world, r);
+        const subject: InfoSubject = { type: r.type, kind: r.kind };
+        const reach = maxLevel(world, r.type, r.kind);
+        const high = highestLevel(world, r);
+        if (ry > top - CELL && ry < top + viewH) {
+          g.rect(left + 1, ry + 1, CELL - 2, CELL - 2, style.shadow, 0.25);
+          const pic = infoSprite(world, subject);
+          if (seen) this.small(g, pic, left + 1, ry + 1);
+          else {
+            g.sprite(pic, left + 1, ry + 1, { variant: "ink", alpha: 0.45, scale: Math.min(1, 16 / Math.max(pic.width, pic.height)) });
+            g.text("?", left + CELL / 2, ry + 6, { key: style.accent, align: "center" });
+          }
+          g.text(seen ? tr(cat.structure(r).name) : "?", left + CELL + 4, ry + 6, { ...text, width: innerW - CELL - 10 - pipsW });
+          // Its levels: reached on your land filled, open now framed, opening later faint.
+          const lx = left + innerW - pipsW;
+          for (let l = 0; l < LEVELS; l++) {
+            const px = lx + l * PIP;
+            if (l <= high) g.rect(px, ry + 7, PIP - 1, 4, style.accent);
+            else if (l <= reach) {
+              g.rect(px, ry + 7, PIP - 1, 1, style.accent, 0.8);
+              g.rect(px, ry + 10, PIP - 1, 1, style.accent, 0.8);
+              g.rect(px, ry + 8, 1, 2, style.accent, 0.8);
+              g.rect(px + PIP - 2, ry + 8, 1, 2, style.accent, 0.8);
+            } else g.rect(px, ry + 7, PIP - 1, 4, style.shadow, 0.45);
+          }
+        }
+        const label = !seen ? t("Not made yet") : t("{name}: levels up to {n} now", { name: tr(cat.structure(r).name), n: reach });
+        this.entries.push({ x: left, y: ry, w: innerW, h: CELL, label, subject: seen ? subject : null });
+        y += CELL;
+      }
+      // Structures grown out of others with an item.
+      const grown = cat.upgrades.filter((u) => u.era === era);
+      if (grown.length > 0) {
+        y += 4;
+        const done = grown.filter((u) => world.built.has(structureKey(cat, u.out)));
+        g.text(t("Grown from another {n}/{m}", { n: done.length, m: grown.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 });
+        y += 12;
+        const shown: Shown[] = done.map((u) => {
+          const on: InfoSubject = { type: u.on.type, kind: u.on.kind };
+          const out: InfoSubject = { type: u.out.type, kind: u.out.kind };
+          const item = world.discovered[u.item] ? tr(cat.name[u.item]!) : "?";
+          return { a: infoSprite(world, on), b: itemSprite(cat, u.item), out: infoSprite(world, out), known: true, label: `${tr(cat.structure(u.on).name)} + ${item} → ${tr(cat.structure(u.out).name)}`, subject: out };
+        });
+        y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;
+      } else y += 4;
+    }
+    return y;
+  }
+}
+
+/** Every structure kind: spawners, machines, containers, in catalog order. */
+function structureKinds(w: World): StructureRef[] {
+  const out: StructureRef[] = [];
+  const add = (type: StructureType, n: number) => {
+    for (let kind = 0; kind < n; kind++) out.push({ type, kind });
+  };
+  add("spawner", w.cat.spawners.length);
+  add("machine", w.cat.machines.length);
+  add("container", w.cat.containers.length);
+  return out;
+}
+
+/** The structures of a kind on your land. */
+function onLand(w: World, r: StructureRef): readonly { readonly level: number }[] {
+  if (r.type === "spawner") return w.spawners.filter((s) => s.kind === r.kind);
+  if (r.type === "machine") return w.machines.filter((m) => m.kind === r.kind);
+  return w.containers.filter((c) => c.kind === r.kind);
+}
+
+/** Whether the player knows a structure kind: they have made one, or have one on their land. */
+function knownKind(w: World, r: StructureRef): boolean {
+  return w.built.has(structureKey(w.cat, r)) || onLand(w, r).length > 0;
+}
+
+/** The highest level of a kind on your land, or -1 for none. */
+function highestLevel(w: World, r: StructureRef): number {
+  return onLand(w, r).reduce((m, s) => Math.max(m, s.level), -1);
 }

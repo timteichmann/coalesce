@@ -11,7 +11,8 @@ import { SceneManager, type Scene } from "../src/engine/scene.ts";
 import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { drag, freeSpot, tap, type GameEvent } from "../src/game/rules.ts";
-import { MAP, World } from "../src/game/world.ts";
+import { LEVELS } from "../src/game/content.ts";
+import { MAP, World, structureKey } from "../src/game/world.ts";
 import type { PowerSummary } from "../src/core/power.ts";
 import type { Summary } from "../src/core/stats.ts";
 import type { Menu, MenuPage } from "../src/menu/menu.ts";
@@ -86,8 +87,24 @@ function journalFull(): Scene {
   world.era = 1;
   for (const c of cat.chains) if (c.era <= 1) for (let l = 0; l < 4; l++) world.discover(c.first + l);
   for (const r of cat.recipes) if (r.era <= 1) world.recipes.add(r.key);
+  for (const b of cat.builds) if (b.era <= 1) world.built.add(structureKey(cat, b.out));
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
   (scene as unknown as { journal: { show(): void } }).journal.show();
+  return scene;
+}
+
+/** The journal's Structures tab in Bronze: every structure of the first three eras made, the start spawner a level up. */
+function journalStructures(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const cat = world.cat;
+  world.era = 2;
+  for (const c of cat.chains) if (c.era <= 2) for (let l = 0; l < LEVELS; l++) world.discover(c.first + l);
+  for (const b of [...cat.builds, ...cat.upgrades]) if (b.era <= 2) world.built.add(structureKey(cat, b.out));
+  world.spawners[0]!.level = 1;
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  const journal = (scene as unknown as { journal: { show(): void; showTab(tab: string): void } }).journal;
+  journal.show();
+  journal.showTab("structures");
   return scene;
 }
 
@@ -309,6 +326,7 @@ export const SCENES: Record<string, () => Scene> = {
   "game-last-spawner": lastSpawner,
   "journal-hint": journalHint,
   "journal-full": journalFull,
+  "journal-structures": journalStructures,
   "menu-stats": startedGame("stats"),
   "menu-power": startedGame("power"),
   "menu-reset": startedGame("reset"),
