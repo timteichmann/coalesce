@@ -27,15 +27,15 @@ describe("relevance", () => {
 
 describe("fullCost", () => {
   it("expands an item into drops and merges, the cheaper way", () => {
-    // The Mine drops rock:1, so a rock:6 is 32 of those and 31 merges.
-    expect(fullCost(cat, { item: id("rock:6") })).toEqual({ drops: new Map([[id("rock:1"), 32]]), merges: 31 });
-    // tool:0 = rock:1 + wood:1 (two wood:0 and a merge) and a merge.
-    expect(fullCost(cat, { item: id("tool:0") })).toEqual({ drops: new Map([[id("rock:1"), 1], [id("wood:0"), 2]]), merges: 2 });
+    // From the given Pile only (the Mine has to be made first): 64 rock:0 and 63 merges.
+    expect(fullCost(cat, { item: id("rock:6") })).toEqual({ drops: new Map([[id("rock:0"), 64]]), merges: 63 });
+    // tool:0 = rock:1 + wood:1 (two of the level below and a merge each) and a merge.
+    expect(fullCost(cat, { item: id("tool:0") })).toEqual({ drops: new Map([[id("rock:0"), 2], [id("wood:0"), 2]]), merges: 3 });
   });
 
   it("expands a structure into everything it is made of", () => {
     const heap = fullCost(cat, { type: "spawner", kind: cat.spawnerId("heap")! });
-    expect(heap).toEqual({ drops: new Map([[id("rock:1"), 64]]), merges: 63 });
+    expect(heap).toEqual({ drops: new Map([[id("rock:0"), 128]]), merges: 127 });
     // The Mine: the given Pile (free) and its blueprint, two tool:6.
     const tool6 = fullCost(cat, { item: id("tool:6") });
     const mine = fullCost(cat, { type: "spawner", kind: cat.spawnerId("mine")! });
