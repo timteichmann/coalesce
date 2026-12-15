@@ -2439,7 +2439,7 @@ export class GameScene implements Scene {
         gfx.sprite(lock, x + 36 - lock.width - 1, y + 36 - lock.height - 1);
       },
       onPicture: () => this.apply(setLocked(w, at, !locked)),
-      info: () => this.showInfo({ type: s.type, kind: s.thing.kind }),
+      info: () => this.showInfo({ type: s.type, kind: s.thing.kind, level: s.thing.level }),
       body: sale ? own.body : [...own.body, { kind: "text", text: t("Can't be sold") }],
       actions: sale ? [...own.actions, sale] : own.actions,
     };

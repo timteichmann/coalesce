@@ -17,8 +17,8 @@ import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { TICKS_PER_SECOND, type Catalog, type StructureRef } from "../game/catalog.ts";
 import { LEVELS } from "../game/content.ts";
-import { BOOST, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
-import { type World } from "../game/world.ts";
+import { BOOST, maxLevel, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
+import { LEVEL_DOUBLE, LEVEL_SPEED, LEVEL_UPGRADE, betterSteps, speedSteps, structureKey, type World } from "../game/world.ts";
 import type { Overlay } from "./overlay.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import { closeButton, hitAt, inside, slot, fitSprite, wrap, type Hit } from "./widgets.ts";
@@ -28,6 +28,8 @@ export interface InfoSubject {
   readonly type: "item" | "spawner" | "machine" | "container";
   /** Item id, or the structure's kind. */
   readonly kind: number;
+  /** The level of the structure on the map it was opened from; none for a kind (the build menu, the journal). */
+  readonly level?: number;
 }
 
 export interface InfoText {
@@ -51,10 +53,61 @@ export function planUse(cat: Catalog, item: number): string | null {
   return u ? t("Drop it on a {on} to make a {out}", { on: tr(cat.structure(u.on).name), out: tr(cat.structure(u.out).name) }) : null;
 }
 
-/** For a structure grown out of another (see MadeDef): what taking it apart gives back. */
-function grownFrom(w: World, ref: StructureRef, lines: string[]): void {
-  const u = w.cat.upgrades.find((x) => x.out.type === ref.type && x.out.kind === ref.kind);
-  if (u) lines.push(t("Take it apart for a {on} and {item}", { on: tr(w.cat.structure(u.on).name), item: seen(w, u.item) }));
+/**
+ * What a structure kind is made from: two items, or another structure and
+ * an item, which taking it apart gives back; and what it grows into with
+ * an item, for each such structure the player has made.
+ */
+function madeFrom(w: World, ref: StructureRef, lines: string[]): void {
+  const cat = w.cat;
+  for (const b of cat.builds) if (b.out.type === ref.type && b.out.kind === ref.kind) lines.push(t("Made from {a} + {b}", { a: seen(w, b.a), b: seen(w, b.b) }));
+  const u = cat.upgrades.find((x) => x.out.type === ref.type && x.out.kind === ref.kind);
+  if (u) lines.push(t("Take it apart for a {on} and {item}", { on: tr(cat.structure(u.on).name), item: seen(w, u.item) }));
+  for (const x of cat.upgrades) {
+    if (x.on.type !== ref.type || x.on.kind !== ref.kind || !w.built.has(structureKey(cat, x.out))) continue;
+    lines.push(t("At level 0, + {item} → {out}", { item: seen(w, x.item), out: tr(cat.structure(x.out).name) }));
+  }
+}
+
+/** Percent, to a whole number. */
+function pct(chance: number): number {
+  return Math.round(chance * 100);
+}
+
+/** What level `n` of a structure kind gives, as "Level n: …"; null where that level changes nothing (a belt's even levels). */
+function levelGives(w: World, ref: StructureRef, n: number): string | null {
+  const odd = n % 2 === 1;
+  const say = (what: string) => t("Level {n}: {what}", { n, what });
+  if (ref.type === "spawner") {
+    return odd ? say(t("+1 every {s} s", { s: secs(w.refill({ kind: ref.kind, level: n })) })) : say(t("{p}% of drops a level higher", { p: pct(LEVEL_UPGRADE * betterSteps(n)) }));
+  }
+  if (ref.type === "container") return say(t("holds up to {n}", { n: Math.round(w.cat.containers[ref.kind]!.capacity * 2 ** n) }));
+  const k = w.cat.machines[ref.kind]!;
+  if (k.store > 0) {
+    return odd ? say(t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(n) * 100) / 100 })) : say(t("stores up to {n} energy", { n: w.storeCap({ kind: ref.kind, level: n }) }));
+  }
+  if (k.belt) return odd ? say(t("{s} s a tile", { s: secs(w.work({ kind: ref.kind, level: n })) })) : null;
+  return odd ? say(t("{s} s a run", { s: secs(w.work({ kind: ref.kind, level: n })) })) : say(t("{p}% of runs make a second item", { p: pct(LEVEL_DOUBLE * betterSteps(n)) }));
+}
+
+/**
+ * A structure's levels: its own (on a card opened from the map), how far
+ * two equal ones merge up now, or when the next level opens, and what the
+ * next level gives.
+ */
+function levels(w: World, ref: StructureRef, level: number | undefined, lines: string[]): void {
+  const top = LEVELS - 1;
+  const at = level ?? 0;
+  const max = maxLevel(w, ref.type, ref.kind);
+  if (level !== undefined) lines.push(t("Level {n} of {top}", { n: level, top }));
+  if (at >= top) return;
+  if (at < max) lines.push(level === undefined ? t("Two equal ones merge a level up, now up to level {n}", { n: max }) : t("Two merge into level {n}", { n: at + 1 }));
+  else {
+    const era = w.cat.eras[w.cat.structure(ref).era + at + 1];
+    lines.push(era ? t("Level {n} opens in the {era} era", { n: at + 1, era: tr(era.name) }) : t("Level {n} opens in a later era", { n: at + 1 }));
+  }
+  const next = levelGives(w, ref, at + 1);
+  if (next) lines.push(next);
 }
 
 /** What the info card says about a subject. */
@@ -99,8 +152,10 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       const chance = Math.round((k.cumulative[i]! - (k.cumulative[i - 1] ?? 0)) * 100);
       lines.push(t("Drops {item}: {p}%", { item: seen(w, item), p: chance }));
     });
+    const better = betterSteps(s.level ?? 0);
+    if (better > 0) lines.push(t("{p}% of drops a level higher", { p: pct(LEVEL_UPGRADE * better) }));
     lines.push(t("Stock: up to {n}", { n: w.cat.spawners[s.kind]!.stock }));
-    lines.push(t("+1 every {s} s", { s: secs(w.cat.spawners[s.kind]!.refillTicks) }));
+    lines.push(t("+1 every {s} s", { s: secs(w.refill({ kind: s.kind, level: s.level ?? 0 })) }));
     // What energy from a store next to it does: it refills faster, unless it drops fuel.
     const boosters = energyStores(w, true);
     if (boosters.length > 0) {
@@ -108,41 +163,48 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       else for (const b of boosters) lines.push(t("Refills {x}× as fast with energy from a {store} next to it ({n} energy an item)", { x: BOOST, store: tr(cat.machines[b]!.name), n: cat.machines[b]!.boost }));
     }
     lines.push(t("Drops onto the 8 tiles around it"));
-    grownFrom(w, { type: "spawner", kind: s.kind }, lines);
+    levels(w, { type: "spawner", kind: s.kind }, s.level, lines);
+    madeFrom(w, { type: "spawner", kind: s.kind }, lines);
     lines.push(t("On your land: {n}", { n: w.spawners.filter((sp) => sp.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
   if (s.type === "machine") {
     const k = cat.machines[s.kind]!;
+    const me = { kind: s.kind, level: s.level ?? 0 };
     era(k.era);
     if (k.belt) {
       lines.push(t("Carries one item at a time from behind it to the tile ahead"), t("Takes from items, containers, spawners and machines behind it"), t("Hands over to belts, machines and containers, or drops on free land"));
-      lines.push(t("{s} s a tile", { s: secs(k.workTicks) }));
+      lines.push(t("{s} s a tile", { s: secs(w.work(me)) }));
       lines.push(t("Needs no energy and no foundation"));
+      levels(w, { type: "machine", kind: s.kind }, s.level, lines);
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
-    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap({ kind: s.kind, level: 0 }) }));
+    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap(me) }));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand, once you have merged two of what it makes"));
     else {
       const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");
       lines.push(k.inputs.length > 0 ? t("Makes {out} from {ins}", { out: seen(w, k.output), ins }) : t("Makes {out} on its own", { out: seen(w, k.output) }));
     }
     if (k.store === 0) {
-      lines.push(t("{s} s a run", { s: secs(k.workTicks) }));
-    }
+      lines.push(t("{s} s a run", { s: secs(w.work(me)) }));
+      const better = betterSteps(me.level);
+      if (better > 0) lines.push(t("{p}% of runs make a second item", { p: pct(LEVEL_DOUBLE * better) }));
+    } else if (me.level > 0) lines.push(t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(me.level) * 100) / 100 }));
     if (k.boost > 0) lines.push(t("Makes spawners next to it refill {x}× as fast ({n} energy an item)", { x: BOOST, n: k.boost }));
     if (k.energy > 0) lines.push(t("Uses {n} energy a run", { n: k.energy }), t("Works only with energy from a {store} next to it", { store: storeNames(w) }));
     lines.push(t("Takes from and gives to the {n} tiles along its sides", { n: 4 }));
-    grownFrom(w, { type: "machine", kind: s.kind }, lines);
+    levels(w, { type: "machine", kind: s.kind }, s.level, lines);
+    madeFrom(w, { type: "machine", kind: s.kind }, lines);
     lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
     return { title: tr(k.name), lines };
   }
   const k = cat.containers[s.kind]!;
   era(k.era);
-  lines.push(t("Holds up to {n} of one item", { n: k.capacity }));
+  lines.push(t("Holds up to {n} of one item", { n: Math.round(k.capacity * 2 ** (s.level ?? 0)) }));
   lines.push(t("Machines next to it fill it and take from it"));
-  grownFrom(w, { type: "container", kind: s.kind }, lines);
+  levels(w, { type: "container", kind: s.kind }, s.level, lines);
+  madeFrom(w, { type: "container", kind: s.kind }, lines);
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
 }

@@ -78,4 +78,32 @@ describe("infoText", () => {
     expect(infoText(w, pile).lines).toContain("Energy doesn't speed it up: it drops fuel");
     expect(infoText(w, { type: "machine", kind: cat.machineId("brazier")! }).lines).toContain("Makes spawners next to it refill 2× as fast (1 energy an item)");
   });
+
+  it("tells a structure's levels: its own, how far equal ones merge now, when the next opens and what it gives", () => {
+    const w = world();
+    const pile = cat.spawnerId("pile")!;
+    expect(infoText(w, { type: "spawner", kind: pile }).lines).toEqual(expect.arrayContaining(["Level 1 opens in the Era two era", "Level 1: +1 every 1.4 s"]));
+    w.era = 1;
+    expect(infoText(w, { type: "spawner", kind: pile }).lines).toContain("Two equal ones merge a level up, now up to level 1");
+    // One on the map, at level 1: its own numbers, and the next level waits for an era the content doesn't have.
+    const one = infoText(w, { type: "spawner", kind: pile, level: 1 }).lines;
+    expect(one).toEqual(expect.arrayContaining(["Level 1 of 6", "+1 every 1.4 s", "Level 2 opens in a later era", "Level 2: 15% of drops a level higher"]));
+    expect(infoText(w, { type: "spawner", kind: pile, level: 2 }).lines).toContain("15% of drops a level higher");
+    expect(infoText(w, { type: "container", kind: cat.containerId("box")!, level: 1 }).lines).toContain("Holds up to 4 of one item");
+    expect(infoText(w, { type: "machine", kind: cat.machineId("press")! }).lines).toContain("Level 1: 1.4 s a run");
+    expect(infoText(w, { type: "machine", kind: cat.machineId("press")!, level: 2 }).lines).toContain("10% of runs make a second item");
+    expect(infoText(w, { type: "spawner", kind: pile, level: 6 }).lines.some((l) => l.startsWith("Level 6:") || l.includes("opens"))).toBe(false);
+  });
+
+  it("tells what a structure is made from, and what it grows into once the player has made that", () => {
+    const w = world();
+    const pile = { type: "spawner" as const, kind: cat.spawnerId("pile")! };
+    expect(infoText(w, { type: "container", kind: cat.containerId("box")! }).lines).toContain("Made from ? + ?");
+    w.discover(id("rock:4"));
+    w.discover(id("wood:4"));
+    expect(infoText(w, { type: "container", kind: cat.containerId("box")! }).lines).toContain("Made from rock 4 + wood 4");
+    expect(infoText(w, pile).lines.some((l) => l.startsWith("At level 0"))).toBe(false);
+    w.built.add("spawner:mine");
+    expect(infoText(w, pile).lines).toContain("At level 0, + ? → Mine");
+  });
 });
