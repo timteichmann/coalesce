@@ -523,30 +523,30 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%%%%.
     `,
   ),
-  // The First Column: a fluted shaft with a capital and a base.
-  "cutstone:5": art(
+  // The First Column: a fluted shaft under a wide capital, on a stepped base.
+  "cutstone:6": art(
     [LIMESTONE],
     `
-    .^^^^^^^^^^.
-    ^^^^^^^^^^^^
-    %%%%%%%%%%%%
-    .%%%%%%%%%%.
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    ..%e%e%e%e..
-    .^^^^^^^^^^.
-    ^^^^^^^^^^^^
-    %%%%%%%%%%%%
-    .%%%%%%%%%%.
+    ^^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%%
+    .^^^^^^^^^^^^^^.
+    ..%%%%%%%%%%%%..
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ...%e%e%e%e%e...
+    ..^^^^^^^^^^^^..
+    .^^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%%
     `,
   ),
   // A statue: a robed figure on a plinth.
-  "cutstone:6": art(
+  "cutstone:5": art(
     [LIMESTONE],
     `
     ......^^^^......

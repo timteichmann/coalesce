@@ -10,7 +10,7 @@ import { Gfx, type Draw2D } from "../src/engine/gfx.ts";
 import { SceneManager, type Scene } from "../src/engine/scene.ts";
 import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
-import { tap } from "../src/game/rules.ts";
+import { drag, tap } from "../src/game/rules.ts";
 import { MAP, World } from "../src/game/world.ts";
 import type { PowerSummary } from "../src/core/power.ts";
 import type { Summary } from "../src/core/stats.ts";
@@ -174,12 +174,12 @@ function fireClay(open?: "drawer" | "jar" | "item" | "top" | "camp" | "sell" | "
 }
 
 /**
- * The Bronze Age under way: the Furnace between the Riverbank and the Tin
- * river, a workbench merging its bronze, camps powering both, a Mason and
- * a storehouse; optionally a panel, the workbench picker, the build drawer
- * or the Furnace's info card open.
+ * The Bronze Age under way: the Bronze furnace between the Riverbank and
+ * the Tin river, a workbench made for malachite beside it, camps powering
+ * both, and a storehouse; optionally a panel, the build drawer or the
+ * Bronze furnace's info card open.
  */
-function bronze(open?: "furnace" | "picker" | "mason" | "camp" | "storehouse" | "drawer" | "info"): () => Scene {
+function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "drawer" | "info"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(11));
@@ -194,28 +194,27 @@ function bronze(open?: "furnace" | "picker" | "mason" | "camp" | "storehouse" | 
     spawner("tinriver", 2, 0);
     spawner("oakwood", -2, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-    // The Furnace takes malachite and tin from the spawners touching it; a workbench beside it merges its bronze.
+    // The Bronze furnace takes tin from the spawners touching it, malachite from the workbench beside it.
     const furnace = world.machines[machine("furnace", 1, 0)]!;
     furnace.buffer = [1, 1];
     furnace.progress = 20;
     machine("workbench", 0, 0);
+    world.setItem(mid - 1, mid, cat.itemId("ore:0")!);
+    drag(world, { x: mid - 1, y: mid }, { x: mid, y: mid });
     world.machines[machine("camp", 1, 1)]!.energy = 31;
     world.machines[machine("camp", 0, 1)]!.energy = 12;
-    // A Mason with its own camp, and a storehouse of malachite.
-    world.machines[machine("mason", -2, 2)]!.buffer = [1, 0];
-    world.machines[machine("camp", -2, 3)]!.energy = 8;
+    // A storehouse of malachite.
     const box = world.addContainer(cat.containerId("storehouse")!, mid - 4, mid + 1);
-    world.containers[box]!.item = cat.itemId("ore:1")!;
+    world.containers[box]!.item = cat.itemId("ore:0")!;
     world.containers[box]!.count = 12;
     const items = ["ore:2", "tin:1", "oak:3", "bronze:1", "arms:1", "arms:2", "cutstone:1", "wheel:0", "pottery:2", "ash:0"];
     items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
-    const inner = scene as unknown as { selected: { x: number; y: number } | null; picker: { show(m: number): void }; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean; section: string }; info: { show(s: { type: "machine"; kind: number }): void } };
     if (open === "furnace") inner.selected = { x: mid + 1, y: mid };
-    if (open === "mason") inner.selected = { x: mid - 2, y: mid + 2 };
+    if (open === "workbench") inner.selected = { x: mid, y: mid };
     if (open === "camp") inner.selected = { x: mid + 1, y: mid + 1 };
     if (open === "storehouse") inner.selected = { x: mid - 4, y: mid + 1 };
-    if (open === "picker") inner.picker.show(world.machineAt(mid, mid));
     if (open === "drawer" || open === "info") {
       inner.drawer.open = true;
       inner.drawer.section = "machine";
@@ -293,8 +292,7 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
 export const SCENES: Record<string, () => Scene> = {
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
-  "bronze-picker": bronze("picker"),
-  "bronze-mason": bronze("mason"),
+  "bronze-workbench": bronze("workbench"),
   "bronze-camp": bronze("camp"),
   "bronze-storehouse": bronze("storehouse"),
   "bronze-drawer": bronze("drawer"),

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { newState } from "../../core/state.ts";
 import { LEVELS } from "../content.ts";
 import { relevance } from "../relevance.ts";
-import { setBench, step } from "../rules.ts";
+import { step } from "../rules.ts";
 import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
 
@@ -116,8 +116,8 @@ describe("eras", () => {
 
   it("run the Iron Age's first chain on its own, into a warehouse", () => {
     // P B B H H   Ore pit, Bloomery on paving, Warehouse for the steel
-    // W B B H H   workbench merging ore
-    // C C         a camp for each
+    // . B B H H
+    // C C         camps
     const id = (k: string) => cat.itemId(k)!;
     const kind = (k: string) => cat.machineId(k)!;
     const w = World.fromSave(cat, newState(1));
@@ -127,13 +127,11 @@ describe("eras", () => {
     for (const [dx, dy] of [[1, 0], [2, 0], [1, 1], [2, 1]] as const) w.ground[(y + dy) * MAP + x + dx] = w.era + 1;
     w.addSpawner(cat.spawners.findIndex((s) => s.key === "orepit"), x, y, 8, 0);
     w.addMachine(kind("bloomery"), x + 1, y);
-    const bench = w.addMachine(kind("workbench"), x, y + 1);
     for (const dx of [0, 1]) w.machines[w.addMachine(kind("camp"), x + dx, y + 2)]!.energy = 10_000;
     const box = w.addContainer(cat.containers.findIndex((c) => c.key === "warehouse"), x + 3, y);
-    expect(setBench(w, bench, id("iron:0"), id("iron:0")).kind).toBe("bench");
     let steel = 0;
     for (let t = 0; t < 5 * 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("steel:0")) steel++;
-    // One pit feeds about seven runs a minute, and the steel goes into the warehouse.
+    // One pit feeds about ten runs a minute, and the steel goes into the warehouse.
     expect(steel).toBeGreaterThanOrEqual(30);
     expect(w.containers[box]!.count).toBe(steel);
   });

@@ -1,13 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 3, Bronze: the first machine. The Furnace grows out of a camp and
-// makes bronze, which Fire & Clay merged by hand, from malachite and tin
-// fed to it, energy from a camp touching it. Bronze makes arms, arms make
-// cut stone and wheels, and the First Column opens the Iron Age. Every
-// structure is still 1 × 1. Currency: rings. Chains that start from
-// recipes are worth half as much again. Numbers are proposals, to be tuned with
-// the pacing simulator.
+// Era 3, Bronze: the first machine. The Bronze furnace grows out of a
+// camp and makes bronze, which Fire & Clay merged by hand, from malachite
+// and tin sand fed to it, energy from a camp touching it. The Workbench
+// grows out of a camp too; dropping an item of an earlier era's recipe on
+// it makes it a workbench for that item, malachite say. Bronze makes
+// arms, arms make cut stone and wheels, and the First Column, merged up by
+// hand, opens the Iron Age. Two top oak chests make another Oak wood; a
+// plan from a bronze axe makes it an Oak grove. The Storehouse grows out
+// of a Storage jar. Every structure is 1 × 1. Currency: rings. Chains
+// that start from recipes are worth half as much again. Numbers are
+// proposals, to be tuned with the pacing simulator.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -29,13 +33,13 @@ export const BRONZE: EraDef = {
       line: "parts",
       value: 1.5,
       names: [msg("awl"), msg("sickle"), msg("hammer"), msg("axe"), msg("sword"), msg("shield"), msg("panoply")],
-      perk: { kind: "speed", machines: ["mason"], text: msg("Mason works faster") },
+      perk: { kind: "speed", machines: ["workbench"], text: msg("Workbench works faster") },
     },
     {
       id: "cutstone",
       line: "building",
       value: 1.5,
-      names: [msg("stone chip"), msg("cobble"), msg("sett"), msg("cut block"), msg("ashlar"), msg("First Column"), msg("statue")],
+      names: [msg("stone chip"), msg("rough block"), msg("sett"), msg("cut block"), msg("ashlar"), msg("statue"), msg("First Column")],
       perk: { kind: "build", text: msg("Machines cost less") },
     },
     {
@@ -43,60 +47,48 @@ export const BRONZE: EraDef = {
       line: "transport",
       value: 1.5,
       names: [msg("wheel disc"), msg("spoked wheel"), msg("axle"), msg("handcart"), msg("cart"), msg("wagon"), msg("chariot")],
-      perk: { kind: "speed", machines: ["workbench"], text: msg("Workbench works faster") },
+      perk: { kind: "capacity", text: msg("Containers hold more") },
     },
   ],
   recipes: [
-    // There is no hand recipe for bronze: it comes from the Furnace.
     { a: "bronze:1", b: "wood:2", out: "arms:0" },
     { a: "stone:2", b: "arms:0", out: "cutstone:0" },
     { a: "oak:3", b: "arms:0", out: "wheel:0" },
-    { a: "oak:6", b: "water:3", out: "spawner:oakgrove" },
+    // A bronze axe and a plank: the plan that makes an Oak wood an Oak grove.
+    { a: "arms:3", b: "oak:3", out: "plan:oakgrove" },
   ],
+  blueprints: [{ id: "oakgrove", name: msg("Oak grove plan") }],
   spawners: [
-    { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 1 }], stock: 8, refill: 3 },
-    { id: "oakgrove", name: msg("Oak grove"), plan: msg("Oak grove plan"), spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }], stock: 10, refill: 2, price: 18 },
+    { id: "oakwood", name: msg("Oak wood"), spawns: [{ item: "oak:0", weight: 1 }], stock: 8, refill: 3, made: { a: "oak:6", b: "oak:6" } },
+    {
+      id: "oakgrove",
+      name: msg("Oak grove"),
+      spawns: [{ item: "oak:0", weight: 60 }, { item: "oak:1", weight: 40 }],
+      stock: 10,
+      refill: 2,
+      made: { a: "spawner:oakwood", b: "plan:oakgrove" },
+    },
   ],
   machines: [
-    // The first machine, from its plan: malachite and tin from the spawners touching it make
-    // bronze drops; a workbench beside it can merge them on.
+    // The first machine: malachite and tin sand, from the spawners touching it or fed
+    // to it, make bronze drops. A camp with an oak beam.
     {
       id: "furnace",
-      name: msg("Furnace"),
+      name: msg("Bronze furnace"),
       inputs: [{ item: "ore:0", count: 1 }, { item: "tin:0", count: 1 }],
       output: "bronze:0",
       time: 2,
       energy: 1,
       price: 0,
-      // For now a camp with an oak beam; reworked with the Bronze content.
       made: { a: "machine:camp", b: "oak:4" },
     },
-    // Set to any merge made by hand; beside a spawner it merges the drops for the machine next to it.
-    { id: "workbench", name: msg("Workbench"), inputs: [], workbench: true, time: 4, energy: 4, price: 20, items: [{ item: "bronze:2", count: 1 }] },
-    {
-      id: "mason",
-      name: msg("Mason"),
-      inputs: [{ item: "stone:3", count: 1 }, { item: "arms:1", count: 1 }],
-      output: "cutstone:2",
-      time: 4,
-      energy: 4,
-      price: 80,
-      items: [{ item: "arms:2", count: 1 }],
-    },
+    // A camp with a hammer. Made for one item of an earlier era's recipe by dropping
+    // it on it; not for what a machine of its own makes (bronze is the furnace's).
+    { id: "workbench", name: msg("Workbench"), inputs: [], makes: "recipe", time: 4, energy: 2, price: 0, made: { a: "machine:camp", b: "arms:2" } },
   ],
   containers: [
-    {
-      id: "storehouse",
-      name: msg("Storehouse"),
-      price: 40,
-      capacity: 16,
-      upgrades: 3,
-      upgradePrice: 60,
-      items: [{ item: "wheel:2", count: 1 }],
-      upgradeItems: [[{ item: "wheel:3", count: 1 }], [{ item: "wheel:4", count: 1 }], [{ item: "wheel:5", count: 1 }]],
-    },
+    { id: "storehouse", name: msg("Storehouse"), price: 0, capacity: 16, upgrades: 0, upgradePrice: 0, made: { a: "container:jar", b: "wheel:3" } },
   ],
   start: ["oakwood"],
-  // The goal one level short of the chain's top, so the era is shorter than Iron.
-  goal: "cutstone:5",
+  goal: "cutstone:6",
 };

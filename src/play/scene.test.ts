@@ -57,14 +57,14 @@ describe("the build drawer", () => {
     return (scene as unknown as { drawer: Drawer }).drawer;
   }
 
-  it("buys a storehouse with its Buy button, puts it on free land and selects it", () => {
+  it("buys a warehouse with its Buy button, puts it on free land and selects it", () => {
     const { scene, world, f, draw, at } = setup();
-    // The jar is made by merging; the Bronze Age's storehouse is still bought.
-    world.era = 2;
-    world.currencies[2] = 500;
+    // The jar and the storehouse are made by merging; the Iron Age's warehouse is still bought.
+    world.era = 3;
+    world.currencies[3] = 500;
     const drawer = openDrawer(scene, f, draw, at);
     expect(drawer.open).toBe(true);
-    // The storehouse is under Storage: its Buy button is the last button drawn there.
+    // The warehouse is under Storage: its Buy button is the last button drawn there.
     drawer.section = "container";
     draw();
     const b = drawer.hits[drawer.hits.length - 1]!;
@@ -73,8 +73,8 @@ describe("the build drawer", () => {
     scene.pointerUp(p);
     expect(world.containers).toHaveLength(1);
     const jar = world.containers[0]!;
-    expect(world.cat.containers[jar.kind]!.key).toBe("storehouse");
-    expect(world.currencies[2]).toBe(500 - world.cat.containers[jar.kind]!.price);
+    expect(world.cat.containers[jar.kind]!.key).toBe("warehouse");
+    expect(world.currencies[3]).toBe(500 - world.cat.containers[jar.kind]!.price);
     expect(drawer.open).toBe(false);
     expect((scene as unknown as { selected: unknown }).selected).toEqual({ x: jar.x, y: jar.y });
   });
@@ -791,8 +791,8 @@ describe("every structure's panel", () => {
 
   type Button = { x: number; y: number; w: number; h: number };
 
-  it("sells it with its lowest button, a machine and a storehouse alike", () => {
-    for (const place of [(w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), (w: World) => w.addContainer(w.cat.containerId("storehouse")!, 30, 28)]) {
+  it("sells it with its lowest button, a machine and a warehouse alike", () => {
+    for (const place of [(w: World) => w.addMachine(w.cat.machineId("forge")!, 30, 28), (w: World) => w.addContainer(w.cat.containerId("warehouse")!, 30, 28)]) {
       let now = 0;
       const s = setup(() => now);
       place(s.world);
@@ -1016,10 +1016,10 @@ describe("a drop that can't be", () => {
 describe("the world while the loop sleeps", () => {
   beforeAll(() => installFakeCanvas());
 
-  /** A game with a mason in the middle of a run (it needs no camp or inputs to finish it), and an empty start spawner. */
+  /** A game with a Bronze furnace in the middle of a run (it needs no camp or inputs to finish it), and an empty start spawner. */
   function running(): { scene: GameScene; world: World } {
     const { scene, world } = setup();
-    world.addMachine(world.cat.machineId("mason")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.addMachine(world.cat.machineId("furnace")!, MAP / 2 + 2, MAP / 2 + 2);
     world.machines[0]!.progress = 0;
     for (const sp of world.spawners) sp.stock = 0;
     return { scene, world };
@@ -1029,7 +1029,7 @@ describe("the world while the loop sleeps", () => {
     const { scene } = running();
     scene.update(1 / 60);
     expect(scene.animating()).toBe(false);
-    // Not every frame: the mason's bar grows a pixel every few ticks, a spawner refills every so often.
+    // Not every frame: the furnace's bar grows a pixel every few ticks, a spawner refills every so often.
     expect(scene.wakeIn()).toBeGreaterThan(0.1);
     expect(scene.wakeIn()).toBeLessThan(5);
   });
@@ -1193,14 +1193,14 @@ describe("the world while the loop sleeps", () => {
 
   it("fills a machine's bar on the map in whole world pixels", () => {
     const { scene, world, draw } = { ...setup() };
-    world.addMachine(world.cat.machineId("mason")!, MAP / 2 + 2, MAP / 2 + 2);
+    world.addMachine(world.cat.machineId("furnace")!, MAP / 2 + 2, MAP / 2 + 2);
     const rects: number[] = [];
     const painter = { rect: (_x: number, _y: number, w: number) => void rects.push(w) };
-    world.machines[0]!.progress = 50;
+    world.machines[0]!.progress = 25;
     (scene as unknown as { drawMachine(p: unknown, i: number, tx: number, ty: number, s: number): void }).drawMachine({ ...painter, sprite: () => {} }, 0, 0, 0, 1);
     draw();
     expect(rects.every((w) => Number.isInteger(w))).toBe(true);
-    expect(rects).toContain(Math.floor((12 * 50) / world.workTicks[world.machines[0]!.kind]!));
+    expect(rects).toContain(Math.floor((12 * 25) / world.workTicks[world.machines[0]!.kind]!));
   });
 });
 
