@@ -583,7 +583,7 @@ export function simulate(cat: Catalog, opts: SimOptions): SimReport {
     // A camp powering a machine and running low is fed before anything else.
     const low = use !== "off" && w.machines.some((m) => {
       const k = cat.machines[m.kind]!;
-      if (k.store === 0 || m.energy >= w.storeCap(m.kind) / 2) return false;
+      if (k.store === 0 || m.energy >= w.storeCap(m) / 2) return false;
       return w.machines.some((o) => usefulMachine[o.kind] && besides(m.x, m.y, k.size, o.x, o.y, cat.machines[o.kind]!.size));
     });
     const action =
@@ -1041,10 +1041,10 @@ function feed(w: World, board: Board, usefulMachine: boolean[], kept: (id: numbe
   const anyUseful = usefulMachine.some((u) => u);
   const stores = w.machines
     .filter((m) => w.cat.machines[m.kind]!.store > 0 && (!anyUseful || powers(m)))
-    .sort((a, b) => a.energy / w.storeCap(a.kind) - b.energy / w.storeCap(b.kind));
+    .sort((a, b) => a.energy / w.storeCap(a) - b.energy / w.storeCap(b));
   for (const m of stores) {
-    if (w.cat.machines[m.kind]!.store === 0 || m.energy >= w.storeCap(m.kind) * 0.75) continue;
-    const room = w.storeCap(m.kind) - m.energy;
+    if (w.cat.machines[m.kind]!.store === 0 || m.energy >= w.storeCap(m) * 0.75) continue;
+    const room = w.storeCap(m) - m.energy;
     let best: At | null = null;
     // The richest that fits, else the smallest that doesn't (what is over is lost).
     const score = (id: number) => (w.cat.fuel[id]! <= room ? w.cat.fuel[id]! : -w.cat.fuel[id]!);

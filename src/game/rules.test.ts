@@ -6,8 +6,8 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import type { EraDef } from "./content.ts";
-import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
-import { MAP, PLOTS, World, perkBonus, plotRing } from "./world.ts";
+import { buildSpawner, foundationEra, layFoundation, removeFoundation, spawnerCost, spawnerPlaced, spawnerPrice, spawnerUnlocked, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, footprint, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, takers, research, researchable, salePrice, MACHINE_PRICE_GROWTH, PULL_TICKS, buildContainer, canPlaceContainer, containerPrice, sellContainer, upgradeContainer, upgradePrice, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnCart, canBuild, canMergeOnBench, targetMerge, maxLevel, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, perkBonus, plotRing, speedSteps } from "./world.ts";
 import type { At } from "./rules.ts";
 
 const cat = compile(TEST_ERAS);
@@ -276,6 +276,101 @@ describe("machines made for one item", () => {
     v.setMerge(f, c.itemId("rock:1")!, c.itemId("rock:1")!);
     expect(dropKind(v, at(0, 0), at(2, 0))).toBe("none");
     expect(drag(v, at(0, 0), at(2, 0))).toMatchObject({ kind: "refused", reason: { why: "set" } });
+  });
+});
+
+describe("structure levels", () => {
+  const pile = cat.spawnerId("pile")!;
+
+  it("open one level per era after the structure's own", () => {
+    const w = world();
+    expect(maxLevel(w, "spawner", pile)).toBe(0);
+    w.era = 1;
+    expect(maxLevel(w, "spawner", pile)).toBe(1);
+    expect(maxLevel(w, "machine", cat.machineId("forge")!)).toBe(0);
+  });
+
+  it("merge two equal spawners into one a level up, adding up their stock", () => {
+    const w = world();
+    w.era = 1;
+    const a = w.spawners[0]!;
+    a.stock = 1;
+    w.addSpawner(pile, mid + 2, mid, 2, 0);
+    const to = at(2, 0);
+    expect(dropKind(w, { x: a.x, y: a.y }, to)).toBe("merge");
+    expect(drag(w, { x: a.x, y: a.y }, to)).toMatchObject({ kind: "leveled", to, type: "spawner", index: 0, level: 1, spilled: [] });
+    expect(w.spawners).toHaveLength(1);
+    expect(w.spawners[0]).toMatchObject({ x: mid + 2, y: mid, level: 1, stock: 3 });
+    // Its next level opens with an era not built: it swaps instead, saying when.
+    w.addSpawner(pile, mid - 3, mid, 0, 0);
+    expect(dropKind(w, at(-3, 0), to)).toBe("swap");
+    w.spawners[1]!.level = 1;
+    expect(drag(w, at(-3, 0), to)).toMatchObject({ kind: "swap", later: 2 });
+  });
+
+  it("merge only machines made for the same item", () => {
+    const w = world();
+    w.era = 1;
+    const camp = cat.machineId("camp")!;
+    const a = w.addMachine(camp, mid + 1, mid);
+    const b = w.addMachine(camp, mid + 2, mid);
+    w.machines[a]!.energy = 2;
+    w.machines[b]!.energy = 3;
+    expect(drag(w, at(1, 0), at(2, 0))).toMatchObject({ kind: "leveled", level: 1 });
+    expect(w.machines).toEqual([expect.objectContaining({ x: mid + 2, level: 1, energy: 5 })]);
+    const bench = cat.machineId("bench")!;
+    const c = w.addMachine(bench, mid + 3, mid);
+    const d = w.addMachine(bench, mid - 3, mid);
+    w.setMerge(c, id("rock:0"), id("rock:0"));
+    w.setMerge(d, id("rock:1"), id("rock:1"));
+    expect(dropKind(w, at(3, 0), at(-3, 0))).toBe("swap");
+    w.setMerge(d, id("rock:0"), id("rock:0"));
+    expect(dropKind(w, at(3, 0), at(-3, 0))).toBe("merge");
+  });
+
+  it("make a structure work faster and better", () => {
+    const w = world();
+    const s = w.spawners[0]!;
+    const base = w.refill(s);
+    s.level = 1;
+    expect(w.refill(s)).toBe(Math.round(base / LEVEL_SPEED));
+    s.level = 3;
+    expect(w.refill(s)).toBe(Math.round(base / LEVEL_SPEED ** 2));
+    expect([0, 1, 2, 3, 4, 5, 6].map(speedSteps)).toEqual([0, 1, 1, 2, 2, 3, 3]);
+    expect([0, 1, 2, 3, 4, 5, 6].map(betterSteps)).toEqual([0, 0, 1, 1, 2, 2, 3]);
+    const camp = w.machines[w.addMachine(cat.machineId("camp")!, mid + 2, mid)]!;
+    const cap = w.storeCap(camp);
+    camp.level = 2;
+    expect(w.storeCap(camp)).toBe(2 * cap);
+    expect(w.fuelEnergy(id("rock:1"), camp)).toBe(Math.round(w.fuelEnergy(id("rock:1")) * LEVEL_SPEED));
+  });
+
+  it("let a spawner drop items a level higher now and then", () => {
+    const w = world();
+    const s = w.spawners[0]!;
+    s.level = 6;
+    let up = 0;
+    for (let i = 0; i < 400; i++) {
+      s.stock = 1;
+      const e = tap(w, { x: s.x, y: s.y });
+      if (e.kind !== "spawn") throw new Error(e.kind);
+      if (cat.level[e.item] === 1) up++;
+      w.setItem(e.to.x, e.to.y, -1);
+    }
+    // 3 better steps: 45 % of 400.
+    expect(up).toBeGreaterThan(130);
+    expect(up).toBeLessThan(230);
+  });
+
+  it("keep a structure's level through a save, and stop growing a levelled one into another", () => {
+    const w = world();
+    w.spawners[0]!.level = 2;
+    const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect(back.spawners[0]!.level).toBe(2);
+    w.setItem(mid, mid, id("plan:mine"));
+    const on = { x: w.spawners[0]!.x, y: w.spawners[0]!.y };
+    expect(dropKind(w, at(0, 0), on)).toBe("none");
+    expect(drag(w, at(0, 0), on)).toMatchObject({ kind: "refused", reason: { why: "levelled" } });
   });
 });
 
@@ -1021,7 +1116,8 @@ describe("machines", () => {
     // A small one onto the big one doesn't fit either.
     expect(dropKind(w, at(-1, -1), at(0, 0))).toBe("none");
     // Exactly over it, held by any of its tiles: they trade places.
-    expect(drag(w, at(-2, -2), at(1, 1))).toEqual({ kind: "swap", from: at(-2, -2), to: at(1, 1), items: [{ from: at(0, 0), to: at(-3, -3) }] });
+    // Two equal ones whose next level opens only in era two say so.
+    expect(drag(w, at(-2, -2), at(1, 1))).toEqual({ kind: "swap", from: at(-2, -2), to: at(1, 1), items: [{ from: at(0, 0), to: at(-3, -3) }], later: 1 });
     expect(w.machines[0]).toMatchObject({ x: mid, y: mid });
     expect(w.machines[1]).toMatchObject({ x: mid - 3, y: mid - 3 });
     for (const [x, y, m] of [[0, 0, 0], [1, 1, 0], [-3, -3, 1], [-2, -2, 1]] as const) expect(w.machineAt(mid + x, mid + y)).toBe(m);
@@ -1448,7 +1544,7 @@ describe("energy", () => {
     w.bonus.fuel = 0.5;
     w.bonus.store = 1;
     expect(w.fuelEnergy(id("rock:2"))).toBe(6);
-    expect(w.storeCap(camp)).toBe(8);
+    expect(w.storeCap({ kind: camp, level: 0 })).toBe(8);
     w.setItem(mid, mid + 3, id("rock:2"));
     drag(w, at(0, 3), at(2, 1));
     expect(w.machines[1]!.energy).toBe(6);

@@ -666,7 +666,7 @@ export class GameScene implements Scene {
     for (let i = 0; i < w.machines.length && next > 1; i++) {
       const m = w.machines[i]!;
       const kind = w.cat.machines[m.kind]!;
-      const ticks = w.workTicks[m.kind]!;
+      const ticks = w.work(m);
       // A cart on its way moves about a world pixel a tick.
       if (kind.cart > 0 && m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * ticks)) next = 1;
       // So does what a belt carries.
@@ -971,6 +971,8 @@ export class GameScene implements Scene {
         return t("Move the machine off first");
       case "set":
         return t("It is made for an item already");
+      case "levelled":
+        return t("Only a level 0 one grows into something new");
       case "later":
         return t("Opens in a later era");
       case "short": {
@@ -1075,6 +1077,8 @@ export class GameScene implements Scene {
         return;
       case "raised":
         return this.record({ kind: "build", item: cat.spawners[e.spawner]!.key, level: -1, ...base });
+      case "leveled":
+        return this.record({ kind: "upgrade", item: cat.structure({ type: e.type, kind: w.structureAt(e.to.x, e.to.y)!.kind }).key, level: e.level, ...base });
       case "targeted":
         return this.record({ kind: "build", item: cat.machines[w.machines[e.machine]!.kind]!.key, level: cat.level[e.item]!, ...base });
       case "assembled":
@@ -1156,6 +1160,13 @@ export class GameScene implements Scene {
         if (e.newEra) this.eraChange = new EraChange(this.world.era - 1, this.world.era, e.to, e.spawners);
         break;
       }
+      case "leveled":
+        audio.play("top");
+        this.mark(e.to, "big");
+        this.selected = e.to;
+        for (const p of e.spilled) this.fx.fly(p.item, e.to, p.to);
+        this.say(t("Level {n}", { n: e.level }));
+        break;
       case "targeted":
         // The item goes in for good: the machine makes it from now on.
         audio.play("spawner");
@@ -2008,12 +2019,14 @@ export class GameScene implements Scene {
       this.drawCartHome(p, index, x, y, scale);
       this.drawEnergyMark(p, index, tx, ty, 1);
       if (m.locked) this.drawPadlock(p, tx, ty, 1);
+      this.drawLevel(p, m.level, tx, ty);
       return;
     }
     if (kind.belt) {
       // What it carries is drawn over the map's structures (see drawBeltLoads).
       p.sprite(beltSprite(w.cat, m.kind, m.dir), x, y, "normal", 1, scale);
       if (m.locked) this.drawPadlock(p, tx, ty, 1);
+      this.drawLevel(p, m.level, tx, ty);
       return;
     }
     const own = machineSprite(w.cat, m.kind);
@@ -2029,10 +2042,11 @@ export class GameScene implements Scene {
     // An energy store's bar shows its energy; another machine's, the run in progress.
     // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
     const bar = machineBar(kind.size);
-    const filled = kind.store > 0 ? bar * Math.min(1, m.energy / w.storeCap(m.kind)) : m.progress < 0 ? 0 : barPixels(m.progress, w.workTicks[m.kind]!, bar);
+    const filled = kind.store > 0 ? bar * Math.min(1, m.energy / w.storeCap(m)) : m.progress < 0 ? 0 : barPixels(m.progress, w.work(m), bar);
     this.drawBar(p, x + 2, y + span - 1, bar, filled, gauge(filled / bar, kind.store > 0 ? "full" : "stuck"));
     this.drawEnergyMark(p, index, tx, ty, kind.size);
     if (m.locked) this.drawPadlock(p, tx, ty, kind.size);
+    this.drawLevel(p, m.level, tx, ty);
   }
 
   /**
@@ -2072,7 +2086,7 @@ export class GameScene implements Scene {
     const w = this.world;
     const m = w.machines[index]!;
     if (m.progress < 0) return null;
-    const there = m.dist * w.workTicks[m.kind]!;
+    const there = m.dist * w.work(m);
     const done = (m.progress <= there ? m.progress : 2 * there - m.progress) / Math.max(1, there);
     // It stops in front of the end of its way, whole world pixels at a time.
     const d = Math.round(done * (m.dist - 1) * TILE);
@@ -2090,7 +2104,7 @@ export class GameScene implements Scene {
     for (let i = 0; i < w.machines.length; i++) {
       const m = w.machines[i]!;
       if (m.load < 0 || !w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
-      const done = Math.min(1, Math.max(0, m.progress) / w.workTicks[m.kind]!);
+      const done = Math.min(1, Math.max(0, m.progress) / w.work(m));
       const d = Math.round((done - 0.5) * TILE);
       const x = m.x * TILE + (TILE - size) / 2 + CART_DX[m.dir]! * d;
       const y = m.y * TILE + (TILE - size) / 2 + CART_DY[m.dir]! * d;
@@ -2133,6 +2147,15 @@ export class GameScene implements Scene {
     p.sprite(mark, tx * TILE + size * TILE - mark.width - 1, ty * TILE + 1);
   }
 
+  /** A structure's level above 0: a row of bright dots on an ink strip in the top left of its footprint. [proposal: placeholder until its art] */
+  private drawLevel(p: WorldPainter, level: number, tx: number, ty: number): void {
+    if (level <= 0) return;
+    const x = tx * TILE + 1;
+    const y = ty * TILE + 1;
+    p.rect(x, y, 2 * level + 1, 3, "0");
+    for (let i = 0; i < level; i++) p.rect(x + 1 + 2 * i, y + 1, 1, 1, gauge(1, "full"));
+  }
+
   /** A structure locked in place: a small padlock in the bottom right of its footprint, just above its bar. */
   private drawPadlock(p: WorldPainter, tx: number, ty: number, size: number): void {
     const span = size * TILE;
@@ -2166,6 +2189,7 @@ export class GameScene implements Scene {
     const fill = c.count / w.capacity(index);
     this.drawBar(p, x + 2, y + span - 1, span - 4, (span - 4) * fill, gauge(fill, "stuck"));
     if (c.locked) this.drawPadlock(p, tx, ty, size);
+    this.drawLevel(p, c.level, tx, ty);
   }
 
   private drawSpawner(p: WorldPainter, index: number, tx: number, ty: number, scale: number): void {
@@ -2186,6 +2210,7 @@ export class GameScene implements Scene {
     // Refilling faster on energy from a store next to it.
     if (s.stock < w.maxStock[s.kind]! && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty, 1);
     if (s.locked) this.drawPadlock(p, tx, ty, 1);
+    this.drawLevel(p, s.level, tx, ty);
   }
 
   private drawBars(gfx: Frame["gfx"], fit: Fit): void {
@@ -2577,7 +2602,7 @@ export class GameScene implements Scene {
     const w = this.world;
     const cat = w.cat;
     const sp = w.spawners[index]!;
-    const secs = Math.round((w.refillTicks[sp.kind]! / TICKS_PER_SECOND) * 10) / 10;
+    const secs = Math.round((w.refill(sp) / TICKS_PER_SECOND) * 10) / 10;
     const body: Block[] = [
       { kind: "text", text: t("Stock {n} of {max}", { n: sp.stock, max: w.maxStock[sp.kind]! }) },
       { kind: "text", text: t("+1 every {s} s", { s: secs }) },
@@ -2601,7 +2626,7 @@ export class GameScene implements Scene {
     if (kind.cart > 0) {
       // What it carries, and what it is doing; it turns a quarter clockwise.
       const status = machineStatus(w, index);
-      const there = m.dist * w.workTicks[m.kind]!;
+      const there = m.dist * w.work(m);
       const fill = m.progress < 0 ? 0 : Math.min(1, (m.progress <= there ? m.progress : 2 * there - m.progress) / Math.max(1, there));
       const label = status === "waiting" ? t("Nothing to bring") : statusText(status);
       const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
@@ -2611,7 +2636,7 @@ export class GameScene implements Scene {
     if (kind.belt) {
       // What it carries, and a quarter turn clockwise.
       const status = machineStatus(w, index);
-      const fill = m.load < 0 ? 0 : Math.min(1, Math.max(0, m.progress) / w.workTicks[m.kind]!);
+      const fill = m.load < 0 ? 0 : Math.min(1, Math.max(0, m.progress) / w.work(m));
       const label = status === "waiting" ? t("Nothing to carry") : statusText(status);
       const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
       const turn: Action = { label: t("Turn"), run: () => this.apply(turnCart(w, { x: m.x, y: m.y })) };
@@ -2620,7 +2645,7 @@ export class GameScene implements Scene {
     if (kind.store > 0) {
       // Each fuel chain's first item.
       const fuels = cat.chains.filter((c) => cat.fuel[c.first]! > 0).map((c) => slotPart(gfx, style, itemSprite(cat, c.first)));
-      const fill = Math.min(1, m.energy / w.storeCap(m.kind));
+      const fill = Math.min(1, m.energy / w.storeCap(m));
       const energy = gaugePart(gfx, style, t("Energy {n}", { n: m.energy }), fill, gauge(fill, "full"));
       return { ...base, body: [{ kind: "row", parts: [...fuels, energy] }], actions: [] };
     }
@@ -2628,7 +2653,7 @@ export class GameScene implements Scene {
     if (m.inputs.length > 0) parts.push(arrowPart(gfx));
     if (m.output >= 0) parts.push(slotPart(gfx, style, itemSprite(cat, m.output)));
     const status = machineStatus(w, index);
-    const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.workTicks[m.kind]!);
+    const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.work(m));
     // A machine made for one item says how it gets its item while unset.
     const label = status === "unset" && kind.makes ? t("Drop on it what it should make") : statusText(status);
     parts.push(gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working"));

@@ -8,9 +8,9 @@
 // spawners) and anything on land that isn't owned or already taken, so a
 // stale or damaged save still loads into a valid world.
 
-import { STATE_VERSION, locked, type GameState } from "../core/state.ts";
+import { STATE_VERSION, level as savedLevel, locked, type GameState } from "../core/state.ts";
 import { recipeKey, type Catalog, type StructureRef } from "./catalog.ts";
-import type { PerkKind } from "./content.ts";
+import { LEVELS, type PerkKind } from "./content.ts";
 
 /** Side of the land a game starts with, in plots: the middle START × START. */
 export const START = 4;
@@ -38,6 +38,31 @@ export function plotRing(px: number, py: number): number {
 
 /** A machine holds inputs for this many runs; a workbench for one. */
 export const BUFFER_RUNS = 2;
+
+/**
+ * Structure levels, 0 to LEVELS − 1 (see the era concept): two equal
+ * structures merge into one a level up. Odd levels make it more
+ * efficient (a spawner refills faster, a machine runs faster, an energy
+ * store gets more energy from its fuel), even ones better (a spawner may
+ * drop an item a level higher, a machine may make two items, an energy
+ * store holds more, a container holds twice as much at every level).
+ * [proposal: numbers]
+ */
+export const LEVEL_SPEED = 1.5;
+/** Chance per better step that a spawner drops an item a level higher. */
+export const LEVEL_UPGRADE = 0.15;
+/** Chance per better step that a machine run makes a second item. */
+export const LEVEL_DOUBLE = 0.1;
+
+/** Efficiency steps of a level: one per odd level up to it. */
+export function speedSteps(level: number): number {
+  return Math.floor((level + 1) / 2);
+}
+
+/** Better-item steps of a level: one per even level above 0 up to it. */
+export function betterSteps(level: number): number {
+  return Math.floor(level / 2);
+}
 
 /** A perk's bonus after n top items researched: step × (1 + 1/2 + … + 1/n), growing ever more slowly. */
 export function perkBonus(step: number, n: number): number {
@@ -69,6 +94,8 @@ export interface Spawner {
   stock: number;
   /** Ticks towards the next refill. */
   timer: number;
+  /** Its level (see LEVEL_SPEED). */
+  level: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
 }
@@ -105,6 +132,8 @@ export interface Machine {
   /** A goal machine's runs in a row so far, and ticks it has waited since the last (see GoalDef); 0 for other machines. */
   streak: number;
   idle: number;
+  /** Its level (see LEVEL_SPEED). */
+  level: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
 }
@@ -116,7 +145,7 @@ export interface Container {
   /** The item id held, or -1 while empty. */
   item: number;
   count: number;
-  /** Upgrades bought; each doubles what it holds. */
+  /** Its level (see LEVEL_SPEED), raised by merging two equal ones or by an upgrade bought; each doubles what it holds. */
   level: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
@@ -273,8 +302,11 @@ export class World {
     for (const sp of s.spawners) {
       const kind = cat.spawnerId(sp.kind);
       if (kind === undefined || !w.free(sp.x, sp.y)) continue;
-      const index = w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), Math.min(sp.timer, w.refillTicks[kind]! - 1));
-      w.spawners[index]!.locked = sp.locked === true;
+      const index = w.addSpawner(kind, sp.x, sp.y, Math.min(sp.stock, w.maxStock[kind]!), 0);
+      const spawner = w.spawners[index]!;
+      spawner.level = Math.min(sp.level ?? 0, LEVELS - 1);
+      spawner.timer = Math.min(sp.timer, w.refill(spawner) - 1);
+      spawner.locked = sp.locked === true;
     }
     for (const m of s.machines) {
       const kind = cat.machineId(m.kind);
@@ -282,13 +314,14 @@ export class World {
       const k = cat.machines[kind]!;
       if (!w.fits(m.x, m.y, k.size)) continue;
       const machine = w.machines[w.addMachine(kind, m.x, m.y)]!;
+      machine.level = Math.min(m.level ?? 0, LEVELS - 1);
       if ((k.workbench || k.makes) && m.merge) {
         const [a, b] = m.merge.split("+").map((key) => cat.itemId(key) ?? -1) as [number, number];
         const out = a >= 0 && b >= 0 ? cat.merge(a, b) : null;
         if (out && "item" in out) w.setMerge(w.machines.length - 1, a, b);
       }
       machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * machine.runs));
-      machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.workTicks[kind]!);
+      machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.work(machine));
       // An energy store may hold more than it fills up to: the last fuel taken in may overshoot.
       machine.energy = k.store > 0 ? m.energy : 0;
       if (k.cart > 0) {
@@ -297,14 +330,14 @@ export class World {
         machine.load = load ?? -1;
         machine.dist = Math.min(m.dist ?? 0, k.cart);
         // A trip needs where it ends; without, the cart is home (what it carried stays loaded).
-        machine.progress = machine.dist > 0 ? Math.min(m.progress, 2 * machine.dist * w.workTicks[kind]!) : -1;
+        machine.progress = machine.dist > 0 ? Math.min(m.progress, 2 * machine.dist * w.work(machine)) : -1;
         if (machine.progress < 0) machine.dist = 0;
       }
       if (k.belt) {
         machine.dir = m.dir ?? 0;
         const load = m.load ? cat.itemId(m.load) : undefined;
         machine.load = load ?? -1;
-        machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.workTicks[kind]!)) : -1;
+        machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.work(machine))) : -1;
       }
       machine.last = m.last !== undefined && m.last < 4 * k.size ? m.last : -1;
       if (k.goalRuns > 0) {
@@ -366,7 +399,7 @@ export class World {
       land: plots,
       ground,
       items,
-      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...locked(s) })),
+      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...savedLevel(s), ...locked(s) })),
       machines: this.machines.map((m) => ({
         kind: this.cat.machines[m.kind]!.key,
         x: m.x,
@@ -375,6 +408,7 @@ export class World {
         buffer: [...m.buffer],
         progress: m.progress,
         energy: m.energy,
+        ...savedLevel(m),
         ...(m.dir ? { dir: m.dir } : {}),
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
         ...(m.dist > 0 ? { dist: m.dist } : {}),
@@ -516,14 +550,26 @@ export class World {
     return Math.round(this.cat.containers[c.kind]!.capacity * 2 ** c.level * (1 + this.bonus.capacity));
   }
 
-  /** How much energy an energy store of a machine kind fills up to, with research. */
-  storeCap(kind: number): number {
-    return Math.round(this.cat.machines[kind]!.store * (1 + this.bonus.store));
+  /** How much energy an energy store fills up to, with research and its level. */
+  storeCap(m: { readonly kind: number; readonly level: number }): number {
+    return Math.round(this.cat.machines[m.kind]!.store * (1 + this.bonus.store) * 2 ** betterSteps(m.level));
   }
 
-  /** Energy an item gives an energy store, with research; 0 if it isn't fuel. */
-  fuelEnergy(item: number): number {
-    return Math.round(this.cat.fuel[item]! * (1 + this.bonus.fuel));
+  /** Energy an item gives an energy store, with research and the store's level (none: a level 0 one); 0 if it isn't fuel. */
+  fuelEnergy(item: number, store: { readonly level: number } | null = null): number {
+    return Math.round(this.cat.fuel[item]! * (1 + this.bonus.fuel) * LEVEL_SPEED ** speedSteps(store?.level ?? 0));
+  }
+
+  /** Ticks a spawner takes to refill one item, with research and its level. */
+  refill(s: { readonly kind: number; readonly level: number }): number {
+    const t = this.refillTicks[s.kind]!;
+    return s.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(s.level)));
+  }
+
+  /** Ticks a machine takes per run (a cart or belt per tile), with research and its level. */
+  work(m: { readonly kind: number; readonly level: number }): number {
+    const t = this.workTicks[m.kind]!;
+    return m.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(m.level)));
   }
 
   /** Places an empty container. */
@@ -593,6 +639,7 @@ export class World {
       last: -1,
       streak: 0,
       idle: 0,
+      level: 0,
       locked: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);
@@ -644,7 +691,7 @@ export class World {
 
   addSpawner(kind: number, x: number, y: number, stock: number, timer: number): number {
     const index = this.spawners.length;
-    this.spawners.push({ kind, x, y, stock, timer, locked: false });
+    this.spawners.push({ kind, x, y, stock, timer, level: 0, locked: false });
     this.cells[y * MAP + x] = -index - 1;
     return index;
   }

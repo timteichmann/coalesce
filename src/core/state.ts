@@ -18,6 +18,8 @@ export interface SavedSpawner {
   y: number;
   stock: number;
   timer: number;
+  /** Its level (see game/world.ts); left out when 0. */
+  level?: number;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
 }
@@ -41,6 +43,8 @@ export interface SavedMachine {
   dist?: number;
   /** The edge tile of the container it last put its output into (see Machine.last); left out when none. */
   last?: number;
+  /** Its level (see game/world.ts); left out when 0. */
+  level?: number;
   /** A goal machine's runs in a row and ticks waited since (see Machine.streak); left out when 0. */
   streak?: number;
   idle?: number;
@@ -115,6 +119,12 @@ export function locked(v: { locked?: unknown }): { locked?: true } {
   return v.locked === true ? { locked: true } : {};
 }
 
+/** `{ level }` for a structure above level 0, else nothing, so level 0 saves without the field. */
+export function level(v: { level?: unknown }): { level?: number } {
+  const n = count(v.level);
+  return n > 0 ? { level: n } : {};
+}
+
 function list(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
 }
@@ -152,7 +162,7 @@ export function parseState(raw: unknown): GameState | null {
   const spawners: SavedSpawner[] = [];
   for (const s of list(raw["spawners"])) {
     if (!isRecord(s) || typeof s["kind"] !== "string") continue;
-    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...locked(s) });
+    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...level(s), ...locked(s) });
   }
   const machines: SavedMachine[] = [];
   for (const m of list(raw["machines"])) {
@@ -168,7 +178,7 @@ export function parseState(raw: unknown): GameState | null {
       optional.streak = count(m["streak"]);
       optional.idle = count(m["idle"]);
     }
-    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...optional, ...locked(m) });
+    machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...level(m), ...optional, ...locked(m) });
   }
   const containers: SavedContainer[] = [];
   for (const c of list(raw["containers"])) {

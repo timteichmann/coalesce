@@ -148,7 +148,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
-    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap(s.kind) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
+    if (k.store > 0) lines.push(t("Stores up to {n} energy for the machines next to it", { n: w.storeCap({ kind: s.kind, level: 0 }) }) + (w.bonus.store > 0 ? ` (${t("research")} ${percent(w.bonus.store)})` : ""));
     else if (k.workbench) lines.push(t("Set it to any merge you have made by hand, once you have merged two of what it makes"));
     else {
       const ins = k.inputs.map((item, i) => `${k.counts[i]!}x ${seen(w, item)}`).join(" + ");

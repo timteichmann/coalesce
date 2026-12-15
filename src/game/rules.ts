@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { MAP, PLOTS, bonusChance, plotRing, structureKey, type Machine, type Spawner, type Structure, type World } from "./world.ts";
+import { LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOTS, betterSteps, bonusChance, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -97,6 +97,8 @@ export type GameEvent =
   | { readonly kind: "built"; readonly at: At; readonly machine: number; readonly cost: number }
   /** The player bought a spawner of a kind (or put a start spawner back) on `at`. */
   | { readonly kind: "raised"; readonly at: At; readonly spawner: number; readonly cost: number; readonly retired: readonly Retired[] }
+  /** Two equal structures merged: the one on `to` went a level up to `level`; what the other held came out (see the "assembled" event's `spilled`). */
+  | { readonly kind: "leveled"; readonly from: At; readonly to: At; readonly type: StructureType; readonly index: number; readonly level: number; readonly spilled: readonly { readonly item: number; readonly to: At }[]; readonly lost: number }
   /** The player dropped `item` onto an unset machine on `to` (see MachineDef.makes): it makes that item from now on. */
   | { readonly kind: "targeted"; readonly from: At; readonly to: At; readonly machine: number; readonly item: number }
   /** A workbench set to a new merge; what it held went onto the free tiles `to` (see outlet; `items`, in order), and `lost` more found no room at all. */
@@ -128,7 +130,9 @@ export type Reason =
   /** What the player tried makes a structure of an era not open yet. */
   | { readonly why: "later"; readonly era: number }
   /** A machine already made for an item can't grow into another structure. */
-  | { readonly why: "set" };
+  | { readonly why: "set" }
+  /** A structure above level 0 can't grow into another structure. */
+  | { readonly why: "levelled" };
 
 const NONE: GameEvent = { kind: "none" };
 
@@ -161,6 +165,8 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   const s = w.structure(from.x, from.y);
   if (s) {
     const o = dropOrigin(s, from, to);
+    const pair = twin(w, s, o);
+    if (pair && levelOpen(w, pair)) return "merge";
     const pushed = shoves(w, s, o);
     return pushed === null || groundShort(w, s, o) >= 0 ? "none" : pushed.length > 0 ? "swap" : "move";
   }
@@ -189,11 +195,11 @@ function kindAt(w: World, at: At): StructureRef | null {
   return s ? { type: s.type, kind: s.thing.kind } : null;
 }
 
-/** What dropping an item onto the structure on `at` would make in its place now (see MadeDef), or null. Only a machine not yet made for an item grows into another structure. */
+/** What dropping an item onto the structure on `at` would make in its place now (see MadeDef), or null. Only a level 0 structure, and a machine not yet made for an item, grows into another structure, so nothing is lost by accident. */
 function upgradeOf(w: World, at: At, item: number): UpgradeInfo | null {
   const on = kindAt(w, at);
   const u = on ? w.cat.upgrade(on, item) : null;
-  return u && buildOpen(w, u) && !setMachine(w, at) ? u : null;
+  return u && buildOpen(w, u) && !setMachine(w, at) && w.structureAt(at.x, at.y)!.level === 0 ? u : null;
 }
 
 /** Whether a machine made for one item (see MachineDef.makes) stands on `at` and is made for one already. */
@@ -218,6 +224,64 @@ export function targetMerge(w: World, index: number, item: number): [number, num
   if (makes === "level") return w.cat.level[item]! >= 1 ? [item - 1, item - 1] : null;
   const r = w.cat.recipes.find((x) => x.out.item === item && x.era < w.era);
   return r ? [r.a, r.b] : null;
+}
+
+/** Whether two structures are equal: the same kind at the same level, machines made for the same item. Equal ones merge a level up. */
+export function equalStructures(a: Structure, b: Structure): boolean {
+  if (a.type !== b.type || a.thing.kind !== b.thing.kind || a.thing.level !== b.thing.level || a.thing === b.thing) return false;
+  if (a.type !== "machine" || b.type !== "machine") return true;
+  return a.thing.output === b.thing.output && a.thing.a === b.thing.a && a.thing.b === b.thing.b;
+}
+
+/** The structure exactly under `s` moved to top-left tile `o` that is equal to it (see equalStructures), or null. */
+function twin(w: World, s: Structure, o: At): Structure | null {
+  const other = w.structure(o.x, o.y);
+  return other && other.x === o.x && other.y === o.y && equalStructures(s, other) ? other : null;
+}
+
+/** The highest level a structure kind may reach now: one more for every era opened after its own. */
+export function maxLevel(w: World, type: Structure["type"], kind: number): number {
+  return Math.max(0, Math.min(LEVELS - 1, w.era - w.cat.structure({ type, kind }).era));
+}
+
+/** Whether a structure may go a level up now (see maxLevel). */
+function levelOpen(w: World, s: Structure): boolean {
+  return s.thing.level < maxLevel(w, s.type, s.thing.kind);
+}
+
+/**
+ * The structure `s` (held by `from`) merges into its equal `into`, which
+ * goes a level up on its tile. A spawner's stock adds up (to what it
+ * holds), an energy store's energy too, a container's contents if they are
+ * alike (or one is empty) and fit; what else `s` held comes out beside
+ * `into`. It stays locked if it was.
+ */
+function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
+  const keep = into.thing;
+  const held: number[] = [];
+  if (s.type === "spawner" && into.type === "spawner") {
+    (keep as Spawner).stock = Math.min(w.maxStock[keep.kind]!, s.thing.stock + into.thing.stock);
+  } else if (s.type === "machine" && into.type === "machine") {
+    held.push(...heldBy(w, s.index));
+    (keep as Machine).energy += s.thing.energy;
+  } else if (s.type === "container" && s.thing.count > 0) {
+    const c = keep as Container;
+    if (c.count === 0 || c.item === s.thing.item) {
+      c.item = s.thing.item;
+      c.count += s.thing.count;
+    } else for (let n = 0; n < s.thing.count; n++) held.push(s.thing.item);
+  }
+  w.removeStructure(s);
+  keep.level++;
+  if (into.type === "container") {
+    const c = keep as Container;
+    const cap = w.capacity(w.containers.indexOf(c));
+    for (; c.count > cap; c.count--) held.push(c.item);
+  }
+  const at = { x: into.x, y: into.y };
+  const out = spill(w, at, into.size, held);
+  const index = into.type === "spawner" ? w.spawners.indexOf(keep as Spawner) : into.type === "machine" ? w.machines.indexOf(keep as Machine) : w.containers.indexOf(keep as Container);
+  return { kind: "leveled", from, to: at, type: into.type, index, level: keep.level, spilled: out.spilled, lost: out.lost };
 }
 
 /** Whether a structure made by merging may be made now: its era has opened, or it is the goal of the era open now. */
@@ -246,7 +310,7 @@ function laterUpgrade(w: World, from: At, to: At): UpgradeInfo | null {
   const a = w.itemAt(from.x, from.y);
   const on = a >= 0 ? kindAt(w, to) : null;
   const u = on ? w.cat.upgrade(on, a) : null;
-  return u && (!buildOpen(w, u) || setMachine(w, to)) ? u : null;
+  return u && (!buildOpen(w, u) || setMachine(w, to) || w.structureAt(to.x, to.y)!.level > 0) ? u : null;
 }
 
 /**
@@ -290,7 +354,7 @@ function heldBy(w: World, index: number): number[] {
   });
   const k = w.cat.machines[m.kind]!;
   if (k.cart === 0 && !k.belt && m.output >= 0) {
-    if (m.progress >= w.workTicks[m.kind]!) held.push(...(m.extra ? [m.output, m.output] : [m.output]));
+    if (m.progress >= w.work(m)) held.push(...(m.extra ? [m.output, m.output] : [m.output]));
     else if (m.progress >= 0) m.inputs.forEach((id, i) => {
       for (let n = 0; n < m.counts[i]!; n++) held.push(id);
     });
@@ -453,7 +517,7 @@ function room(w: World, index: number, item: number): number {
   // A belt takes anything while it carries nothing.
   if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? 0 : -1;
   // An energy store takes any fuel while it isn't full.
-  if (w.cat.machines[m.kind]!.store > 0) return w.cat.fuel[item]! > 0 && m.energy < w.storeCap(m.kind) ? 0 : -1;
+  if (w.cat.machines[m.kind]!.store > 0) return w.cat.fuel[item]! > 0 && m.energy < w.storeCap(m) ? 0 : -1;
   const slot = m.inputs.indexOf(item);
   return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
 }
@@ -465,14 +529,14 @@ function put(w: World, index: number, slot: number, item: number): void {
   if (kind.belt) {
     m.load = item;
     m.progress = 0;
-  } else if (kind.store > 0) m.energy += w.fuelEnergy(item);
+  } else if (kind.store > 0) m.energy += w.fuelEnergy(item, m);
   else m.buffer[slot]!++;
 }
 
 /** Whether a machine reaches for inputs: it has room for some, or it is an energy store that isn't full. */
 function wantsInput(w: World, index: number): boolean {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.store > 0) return m.energy < w.storeCap(m.kind);
+  if (w.cat.machines[m.kind]!.store > 0) return m.energy < w.storeCap(m);
   return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
 }
 
@@ -536,7 +600,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
     const would = from.x === to.x && from.y === to.y ? null : itemBuild(w, from, to);
     if (would) return refused(to, { why: "foundation", era: w.cat.machines[would.out.kind]!.ground });
     const later = from.x === to.x && from.y === to.y ? null : laterUpgrade(w, from, to);
-    if (later) return refused(to, setMachine(w, to) ? { why: "set" } : { why: "later", era: later.era });
+    if (later) return refused(to, w.structureAt(to.x, to.y)!.level > 0 ? { why: "levelled" } : setMachine(w, to) ? { why: "set" } : { why: "later", era: later.era });
     const s = from.x === to.x && from.y === to.y ? null : w.structure(from.x, from.y);
     if (!s || s.thing.locked || !w.owned(to.x, to.y)) return NONE;
     const o = dropOrigin(s, from, to);
@@ -546,11 +610,14 @@ export function drag(w: World, from: At, to: At): GameEvent {
   const s = w.structure(from.x, from.y);
   if (s) {
     const o = dropOrigin(s, from, to);
+    const pair = twin(w, s, o);
+    if (kind === "merge") return levelUp(w, from, s, pair!);
     const pushed = shoves(w, s, o)!;
     const other = w.structure(o.x, o.y);
     if (other && other.thing !== s.thing) {
       w.swapStructures(s, other);
-      return { kind: "swap", from, to, items: pushed };
+      // Two equal structures whose next level isn't open yet swap, saying so.
+      return { kind: "swap", from, to, items: pushed, ...(pair ? { later: w.cat.structure({ type: s.type, kind: s.thing.kind }).era + s.thing.level + 1 } : {}) };
     }
     const items = pushed.map((p) => w.itemAt(p.from.x, p.from.y));
     for (const p of pushed) w.setItem(p.from.x, p.from.y, -1);
@@ -692,6 +759,9 @@ function takeFromSpawner(w: World, index: number, usable?: (item: number) => boo
   }
   let item = kind.items[pick]!;
   // Each perk draws only once researched, so a game without research runs as before.
+  // Its level may drop it a level higher; each chance draws only when there is one, so a level 0 spawner rolls as before.
+  const better = betterSteps(s.level);
+  if (better > 0 && w.cat.level[item]! >= 0 && w.cat.level[item]! < LEVELS - 1 && random(w.random) < LEVEL_UPGRADE * better) item++;
   if (w.bonus.upgrade > 0 && w.cat.level[item]! < LEVELS - 1 && random(w.random) < bonusChance(w.bonus.upgrade)) item++;
   if (w.bonus.free > 0 && random(w.random) < bonusChance(w.bonus.free)) return item;
   if (s.stock >= w.maxStock[s.kind]!) s.timer = 0;
@@ -880,7 +950,7 @@ export function refund(w: World, at: At): Refund | null {
     else if (k.plan >= 0) plan = k.plan;
     m.inputs.forEach((id, i) => held(id, m.buffer[i]!));
     // A finished run waiting for room.
-    if (m.output >= 0 && m.progress >= w.workTicks[m.kind]!) held(m.output, m.extra ? 2 : 1);
+    if (m.output >= 0 && m.progress >= w.work(m)) held(m.output, m.extra ? 2 : 1);
     held(m.load, 1);
   } else {
     const c = s.thing;
@@ -1402,10 +1472,10 @@ export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "bloc
 export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
   if (w.cat.machines[m.kind]!.cart > 0) return cartStatus(w, index);
-  if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? "waiting" : m.progress < w.workTicks[m.kind]! ? "working" : "blocked";
+  if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? "waiting" : m.progress < w.work(m) ? "working" : "blocked";
   if (m.output < 0) return "unset";
   if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "noEnergy" : "waiting";
-  return m.progress >= w.workTicks[m.kind]! ? "blocked" : "working";
+  return m.progress >= w.work(m) ? "blocked" : "working";
 }
 
 /**
@@ -1443,7 +1513,7 @@ export function step(w: World): readonly GameEvent[] {
     if (s.stock >= w.maxStock[s.kind]!) continue;
     const store = boostStore(w, s);
     s.timer += store >= 0 ? BOOST : 1;
-    if (s.timer >= w.refillTicks[s.kind]!) {
+    if (s.timer >= w.refill(s)) {
       s.timer = 0;
       s.stock++;
       if (store >= 0) w.machines[store]!.energy -= w.cat.machines[w.machines[store]!.kind]!.boost;
@@ -1479,7 +1549,7 @@ export function step(w: World): readonly GameEvent[] {
 export function quietTicks(w: World): number {
   let next = Infinity;
   for (const s of w.spawners) {
-    if (s.stock < w.maxStock[s.kind]!) next = Math.min(next, Math.max(1, Math.ceil((w.refillTicks[s.kind]! - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))));
+    if (s.stock < w.maxStock[s.kind]!) next = Math.min(next, Math.max(1, Math.ceil((w.refill(s) - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))));
   }
   for (let i = 0; i < w.machines.length && next > 1; i++) {
     const m = w.machines[i]!;
@@ -1495,7 +1565,7 @@ export function quietTicks(w: World): number {
     if (pullSource(w, i)) next = Math.min(next, PULL_TICKS - ((w.tick + i) % PULL_TICKS));
     if (m.output < 0) continue;
     const kind = w.cat.machines[m.kind]!;
-    const ticks = w.workTicks[m.kind]!;
+    const ticks = w.work(m);
     if (m.progress < 0) {
       if (hasInputs(m) && (kind.energy <= 0 || energyStore(w, i, kind.energy) >= 0)) next = 1;
     } else if (m.progress < ticks) next = Math.min(next, ticks - m.progress);
@@ -1517,10 +1587,10 @@ export function skip(w: World, n: number): void {
     if (k.goalRuns > 0 && m.progress < 0 && m.streak > 0 && (m.idle += n) > k.goalWait) m.streak = m.idle = 0;
     if (w.cat.machines[m.kind]!.cart > 0) {
       // On the way there or back; never while waiting at the end with its load (see cartQuiet).
-      if (m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * w.workTicks[m.kind]!)) m.progress += n;
+      if (m.progress >= 0 && !(m.load >= 0 && m.progress === m.dist * w.work(m))) m.progress += n;
     } else if (w.cat.machines[m.kind]!.belt) {
-      if (m.load >= 0 && m.progress < w.workTicks[m.kind]!) m.progress += n;
-    } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.workTicks[m.kind]!) m.progress += n;
+      if (m.load >= 0 && m.progress < w.work(m)) m.progress += n;
+    } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.work(m)) m.progress += n;
   }
 }
 
@@ -1547,7 +1617,7 @@ function work(w: World, index: number): GameEvent | null {
     for (let i = 0; i < m.inputs.length; i++) m.buffer[i]! -= m.counts[i]!;
     m.progress = 0;
   }
-  const ticks = w.workTicks[m.kind]!;
+  const ticks = w.work(m);
   if (m.progress < ticks) m.progress++;
   if (m.progress < ticks) return null;
   if (kind.goalRuns > 0 && m.streak < kind.goalRuns) {
@@ -1562,8 +1632,10 @@ function work(w: World, index: number): GameEvent | null {
   const out = outputTarget(w, index, kind.size);
   if (!out) return null;
   if (kind.goalRuns > 0) m.streak = 0;
-  // The double perk: now and then a run makes a second item, put away like the first.
+  // Its level, or the double perk: now and then a run makes a second item.
+  const better = betterSteps(m.level);
   if (m.extra) m.extra = false;
+  else if (better > 0 && random(w.random) < LEVEL_DOUBLE * better) m.extra = true;
   else if (w.bonus.double > 0 && random(w.random) < bonusChance(w.bonus.double)) m.extra = true;
   m.progress = m.extra ? ticks : -1;
   const found = w.discover(m.output);
@@ -1657,7 +1729,7 @@ function drive(w: World, index: number): GameEvent | null {
     m.load = unstore(w, go.box);
     return { kind: "pulled", from: cartTile(m, -1), to: { x: m.x, y: m.y }, item: m.load, machine: index, found: false };
   }
-  const there = m.dist * w.workTicks[m.kind]!;
+  const there = m.dist * w.work(m);
   if (!(m.load >= 0 && m.progress === there)) {
     if (++m.progress >= 2 * there) {
       m.progress = -1;
@@ -1690,7 +1762,7 @@ function cartQuiet(w: World, index: number): number {
     if (!cartCargo(w, index) || (kind.energy > 0 && energyStore(w, index, kind.energy) < 0)) return Infinity;
     return PULL_TICKS - ((w.tick + index) % PULL_TICKS);
   }
-  const there = m.dist * w.workTicks[m.kind]!;
+  const there = m.dist * w.work(m);
   if (m.load >= 0 && m.progress < there) return there - m.progress;
   if (m.load >= 0 && m.progress === there) {
     const end = cartTile(m, m.dist);
@@ -1703,7 +1775,7 @@ function cartQuiet(w: World, index: number): number {
 /** What a cart is doing: waiting (nothing to bring, or nowhere to), noEnergy, working (on its way), or blocked (waiting at the end to hand over its load). */
 function cartStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
-  if (m.progress >= 0) return m.load >= 0 && m.progress === m.dist * w.workTicks[m.kind]! ? "blocked" : "working";
+  if (m.progress >= 0) return m.load >= 0 && m.progress === m.dist * w.work(m) ? "blocked" : "working";
   const energy = w.cat.machines[m.kind]!.energy;
   return cartCargo(w, index) && energy > 0 && energyStore(w, index, energy) < 0 ? "noEnergy" : "waiting";
 }
@@ -1789,7 +1861,7 @@ function convey(w: World, index: number): GameEvent | null {
     put(w, index, 0, item);
     return found ? { kind: "pulled", from: src.at, to: here, item, machine: index, found } : { kind: "conveyed", from: src.at, to: here, item, belt: index };
   }
-  const ticks = w.workTicks[m.kind]!;
+  const ticks = w.work(m);
   if (m.progress < ticks && ++m.progress < ticks) return null;
   const out = beltTarget(w, index, m.load);
   if (!out) return null;
@@ -1808,7 +1880,7 @@ function convey(w: World, index: number): GameEvent | null {
 function beltQuiet(w: World, index: number): number {
   const m = w.machines[index]!;
   if (m.load < 0) return beltSource(w, index) ? PULL_TICKS - ((w.tick + index) % PULL_TICKS) : Infinity;
-  const ticks = w.workTicks[m.kind]!;
+  const ticks = w.work(m);
   if (m.progress < ticks) return ticks - m.progress;
   return beltTarget(w, index, m.load) ? 1 : Infinity;
 }
