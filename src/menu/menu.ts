@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The in-game menu: settings (sound, music, animations, pinch to zoom), saves (export, import,
+// The in-game menu: settings (sound, music, animations, pinch to zoom, interface size), saves (export, import,
 // reset progress), play stats, the power log and About; also the list of every reached
 // era's currency, opened from the counter in the top bar. It is an overlay drawn over the
 // map in the current era's style; while open it takes all input.
@@ -12,7 +12,7 @@ import type { PowerSummary } from "../core/power.ts";
 import type { Summary } from "../core/stats.ts";
 import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soundSetting } from "../engine/setting.ts";
+import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soundSetting, uiSizeSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
@@ -359,6 +359,7 @@ export class Menu implements Overlay {
           { label: musicSetting.get() ? t("Music: on") : t("Music: off"), run: () => void musicSetting.toggle() },
           { label: animationSetting.get() ? t("Animations: on") : t("Animations: off"), run: () => void animationSetting.toggle() },
           { label: pinchZoomSetting.get() ? t("Pinch to zoom: on") : t("Pinch to zoom: off"), run: () => void pinchZoomSetting.toggle() },
+          { label: uiSizeLabel(), run: () => void uiSizeSetting.next() },
           back("main"),
         ];
       case "about":
@@ -398,6 +399,18 @@ export class Menu implements Overlay {
 
   private go(page: MenuPage): void {
     this.page = page;
+  }
+}
+
+/** The interface size button's text. */
+function uiSizeLabel(): string {
+  switch (uiSizeSetting.get()) {
+    case "small":
+      return t("Interface size: small");
+    case "normal":
+      return t("Interface size: normal");
+    case "large":
+      return t("Interface size: large");
   }
 }
 

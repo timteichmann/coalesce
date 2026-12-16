@@ -7,11 +7,22 @@
 // largest whole number that fits, so its pixels stay square and crisp in
 // portrait and landscape alike. The logical size grows to fill the screen;
 // UI anchors to its edges rather than to a fixed design box.
+//
+// The scale is also capped in CSS pixels. Browsers size CSS pixels so they
+// look about the same on phones, laptops and monitors, so the cap keeps the
+// interface from growing just because a desktop screen has more pixels:
+// there the logical size grows instead. Phones sit below the cap anyway.
 
 /** Shortest side the interface is designed for, in logical pixels. */
 export const DESIGN_SHORT = 180;
 /** Longest side the interface is designed for, in logical pixels. */
 export const DESIGN_LONG = 320;
+
+/** How large the player wants the interface. */
+export type UiSize = "small" | "normal" | "large";
+export const UI_SIZES: readonly UiSize[] = ["small", "normal", "large"];
+/** Most CSS pixels one logical pixel may cover, per interface size. */
+export const UI_SIZE_CSS: Readonly<Record<UiSize, number>> = { small: 2, normal: 3, large: 4 };
 
 export interface Fit {
   /** Canvas size in device pixels. */
@@ -26,17 +37,20 @@ export interface Fit {
 }
 
 /**
- * Fits the interface to a viewport of `cssW × cssH` CSS pixels at `dpr`.
+ * Fits the interface to a viewport of `cssW × cssH` CSS pixels at `dpr`,
+ * with one logical pixel at most `maxCss` CSS pixels across.
  * The viewport is rounded to whole device pixels first: fractional ratios
  * otherwise give sizes like 1079.99 and a scale one too small.
  */
-export function fit(cssW: number, cssH: number, dpr: number): Fit {
+export function fit(cssW: number, cssH: number, dpr: number, maxCss: number = UI_SIZE_CSS.normal): Fit {
   const deviceW = Math.max(1, Math.round(cssW * dpr));
   const deviceH = Math.max(1, Math.round(cssH * dpr));
   const portrait = deviceH >= deviceW;
   const designW = portrait ? DESIGN_SHORT : DESIGN_LONG;
   const designH = portrait ? DESIGN_LONG : DESIGN_SHORT;
-  const scale = Math.max(1, Math.floor(Math.min(deviceW / designW, deviceH / designH)));
+  const fill = Math.floor(Math.min(deviceW / designW, deviceH / designH));
+  const cap = Math.floor(maxCss * dpr);
+  const scale = Math.max(1, Math.min(fill, cap));
   return {
     deviceW,
     deviceH,
@@ -54,11 +68,15 @@ export class Display {
   current: Fit;
   private readonly listeners = new Set<(fit: Fit) => void>();
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** Most CSS pixels per logical pixel; read on every measure, so call refresh() after it changes. */
+  private readonly maxCss: () => number;
+
+  constructor(canvas: HTMLCanvasElement, maxCss: () => number = () => UI_SIZE_CSS.normal) {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("canvas 2d context unavailable");
     this.canvas = canvas;
     this.ctx = ctx;
+    this.maxCss = maxCss;
     this.current = this.measure();
     this.apply();
     const onResize = () => this.refresh();
@@ -94,7 +112,7 @@ export class Display {
     const vv = window.visualViewport;
     const w = vv ? vv.width * vv.scale : window.innerWidth;
     const h = vv ? vv.height * vv.scale : window.innerHeight;
-    return fit(w, h, window.devicePixelRatio || 1);
+    return fit(w, h, window.devicePixelRatio || 1, this.maxCss());
   }
 
   private apply(): void {

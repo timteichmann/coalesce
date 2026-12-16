@@ -5,6 +5,8 @@
 // getter, a setter and change listeners. Storage errors (private modes)
 // are ignored: the setting then lasts only for the session.
 
+import { UI_SIZES, type UiSize } from "./display.ts";
+
 export interface Toggle {
   get(): boolean;
   set(on: boolean): void;
@@ -47,6 +49,50 @@ export function toggleSetting(name: string, fallback: boolean): Toggle {
   };
 }
 
+export interface Choice<T extends string> {
+  get(): T;
+  set(value: T): void;
+  /** Moves to the next option, from the last back round to the first; returns the new value. */
+  next(): T;
+  onChange(listener: (value: T) => void): () => void;
+}
+
+/** A setting with one of a few named options; a stored value that isn't one of them reads as the fallback. */
+export function choiceSetting<T extends string>(name: string, options: readonly T[], fallback: T): Choice<T> {
+  const key = `coalesce.${name}`;
+  let value = fallback;
+  try {
+    const stored = globalThis.localStorage?.getItem(key);
+    const known = options.find((o) => o === stored);
+    if (known !== undefined) value = known;
+  } catch {
+    // Keep the default.
+  }
+  const listeners = new Set<(value: T) => void>();
+  const set = (next: T) => {
+    if (next === value) return;
+    value = next;
+    try {
+      globalThis.localStorage?.setItem(key, next);
+    } catch {
+      // Session only.
+    }
+    for (const l of listeners) l(next);
+  };
+  return {
+    get: () => value,
+    set,
+    next: () => {
+      set(options[(options.indexOf(value) + 1) % options.length]!);
+      return value;
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 /** Sound effects on or off. */
 export const soundSetting = toggleSetting("sound", true);
 /** Music on or off. */
@@ -57,3 +103,5 @@ export const animationSetting = toggleSetting("animations", true);
 export const pinchZoomSetting = toggleSetting("pinchZoom", true);
 /** The power log (what drains the battery and causes lag) on or off; on by default. */
 export const powerLogSetting = toggleSetting("powerLog", true);
+/** How large the interface is drawn; "normal" caps it in CSS pixels so it doesn't grow on big screens (see the display). */
+export const uiSizeSetting = choiceSetting<UiSize>("uiSize", UI_SIZES, "normal");
