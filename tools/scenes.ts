@@ -24,6 +24,7 @@ export const SCREENS = [
   { name: "phone", w: 412, h: 915, dpr: 2.625 },
   { name: "phone-landscape", w: 915, h: 412, dpr: 2.625 },
   { name: "tablet", w: 768, h: 1024, dpr: 2 },
+  { name: "desktop", w: 1920, h: 1080, dpr: 1 },
 ] as const;
 
 /** Stats as after about half an hour of play, for the stats page. */
