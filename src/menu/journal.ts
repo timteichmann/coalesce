@@ -19,7 +19,7 @@ import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { LEVELS } from "../game/content.ts";
-import type { StructureRef, StructureType } from "../game/catalog.ts";
+import type { StructureRef, StructureType, UpgradeInfo } from "../game/catalog.ts";
 import { canPay, hintCost, hintPrice, maxLevel } from "../game/rules.ts";
 import { structureKey, type World } from "../game/world.ts";
 import { infoSprite, type InfoSubject } from "../play/info.ts";
@@ -245,10 +245,13 @@ export class Journal implements Overlay {
       const made = recipes.filter((r) => world.recipes.has(r.key));
       const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
       // Merges of two items into a structure, once made: how spawners and containers come from items.
-      // An era's goal structure is listed with the era it opens from.
+      // An era's goal structure is listed with the era it opens from, also one grown from another structure.
       const allBuilds = cat.builds.filter((b) => b.recipeEra === era);
       const builds = allBuilds.filter((b) => world.built.has(structureKey(cat, b.out)));
       const hintedBuilds = allBuilds.filter((b) => !world.built.has(structureKey(cat, b.out)) && world.hints.has(b.key));
+      const goals = cat.upgrades.filter((u) => u.goal && u.recipeEra === era);
+      const madeGoals = goals.filter((u) => world.built.has(structureKey(cat, u.out)));
+      const hintedGoals = goals.filter((u) => !world.built.has(structureKey(cat, u.out)) && world.hints.has(u.key));
 
       // Era header with progress.
       const sy = top + y - this.scroll;
@@ -283,7 +286,7 @@ export class Journal implements Overlay {
       const hint = hintCost(world, era);
       const hintLabel = hint ? t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) }) : "";
       const hintW = hint ? g.measureText(hintLabel) + 12 : 0;
-      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length, m: recipes.length + allBuilds.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
+      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length + madeGoals.length, m: recipes.length + allBuilds.length + goals.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
       if (hint) {
         // A hint button at the right of the heading, with its price.
         const label = hintLabel;
@@ -298,7 +301,14 @@ export class Journal implements Overlay {
         }
       }
       y += 12;
-      const shown: Shown[] = [...made.map((r) => this.itemRecipe(world, r, true)), ...builds.map((b) => this.made(world, b, true)), ...hinted.map((r) => this.itemRecipe(world, r, false)), ...hintedBuilds.map((b) => this.made(world, b, false))];
+      const shown: Shown[] = [
+        ...made.map((r) => this.itemRecipe(world, r, true)),
+        ...builds.map((b) => this.made(world, b, true)),
+        ...madeGoals.map((u) => this.grown(world, u, true)),
+        ...hinted.map((r) => this.itemRecipe(world, r, false)),
+        ...hintedBuilds.map((b) => this.made(world, b, false)),
+        ...hintedGoals.map((u) => this.grown(world, u, false)),
+      ];
       y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;
     }
     return y;
@@ -378,6 +388,15 @@ export class Journal implements Overlay {
     return { a: itemSprite(cat, b.a), b: itemSprite(cat, b.b), out: infoSprite(world, out), known, label: `${tr(cat.name[b.a]!)} + ${tr(cat.name[b.b]!)} → ${name}`, subject: known ? out : null };
   }
 
+  /** A structure grown out of another with an item, as "structure + item → structure"; its result "?" until made. */
+  private grown(world: World, u: UpgradeInfo, known: boolean): Shown {
+    const cat = world.cat;
+    const on: InfoSubject = { type: u.on.type, kind: u.on.kind };
+    const out: InfoSubject = { type: u.out.type, kind: u.out.kind };
+    const name = known ? tr(cat.structure(u.out).name) : "?";
+    return { a: infoSprite(world, on), b: itemSprite(cat, u.item), out: infoSprite(world, out), known, label: `${tr(cat.structure(u.on).name)} + ${tr(cat.name[u.item]!)} → ${name}`, subject: known ? out : null };
+  }
+
   /**
    * The Structures tab: per era each structure kind with its levels, then
    * the structures grown out of another with an item (made ones shown,
@@ -435,12 +454,7 @@ export class Journal implements Overlay {
         const done = grown.filter((u) => world.built.has(structureKey(cat, u.out)));
         g.text(t("Grown from another {n}/{m}", { n: done.length, m: grown.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 });
         y += 12;
-        const shown: Shown[] = done.map((u) => {
-          const on: InfoSubject = { type: u.on.type, kind: u.on.kind };
-          const out: InfoSubject = { type: u.out.type, kind: u.out.kind };
-          const item = world.discovered[u.item] ? tr(cat.name[u.item]!) : "?";
-          return { a: infoSprite(world, on), b: itemSprite(cat, u.item), out: infoSprite(world, out), known: true, label: `${tr(cat.structure(u.on).name)} + ${item} → ${tr(cat.structure(u.out).name)}`, subject: out };
-        });
+        const shown: Shown[] = done.map((u) => this.grown(world, u, true));
         y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;
       } else y += 4;
     }

@@ -201,7 +201,7 @@ export class World {
     }
     const known = new Set(cat.recipes.map((r) => r.key));
     this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
-    const hintable = new Set([...known, ...cat.builds.map((b) => b.key)]);
+    const hintable = new Set([...known, ...cat.builds.map((b) => b.key), ...cat.upgrades.filter((u) => u.goal).map((u) => u.key)]);
     this.hints = new Set(s.hints.filter((r) => hintable.has(r)));
     const buildable = new Set(cat.builds.map((b) => structureKey(cat, b.out)));
     this.built = new Set(s.built.filter((k) => buildable.has(k)));

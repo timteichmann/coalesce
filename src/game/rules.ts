@@ -1287,12 +1287,18 @@ export const HINT_PER_LEVEL = 2;
 export function hintPrice(w: World, era: number): number {
   const r = nextHint(w, era);
   if (!r) return 0;
-  const levels = w.cat.level[r.a]! + w.cat.level[r.b]!;
+  // A structure an item is dropped on counts as a top item: those make structures.
+  const levels = "on" in r ? LEVELS - 1 + w.cat.level[r.item]! : w.cat.level[r.a]! + w.cat.level[r.b]!;
   return Math.max(1, HINT_PER_LEVEL * levels);
 }
 
-/** A merge a hint can reveal: an item recipe, or two items making a structure. */
-export type Hintable = RecipeInfo | BuildInfo;
+/** A merge a hint can reveal: an item recipe, two items making a structure, or an item dropped on a structure making an era's goal. */
+export type Hintable = RecipeInfo | BuildInfo | UpgradeInfo;
+
+/** Every merge a hint can reveal, in the order hints reveal them: item recipes, then structures from two items, then goals grown from a structure. */
+export function hintables(w: World): readonly Hintable[] {
+  return [...w.cat.recipes, ...w.cat.builds, ...w.cat.upgrades.filter((u) => u.goal)];
+}
 
 /** The era whose recipes a hintable merge is among (see BuildInfo.recipeEra). */
 export function hintEra(r: Hintable): number {
@@ -1304,18 +1310,30 @@ export function hintMade(w: World, r: Hintable): boolean {
   return "type" in r.out ? w.built.has(structureKey(w.cat, r.out)) : w.recipes.has(r.key);
 }
 
+/** Whether the player has had both ingredients of a hintable merge at least once: items on their land, a structure they made or have. */
+function hintReady(w: World, r: Hintable): boolean {
+  if ("on" in r) return w.discovered[r.item] === 1 && (w.built.has(structureKey(w.cat, r.on)) || hasKind(w, r.on));
+  return w.discovered[r.a] === 1 && w.discovered[r.b] === 1;
+}
+
+/** Whether a structure of a kind stands on the player's land. */
+function hasKind(w: World, r: StructureRef): boolean {
+  const list: readonly { readonly kind: number }[] = r.type === "spawner" ? w.spawners : r.type === "machine" ? w.machines : w.containers;
+  return list.some((s) => s.kind === r.kind);
+}
+
 /**
- * The merge a hint for this era would reveal: the first in content order,
- * item recipes before structures, not made or hinted yet whose two
- * ingredients have both been made at least once; null if none. A spawner
- * dropping an ingredient isn't enough, nor is a hint for its recipe.
+ * The merge a hint for this era would reveal: the first in content order
+ * (see hintables), not made or hinted yet whose two ingredients have both
+ * been made at least once (see hintReady); null if none. An item counts
+ * once it has been on the player's land, tapped from a spawner too, but
+ * not for a spawner that could drop it or a hint for its recipe.
  */
 export function nextHint(w: World, era: number): Hintable | null {
   if (era > w.era) return null;
-  const merges: readonly Hintable[] = [...w.cat.recipes, ...w.cat.builds];
-  for (const r of merges) {
+  for (const r of hintables(w)) {
     if (hintEra(r) !== era || w.hints.has(r.key) || hintMade(w, r)) continue;
-    if (w.discovered[r.a] === 1 && w.discovered[r.b] === 1) return r;
+    if (hintReady(w, r)) return r;
   }
   return null;
 }

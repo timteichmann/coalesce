@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
-import type { EraDef } from "./content.ts";
+import { LEVELS, type EraDef } from "./content.ts";
 import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
-import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps } from "./world.ts";
+import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1432,6 +1432,7 @@ describe("recipe hints", () => {
     expect(w.currencies[0]).toBe(100 - price);
     expect(w.hints.has("rock:1+wood:1")).toBe(true);
     const next = nextHint(w, 0);
+    if (next && "on" in next) throw new Error("expected an item merge next");
     expect(hintPrice(w, 0)).toBe(next ? Math.max(1, HINT_PER_LEVEL * (w.cat.level[next.a]! + w.cat.level[next.b]!)) : 0);
   });
 
@@ -1465,6 +1466,26 @@ describe("recipe hints", () => {
     w.discover(goalCat.itemId("rock:4")!);
     w.discover(goalCat.itemId("wood:5")!);
     expect(nextHint(w, 0)?.key).toBe("rock:4+wood:5");
+  });
+
+  it("offer an era's goal grown from a structure once the structure and the item have both been had", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const goalCat = compile([{ ...one, goal: "spawner:mine" }, two]);
+    const w = World.fromSave(goalCat, newState(1));
+    for (const r of goalCat.recipes) if (r.era === 0) w.recipes.add(r.key);
+    for (const b of goalCat.builds) if (b.recipeEra === 0) w.built.add(structureKey(goalCat, b.out));
+    w.spawners.splice(0, w.spawners.length);
+    w.built.delete("spawner:pile");
+    const plan = goalCat.itemId("plan:mine")!;
+    w.discover(plan);
+    // The plan alone isn't enough: a Pile must have been made, or stand on the land.
+    expect(nextHint(w, 0)).toBeNull();
+    w.addSpawner(goalCat.spawnerId("pile")!, mid, mid, 0, 0);
+    expect(nextHint(w, 0)?.key).toBe("plan:mine+spawner:pile");
+    expect(hintPrice(w, 0)).toBe(HINT_PER_LEVEL * (LEVELS - 1 + goalCat.level[plan]!));
+    w.currencies[0] = 1000;
+    expect(buyHint(w, 0)).toMatchObject({ kind: "hint", recipe: "plan:mine+spawner:pile" });
+    expect(World.fromSave(goalCat, w.toSave()).hints.has("plan:mine+spawner:pile")).toBe(true);
   });
 
   it("skip recipes already made and eras not reached", () => {

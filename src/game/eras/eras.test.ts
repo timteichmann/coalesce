@@ -10,7 +10,7 @@ import { LEVELS } from "../content.ts";
 import type { StructureRef } from "../catalog.ts";
 import { PACE } from "../budget.ts";
 import { fullCost, relevance } from "../relevance.ts";
-import { drag, step } from "../rules.ts";
+import { drag, hintEra, hintables, step } from "../rules.ts";
 import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
 
@@ -128,6 +128,16 @@ describe("eras", () => {
     expect(drop("arms:5")).toMatchObject({ kind: "assembled", key: "machine:forge", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("iron");
     expect(w.groundAt(c.x, c.y)).toBe(w.era);
+  });
+
+  it("hint every era's goal with that era's recipes", () => {
+    const w = World.fromSave(cat, newState(1));
+    cat.eras.forEach((_, era) => {
+      const g = cat.goalBuild[era];
+      if (!g) return;
+      const r = hintables(w).find((h) => "type" in h.out && h.out.type === g.type && h.out.kind === g.kind);
+      expect(r && hintEra(r), cat.eras[era]!.id).toBe(era);
+    });
   });
 
   it("make every item and spawner reachable from the start", () => {

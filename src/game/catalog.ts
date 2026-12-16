@@ -39,11 +39,17 @@ export interface BuildInfo {
 
 /** An item dropped onto a structure that makes another in its place (see MadeDef). */
 export interface UpgradeInfo {
+  /** How saves name it, as a recipe (see recipeKey): hints keep it. */
+  readonly key: string;
   readonly on: StructureRef;
   readonly item: number;
   readonly out: StructureRef;
   /** The new structure's era: it can't be made before that era opens. */
   readonly era: number;
+  /** The era whose recipes it is among (see BuildInfo.recipeEra): the structure's own, or for an era's goal that era. */
+  readonly recipeEra: number;
+  /** Whether it makes an era's goal (the structure, or a goal machine): such a merge is listed and hinted with that era's recipes. */
+  readonly goal: boolean;
 }
 
 /** What a merge of two items gives: an item. */
@@ -473,7 +479,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const goalEra = goalOf.get(`${d.type}:${d.kind}`) ?? d.era;
       if (onEra > goalEra || era[it]! > goalEra) throw new Error(`${where}: what it is made from belongs to a later era than the goal it makes`);
       if (upgradeOf.has(upgradeKey(on, it))) throw new Error(`${where}: ${d.made.a} + ${d.made.b} already makes something`);
-      const info: UpgradeInfo = { on, item: it, out: { type: d.type, kind: d.kind }, era: d.era };
+      const goal = goalOf.has(`${d.type}:${d.kind}`) || (d.type === "machine" && machines[d.kind]!.goalRuns > 0);
+      const info: UpgradeInfo = { key: recipeKey(d.made.a, d.made.b), on, item: it, out: { type: d.type, kind: d.kind }, era: d.era, recipeEra: Math.min(d.era, goalEra), goal };
       upgrades.push(info);
       upgradeOf.set(upgradeKey(on, it), info);
       predecessor.set(`${d.type}:${d.kind}`, on);
