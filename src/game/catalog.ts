@@ -470,6 +470,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const it = item(d.made.b, where);
       const onEra = (on.type === "spawner" ? spawners : on.type === "machine" ? machines : containers)[on.kind]!.era;
       if (onEra > d.era || era[it]! > d.era) throw new Error(`${where}: what it is made from belongs to a later era than the structure`);
+      const goalEra = goalOf.get(`${d.type}:${d.kind}`) ?? d.era;
+      if (onEra > goalEra || era[it]! > goalEra) throw new Error(`${where}: what it is made from belongs to a later era than the goal it makes`);
       if (upgradeOf.has(upgradeKey(on, it))) throw new Error(`${where}: ${d.made.a} + ${d.made.b} already makes something`);
       const info: UpgradeInfo = { on, item: it, out: { type: d.type, kind: d.kind }, era: d.era };
       upgrades.push(info);

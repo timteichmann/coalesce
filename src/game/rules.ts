@@ -422,9 +422,14 @@ export function buildOpen(w: World, b: BuildInfo | UpgradeInfo): boolean {
   return !!g && g.type === b.out.type && g.kind === b.out.kind;
 }
 
-/** Whether a structure made by merging may stand on the tile it is merged on: a machine needs its foundation there. */
+/**
+ * Whether a structure made by merging may stand on the tile it is merged
+ * on: a machine needs its foundation there, but the goal of the era open
+ * now gets its tile laid for free (see made), as its foundation may only
+ * be bought once the era it opens has.
+ */
 function builds(w: World, b: BuildInfo | UpgradeInfo, at: At): boolean {
-  return b.out.type !== "machine" || grounded(w, b.out.kind, at.x, at.y);
+  return b.out.type !== "machine" || grounded(w, b.out.kind, at.x, at.y) || b.era > w.era;
 }
 
 /** The open structure that the item on `from` would make with what is on `to` but can't for want of a foundation on `to`, or null. */
@@ -468,6 +473,8 @@ function made(w: World, from: At, to: At, ref: StructureRef, index: number, spil
   let spawners: At[] = [];
   const goal = w.cat.goalBuild[w.era];
   if (goal && goal.type === ref.type && goal.kind === ref.kind && w.era < w.cat.eras.length - 1) {
+    // A goal machine comes with the one tile of foundation it needs, which shows the player it needs one.
+    if (ref.type === "machine" && !grounded(w, ref.kind, to.x, to.y)) w.ground[to.y * MAP + to.x] = w.cat.machines[ref.kind]!.ground + 1;
     w.era++;
     newEra = true;
     // The structure stands on its tile: the next era's first spawner, if any, goes beside it.

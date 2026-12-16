@@ -118,6 +118,27 @@ describe("structures made by merging", () => {
     expect(w.machineAt(mid + 1, mid)).toBe(0);
   });
 
+  it("lays the one tile of foundation a goal machine needs, for free; later ones need it laid", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const goalCat = compile([{ ...one, goal: "machine:oven" }, two]);
+    const w = World.fromSave(goalCat, newState(1));
+    w.setItem(mid, mid, goalCat.itemId("rock:4")!);
+    w.setItem(mid + 1, mid, goalCat.itemId("wood:5")!);
+    expect(dropKind(w, at(0, 0), at(1, 0))).toBe("merge");
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "assembled", key: "machine:oven", newEra: true });
+    expect(w.groundAt(mid + 1, mid)).toBe(1);
+    w.setItem(mid, mid + 2, goalCat.itemId("rock:4")!);
+    w.setItem(mid + 1, mid + 2, goalCat.itemId("wood:5")!);
+    expect(drag(w, at(0, 2), at(1, 2))).toMatchObject({ kind: "refused", reason: { why: "foundation", era: 1 } });
+  });
+
+  it("refuses a goal made from a structure or an item of a later era than the goal's", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const late = two.chains[0]!.id;
+    const machines = [...(two.machines ?? []), { id: "smelter", name: "Smelter", inputs: [], store: { capacity: 10, boost: 1 }, made: { a: "machine:oven", b: `${late}:2` } }];
+    expect(() => compile([{ ...one, goal: "machine:smelter" }, { ...two, machines } as EraDef])).toThrow(/later era than the goal it makes/);
+  });
+
   it("shows a structure merge as a partner once made", () => {
     const w = world();
     expect(knownPartners(w, id("tool:1"))[id("wood:3")]).toBe(0);
