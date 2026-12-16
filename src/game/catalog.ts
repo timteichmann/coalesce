@@ -33,6 +33,8 @@ export interface BuildInfo {
   readonly out: StructureRef;
   /** The structure's era: it can't be made before that era opens. */
   readonly era: number;
+  /** The era whose recipes it is among (the journal lists it there, its hints reveal it): the structure's own, or for an era's goal that era. */
+  readonly recipeEra: number;
 }
 
 /** An item dropped onto a structure that makes another in its place (see MadeDef). */
@@ -448,6 +450,13 @@ export function compile(eras: readonly EraDef[]): Catalog {
     return { type: type as StructureType, kind };
   };
   const isStructure = (k: string) => /^(spawner|machine|container):/.test(k);
+  /** Per structure that is an era's goal, as "type:kind": that era, whose recipes its merge is among. */
+  const goalOf = new Map<string, number>();
+  eras.forEach((e, ei) => {
+    if (!e.goal || !isStructure(e.goal)) return;
+    const ref = structureRef(e.goal, `era "${e.id}" goal`);
+    goalOf.set(`${ref.type}:${ref.kind}`, ei);
+  });
   const upgrades: UpgradeInfo[] = [];
   const upgradeOf = new Map<string, UpgradeInfo>();
   const upgradeKey = (on: StructureRef, it: number) => `${on.type}:${on.kind}:${it}`;
@@ -474,7 +483,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
     if (a === b && level[a] !== LEVELS - 1) throw new Error(`${where}: two equal items make a structure only at the top level`);
     if (recipes.has(pair(a, b)) || buildOf.has(pair(a, b))) throw new Error(`${where}: ${d.made.a} + ${d.made.b} already makes something`);
     if (era[a]! > d.era || era[b]! > d.era) throw new Error(`${where}: an ingredient belongs to a later era than the structure`);
-    const info: BuildInfo = { key: recipeKey(d.made.a, d.made.b), a, b, out: { type: d.type, kind: d.kind }, era: d.era };
+    const recipeEra = Math.min(d.era, goalOf.get(`${d.type}:${d.kind}`) ?? d.era);
+    if (era[a]! > recipeEra || era[b]! > recipeEra) throw new Error(`${where}: an ingredient belongs to a later era than the goal it makes`);
+    const info: BuildInfo = { key: recipeKey(d.made.a, d.made.b), a, b, out: { type: d.type, kind: d.kind }, era: d.era, recipeEra };
     builds.push(info);
     buildOf.set(pair(a, b), info);
     material[a] = material[b] = true;

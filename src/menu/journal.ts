@@ -245,7 +245,8 @@ export class Journal implements Overlay {
       const made = recipes.filter((r) => world.recipes.has(r.key));
       const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
       // Merges of two items into a structure, once made: how spawners and containers come from items.
-      const allBuilds = cat.builds.filter((b) => b.era === era);
+      // An era's goal structure is listed with the era it opens from.
+      const allBuilds = cat.builds.filter((b) => b.recipeEra === era);
       const builds = allBuilds.filter((b) => world.built.has(structureKey(cat, b.out)));
       const hintedBuilds = allBuilds.filter((b) => !world.built.has(structureKey(cat, b.out)) && world.hints.has(b.key));
 

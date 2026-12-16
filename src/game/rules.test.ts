@@ -1437,6 +1437,15 @@ describe("recipe hints", () => {
     expect(nextHint(again, 0)?.key).not.toBe("rock:4+rock:5");
   });
 
+  it("offer an era's goal structure in that era, though the structure is of the next", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const goalCat = compile([{ ...one, goal: "machine:oven" }, { ...two, foundation: undefined }]);
+    const w = World.fromSave(goalCat, newState(1));
+    w.discover(goalCat.itemId("rock:4")!);
+    w.discover(goalCat.itemId("wood:5")!);
+    expect(nextHint(w, 0)?.key).toBe("rock:4+wood:5");
+  });
+
   it("skip recipes already made and eras not reached", () => {
     const w = made("rock:1", "wood:1");
     w.recipes.add("rock:1+wood:1");

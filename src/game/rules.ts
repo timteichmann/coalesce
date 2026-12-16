@@ -1287,6 +1287,11 @@ export function hintPrice(w: World, era: number): number {
 /** A merge a hint can reveal: an item recipe, or two items making a structure. */
 export type Hintable = RecipeInfo | BuildInfo;
 
+/** The era whose recipes a hintable merge is among (see BuildInfo.recipeEra). */
+export function hintEra(r: Hintable): number {
+  return "recipeEra" in r ? r.recipeEra : r.era;
+}
+
 /** Whether the player has made a hintable merge already: the recipe's merge, or the structure. */
 export function hintMade(w: World, r: Hintable): boolean {
   return "type" in r.out ? w.built.has(structureKey(w.cat, r.out)) : w.recipes.has(r.key);
@@ -1302,7 +1307,7 @@ export function nextHint(w: World, era: number): Hintable | null {
   if (era > w.era) return null;
   const merges: readonly Hintable[] = [...w.cat.recipes, ...w.cat.builds];
   for (const r of merges) {
-    if (r.era !== era || w.hints.has(r.key) || hintMade(w, r)) continue;
+    if (hintEra(r) !== era || w.hints.has(r.key) || hintMade(w, r)) continue;
     if (w.discovered[r.a] === 1 && w.discovered[r.b] === 1) return r;
   }
   return null;

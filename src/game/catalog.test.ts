@@ -118,7 +118,7 @@ describe("compile", () => {
 
   it("compiles structures made by merging, with their era, and their ingredients as materials", () => {
     const heap = { type: "spawner" as const, kind: cat.spawnerId("heap")! };
-    expect(cat.build(id("rock:6"), id("rock:6"))).toEqual({ key: "rock:6+rock:6", a: id("rock:6"), b: id("rock:6"), out: heap, era: 0 });
+    expect(cat.build(id("rock:6"), id("rock:6"))).toEqual({ key: "rock:6+rock:6", a: id("rock:6"), b: id("rock:6"), out: heap, era: 0, recipeEra: 0 });
     expect(cat.build(id("tool:1"), id("wood:3"))).toMatchObject({ out: { type: "container", kind: cat.containerId("basket")! }, era: 0 });
     expect(cat.build(id("rock:4"), id("wood:5"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("oven")! }, era: 1 });
     expect(cat.build(id("rock:5"), id("rock:5"))).toBeNull();
@@ -126,6 +126,17 @@ describe("compile", () => {
     expect(cat.structure(heap)).toMatchObject({ key: "heap", era: 0 });
     expect(["rock:6", "wood:5", "tool:1"].map((k) => cat.material[id(k)])).toEqual([true, true, true]);
     expect(cat.goalBuild).toEqual([null, null]);
+  });
+
+  it("counts an era's goal structure among that era's recipes, though the structure is of the next", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const goalCat = compile([{ ...one, goal: "machine:oven" }, two]);
+    const id = (k: string) => goalCat.itemId(k)!;
+    expect(goalCat.build(id("rock:4"), id("wood:5"))).toMatchObject({ era: 1, recipeEra: 0 });
+    expect(goalCat.build(id("clay:5"), id("rock:5"))).toMatchObject({ era: 1, recipeEra: 1 });
+    // Its ingredients must be there in the era it is the goal of.
+    const kiln = { ...one, goal: "machine:kiln" };
+    expect(() => compile([kiln, two])).toThrow('machine "kiln" made: an ingredient belongs to a later era than the goal it makes');
   });
 
   it("rejects broken structure merges with clear messages", () => {
