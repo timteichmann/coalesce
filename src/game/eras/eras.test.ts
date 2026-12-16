@@ -7,9 +7,10 @@
 import { describe, expect, it } from "vitest";
 import { newState } from "../../core/state.ts";
 import { LEVELS } from "../content.ts";
+import type { StructureRef } from "../catalog.ts";
 import { PACE } from "../budget.ts";
 import { fullCost, relevance } from "../relevance.ts";
-import { step } from "../rules.ts";
+import { drag, step } from "../rules.ts";
 import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
 
@@ -107,6 +108,28 @@ describe("eras", () => {
     expect(worse.map((m) => m.key)).toEqual([]);
   });
 
+  it("open an era by making its own new machine at the end of the one before", () => {
+    const w = World.fromSave(cat, newState(1));
+    const camp = cat.machineId("camp")!;
+    const fire = cat.eras.findIndex((e) => e.id === "fire");
+    w.era = fire;
+    const c = { x: MAP / 2 + 2, y: MAP / 2 + 3 };
+    w.addMachine(camp, c.x, c.y);
+    const drop = (item: string) => {
+      const from = { x: c.x + 1, y: c.y };
+      w.setItem(from.x, from.y, cat.itemId(item)!);
+      return drag(w, from, c);
+    };
+    // Fire & Clay: a great bell on a camp makes the Bronze furnace, which opens Bronze.
+    expect(drop("bronze:6")).toMatchObject({ kind: "assembled", key: "machine:furnace", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("bronze");
+    // Bronze: a shield on it makes the Forge, on a tile of Iron's paving laid for it; that opens Iron.
+    expect(w.groundAt(c.x, c.y)).toBe(-1);
+    expect(drop("arms:5")).toMatchObject({ kind: "assembled", key: "machine:forge", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("iron");
+    expect(w.groundAt(c.x, c.y)).toBe(w.era);
+  });
+
   it("make every item and spawner reachable from the start", () => {
     const items = new Set<number>();
     const spawners = new Set<number>(cat.start);
@@ -118,11 +141,18 @@ describe("eras", () => {
           changed = true;
         }
       };
-      // Making an era's goal (an item, or a structure from two items) opens the next one, with its start spawners.
+      // A structure made by merging: from two items reached, or from an item reached dropped on a structure that can be made.
+      const makeable = (ref: StructureRef): boolean => {
+        if (ref.type === "spawner" && spawners.has(ref.kind)) return true;
+        const same = (o: StructureRef) => o.type === ref.type && o.kind === ref.kind;
+        if (cat.builds.some((b) => same(b.out) && items.has(b.a) && items.has(b.b))) return true;
+        return cat.upgrades.some((u) => same(u.out) && items.has(u.item) && makeable(u.on));
+      };
+      // Making an era's goal (an item, or a structure made by merging) opens the next one, with its start spawners.
       const goalMade = (era: number) => {
         const g = cat.goalBuild[era];
         if (!g) return cat.goal[era]! >= 0 && items.has(cat.goal[era]!);
-        return cat.builds.some((b) => b.out.type === g.type && b.out.kind === g.kind && items.has(b.a) && items.has(b.b));
+        return makeable(g);
       };
       cat.goal.forEach((_, era) => {
         if (!goalMade(era) || era + 1 >= cat.eras.length) return;

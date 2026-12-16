@@ -4,7 +4,7 @@
 // Era 2, Fire & Clay: energy, before any machine. Two First Flames make
 // the Hearth, so fire is easy now. The Riverbank gives clay, water and
 // tin; malachite is washed from cobbles by hand, and malachite with tin
-// sand makes bronze, merged up by hand to the great bell, the goal. A camp
+// sand makes bronze, merged up by hand to the great bell. A camp
 // (a log on a campfire) takes in food from next to it, and while it has
 // energy every spawner touching it refills twice as fast: the player
 // learns that energy comes from a fed camp and reaches only what touches
@@ -13,10 +13,11 @@
 // the same of grain another Wild grass. Plans, each a Stone Age top item
 // with an item of this era, turn them into a spawner of one item: the Clay
 // pit, the Well, the Tin river and the Field; and a Scree slope into the
-// Green hill, whose malachite and the Tin river's tin a Bronze furnace
-// between them turns into bronze on its own in the next era. Two great urns make a
-// Storage jar. Currency: tokens. Chains that start
-// from recipes are worth half as much again.
+// Green hill. The goal is the next era's first machine: a great bell on a
+// camp makes the Bronze furnace, which turns malachite and tin into bronze
+// on its own, and opens the Bronze Age. Two great urns make a Storage
+// jar. Currency: tokens. Chains that start from recipes are worth half as
+// much again.
 
 import { msg } from "../../engine/i18n.ts";
 import type { EraDef } from "../content.ts";
@@ -176,5 +177,6 @@ export const FIRE_CLAY: EraDef = {
     },
   ],
   start: ["riverbank", "wildgrass"],
-  goal: "bronze:6",
+  // The Bronze furnace belongs to Bronze: making it opens that era.
+  goal: "machine:furnace",
 };

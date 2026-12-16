@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 4, Iron: the Forge, grown out of a Bronze furnace, is made for
-// one item by dropping it on it and merges two of the level below into
-// it, so the First Column that Bronze merged by hand comes easy. Steel
+// Era 4, Iron: the Forge, grown out of a Bronze furnace at the end of
+// Bronze, is made for one item by dropping it on it and merges two of the
+// level below into it, so chains merged up by hand come easy. The first
+// Forge comes with its tile of paving, later ones need it laid. Steel
 // starts by hand from rust lumps and charcoal; the Bloomery makes it from
 // bog ore and charcoal, both from the Ore pit. The Smithy, the
 // Wheelwright and the Mason's lodge make awls, wheel discs and stone
@@ -114,8 +115,8 @@ export const IRON: EraDef = {
   ],
   machines: [
     // The era's new mechanic: made for one item by dropping it on it, two of the level
-    // below in, that item out. A Bronze furnace with an iron bar.
-    { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 4, energy: 2, made: { a: "machine:furnace", b: "steel:2" } },
+    // below in, that item out. A Bronze furnace with a shield: Bronze's goal.
+    { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 4, energy: 2, made: { a: "machine:furnace", b: "arms:5" } },
     // Steel's machine: bog ore and charcoal make iron filings. A camp with an ore cake.
     {
       id: "bloomery",

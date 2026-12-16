@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Era 3, Bronze: the first machines. The Bronze furnace grows out of a
-// camp and makes bronze, which Fire & Clay merged by hand, from malachite
+// Era 3, Bronze: the first machines. The Bronze furnace, made at the end
+// of Fire & Clay from a camp and a great bell, makes bronze, which Fire &
+// Clay merged by hand, from malachite
 // and tin sand fed to it, energy from a camp touching it. The Kiln grows
 // out of a camp too and makes pinch pots from clay and water. So does the
 // Workbench; dropping on it an item of a recipe the player has made by
 // hand makes it a workbench for that item, malachite say. Bronze makes arms, arms make
-// cut stone and wheels, and the First Column, merged up by hand, opens
-// the Iron Age. A beam stack and an oak beam make another Oak wood; a
+// cut stone and wheels. The goal is the next era's machine: a shield on a
+// Bronze furnace makes the Forge, which opens the Iron Age. A beam stack and an oak beam make another Oak wood; a
 // plan from a sacred basin and an oak plank makes it an Oak grove. The
 // Storehouse grows out of a Storage jar. Every structure is 1 × 1.
 // Currency: rings. Chains that start from recipes are worth half as much
@@ -68,7 +69,7 @@ export const BRONZE: EraDef = {
   ],
   machines: [
     // The first machine: malachite and tin sand, from the spawners touching it or fed
-    // to it, make bronze drops. A camp with an oak beam.
+    // to it, make bronze drops. A camp with a great bell, melted down: Fire & Clay's goal.
     {
       id: "furnace",
       name: msg("Bronze furnace"),
@@ -76,7 +77,7 @@ export const BRONZE: EraDef = {
       output: "bronze:0",
       time: 2,
       energy: 1,
-      made: { a: "machine:camp", b: "oak:4" },
+      made: { a: "machine:camp", b: "bronze:6" },
     },
     // Pottery's machine: pinch pots from clay and water drops, which Fire & Clay
     // merged by hand from bowls. A camp with a spoked wheel, the potter's wheel.
@@ -97,5 +98,6 @@ export const BRONZE: EraDef = {
     { id: "storehouse", name: msg("Storehouse"), capacity: 16, made: { a: "container:jar", b: "wheel:3" } },
   ],
   start: ["oakwood"],
-  goal: "cutstone:6",
+  // The Forge belongs to Iron: making it opens that era.
+  goal: "machine:forge",
 };
