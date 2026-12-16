@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOTS, betterSteps, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
+import { LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -121,6 +121,8 @@ export type GameEvent =
 export type Reason =
   | { readonly why: "empty"; readonly refills: boolean }
   | { readonly why: "full" }
+  /** A tap on a spawner with none of the player's land around it to drop on. */
+  | { readonly why: "alone" }
   | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
   | { readonly why: "locked" }
   | { readonly why: "noRoom" }
@@ -278,6 +280,8 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
   if (s.type === "spawner" && into.type === "spawner") {
     (keep as Spawner).stock = Math.min(w.cat.spawners[keep.kind]!.stock, s.thing.stock + into.thing.stock);
     (keep as Spawner).given ||= s.thing.given;
+    // It glows on only if neither was tapped yet.
+    (keep as Spawner).untapped &&= s.thing.untapped;
   } else if (s.type === "machine" && into.type === "machine") {
     held.push(...heldBy(w, s.index));
     (keep as Machine).energy += s.thing.energy;
@@ -361,6 +365,7 @@ export function takeApart(w: World, at: At): GameEvent {
       const twin = w.spawners[w.addSpawner(s.thing.kind, beside.x, beside.y, half, 0)]!;
       twin.level = s.thing.level;
       twin.given = s.thing.given;
+      twin.untapped = s.thing.untapped;
     } else if (s.type === "machine") {
       const m = s.thing;
       held.push(...heldBy(w, s.index));
@@ -391,6 +396,7 @@ export function takeApart(w: World, at: At): GameEvent {
     else if (s.type === "container") for (let n = 0; n < s.thing.count; n++) held.push(s.thing.item);
     const stock = s.type === "spawner" ? s.thing.stock : 0;
     const given = s.type === "spawner" && s.thing.given;
+    const untapped = s.type === "spawner" && s.thing.untapped;
     if (parts.kind === "target") {
       w.setMerge(s.index, -1, -1);
       w.setItem(beside.x, beside.y, parts.item);
@@ -399,7 +405,11 @@ export function takeApart(w: World, at: At): GameEvent {
       w.removeStructure(s);
       if (parts.kind === "upgrade") {
         const { type, kind } = parts.on;
-        if (type === "spawner") w.spawners[w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.cat.spawners[kind]!.stock), 0)]!.given = given;
+        if (type === "spawner") {
+          const back = w.spawners[w.addSpawner(kind, origin.x, origin.y, Math.min(stock, w.cat.spawners[kind]!.stock), 0)]!;
+          back.given = given;
+          back.untapped = untapped;
+        }
         else if (type === "machine") w.addMachine(kind, origin.x, origin.y);
         else w.addContainer(kind, origin.x, origin.y);
         w.setItem(beside.x, beside.y, parts.item);
@@ -459,6 +469,7 @@ function assemble(w: World, from: At, to: At, b: BuildInfo): GameEvent {
   w.setItem(to.x, to.y, -1);
   const { type, kind } = b.out;
   const index = type === "spawner" ? w.addSpawner(kind, to.x, to.y, w.cat.spawners[kind]!.stock, 0) : type === "machine" ? w.addMachine(kind, to.x, to.y) : w.addContainer(kind, to.x, to.y);
+  if (type === "spawner") w.spawners[index]!.untapped = true;
   return made(w, from, to, b.out, index, NO_SPILLS, 0);
 }
 
@@ -478,7 +489,7 @@ function made(w: World, from: At, to: At, ref: StructureRef, index: number, spil
     w.era++;
     newEra = true;
     // The structure stands on its tile: the next era's first spawner, if any, goes beside it.
-    spawners = openEra(w, nearestFree(w, to), false);
+    spawners = openEra(w, to, false);
   }
   return { kind: "assembled", from, to, type: ref.type, index, key, found, newEra, spawners, spilled, lost, stopped: NO_IDS };
 }
@@ -540,6 +551,7 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
     index = w.addSpawner(kind, at.x, at.y, w.cat.spawners[kind]!.stock, 0);
     w.spawners[index]!.locked = locked;
     w.spawners[index]!.given = s.type === "spawner" && s.thing.given;
+    w.spawners[index]!.untapped = true;
   } else if (type === "machine") {
     index = w.addMachine(kind, at.x, at.y);
     const m = w.machines[index]!;
@@ -799,28 +811,64 @@ export function drag(w: World, from: At, to: At): GameEvent {
 }
 
 /**
- * A new era opens where its goal was made: the goal item may turn into
- * the era's first spawner (on its tile, or beside it when `onTile` is false
- * and `at` is a free tile), and the era's start spawners land on the
- * nearest free tiles (one that finds no room within reach is left out).
+ * A new era opens where its goal was made, on `at`: the goal item may turn
+ * into the era's first spawner (on its tile, or beside it on the nearest
+ * free tile when `onTile` is false, as a goal structure stays on its tile),
+ * and each of the era's start spawners comes on a tile of the ring of land
+ * the era opens, which the player gets for it (see giftTiles).
  */
-function openEra(w: World, at: At | null, onTile = true): At[] {
+function openEra(w: World, at: At, onTile = true): At[] {
   const placed: At[] = [];
   const add = (kind: number, t: At) => {
-    w.spawners[w.addSpawner(kind, t.x, t.y, w.cat.spawners[kind]!.stock, 0)]!.given = true;
+    const s = w.spawners[w.addSpawner(kind, t.x, t.y, w.cat.spawners[kind]!.stock, 0)]!;
+    s.given = true;
+    s.untapped = true;
     placed.push(t);
   };
-  if (!at) return placed;
   const hearth = w.cat.fromGoal[w.era]!;
-  if (hearth >= 0) {
+  const beside = hearth >= 0 ? (onTile ? at : nearestFree(w, at)) : null;
+  if (beside) {
     if (onTile) w.setItem(at.x, at.y, -1);
-    add(hearth, at);
+    add(hearth, beside);
   }
-  for (const kind of w.cat.starts[w.era]!) {
-    const t = nearestFree(w, at);
-    if (t) add(kind, t);
-  }
+  const starts = w.cat.starts[w.era]!;
+  giftTiles(w, at, starts.length).forEach((t, i) => {
+    w.gifts[t.y * MAP + t.x] = 1;
+    add(starts[i]!, t);
+  });
   return placed;
+}
+
+/**
+ * Up to `n` tiles for an era's start spawners, in the ring of plots the
+ * era opens (era k opens ring k + 1, see plotRing): on its inner edge, so
+ * the plots of the ring inside it give each room to drop its items. First
+ * tiles touching owned plots, so they work at once; then those nearest
+ * `near`. Tiles don't touch each other while there are others to pick.
+ * None in the last ring, which no era after opens.
+ */
+function giftTiles(w: World, near: At, n: number): At[] {
+  const ring = w.era + 1;
+  if (n === 0 || ring > (PLOTS - START) / 2) return [];
+  const ringOf = (x: number, y: number) => (w.inMap(x, y) ? plotRing(Math.floor(x / PLOT), Math.floor(y / PLOT)) : -1);
+  const touchesPlot = (x: number, y: number) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (w.plotOwned(Math.floor((x + dx) / PLOT), Math.floor((y + dy) / PLOT)) && w.inMap(x + dx, y + dy)) return true;
+    return false;
+  };
+  const list: { x: number; y: number; land: boolean; d: number }[] = [];
+  for (let y = 0; y < MAP; y++) {
+    for (let x = 0; x < MAP; x++) {
+      if (ringOf(x, y) !== ring || w.owned(x, y) || w.cell(x, y) !== 0) continue;
+      if (ringOf(x - 1, y) !== ring - 1 && ringOf(x + 1, y) !== ring - 1 && ringOf(x, y - 1) !== ring - 1 && ringOf(x, y + 1) !== ring - 1) continue;
+      list.push({ x, y, land: touchesPlot(x, y), d: (x - near.x) ** 2 + (y - near.y) ** 2 });
+    }
+  }
+  list.sort((a, b) => Number(b.land) - Number(a.land) || a.d - b.d || a.y - b.y || a.x - b.x);
+  const picked: At[] = [];
+  const apart = (t: At) => picked.every((p) => Math.abs(p.x - t.x) > 1 || Math.abs(p.y - t.y) > 1);
+  for (const t of list) if (picked.length < n && apart(t)) picked.push({ x: t.x, y: t.y });
+  for (const t of list) if (picked.length < n && !picked.some((p) => p.x === t.x && p.y === t.y)) picked.push({ x: t.x, y: t.y });
+  return picked;
 }
 
 /** Whether a tap on a tile does something of its own: a spawner drops an item, a container gives one back. */
@@ -845,7 +893,8 @@ export function tap(w: World, at: At): GameEvent {
   const s = w.spawners[index]!;
   if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
   const to = outlet(w, at);
-  if (!to) return refused(at, { why: "full" });
+  if (!to) return refused(at, alone(w, at) ? { why: "alone" } : { why: "full" });
+  s.untapped = false;
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
   w.setItem(to.x, to.y, item);
@@ -1627,7 +1676,7 @@ function work(w: World, index: number): GameEvent | null {
     w.era++;
     // Put away into a machine or container, the goal leaves its tile free: the next era's first spawner goes beside.
     const onTile = out.into < 0 && out.container < 0;
-    spawners = openEra(w, onTile ? out.at : (nearestFree(w, out.at) ?? null), onTile);
+    spawners = openEra(w, out.at, onTile);
   }
   return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found, ...(spawners ? { newEra: true, spawners } : {}) };
 }
@@ -1916,6 +1965,12 @@ export function outlet(w: World, at: At, own = false): At | null {
     if (w.free(x, y)) return { x, y };
   }
   return null;
+}
+
+/** Whether none of the tiles a structure on `at` drops onto (see outlet) is the player's land. */
+function alone(w: World, at: At): boolean {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && w.owned(at.x + dx, at.y + dy)) return false;
+  return true;
 }
 
 /** Offsets around a tile, nearest first; ties in reading order. */

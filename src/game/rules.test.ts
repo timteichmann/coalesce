@@ -581,14 +581,84 @@ describe("drag", () => {
     expect(w.era).toBe(1);
   });
 
-  it("turns the goal into the new era's first spawner and places its start spawners nearby", () => {
+  it("turns the goal into the new era's first spawner and gives each start spawner a tile of the ring the era opens", () => {
     const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
     const e = drag(w, at(0, 0), at(1, 0));
-    // The goal tile, then the nearest free tile (ties go to the one above).
-    expect(e).toMatchObject({ kind: "merge", spawners: [at(1, 0), at(1, -1)] });
+    // The goal tile, then the tile on the inner edge of ring 2 nearest it: none of it touches owned plots yet.
+    expect(e).toMatchObject({ kind: "merge", spawners: [at(1, 0), at(6, 0)] });
     expect(w.itemAt(mid + 1, mid)).toBe(-1);
     expect(cat.spawners[w.spawners[w.spawnerAt(mid + 1, mid)]!.kind]!.key).toBe("hearth");
-    expect(cat.spawners[w.spawners[w.spawnerAt(mid + 1, mid - 1)]!.kind]!.key).toBe("pit");
+    const pit = w.spawners[w.spawnerAt(mid + 6, mid)]!;
+    expect(cat.spawners[pit.kind]!.key).toBe("pit");
+    expect(pit).toMatchObject({ given: true, untapped: true });
+    // The tile is the player's, but not its plot nor the tiles beside it.
+    expect(plotRing(Math.floor((mid + 6) / 2), Math.floor(mid / 2))).toBe(2);
+    expect(w.owned(mid + 6, mid)).toBe(true);
+    expect(w.owned(mid + 7, mid)).toBe(false);
+    expect(w.owned(mid + 5, mid)).toBe(false);
+  });
+
+  it("puts start spawners on tiles touching owned plots first, apart from each other", () => {
+    const [one, two] = TEST_ERAS as [EraDef, EraDef];
+    const two3 = compile([one, { ...two, start: ["pit", "pit", "pit"] }]);
+    const w = World.fromSave(two3, newState(1));
+    // A plot of ring 1 to the left, far from the goal on the right.
+    w.plots[(mid / 2) * PLOTS + mid / 2 - 3] = 1;
+    w.setItem(mid, mid, two3.itemId("tool:1")!);
+    w.setItem(mid + 1, mid, two3.itemId("tool:1")!);
+    const e = drag(w, at(0, 0), at(1, 0));
+    if (e.kind !== "merge") throw new Error();
+    const tiles = e.spawners.slice(1);
+    expect(tiles).toHaveLength(3);
+    // The plot covers tiles mid − 6 and mid − 5, rows mid and mid + 1; ring 2's inner edge is column mid − 7.
+    expect(tiles[0]!.x).toBe(mid - 7);
+    expect([mid, mid + 1]).toContain(tiles[0]!.y);
+    for (const t of tiles) expect(w.owned(t.x, t.y)).toBe(true);
+    for (let i = 0; i < tiles.length; i++) for (let j = i + 1; j < tiles.length; j++) expect(Math.max(Math.abs(tiles[i]!.x - tiles[j]!.x), Math.abs(tiles[i]!.y - tiles[j]!.y))).toBeGreaterThan(1);
+  });
+
+  it("asks for the land next to a lone start spawner, and stops its glow at its first item", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
+    drag(w, at(0, 0), at(1, 0));
+    const t = at(6, 0);
+    expect(tap(w, t)).toMatchObject({ kind: "refused", reason: { why: "alone" } });
+    expect(w.spawners[w.spawnerAt(t.x, t.y)]!.untapped).toBe(true);
+    // Its own plot can't be bought from it, only once the plot inside it is.
+    const px = Math.floor(t.x / 2);
+    const py = Math.floor(t.y / 2);
+    expect(canBuyPlot(w, px, py)).toBe(false);
+    expect(canBuyPlot(w, px - 1, py)).toBe(true);
+    w.currencies[0] = 1000;
+    buyPlot(w, px - 1, py);
+    expect(canBuyPlot(w, px, py)).toBe(true);
+    expect(tap(w, t)).toMatchObject({ kind: "spawn" });
+    expect(w.spawners[w.spawnerAt(t.x, t.y)]!.untapped).toBe(false);
+  });
+
+  it("keeps tiles owned on their own and untapped spawners in a save", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
+    drag(w, at(0, 0), at(1, 0));
+    const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect(back.owned(mid + 6, mid)).toBe(true);
+    expect(back.owned(mid + 7, mid)).toBe(false);
+    expect(back.spawners.map((s) => s.untapped)).toEqual(w.spawners.map((s) => s.untapped));
+    expect(back.spawners.find((s) => s.x === mid + 6 && s.y === mid)).toMatchObject({ untapped: true });
+  });
+
+  it("makes every spawner glow until its first item; a level-up glows on only if both did", () => {
+    expect(world().spawners.every((s) => s.untapped)).toBe(true);
+    const w = withItems([[0, 0, "rock:6"], [1, 1, "rock:6"], [0, 2, "rock:6"], [1, 3, "rock:6"], [3, 0, "rock:6"], [3, 1, "rock:6"], [-3, 1, "rock:6"], [-3, 2, "rock:6"]]);
+    for (const [a, b] of [[at(0, 0), at(1, 1)], [at(0, 2), at(1, 3)], [at(3, 0), at(3, 1)], [at(-3, 1), at(-3, 2)]] as const) drag(w, a, b);
+    const heap = (t: At) => w.spawners[w.spawnerAt(t.x, t.y)]!;
+    expect([at(1, 1), at(1, 3), at(3, 1), at(-3, 2)].map((t) => heap(t).untapped)).toEqual([true, true, true, true]);
+    expect(tap(w, at(3, 1))).toMatchObject({ kind: "spawn" });
+    expect(heap(at(3, 1)).untapped).toBe(false);
+    // Level 1 opens an era after the heap's.
+    w.era = 1;
+    expect(drag(w, at(1, 1), at(1, 3))).toMatchObject({ kind: "leveled" });
+    expect(heap(at(1, 3))).toMatchObject({ level: 1, untapped: true });
+    expect(drag(w, at(-3, 2), at(3, 1))).toMatchObject({ kind: "leveled" });
+    expect(heap(at(3, 1))).toMatchObject({ level: 1, untapped: false });
   });
 });
 

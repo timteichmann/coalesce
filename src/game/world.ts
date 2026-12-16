@@ -86,6 +86,8 @@ export interface Spawner {
   given: boolean;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
+  /** Not tapped for an item yet: it glows to show the player where to start. */
+  untapped: boolean;
 }
 
 export interface Machine {
@@ -167,6 +169,13 @@ export class World {
   /** Currency held, per era index. */
   readonly currencies: number[];
   readonly plots: Uint8Array;
+  /**
+   * Per tile: 1 for a tile owned on its own, outside the owned plots. An
+   * era's start spawners each come on one (see rules.ts openEra). It is
+   * owned land like any other, but plots are bought next to owned plots
+   * only, not next to these.
+   */
+  readonly gifts: Uint8Array;
   /** Per tile: the foundation laid there, as its era index + 1, or 0 for bare ground. */
   readonly ground: Uint8Array;
   readonly cells: Int32Array;
@@ -189,6 +198,7 @@ export class World {
     this.era = Math.min(s.era, cat.eras.length - 1);
     this.currencies = cat.eras.map((e) => s.currencies[e.id] ?? 0);
     this.plots = new Uint8Array(PLOTS * PLOTS);
+    this.gifts = new Uint8Array(MAP * MAP);
     this.ground = new Uint8Array(MAP * MAP);
     this.cells = new Int32Array(MAP * MAP);
     this.spawners = [];
@@ -215,6 +225,7 @@ export class World {
   static fromSave(cat: Catalog, s: GameState): World {
     const w = new World(cat, s);
     for (const p of s.land) if (p < w.plots.length) w.plots[p] = 1;
+    for (const i of s.gifts) if (i < w.gifts.length) w.gifts[i] = 1;
     if (s.land.length === 0) {
       w.startGame();
       return w;
@@ -233,6 +244,7 @@ export class World {
       spawner.given = sp.given === true;
       spawner.timer = Math.min(sp.timer, w.refill(spawner) - 1);
       spawner.locked = sp.locked === true;
+      spawner.untapped = sp.untapped === true;
     }
     for (const m of s.machines) {
       const kind = cat.machineId(m.kind);
@@ -298,6 +310,10 @@ export class World {
     this.plots.forEach((v, i) => {
       if (v) plots.push(i);
     });
+    const gifts: number[] = [];
+    this.gifts.forEach((v, i) => {
+      if (v && !this.plotOwned(Math.floor((i % MAP) / PLOT), Math.floor(Math.floor(i / MAP) / PLOT))) gifts.push(i);
+    });
     const ground: Record<string, number[]> = {};
     this.ground.forEach((g, i) => {
       if (g > 0) (ground[this.cat.eras[g - 1]!.id] ??= []).push(i);
@@ -313,9 +329,10 @@ export class World {
       era: this.era,
       currencies,
       land: plots,
+      gifts,
       ground,
       items,
-      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...savedLevel(s), ...(s.given ? { given: true } : {}), ...locked(s) })),
+      spawners: this.spawners.map((s) => ({ kind: this.cat.spawners[s.kind]!.key, x: s.x, y: s.y, stock: s.stock, timer: s.timer, ...savedLevel(s), ...(s.given ? { given: true } : {}), ...locked(s), ...(s.untapped ? { untapped: true } : {}) })),
       machines: this.machines.map((m) => ({
         kind: this.cat.machines[m.kind]!.key,
         x: m.x,
@@ -353,7 +370,9 @@ export class World {
     const mid = MAP / 2;
     this.cat.start.forEach((kind, i) => {
       const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
-      this.spawners[this.addSpawner(kind, x, mid - 1, this.cat.spawners[kind]!.stock, 0)]!.given = true;
+      const s = this.spawners[this.addSpawner(kind, x, mid - 1, this.cat.spawners[kind]!.stock, 0)]!;
+      s.given = true;
+      s.untapped = true;
     });
   }
 
@@ -361,8 +380,14 @@ export class World {
     return x >= 0 && y >= 0 && x < MAP && y < MAP;
   }
 
+  /** Whether a tile is the player's: in an owned plot, or owned on its own (see gifts). */
   owned(x: number, y: number): boolean {
-    return this.inMap(x, y) && this.plots[Math.floor(y / PLOT) * PLOTS + Math.floor(x / PLOT)] === 1;
+    return this.inMap(x, y) && (this.plots[Math.floor(y / PLOT) * PLOTS + Math.floor(x / PLOT)] === 1 || this.gifts[y * MAP + x] === 1);
+  }
+
+  /** Whether the player has bought a plot (or got it with the start land); tiles owned on their own in it don't count. */
+  plotOwned(px: number, py: number): boolean {
+    return px >= 0 && py >= 0 && px < PLOTS && py < PLOTS && this.plots[py * PLOTS + px] === 1;
   }
 
   /** The era index of the foundation laid on a tile, or -1 for bare ground (or off the map). */
@@ -593,7 +618,7 @@ export class World {
 
   addSpawner(kind: number, x: number, y: number, stock: number, timer: number): number {
     const index = this.spawners.length;
-    this.spawners.push({ kind, x, y, stock, timer, level: 0, given: false, locked: false });
+    this.spawners.push({ kind, x, y, stock, timer, level: 0, given: false, locked: false, untapped: false });
     this.cells[y * MAP + x] = -index - 1;
     return index;
   }

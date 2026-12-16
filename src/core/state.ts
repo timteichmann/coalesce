@@ -24,6 +24,8 @@ export interface SavedSpawner {
   given?: boolean;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
+  /** Not tapped yet (see Spawner.untapped in game/world.ts); left out once tapped. */
+  untapped?: boolean;
 }
 
 export interface SavedMachine {
@@ -82,6 +84,8 @@ export interface GameState {
    * so saves from before, under "plots", start with fresh land.
    */
   land: number[];
+  /** Tile indices owned on their own, outside owned plots: where an era's start spawners came (see World.gifts). */
+  gifts: number[];
   /** Foundations laid, by the id of the era they belong to: tile indices. */
   ground: Record<string, number[]>;
   /** Loose items: [tile index, item key]. */
@@ -100,7 +104,7 @@ export interface GameState {
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [] };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], gifts: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -151,7 +155,7 @@ export function parseState(raw: unknown): GameState | null {
   const spawners: SavedSpawner[] = [];
   for (const s of list(raw["spawners"])) {
     if (!isRecord(s) || typeof s["kind"] !== "string") continue;
-    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...level(s), ...(s["given"] === true ? { given: true } : {}), ...locked(s) });
+    spawners.push({ kind: s["kind"], x: count(s["x"]), y: count(s["y"]), stock: count(s["stock"]), timer: count(s["timer"]), ...level(s), ...(s["given"] === true ? { given: true } : {}), ...locked(s), ...(s["untapped"] === true ? { untapped: true } : {}) });
   }
   const machines: SavedMachine[] = [];
   for (const m of list(raw["machines"])) {
@@ -181,6 +185,7 @@ export function parseState(raw: unknown): GameState | null {
     era: count(raw["era"]),
     currencies,
     land: [...new Set(land)],
+    gifts: [...new Set(list(raw["gifts"]).filter(index))],
     ground,
     items,
     spawners,

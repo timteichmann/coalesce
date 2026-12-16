@@ -193,6 +193,8 @@ describe("the info panel", () => {
 
     it("slides the camera to bring a selection out from under it", () => {
       const s = setup(() => 0, true);
+      // The start spawner's pulse would keep the loop awake.
+      for (const sp of s.world.spawners) sp.untapped = false;
       // All the land open, as in the last era, so the camera may slide anywhere on the map.
       const era = s.world.era;
       s.world.era = 99;
@@ -1055,12 +1057,31 @@ describe("the world while the loop sleeps", () => {
     expect(scene.wakeIn()).toBe(Infinity);
   });
 
+  it("pulses a spawner not tapped yet while the game is in use, sleeps once it settles, and stops after its first item", () => {
+    let now = 1;
+    const { scene, world, draw } = setup(() => now);
+    const glow = () => (scene as unknown as { glowState(now: number): { busy: boolean; next: number } }).glowState(now);
+    expect(world.spawners.every((sp) => sp.untapped)).toBe(true);
+    draw();
+    expect(glow().next).toBeLessThan(3);
+    now = 60;
+    draw();
+    expect(glow().next).toBe(Infinity);
+    expect(scene.wakeIn()).toBe(Infinity);
+    now = 1;
+    for (const sp of world.spawners) sp.untapped = false;
+    draw();
+    expect(glow().next).toBe(Infinity);
+  });
+
   it.each([
     ["a light item rises two pixels", "clay:1", [0, 1, 2, 1, 0]],
     ["a heavy item rises one pixel", "clay:5", [0, 1, 0]],
   ])("wakes the loop only when a bobbing item rises or sinks a pixel, and lets it sleep once they settle: %s", (_, item, hop) => {
     let now = 1;
     const { scene, world, draw } = setup(() => now);
+    // The start spawner's pulse would wake the loop too.
+    for (const sp of world.spawners) sp.untapped = false;
     for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId(item)!);
     // Close in, where items bob (far out a pixel's hop wouldn't show).
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
@@ -1091,6 +1112,8 @@ describe("the world while the loop sleeps", () => {
   it("with animations off, no item hops or glints, and nothing wakes the loop for them", () => {
     const now = 1;
     const { scene, world, draw } = setup(() => now);
+    // The start spawner's pulse would wake the loop too.
+    for (const sp of world.spawners) sp.untapped = false;
     for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
     world.setItem(MAP / 2, MAP / 2, world.cat.itemId("clay:6")!);
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
@@ -1150,6 +1173,8 @@ describe("the world while the loop sleeps", () => {
   it("picks other bobbing items at least every few seconds while the game is in use, with all of them at rest", () => {
     let now = 1;
     const { scene, world, draw } = setup(() => now);
+    // The start spawner's pulse would wake the loop too.
+    for (const sp of world.spawners) sp.untapped = false;
     for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
     cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);

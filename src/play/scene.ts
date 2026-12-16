@@ -155,6 +155,16 @@ function twinkleAt(at: At, now: number): number {
   return phase < TWINKLE_TIME ? phase / TWINKLE_TIME : -1;
 }
 
+/** Seconds between the pulses of the spawners not tapped yet, and how long one lasts. All pulse together. */
+const GLOW_EVERY = 2.4;
+const GLOW_TIME = 0.8;
+
+/** How far through its pulse an untapped spawner is (0 to 1), or -1 between pulses. */
+function glowAt(now: number): number {
+  const phase = now % GLOW_EVERY;
+  return phase < GLOW_TIME ? phase / GLOW_TIME : -1;
+}
+
 /** Seconds between a bobbing item's hops, how long one lasts, and how many pixels the lightest item (level 0) rises. */
 const BOB_EVERY = 5;
 const BOB_TIME = 0.5;
@@ -337,6 +347,8 @@ export class GameScene implements Scene {
   private gains: { era: number; amount: number; t: number }[] = [];
   /** Top items drawn last frame: they twinkle now and then while the game is in use (see drawTwinkles). */
   private readonly twinklers: At[] = [];
+  /** Whether a spawner not tapped yet was drawn last frame: they pulse while the game is in use (see drawGlow). */
+  private glowing = false;
   /** Bobbing items drawn last frame: each hops now and then while the game is in use (see bobLift). */
   private readonly bobbers: At[] = [];
   /** Which tiles bob and on which beat (see newBobRound), and when this round began. */
@@ -574,6 +586,7 @@ export class GameScene implements Scene {
     if (this.ambient.busy(this.clock())) return "animals";
     if (this.eraChange) return "era_change";
     if (this.twinkleState(this.clock()).busy) return "twinkle";
+    if (this.glowState(this.clock()).busy) return "glow";
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
     if (this.hold) return "finger";
     if (this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy) return "ui_motion";
@@ -646,7 +659,7 @@ export class GameScene implements Scene {
   wakeIn(): number {
     const sim = Math.max(0, this.simWake() * TICK - this.acc);
     if (this.modal()) return sim;
-    return Math.min(sim, this.ambient.nextIn(this.clock()), this.twinkleState(this.clock()).next, this.bobNext(this.clock()));
+    return Math.min(sim, this.ambient.nextIn(this.clock()), this.twinkleState(this.clock()).next, this.glowState(this.clock()).next, this.bobNext(this.clock()));
   }
 
   /**
@@ -946,6 +959,8 @@ export class GameScene implements Scene {
         return r.refills ? t("Empty: it refills over time") : t("Empty");
       case "full":
         return t("No free tile next to it");
+      case "alone":
+        return t("Buy the land next to it first");
       case "locked":
         return t("Unlock it to sell it");
       case "noRoom":
@@ -1074,7 +1089,8 @@ export class GameScene implements Scene {
         return this.record({ kind: "spawn", ...item(e.item), ...base });
       case "refused":
         // Taps on an empty spawner or with no room around are counted; other refusals aren't play.
-        if ((e.reason.why === "empty" || e.reason.why === "full") && e.at) return this.record({ kind: e.reason.why, ...structureAt(e.at), ...base });
+        // A spawner with none of the player's land around it counts as one with no free tile around.
+        if ((e.reason.why === "empty" || e.reason.why === "full" || e.reason.why === "alone") && e.at) return this.record({ kind: e.reason.why === "empty" ? "empty" : "full", ...structureAt(e.at), ...base });
         return;
       case "move":
       case "swap": {
@@ -1453,6 +1469,12 @@ export class GameScene implements Scene {
     return { busy: false, next };
   }
 
+  /** Whether an untapped spawner's pulse is showing, and seconds until the next one starts (Infinity: none, or settled). */
+  private glowState(now: number): { busy: boolean; next: number } {
+    if (!this.glowing || this.modal() || !animationSetting.get() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
+    return glowAt(now) >= 0 ? { busy: true, next: 0 } : { busy: false, next: GLOW_EVERY - (now % GLOW_EVERY) };
+  }
+
   /** The era whose look and currency the bars show: during an era change, the old one until the flash. */
   private shownEra(): number {
     return this.eraChange ? this.eraChange.styleEra : this.world.era;
@@ -1602,6 +1624,7 @@ export class GameScene implements Scene {
     since = mark();
     const twinklers = this.twinklers;
     twinklers.length = 0;
+    this.glowing = false;
     if (this.reshuffleDue(now)) {
       this.itemsLayer.invalidate();
       this.reshuffling = true;
@@ -1860,10 +1883,22 @@ export class GameScene implements Scene {
       for (let qx = Math.floor(x0 / PLOT); qx <= Math.floor(x1 / PLOT); qx++) {
         const tx = qx * PLOT;
         const ty = py * PLOT;
-        if (!w.owned(tx, ty)) continue;
+        if (!w.plotOwned(qx, py)) {
+          // A tile owned on its own gets a grid square of its own.
+          for (let ty2 = ty; ty2 < ty + PLOT; ty2++) {
+            for (let tx2 = tx; tx2 < tx + PLOT; tx2++) {
+              if (!w.owned(tx2, ty2)) continue;
+              p.line(tx2 * TILE, ty2 * TILE, 0, TILE, "0", alpha, px);
+              p.line((tx2 + 1) * TILE, ty2 * TILE, 0, TILE, "0", alpha, px);
+              p.line(tx2 * TILE, ty2 * TILE, TILE, 0, "0", alpha, px);
+              p.line(tx2 * TILE, (ty2 + 1) * TILE, TILE, 0, "0", alpha, px);
+            }
+          }
+          continue;
+        }
         // The far edges belong to the neighbour when it is owned too.
-        const right = w.owned(tx + PLOT, ty) ? PLOT - 1 : PLOT;
-        const bottom = w.owned(tx, ty + PLOT) ? PLOT - 1 : PLOT;
+        const right = w.plotOwned(qx + 1, py) ? PLOT - 1 : PLOT;
+        const bottom = w.plotOwned(qx, py + 1) ? PLOT - 1 : PLOT;
         for (let i = 0; i <= right; i++) p.line((tx + i) * TILE, ty * TILE, 0, span, "0", alpha, px);
         for (let i = 0; i <= bottom; i++) p.line(tx * TILE, (ty + i) * TILE, span, 0, "0", alpha, px);
       }
@@ -2090,6 +2125,7 @@ export class GameScene implements Scene {
     const own = spawnerSprite(w.cat, s.kind);
     const x = tx * TILE;
     const y = ty * TILE;
+    if (s.untapped) this.drawGlow(p, tx, ty);
     if (own) p.sprite(own, x, y - rise(own, TILE), "normal", 1, scale);
     else {
       p.sprite(platformSprite(), x, y, "normal", 1, scale);
@@ -2102,6 +2138,40 @@ export class GameScene implements Scene {
     if (s.stock < w.cat.spawners[s.kind]!.stock && boostStore(w, s) >= 0) this.drawMark(p, ENERGY, tx, ty);
     if (s.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, s.level, tx, ty);
+  }
+
+  /**
+   * Under a spawner not tapped yet: a gold glow with corner marks, and
+   * now and then a frame that grows out of it and fades, so the player
+   * sees where to start. The pulse stops RESTLESS seconds after the last
+   * touch, like the twinkles, so an idle game sleeps; the glow stays.
+   */
+  private drawGlow(p: WorldPainter, tx: number, ty: number): void {
+    this.glowing = true;
+    const x = tx * TILE;
+    const y = ty * TILE;
+    const px = Math.max(1, Math.round(this.cam.zoom / 2));
+    p.rect(x, y, TILE, TILE, "z", 0.3);
+    const arm = 4;
+    for (const left of [true, false]) {
+      for (const top of [true, false]) {
+        const cx = left ? x : x + TILE;
+        const cy = top ? y : y + TILE;
+        p.line(left ? cx : cx - arm, cy, arm, 0, "A", 0.9, px);
+        p.line(cx, top ? cy : cy - arm, 0, arm, "A", 0.9, px);
+      }
+    }
+    const now = this.clock();
+    if (this.modal() || !animationSetting.get() || !this.ambient.restless(now)) return;
+    const k = glowAt(now);
+    if (k < 0) return;
+    const grow = Math.round(1 + k * 4);
+    const a = 0.8 * (1 - k);
+    const span = TILE + grow * 2;
+    p.line(x - grow, y - grow, span, 0, "A", a, px);
+    p.line(x - grow, y + TILE + grow, span, 0, "A", a, px);
+    p.line(x - grow, y - grow, 0, span, "A", a, px);
+    p.line(x + TILE + grow, y - grow, 0, span, "A", a, px);
   }
 
   private drawBars(gfx: Frame["gfx"], fit: Fit): void {
@@ -2395,7 +2465,7 @@ export class GameScene implements Scene {
    */
   private panelSpec(gfx: Frame["gfx"], style: EraStyle, about: PanelSubject): PanelSpec | null {
     const w = this.world;
-    if (about.kind === "plot") return w.owned(about.px * PLOT, about.py * PLOT) ? null : this.plotSpec(about);
+    if (about.kind === "plot") return w.plotOwned(about.px, about.py) ? null : this.plotSpec(about);
     const sel = this.whereIs(about.sel);
     if (!sel) return null;
     const s = w.structure(sel.x, sel.y);
