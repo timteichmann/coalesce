@@ -1693,9 +1693,10 @@ export class GameScene implements Scene {
       p.sprite(BIRD[q.frame]!, q.x, q.y, "normal", 1, 1, b.vx < 0);
     }
     // Until the flash, the goal item still sits where the era's first spawner will appear.
+    // A goal that is a structure (cat.goal is -1) stands on its tile and draws as one.
     const ec = this.eraChange;
-    if (ec && !ec.switched && ec.spawners.length > 0) {
-      const goal = cat.goal[ec.from]!;
+    const goal = ec ? cat.goal[ec.from]! : -1;
+    if (ec && !ec.switched && ec.spawners.length > 0 && goal >= 0) {
       const lift = Math.sin(ec.t * 18) * ec.glow;
       p.sprite(itemSprite(cat, goal), ec.at.x * TILE, ec.at.y * TILE - lift, "normal", 1, 1 + 0.15 * ec.glow);
     }

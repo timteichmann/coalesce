@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
+import { drag, freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import { GameScene } from "./scene.ts";
@@ -1357,5 +1357,32 @@ describe("zoom", () => {
     } finally {
       pinchZoomSetting.set(true);
     }
+  });
+});
+
+describe("an era change", () => {
+  beforeAll(() => installFakeCanvas());
+
+  it("draws every frame when the era's goal is a structure", () => {
+    const s = setup();
+    const cat = s.world.cat;
+    s.world.era = 0;
+    // Stone Age's goal is the Hearth, made by merging two items.
+    const goal = cat.goalBuild[0]!;
+    const b = cat.builds.find((x) => x.out.type === goal.type && x.out.kind === goal.kind)!;
+    const sp = s.world.spawners[0]!;
+    const from = freeSpot(s.world, { x: sp.x + 2, y: sp.y + 2 })!;
+    s.world.setItem(from.x, from.y, b.a);
+    const to = freeSpot(s.world, { x: sp.x + 3, y: sp.y + 2 })!;
+    s.world.setItem(to.x, to.y, b.b);
+    const e = drag(s.world, from, to);
+    expect(e.kind === "assembled" && e.newEra).toBe(true);
+    (s.scene as unknown as { apply(e: GameEvent): void }).apply(e);
+    // Before, during and after the flash.
+    for (let i = 0; i < 90; i++) {
+      s.scene.update(1 / 60);
+      if (i % 10 === 0) s.draw();
+    }
+    expect(s.world.era).toBe(1);
   });
 });
