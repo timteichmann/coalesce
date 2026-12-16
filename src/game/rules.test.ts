@@ -1468,24 +1468,22 @@ describe("recipe hints", () => {
     expect(nextHint(w, 0)?.key).toBe("rock:4+wood:5");
   });
 
-  it("offer an era's goal grown from a structure once the structure and the item have both been had", () => {
-    const [one, two] = TEST_ERAS as [EraDef, EraDef];
-    const goalCat = compile([{ ...one, goal: "spawner:mine" }, two]);
-    const w = World.fromSave(goalCat, newState(1));
-    for (const r of goalCat.recipes) if (r.era === 0) w.recipes.add(r.key);
-    for (const b of goalCat.builds) if (b.recipeEra === 0) w.built.add(structureKey(goalCat, b.out));
+  it("offer a structure grown from another once the structure and the item have both been had", () => {
+    const w = World.fromSave(cat, newState(1));
+    for (const r of cat.recipes) if (r.era === 0) w.recipes.add(r.key);
+    for (const b of cat.builds) if (b.recipeEra === 0) w.built.add(structureKey(cat, b.out));
     w.spawners.splice(0, w.spawners.length);
     w.built.delete("spawner:pile");
-    const plan = goalCat.itemId("plan:mine")!;
+    const plan = cat.itemId("plan:mine")!;
     w.discover(plan);
     // The plan alone isn't enough: a Pile must have been made, or stand on the land.
     expect(nextHint(w, 0)).toBeNull();
-    w.addSpawner(goalCat.spawnerId("pile")!, mid, mid, 0, 0);
+    w.addSpawner(cat.spawnerId("pile")!, mid, mid, 0, 0);
     expect(nextHint(w, 0)?.key).toBe("plan:mine+spawner:pile");
-    expect(hintPrice(w, 0)).toBe(HINT_PER_LEVEL * (LEVELS - 1 + goalCat.level[plan]!));
+    expect(hintPrice(w, 0)).toBe(HINT_PER_LEVEL * (LEVELS - 1 + cat.level[plan]!));
     w.currencies[0] = 1000;
     expect(buyHint(w, 0)).toMatchObject({ kind: "hint", recipe: "plan:mine+spawner:pile" });
-    expect(World.fromSave(goalCat, w.toSave()).hints.has("plan:mine+spawner:pile")).toBe(true);
+    expect(World.fromSave(cat, w.toSave()).hints.has("plan:mine+spawner:pile")).toBe(true);
   });
 
   it("skip recipes already made and eras not reached", () => {

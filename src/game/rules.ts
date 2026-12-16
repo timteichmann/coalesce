@@ -1292,12 +1292,12 @@ export function hintPrice(w: World, era: number): number {
   return Math.max(1, HINT_PER_LEVEL * levels);
 }
 
-/** A merge a hint can reveal: an item recipe, two items making a structure, or an item dropped on a structure making an era's goal. */
+/** A merge a hint can reveal: an item recipe, two items making a structure, or an item dropped on a structure making another. */
 export type Hintable = RecipeInfo | BuildInfo | UpgradeInfo;
 
-/** Every merge a hint can reveal, in the order hints reveal them: item recipes, then structures from two items, then goals grown from a structure. */
+/** Every merge a hint can reveal, in the order hints reveal them: item recipes, then structures from two items, then structures grown from another. */
 export function hintables(w: World): readonly Hintable[] {
-  return [...w.cat.recipes, ...w.cat.builds, ...w.cat.upgrades.filter((u) => u.goal)];
+  return [...w.cat.recipes, ...w.cat.builds, ...w.cat.upgrades];
 }
 
 /** The era whose recipes a hintable merge is among (see BuildInfo.recipeEra). */

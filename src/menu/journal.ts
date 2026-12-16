@@ -245,13 +245,13 @@ export class Journal implements Overlay {
       const made = recipes.filter((r) => world.recipes.has(r.key));
       const hinted = recipes.filter((r) => !world.recipes.has(r.key) && world.hints.has(r.key));
       // Merges of two items into a structure, once made: how spawners and containers come from items.
-      // An era's goal structure is listed with the era it opens from, also one grown from another structure.
+      // So are structures grown from another with an item. An era's goal structure is listed with the era it opens from.
       const allBuilds = cat.builds.filter((b) => b.recipeEra === era);
       const builds = allBuilds.filter((b) => world.built.has(structureKey(cat, b.out)));
       const hintedBuilds = allBuilds.filter((b) => !world.built.has(structureKey(cat, b.out)) && world.hints.has(b.key));
-      const goals = cat.upgrades.filter((u) => u.goal && u.recipeEra === era);
-      const madeGoals = goals.filter((u) => world.built.has(structureKey(cat, u.out)));
-      const hintedGoals = goals.filter((u) => !world.built.has(structureKey(cat, u.out)) && world.hints.has(u.key));
+      const allGrown = cat.upgrades.filter((u) => u.recipeEra === era);
+      const madeGrown = allGrown.filter((u) => world.built.has(structureKey(cat, u.out)));
+      const hintedGrown = allGrown.filter((u) => !world.built.has(structureKey(cat, u.out)) && world.hints.has(u.key));
 
       // Era header with progress.
       const sy = top + y - this.scroll;
@@ -286,7 +286,7 @@ export class Journal implements Overlay {
       const hint = hintCost(world, era);
       const hintLabel = hint ? t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) }) : "";
       const hintW = hint ? g.measureText(hintLabel) + 12 : 0;
-      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length + madeGoals.length, m: recipes.length + allBuilds.length + goals.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
+      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length + madeGrown.length, m: recipes.length + allBuilds.length + allGrown.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
       if (hint) {
         // A hint button at the right of the heading, with its price.
         const label = hintLabel;
@@ -304,10 +304,10 @@ export class Journal implements Overlay {
       const shown: Shown[] = [
         ...made.map((r) => this.itemRecipe(world, r, true)),
         ...builds.map((b) => this.made(world, b, true)),
-        ...madeGoals.map((u) => this.grown(world, u, true)),
+        ...madeGrown.map((u) => this.grown(world, u, true)),
         ...hinted.map((r) => this.itemRecipe(world, r, false)),
         ...hintedBuilds.map((b) => this.made(world, b, false)),
-        ...hintedGoals.map((u) => this.grown(world, u, false)),
+        ...hintedGrown.map((u) => this.grown(world, u, false)),
       ];
       y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;
     }
