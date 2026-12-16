@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { EraChange, FLASH, LENGTH } from "./era.ts";
+import { EraChange, FLASH, GLIDE, LENGTH } from "./era.ts";
 
 const change = () => new EraChange(0, 1, { x: 5, y: 5 }, [{ x: 5, y: 5 }, { x: 6, y: 5 }, { x: 4, y: 5 }]);
 
@@ -37,5 +37,36 @@ describe("EraChange", () => {
     expect(e.done).toBe(true);
     expect(e.flash).toBe(0);
     expect(e.sweep).toBe(-1);
+  });
+
+  it("glides the camera after the flash, easing in and out, and the rest waits for it", () => {
+    const e = change();
+    const before = e.appearsAt(0);
+    e.update(FLASH);
+    e.glideTo({ x: 0, y: 0 }, { x: 100, y: -40 });
+    expect(e.appearsAt(0)).toBeCloseTo(before + GLIDE);
+    expect(e.camera()).toEqual({ x: 0, y: 0, done: false });
+    e.update(GLIDE / 4);
+    const q = e.camera()!;
+    expect(q.x).toBeGreaterThan(0);
+    expect(q.x).toBeLessThan(25);
+    e.update(GLIDE / 4);
+    expect(e.camera()!.x).toBeCloseTo(50);
+    e.update(GLIDE);
+    expect(e.camera()).toEqual({ x: 100, y: -40, done: true });
+    expect(e.camera()).toBeNull();
+    e.t = LENGTH;
+    expect(e.done).toBe(false);
+    e.t = LENGTH + GLIDE;
+    expect(e.done).toBe(true);
+  });
+
+  it("stops the glide when the player takes the camera", () => {
+    const e = change();
+    e.update(FLASH);
+    e.glideTo({ x: 0, y: 0 }, { x: 100, y: 0 });
+    e.update(0.1);
+    e.stopGlide();
+    expect(e.camera()).toBeNull();
   });
 });

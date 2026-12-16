@@ -1410,4 +1410,49 @@ describe("an era change", () => {
     }
     expect(s.world.era).toBe(1);
   });
+
+  it("glides the camera to a new spawner off screen after the flash, and it pops in once there", () => {
+    // Portrait, where the Bronze Age's Oak wood lies past the right edge of the start land's view.
+    const s = setup();
+    const w = s.world;
+    const cat = w.cat;
+    const mid = MAP / 2;
+    w.addMachine(cat.machineId("camp")!, mid + 2, mid);
+    w.setItem(mid + 1, mid, cat.itemId("bronze:6")!);
+    const e = drag(w, { x: mid + 1, y: mid }, { x: mid + 2, y: mid });
+    if (e.kind !== "assembled" || !e.newEra) throw new Error();
+    const oak = e.spawners[0]!;
+    const cam = (s.scene as unknown as { cam: { x: number; y: number; toScreenX(x: number): number; viewW: number } }).cam;
+    s.draw();
+    expect(cam.toScreenX((oak.x + 1) * 16)).toBeGreaterThan(cam.viewW);
+    (s.scene as unknown as { apply(e: GameEvent): void }).apply(e);
+    const ec = () => (s.scene as unknown as { eraChange: { shown: number } | null }).eraChange;
+    let shownAt = -1;
+    for (let i = 0; i < 400 && ec(); i++) {
+      s.scene.update(1 / 60);
+      if (shownAt < 0 && ec() && ec()!.shown > 0) shownAt = i;
+    }
+    expect(ec()).toBeNull();
+    expect(cam.toScreenX((oak.x + 1) * 16)).toBeLessThan(cam.viewW);
+    // It popped in after the glide, not under the flash.
+    expect(shownAt / 60).toBeGreaterThan(1.8);
+  });
+
+  it("leaves the camera alone when the new spawners show already", () => {
+    const s = setup(() => 0, true);
+    const w = s.world;
+    const cat = w.cat;
+    const mid = MAP / 2;
+    w.addMachine(cat.machineId("camp")!, mid + 2, mid);
+    w.setItem(mid + 1, mid, cat.itemId("bronze:6")!);
+    const cam = (s.scene as unknown as { cam: { x: number; y: number; zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
+    // Far out, the whole of the land shows.
+    cam.zoomTo(0.5, cam.viewW / 2, cam.viewH / 2);
+    s.draw();
+    const e = drag(w, { x: mid + 1, y: mid }, { x: mid + 2, y: mid });
+    (s.scene as unknown as { apply(e: GameEvent): void }).apply(e);
+    const before = { x: cam.x, y: cam.y };
+    for (let i = 0; i < 300; i++) s.scene.update(1 / 60);
+    expect({ x: cam.x, y: cam.y }).toEqual(before);
+  });
 });

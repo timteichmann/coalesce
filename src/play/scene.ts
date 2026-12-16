@@ -122,7 +122,7 @@ import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
 import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
-import { COLUMN_W, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
+import { COLUMN_W, PANEL_H, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
@@ -638,6 +638,14 @@ export class GameScene implements Scene {
       this.groundVersion++;
       audio.setTheme(eraTheme(id));
       audio.play("spawner");
+      const to = this.framing(ec);
+      if (to) ec.glideTo({ x: this.cam.x, y: this.cam.y }, to);
+    }
+    const glide = ec.camera();
+    if (glide) {
+      this.cam.x = glide.x;
+      this.cam.y = glide.y;
+      this.cam.pan(0, 0);
     }
     while (ec.shown < ec.spawners.length && !ec.hidden(ec.shown)) {
       const at = ec.spawners[ec.shown++]!;
@@ -645,6 +653,51 @@ export class GameScene implements Scene {
       audio.play("spawn");
     }
     if (ec.done) this.eraChange = null;
+  }
+
+  /**
+   * Where the camera should look so the new era's spawners show on the
+   * part of the screen nothing covers (below the top bar, beside the info
+   * panel and the zoom buttons), with the goal too if they fit together;
+   * null when they show already. It moves as little as it can; spawners
+   * too far apart to fit are centred.
+   */
+  private framing(ec: EraChange): { x: number; y: number } | null {
+    const f = this.fit;
+    if (!f || ec.spawners.length === 0) return null;
+    const cam = this.cam;
+    const panel = this.panelSubject() !== null;
+    const wide = f.width > f.height;
+    // The free part of the screen, in world pixels at this zoom, a tile in from its edges.
+    const u = f.scale / cam.zoom;
+    const left = cam.toWorldX(0) + ((panel && wide ? COLUMN_W : 0) * u) + TILE;
+    const right = cam.toWorldX(cam.viewW) - FAB * 1.5 * u - TILE;
+    const top = cam.toWorldY(0) + TOP * u + TILE;
+    const bottom = cam.toWorldY(cam.viewH) - (panel && !wide ? PANEL_H : 0) * u - TILE;
+    const box = (tiles: readonly At[]) => ({
+      x0: Math.min(...tiles.map((t) => t.x)) * TILE,
+      y0: Math.min(...tiles.map((t) => t.y)) * TILE,
+      x1: (Math.max(...tiles.map((t) => t.x)) + 1) * TILE,
+      y1: (Math.max(...tiles.map((t) => t.y)) + 1) * TILE,
+    });
+    const fits = (b: ReturnType<typeof box>) => b.x1 - b.x0 <= right - left && b.y1 - b.y0 <= bottom - top;
+    const both = box([...ec.spawners, ec.at]);
+    const b = fits(both) ? both : box(ec.spawners);
+    // Per axis: the least shift that brings the box inside, or its centre onto the free part's when it can't fit.
+    const shift = (lo: number, hi: number, from: number, to: number) => (hi - lo > to - from ? (lo + hi) / 2 - (from + to) / 2 : lo < from ? lo - from : hi > to ? hi - to : 0);
+    const dx = shift(b.x0, b.x1, left, right);
+    const dy = shift(b.y0, b.y1, top, bottom);
+    if (dx === 0 && dy === 0) return null;
+    // Kept on the map as the camera keeps itself.
+    const x = cam.x;
+    const y = cam.y;
+    cam.x += dx;
+    cam.y += dy;
+    cam.pan(0, 0);
+    const to = { x: cam.x, y: cam.y };
+    cam.x = x;
+    cam.y = y;
+    return Math.abs(to.x - x) < 1 && Math.abs(to.y - y) < 1 ? null : to;
   }
 
   /** Whether a tile holds a spawner the era change hasn't shown yet. */
@@ -714,6 +767,7 @@ export class GameScene implements Scene {
   pointerDown(p: PointerAt): boolean {
     // A finger on the screen takes the camera over from a slide in progress.
     this.nudge = 0;
+    this.eraChange?.stopGlide();
     this.pressed = this.overlays.find((o) => o.open && o.pointerDown(p)) ?? null;
     if (this.pressed) return true;
     if (this.button.press(this.buttons, p)) return true;
@@ -991,6 +1045,7 @@ export class GameScene implements Scene {
   /** Two fingers pan the map; spreading or closing them far enough steps one zoom level, about the fingers (unless pinch to zoom is off). */
   pinch(cx: number, cy: number, ratio: number, panX: number, panY: number): void {
     this.ambient.touch(this.clock());
+    this.eraChange?.stopGlide();
     if (this.modal()) return;
     this.cam.pan(panX, panY);
     if (!pinchZoomSetting.get()) return;
@@ -1004,6 +1059,7 @@ export class GameScene implements Scene {
   /** The wheel steps zoom levels: a notch, or a trackpad's small deltas summed up to one. */
   wheel(cx: number, cy: number, steps: number): void {
     this.ambient.touch(this.clock());
+    this.eraChange?.stopGlide();
     const s = this.lastScale;
     if (this.overlays.some((o) => o.open && o.wheel(cx / s, cy / s, steps))) return;
     this.wheelSum += steps;

@@ -4,8 +4,9 @@
 // The change to a new era, as a timeline the scene draws from. The goal
 // item glows and throws sparks while a warm light builds up; at the peak
 // of a flash the world switches over unseen: the interface takes the new
-// era's look, the mist and the music change. The spawners the era opens
-// with then pop in one after another, a gleam sweeps over the new bars
+// era's look, the mist and the music change. When the spawners the era
+// opens with are off screen, the camera glides to them as the flash fades.
+// They then pop in one after another, a gleam sweeps over the new bars
 // and the era's name shows on a title card.
 
 import type { At } from "../game/rules.ts";
@@ -14,8 +15,16 @@ import type { At } from "../game/rules.ts";
 export const FLASH = 1.0;
 /** Seconds between the spawners popping in. */
 const STAGGER = 0.3;
-/** How long the whole change takes. */
+/** How long the whole change takes, without a glide. */
 export const LENGTH = 3.4;
+/** Seconds the camera takes to glide to the new spawners; everything after waits that long. */
+export const GLIDE = 0.8;
+
+/** A point of the world, in world pixels. */
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+}
 
 export class EraChange {
   t = 0;
@@ -27,6 +36,9 @@ export class EraChange {
   readonly to: number;
   readonly at: At;
   readonly spawners: readonly At[];
+  /** Seconds the rest of the change waits for the camera: GLIDE once it glides, else 0. */
+  delay = 0;
+  private glide: { readonly from: Spot; readonly to: Spot; readonly start: number } | null = null;
 
   constructor(from: number, to: number, at: At, spawners: readonly At[]) {
     this.from = from;
@@ -40,7 +52,32 @@ export class EraChange {
   }
 
   get done(): boolean {
-    return this.t >= LENGTH;
+    return this.t >= LENGTH + this.delay;
+  }
+
+  /** The camera glides from `from` to `to`, starting now; the spawners wait for it. */
+  glideTo(from: Spot, to: Spot): void {
+    this.glide = { from, to, start: this.t };
+    this.delay = GLIDE;
+  }
+
+  /** The player took the camera: it stops gliding where it is. The timeline keeps its delay. */
+  stopGlide(): void {
+    this.glide = null;
+  }
+
+  /**
+   * Where the camera is on its glide now, easing in and out, and whether
+   * the glide is over (the scene then stops calling); null when there is
+   * no glide.
+   */
+  camera(): { x: number; y: number; done: boolean } | null {
+    const g = this.glide;
+    if (!g) return null;
+    const k = Math.min(1, Math.max(0, (this.t - g.start) / GLIDE));
+    const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    if (k >= 1) this.glide = null;
+    return { x: g.from.x + (g.to.x - g.from.x) * e, y: g.from.y + (g.to.y - g.from.y) * e, done: k >= 1 };
   }
 
   /** The era whose look the interface shows now. */
@@ -62,7 +99,7 @@ export class EraChange {
 
   /** Time at which spawner i pops in. */
   appearsAt(i: number): number {
-    return FLASH + 0.15 + i * STAGGER;
+    return FLASH + 0.15 + this.delay + i * STAGGER;
   }
 
   /** Whether spawner i is still hidden. */
@@ -81,7 +118,7 @@ export class EraChange {
     const a = this.t - FLASH - 0.3;
     if (a < 0) return 0;
     if (a < 0.3) return a / 0.3;
-    const out = LENGTH - this.t;
+    const out = LENGTH + this.delay - this.t;
     return Math.max(0, Math.min(1, out / 0.4));
   }
 }
