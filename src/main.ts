@@ -31,7 +31,7 @@ import { ScreenAwake, browserWakeLockHost } from "./engine/wakelock.ts";
 import { gameCatalog } from "./game/eras/index.ts";
 import { World } from "./game/world.ts";
 import { SOURCE_URL } from "./menu/menu.ts";
-import { TitleScene } from "./menu/title.ts";
+import { BootScene } from "./menu/boot.ts";
 import { GameScene } from "./play/scene.ts";
 import { registerServiceWorker } from "./sw.ts";
 
@@ -288,7 +288,7 @@ if (stressParam !== null) {
   const stress = new StressScene(Number(stressParam) || 3000, params.get("mode") ?? "both");
   scenes.go(stress);
   if (dev) dev["stress"] = stress;
-} else scenes.go(new TitleScene());
+} else scenes.go(new BootScene());
 loop.start();
 screenAwake.request();
 registerServiceWorker();

@@ -16,7 +16,7 @@ import { MAP, World, structureKey } from "../src/game/world.ts";
 import type { PowerSummary } from "../src/core/power.ts";
 import type { Summary } from "../src/core/stats.ts";
 import type { Menu, MenuPage } from "../src/menu/menu.ts";
-import { TitleScene } from "../src/menu/title.ts";
+import { BootScene } from "../src/menu/boot.ts";
 import { GameScene } from "../src/play/scene.ts";
 import { FakeCanvas } from "./fakeCanvas.ts";
 
@@ -343,7 +343,7 @@ export const SCENES: Record<string, () => Scene> = {
   "fire-clay-menu": fireClay("main"),
   "fire-clay-resources": fireClay("resources"),
   "fire-clay-declutter": fireClay("declutter"),
-  title: () => new TitleScene(),
+  boot: () => new BootScene(),
   game: startedGame(),
   "game-last-spawner": lastSpawner,
   "game-level-up": levelUp,
