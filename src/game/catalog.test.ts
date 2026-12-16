@@ -118,7 +118,7 @@ describe("compile", () => {
 
   it("compiles structures made by merging, with their era, and their ingredients as materials", () => {
     const heap = { type: "spawner" as const, kind: cat.spawnerId("heap")! };
-    expect(cat.build(id("rock:6"), id("rock:6"))).toEqual({ a: id("rock:6"), b: id("rock:6"), out: heap, era: 0 });
+    expect(cat.build(id("rock:6"), id("rock:6"))).toEqual({ key: "rock:6+rock:6", a: id("rock:6"), b: id("rock:6"), out: heap, era: 0 });
     expect(cat.build(id("tool:1"), id("wood:3"))).toMatchObject({ out: { type: "container", kind: cat.containerId("basket")! }, era: 0 });
     expect(cat.build(id("rock:4"), id("wood:5"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("oven")! }, era: 1 });
     expect(cat.build(id("rock:5"), id("rock:5"))).toBeNull();

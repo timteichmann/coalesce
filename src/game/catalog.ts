@@ -26,6 +26,8 @@ export interface StructureRef {
 
 /** A merge of two items that makes a structure (see MadeDef). */
 export interface BuildInfo {
+  /** How saves name it, as a recipe (see recipeKey): hints keep it. */
+  readonly key: string;
   readonly a: number;
   readonly b: number;
   readonly out: StructureRef;
@@ -472,7 +474,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     if (a === b && level[a] !== LEVELS - 1) throw new Error(`${where}: two equal items make a structure only at the top level`);
     if (recipes.has(pair(a, b)) || buildOf.has(pair(a, b))) throw new Error(`${where}: ${d.made.a} + ${d.made.b} already makes something`);
     if (era[a]! > d.era || era[b]! > d.era) throw new Error(`${where}: an ingredient belongs to a later era than the structure`);
-    const info: BuildInfo = { a, b, out: { type: d.type, kind: d.kind }, era: d.era };
+    const info: BuildInfo = { key: recipeKey(d.made.a, d.made.b), a, b, out: { type: d.type, kind: d.kind }, era: d.era };
     builds.push(info);
     buildOf.set(pair(a, b), info);
     material[a] = material[b] = true;

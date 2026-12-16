@@ -1387,14 +1387,23 @@ describe("workbenches", () => {
 });
 
 describe("recipe hints", () => {
-  it("offer a recipe whose ingredients the owned spawners reach", () => {
+  /** A fresh world in which the player has made these items. */
+  function made(...keys: string[]): World {
     const w = world();
+    for (const k of keys) w.discover(id(k));
+    return w;
+  }
+
+  it("offer only a recipe whose ingredients have both been made", () => {
+    expect(nextHint(world(), 0)).toBeNull();
+    expect(nextHint(made("rock:1"), 0)).toBeNull();
+    const w = made("rock:1", "wood:1");
     expect(nextHint(w, 0)?.key).toBe("rock:1+wood:1");
     expect(hintPrice(w, 0)).toBe(HINT_PER_LEVEL * 2);
   });
 
   it("need the currency, then reveal the recipe and price the next by its ingredients' levels", () => {
-    const w = world();
+    const w = made("rock:1", "wood:1");
     const price = hintPrice(w, 0);
     expect(buyHint(w, 0)).toMatchObject({ kind: "refused", reason: { why: "short" } });
     w.currencies[0] = 100;
@@ -1405,17 +1414,31 @@ describe("recipe hints", () => {
     expect(hintPrice(w, 0)).toBe(next ? Math.max(1, HINT_PER_LEVEL * (w.cat.level[next.a]! + w.cat.level[next.b]!)) : 0);
   });
 
-  it("count an item only once it has been made, not when its recipe was hinted", () => {
-    const w = world();
+  it("count an item only once it has been made: not a lower level, a spawner's drop or a hint for its recipe", () => {
+    const w = made("rock:1", "wood:1");
     w.hints.add("rock:1+wood:1");
-    // The Mine plan needs tools, which no spawner drops.
-    expect(nextHint(w, 0)).toBeNull();
+    // The Mine plan needs two top tools; a tool of a lower level isn't enough.
     w.discover(id("tool:0"));
+    expect(nextHint(w, 0)).toBeNull();
+    w.discover(id("tool:6"));
     expect(nextHint(w, 0)?.key).toBe("tool:6+tool:6");
   });
 
+  it("offer structure merges too, after the era's recipes", () => {
+    const w = made("rock:4", "rock:5");
+    expect(nextHint(w, 0)?.key).toBe("rock:4+rock:5");
+    w.currencies[0] = 100;
+    expect(buyHint(w, 0)).toMatchObject({ kind: "hint", recipe: "rock:4+rock:5" });
+    expect(knownPartners(w, id("rock:4"))[id("rock:5")]).toBe(1);
+    expect(World.fromSave(cat, w.toSave()).hints.has("rock:4+rock:5")).toBe(true);
+    // Once the structure has been made, its merge needs no hint.
+    const again = made("rock:4", "rock:5");
+    again.built.add("spawner:pile");
+    expect(nextHint(again, 0)?.key).not.toBe("rock:4+rock:5");
+  });
+
   it("skip recipes already made and eras not reached", () => {
-    const w = world();
+    const w = made("rock:1", "wood:1");
     w.recipes.add("rock:1+wood:1");
     expect(nextHint(w, 0)).toBeNull();
     expect(nextHint(w, 1)).toBeNull();

@@ -566,7 +566,7 @@ export function stoppedDrops(w: World, kind: number): number[] {
  * Per item id: 1 for each item the player knows `item` merges with: itself
  * (below the top level), the other half of every recipe with it that
  * they have made or bought a hint for, and of every structure merge they
- * have made. Recipes still unknown stay hidden.
+ * have made or bought a hint for. Recipes still unknown stay hidden.
  */
 export function knownPartners(w: World, item: number): Uint8Array {
   const out = new Uint8Array(w.cat.key.length);
@@ -575,9 +575,9 @@ export function knownPartners(w: World, item: number): Uint8Array {
     if ((r.a !== item && r.b !== item) || (!w.recipes.has(r.key) && !w.hints.has(r.key))) continue;
     out[r.a === item ? r.b : r.a] = 1;
   }
-  // The other half of every structure merge the player has made, while it may be made.
+  // The other half of every structure merge the player has made or has a hint for, while it may be made.
   for (const b of w.cat.builds) {
-    if ((b.a !== item && b.b !== item) || !w.built.has(structureKey(w.cat, b.out)) || !buildOpen(w, b)) continue;
+    if ((b.a !== item && b.b !== item) || (!w.built.has(structureKey(w.cat, b.out)) && !w.hints.has(b.key)) || !buildOpen(w, b)) continue;
     out[b.a === item ? b.b : b.a] = 1;
   }
   return out;
@@ -1284,26 +1284,26 @@ export function hintPrice(w: World, era: number): number {
   return Math.max(1, HINT_PER_LEVEL * levels);
 }
 
-/**
- * Whether the player can get an item from what they have: an owned spawner
- * drops its chain at that level or below, or they have made an item of its
- * chain at that level or below (merging climbs from there). Hints bought
- * don't count; the item has to have been made.
- */
-export function itemReachable(w: World, item: number): boolean {
-  const cat = w.cat;
-  const first = item - cat.level[item]!;
-  for (let id = first; id <= item; id++) if (w.discovered[id] === 1) return true;
-  for (const s of w.spawners) for (const id of cat.spawners[s.kind]!.items) if (id >= first && id <= item) return true;
-  return false;
+/** A merge a hint can reveal: an item recipe, or two items making a structure. */
+export type Hintable = RecipeInfo | BuildInfo;
+
+/** Whether the player has made a hintable merge already: the recipe's merge, or the structure. */
+export function hintMade(w: World, r: Hintable): boolean {
+  return "type" in r.out ? w.built.has(structureKey(w.cat, r.out)) : w.recipes.has(r.key);
 }
 
-/** The recipe a hint for this era would reveal: the first in content order not made or hinted yet whose ingredients are both reachable; null if none. */
-export function nextHint(w: World, era: number): RecipeInfo | null {
+/**
+ * The merge a hint for this era would reveal: the first in content order,
+ * item recipes before structures, not made or hinted yet whose two
+ * ingredients have both been made at least once; null if none. A spawner
+ * dropping an ingredient isn't enough, nor is a hint for its recipe.
+ */
+export function nextHint(w: World, era: number): Hintable | null {
   if (era > w.era) return null;
-  for (const r of w.cat.recipes) {
-    if (r.era !== era || w.recipes.has(r.key) || w.hints.has(r.key)) continue;
-    if (itemReachable(w, r.a) && itemReachable(w, r.b)) return r;
+  const merges: readonly Hintable[] = [...w.cat.recipes, ...w.cat.builds];
+  for (const r of merges) {
+    if (r.era !== era || w.hints.has(r.key) || hintMade(w, r)) continue;
+    if (w.discovered[r.a] === 1 && w.discovered[r.b] === 1) return r;
   }
   return null;
 }

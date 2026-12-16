@@ -6,7 +6,7 @@
 // as dark silhouettes; recipes (merges of two different items, and of two
 // items into a structure) appear once they have been made. A player who
 // is stuck can buy a hint per era: it shows the two ingredients of a
-// recipe they could make now, the result stays hidden. Structures: each
+// recipe, both made before, the result stays hidden. Structures: each
 // structure kind with its levels (reached on your land, open now, opening
 // later), then the structures grown out of others with an item, once
 // made. Drag to scroll, tap an entry to read its name.
@@ -247,6 +247,7 @@ export class Journal implements Overlay {
       // Merges of two items into a structure, once made: how spawners and containers come from items.
       const allBuilds = cat.builds.filter((b) => b.era === era);
       const builds = allBuilds.filter((b) => world.built.has(structureKey(cat, b.out)));
+      const hintedBuilds = allBuilds.filter((b) => !world.built.has(structureKey(cat, b.out)) && world.hints.has(b.key));
 
       // Era header with progress.
       const sy = top + y - this.scroll;
@@ -296,7 +297,7 @@ export class Journal implements Overlay {
         }
       }
       y += 12;
-      const shown: Shown[] = [...made.map((r) => this.itemRecipe(world, r, true)), ...builds.map((b) => this.made(world, b)), ...hinted.map((r) => this.itemRecipe(world, r, false))];
+      const shown: Shown[] = [...made.map((r) => this.itemRecipe(world, r, true)), ...builds.map((b) => this.made(world, b, true)), ...hinted.map((r) => this.itemRecipe(world, r, false)), ...hintedBuilds.map((b) => this.made(world, b, false))];
       y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;
     }
     return y;
@@ -368,11 +369,12 @@ export class Journal implements Overlay {
     };
   }
 
-  /** Two items merged into a structure, made already. */
-  private made(world: World, b: { a: number; b: number; out: StructureRef }): Shown {
+  /** Two items merged into a structure, the structure shown once made. */
+  private made(world: World, b: { a: number; b: number; out: StructureRef }, known: boolean): Shown {
     const cat = world.cat;
     const out: InfoSubject = { type: b.out.type, kind: b.out.kind };
-    return { a: itemSprite(cat, b.a), b: itemSprite(cat, b.b), out: infoSprite(world, out), known: true, label: `${tr(cat.name[b.a]!)} + ${tr(cat.name[b.b]!)} → ${tr(cat.structure(b.out).name)}`, subject: out };
+    const name = known ? tr(cat.structure(b.out).name) : "?";
+    return { a: itemSprite(cat, b.a), b: itemSprite(cat, b.b), out: infoSprite(world, out), known, label: `${tr(cat.name[b.a]!)} + ${tr(cat.name[b.b]!)} → ${name}`, subject: known ? out : null };
   }
 
   /**
