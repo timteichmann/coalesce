@@ -123,6 +123,16 @@ export class Gfx {
     }
   }
 
+  /**
+   * Fills the whole screen: a dim behind a menu, a fade. The logical size
+   * rounds down, so up to one logical pixel at the right and bottom edges
+   * lies outside `width × height`; this covers it too, where a rect of
+   * `width × height` would leave a bright strip.
+   */
+  cover(key: string, alpha = 1): void {
+    this.rect(-this.ox, -this.oy, this.width + 1, this.height + 1, key, alpha);
+  }
+
   rect(x: number, y: number, w: number, h: number, key: string, alpha = 1): void {
     if (w <= 0 || h <= 0 || alpha <= 0) return;
     this.ctx.globalAlpha = alpha * this.fade;

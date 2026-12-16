@@ -104,7 +104,7 @@ export class SceneManager implements InputHandler {
     if (this.fade > 0) {
       const g = frame.gfx;
       g.begin(frame.fit.scale, frame.fit.width, frame.fit.height);
-      g.rect(0, 0, g.width, g.height, INK, Math.min(1, this.fade / FADE));
+      g.cover(INK, Math.min(1, this.fade / FADE));
     }
   }
 

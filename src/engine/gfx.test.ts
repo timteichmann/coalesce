@@ -33,6 +33,15 @@ describe("Gfx", () => {
     expect(canvas.pixel(6, 0)[3]).toBe(0);
   });
 
+  it("covers the whole canvas, past the rounded-down logical size and inside layers", () => {
+    // 14 × 11 device pixels at scale 3: 4 × 3 logical, with 2 device pixels left over each way.
+    const canvas = new FakeCanvas(14, 11);
+    const g = new Gfx(canvas.getContext("2d") as unknown as Draw2D);
+    g.begin(3, 4, 3);
+    g.layer(2, 1, 1, () => g.cover("r"));
+    for (const [x, y] of [[0, 0], [13, 0], [0, 10], [13, 10]] as const) expect(canvas.pixel(x, y)).toEqual(rgb("r"));
+  });
+
   it("draws panels with an ink outline, cut corners and shading", () => {
     const { canvas, g } = setup(10, 10, 1);
     g.panel(0, 0, 10, 10, "c", "raised");

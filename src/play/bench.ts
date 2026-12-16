@@ -149,7 +149,7 @@ export class BenchPicker implements Overlay {
     const r = this.reveal;
     const current = w.machines[this.open ? this.machine : this.last];
     if (!r.visible || !current) return;
-    g.rect(0, 0, g.width, g.height, "0", 0.55 * r.t);
+    g.cover("0", 0.55 * r.t);
     // Springs up into place like the menu, and drops away as it shuts.
     g.layer(0, (1 - r.amount(true)) * MENU_SLIDE, r.alpha, () => this.drawList(g, style, w, current));
     if (!this.open) this.rows = [];

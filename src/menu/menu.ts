@@ -164,7 +164,7 @@ export class Menu implements Overlay {
     this.buttons = [];
     const r = this.reveal;
     if (!r.visible) return;
-    g.rect(0, 0, g.width, g.height, "0", 0.55 * r.t);
+    g.cover("0", 0.55 * r.t);
     // The panel springs up into place, and drops away as it shuts.
     g.layer(0, (1 - r.amount(true)) * MENU_SLIDE, r.alpha, () => this.drawPanel(g, style));
   }

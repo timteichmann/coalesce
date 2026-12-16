@@ -2374,7 +2374,7 @@ export class GameScene implements Scene {
         if (this.drawer.open) gfx.rect(x + i * 2 - 6, this.drawer.y, 3, this.drawer.h, "*", 0.3 - i * 0.045);
       }
     }
-    if (ec.flash > 0) gfx.rect(0, 0, gfx.width, gfx.height, "B", ec.flash * 0.85);
+    if (ec.flash > 0) gfx.cover("B", ec.flash * 0.85);
     const a = ec.title;
     if (a > 0) {
       const name = tr(this.world.cat.eras[ec.to]!.name);

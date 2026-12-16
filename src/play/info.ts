@@ -313,7 +313,7 @@ export class InfoCard implements Overlay {
     const x = Math.floor((g.width - cw) / 2);
     const y = Math.max(20, Math.floor((g.height - ch) / 2));
     this.box = { x, y, w: cw, h: ch };
-    g.rect(0, 0, g.width, g.height, style.shadow, 0.35);
+    g.cover(style.shadow, 0.35);
     framePanel(g, style, x, y, cw, ch);
     slot(g, style, x + PAD, y + PAD, PICTURE, PICTURE);
     fitSprite(g, infoSprite(w, s), x + PAD + 2, y + PAD + 2, PICTURE - 4, PICTURE - 4, 2);
