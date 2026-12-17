@@ -525,7 +525,7 @@ describe("taking apart", () => {
     expect(takeApart(w, s).kind).toBe("none");
     s.thing.level = 1;
     s.thing.locked = true;
-    expect(takeApart(w, s)).toMatchObject({ kind: "refused", reason: { why: "locked" } });
+    expect(takeApart(w, s)).toMatchObject({ kind: "refused", reason: { why: "locked", apart: true } });
   });
 });
 
@@ -1923,7 +1923,7 @@ describe("locks", () => {
       expect(w.lockedAt(t.x, t.y)).toBe(true);
       expect(dropKind(w, t, at(3, -3))).toBe("none");
       expect(drag(w, t, at(3, -3)).kind).toBe("none");
-      expect(sellAt(w, t)).toMatchObject({ kind: "refused", reason: { why: "locked" } });
+      expect(sellAt(w, t)).toMatchObject({ kind: "refused", reason: { why: "locked", apart: false } });
     }
     // A bought machine's price still shows, for the panel.
     expect(refund(w, at(-3, 2))).not.toBeNull();

@@ -1092,7 +1092,7 @@ export class GameScene implements Scene {
       case "alone":
         return t("Buy the land next to it first");
       case "locked":
-        return t("Unlock it to sell it");
+        return r.apart ? t("Unlock it to take it apart") : t("Unlock it to sell it");
       case "noRoom":
         return t("No free tile left");
       case "foundation":

@@ -500,6 +500,8 @@ describe("locking a structure", () => {
     s.press(s.buttons().find((b) => b.x > 40)!);
     expect(s.world.spawnerAt(30, 28)).toBe(s.world.spawners.length - 1);
     expect(s.world.currencies[0]).toBe(before);
+    // Made by merging, it is taken apart, not sold: the refusal says so.
+    expect((s.scene as unknown as { toast: { text: string } }).toast.text).toBe("Unlock it to take it apart");
     // A finger dragging it does nothing (two fingers pan); a mouse dragging it pans. The quarry stays.
     const cam = (s.scene as unknown as { cam: { x: number } }).cam;
     const camX = cam.x;

@@ -122,7 +122,8 @@ export type Reason =
   /** Nothing can come out of a structure (a tap, a take-apart): none of the player's land is around it. */
   | { readonly why: "alone" }
   | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
-  | { readonly why: "locked" }
+  /** A structure locked in place can't be sold or (`apart`) taken apart. */
+  | { readonly why: "locked"; readonly apart: boolean }
   | { readonly why: "noRoom" }
   /** A machine must stand on a foundation of era `era` or later. */
   | { readonly why: "foundation"; readonly era: number }
@@ -347,7 +348,7 @@ export function takeApart(w: World, at: At): GameEvent {
   if (!s) return NONE;
   const parts = partsOf(w, s);
   if (!parts) return NONE;
-  if (s.thing.locked) return refused(at, { why: "locked" });
+  if (s.thing.locked) return refused(at, { why: "locked", apart: true });
   const origin = { x: s.x, y: s.y };
   const beside = outlet(w, origin);
   if (!beside) return noOutlet(w, origin);
@@ -1121,7 +1122,7 @@ export function sellAt(w: World, at: At): GameEvent {
   if (w.itemAt(at.x, at.y) >= 0) return sell(w, at);
   const s = w.structure(at.x, at.y);
   if (!s) return NONE;
-  if (s.thing.locked) return refused(at, { why: "locked" });
+  if (s.thing.locked) return refused(at, { why: "locked", apart: false });
   const r = refund(w, at);
   if (!r) return NONE;
   const origin = { x: s.x, y: s.y };
