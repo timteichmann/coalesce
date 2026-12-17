@@ -17,7 +17,9 @@
 // mixed levels, with all land open.)
 // Optional: WAKES_ZOOM (default 6), WAKES_SECONDS (default 60), and
 // WAKES_MERGE=1, which changes an item near the middle once a second
-// (as merging does), and WAKES_CHECK=1, which also repaints every frame whole on a second canvas
+// (as merging does), WAKES_MADE=1, which ends each made-up furnace's run
+// with its output flying a tile on, as a machine's made items do (some of
+// those furnaces lie out of sight), and WAKES_CHECK=1, which also repaints every frame whole on a second canvas
 // and fails on the first frame whose partial repaint differs (slow).
 
 import { readFileSync } from "node:fs";
@@ -39,6 +41,7 @@ const FRAME = 1 / 60;
 interface Inner {
   cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number };
   ambient: { touch(now: number): void };
+  fx: { byWorld: boolean; fly(item: number, from: { x: number; y: number }, to: { x: number; y: number }): void };
 }
 
 /** Sends every call to two recorders. */
@@ -80,7 +83,9 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
   skipAllLessons(world);
   let keep = () => {};
   if (path === "full") fullBoard(world);
-  if (factory) keep = madeUpFactory(world, Number(factory[1]));
+  // Set once the scene is up: a furnace's run ended at `at`.
+  let made = (_at: { x: number; y: number }) => {};
+  if (factory) keep = madeUpFactory(world, Number(factory[1]), process.env["WAKES_MADE"] === "1" ? (at) => made(at) : null);
   if (process.env["WAKES_MERGE"] === "1") keep = merging(world, keep, () => now);
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} }, () => now);
   // The phone the power logs came from.
@@ -88,6 +93,13 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
   scene.enter(f);
   const inner = scene as unknown as Inner;
   inner.cam.zoomTo(zoom, inner.cam.viewW / 2, inner.cam.viewH / 2);
+  const output = world.cat.itemId("clay:1")!;
+  made = (at) => {
+    // As the scene shows a machine's made item: the world's effect (where the game tells them apart).
+    inner.fx.byWorld = true;
+    inner.fx.fly(output, at, { x: at.x + 1, y: at.y });
+    inner.fx.byWorld = false;
+  };
   const canvas = new FakeCanvas(f.deviceW, f.deviceH);
   const rec = new Recorder(canvas.getContext("2d") as unknown as Draw2D);
   rec.setSize(f.deviceW, f.deviceH);
@@ -198,8 +210,8 @@ function fullBoard(world: World): void {
   for (let y = mid - 30; y < mid + 30; y++) for (let x = mid - 16; x < mid + 16; x++) if (world.fits(x, y) && world.cell(x, y) === 0) world.setItem(x, y, ids[(x * 7 + y * 13) % LEVELS]!);
 }
 
-/** Places the made-up factory (see the head of this file); returns what keeps it going, to run after each update. */
-function madeUpFactory(world: World, n: number): () => void {
+/** Places the made-up factory (see the head of this file); returns what keeps it going, to run after each update, which calls `made` where a run ends. */
+function madeUpFactory(world: World, n: number, made: ((at: { x: number; y: number }) => void) | null): () => void {
   const cat = world.cat;
   world.era = 2;
   const furnace = cat.machineId("furnace")!;
@@ -221,7 +233,11 @@ function madeUpFactory(world: World, n: number): () => void {
     world.addSpawner(spawner, at.x, at.y, 0, Math.floor(((i * 5) % n) / n * 100));
   }
   return () => {
-    for (const m of world.machines) if (m.progress < 0 || m.progress >= world.work(m) - 1) m.progress = 0;
+    for (const m of world.machines) {
+      if (m.progress >= 0 && m.progress < world.work(m) - 1) continue;
+      if (m.progress >= 0) made?.({ x: m.x, y: m.y });
+      m.progress = 0;
+    }
     // Emptied when full, as machines pulling from them would.
     for (const sp of world.spawners) if (sp.stock >= cat.spawners[sp.kind]!.stock) sp.stock = 0;
   };
