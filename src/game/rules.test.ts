@@ -635,6 +635,20 @@ describe("drag", () => {
     expect(w.spawners[w.spawnerAt(t.x, t.y)]!.untapped).toBe(false);
   });
 
+  it("asks for the land next to anything lone that is tapped or taken apart", () => {
+    const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
+    drag(w, at(0, 0), at(1, 0));
+    const t = at(6, 0);
+    // A container moved onto the lone tile, its spawner swapped out of the way.
+    const box = addBox(w, cat.containerId("box")!, at(-3, 3));
+    w.containers[box]!.item = id("rock:0");
+    w.containers[box]!.count = 1;
+    w.removeSpawner(w.spawnerAt(t.x, t.y));
+    w.moveContainer(box, t.x, t.y);
+    expect(tap(w, t)).toMatchObject({ kind: "refused", reason: { why: "alone" } });
+    expect(takeApart(w, t)).toMatchObject({ kind: "refused", reason: { why: "alone" } });
+  });
+
   it("keeps tiles owned on their own and untapped spawners in a save", () => {
     const w = withItems([[0, 0, "tool:1"], [1, 0, "tool:1"]]);
     drag(w, at(0, 0), at(1, 0));

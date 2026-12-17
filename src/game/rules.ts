@@ -119,7 +119,7 @@ export type GameEvent =
 export type Reason =
   | { readonly why: "empty"; readonly refills: boolean }
   | { readonly why: "full" }
-  /** A tap on a spawner with none of the player's land around it to drop on. */
+  /** Nothing can come out of a structure (a tap, a take-apart): none of the player's land is around it. */
   | { readonly why: "alone" }
   | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
   | { readonly why: "locked" }
@@ -350,7 +350,7 @@ export function takeApart(w: World, at: At): GameEvent {
   if (s.thing.locked) return refused(at, { why: "locked" });
   const origin = { x: s.x, y: s.y };
   const beside = outlet(w, origin);
-  if (!beside) return refused(at, { why: "full" });
+  if (!beside) return noOutlet(w, origin);
   const key = s.key;
   const items: { item: number; to: At }[] = [];
   const held: number[] = [];
@@ -874,14 +874,19 @@ export function tappable(w: World, at: At): boolean {
   return w.spawnerAt(at.x, at.y) >= 0 || w.containerAt(at.x, at.y) >= 0;
 }
 
+/** Why nothing can come out of a structure on `at` (see outlet): none of the land around it is the player's, or all of it is taken. */
+function noOutlet(w: World, at: At): GameEvent {
+  return refused(at, alone(w, at) ? { why: "alone" } : { why: "full" });
+}
+
 /** The player taps a spawner or container: one item from its stock comes out (see outlet). */
 export function tap(w: World, at: At): GameEvent {
   const box = w.containerAt(at.x, at.y);
   if (box >= 0) {
     const c = w.containers[box]!;
     if (c.count <= 0) return refused(at, { why: "empty", refills: false });
-    const to = outlet(w, c);
-    if (!to) return refused(at, { why: "full" });
+    const to = outlet(w, at);
+    if (!to) return noOutlet(w, at);
     const item = unstore(w, box);
     w.setItem(to.x, to.y, item);
     return { kind: "taken", from: at, to, item, container: box };
@@ -891,7 +896,7 @@ export function tap(w: World, at: At): GameEvent {
   const s = w.spawners[index]!;
   if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
   const to = outlet(w, at);
-  if (!to) return refused(at, alone(w, at) ? { why: "alone" } : { why: "full" });
+  if (!to) return noOutlet(w, at);
   s.untapped = false;
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
