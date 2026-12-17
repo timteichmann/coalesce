@@ -10,6 +10,7 @@ import { Gfx, type Draw2D } from "../src/engine/gfx.ts";
 import { SceneManager, type Scene } from "../src/engine/scene.ts";
 import { newState } from "../src/core/state.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
+import { recipeKey } from "../src/game/catalog.ts";
 import { drag, freeSpot, tap, type GameEvent } from "../src/game/rules.ts";
 import { LEVELS } from "../src/game/content.ts";
 import { MAP, World, structureKey } from "../src/game/world.ts";
@@ -93,9 +94,10 @@ function levelUp(): Scene {
 /** The journal early on: one recipe made, one hint bought, enough shells for the next. */
 function journalHint(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
-  for (const k of ["stone:0", "stone:1", "stone:2", "wood:0", "wood:1", "flint:0", "flint:1", "fibre:0", "fire:0"]) world.discover(world.cat.itemId(k)!);
-  world.recipes.add("flint:1+stone:1");
-  world.hints.add("fire:0+fibre:1");
+  // Fire:1 merged from two sparks, so a hint for wood + fire:1 is ready to buy.
+  for (const k of ["stone:0", "stone:1", "stone:2", "wood:0", "wood:1", "flint:0", "flint:1", "fibre:0", "fire:0", "fire:1"]) world.discover(world.cat.itemId(k)!);
+  world.recipes.add(recipeKey("flint:1", "stone:1"));
+  world.hints.add(recipeKey("fire:0", "fibre:1"));
   world.currencies[0] = 70;
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
   (scene as unknown as { journal: { show(): void } }).journal.show();
