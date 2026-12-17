@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, beltJoins, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2277,6 +2277,42 @@ describe("belts", () => {
     w.setItem(mid, mid + 1, rock(3));
     expect(dropKind(w, at(0, 1), at(0, 0))).toBe("feed");
     expect(takers(w, rock(3))).toEqual([]);
+  });
+
+  it("join their neighbours for drawing: bending from one side fed, else straight with joins", () => {
+    const w = World.fromSave(big, newState(1));
+    const joins = () => w.machines.map((_, i) => beltJoins(w, i));
+    // Right, right, then up: the last bends from its left.
+    lay(w, 1, at(0, 0), at(1, 0));
+    lay(w, 3, at(2, 0));
+    expect(joins()).toEqual([0, 0, JOIN_BEND | JOIN_LEFT]);
+    // Fed from behind as well, it runs straight, joined on that side.
+    lay(w, 3, at(2, 1));
+    expect(joins()[2]).toBe(JOIN_LEFT);
+    // A belt passing by behind feeds nothing: it bends again.
+    w.machines[3]!.dir = 1;
+    expect(joins()[2]).toBe(JOIN_BEND | JOIN_LEFT);
+    // Fed from both sides, it runs straight, joined on both.
+    lay(w, 2, at(3, 0));
+    expect(joins()[2]).toBe(JOIN_LEFT | JOIN_RIGHT);
+    // Nothing feeds the last: plain straight.
+    expect(joins()[4]).toBe(0);
+    // A spawner behind counts as feeding it: straight, with its side joined.
+    const v = World.fromSave(big, newState(1));
+    v.addSpawner(big.spawnerId("quarry")!, mid, mid + 1, 6, 0);
+    lay(v, 3, at(0, 0));
+    lay(v, 1, at(-1, 0));
+    expect(beltJoins(v, 1)).toBe(0);
+    expect(beltJoins(v, 0)).toBe(JOIN_LEFT);
+    // A divider's sides feed the belts there; a divider itself keeps its own look.
+    const d = World.fromSave(big, newState(1));
+    d.addMachine(big.machineId("divider")!, mid + 5, mid);
+    d.machines[0]!.dir = 1;
+    lay(d, 1, at(5, -1), at(5, 1));
+    lay(d, 1, at(4, 0));
+    expect(beltJoins(d, 1)).toBe(JOIN_BEND | JOIN_RIGHT);
+    expect(beltJoins(d, 2)).toBe(JOIN_BEND | JOIN_LEFT);
+    expect(beltJoins(d, 0)).toBe(0);
   });
 
   it("skip quiet ticks to the same world as stepping, and survive a save mid-way", () => {

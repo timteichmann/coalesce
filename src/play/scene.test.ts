@@ -102,6 +102,24 @@ describe("the build drawer", () => {
     expect(drawer.open).toBe(true);
   });
 
+  it("brings what a bend carries in from its side, or from where it last came from", () => {
+    const { scene, world: w } = ironSetup();
+    const e = scene as unknown as { beltEntry(index: number): number; onBelt(from: { x: number; y: number }, to: { x: number; y: number }): void };
+    const o = { x: MAP / 2 + 4, y: MAP / 2 + 4 };
+    const belt = w.cat.machineId("belt")!;
+    // Right, then up: the second bends from its left.
+    w.addMachine(belt, o.x, o.y);
+    w.machines.at(-1)!.dir = 1;
+    const bend = w.addMachine(belt, o.x + 1, o.y);
+    w.machines[bend]!.dir = 3;
+    expect(e.beltEntry(bend)).toBe(1);
+    e.onBelt({ x: o.x + 1, y: o.y + 1 }, { x: o.x + 1, y: o.y });
+    expect(e.beltEntry(bend)).toBe(3);
+    // Never straight back against it: then as if unknown.
+    e.onBelt({ x: o.x + 1, y: o.y - 1 }, { x: o.x + 1, y: o.y });
+    expect(e.beltEntry(bend)).toBe(1);
+  });
+
   it("takes one item out of a tapped container, without selecting it, like a spawner", () => {
     const { scene, world, draw, tile } = setup();
     const jar = world.addContainer(0, 30, 28);

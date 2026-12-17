@@ -92,6 +92,9 @@ import {
   tap,
   tappable,
   turnBelt,
+  beltJoins,
+  JOIN_BEND,
+  JOIN_LEFT,
   build,
   machineCost,
   DIR_DX,
@@ -391,6 +394,12 @@ export class GameScene implements Scene {
   private beltDir = 1;
   /** The belt kind being laid (a belt or a divider), picked in the build drawer; -1 for the newest belt. */
   private layKind = -1;
+  /**
+   * Per tile, the heading an item went onto the belt there (see DIR_DX),
+   * so what it carries comes in from where it came from; -1 where that is
+   * not known (see beltEntry). Only for drawing: not saved.
+   */
+  private readonly beltIn = new Int8Array(MAP * MAP).fill(-1);
   private buttons: Hit[] = [];
   /** A press on one of `buttons`, which fires on letting go. */
   private readonly button = new ButtonPress<Hit>();
@@ -1446,6 +1455,7 @@ export class GameScene implements Scene {
         // Quiet, like "made", but for a new find. From a spawner it squashes as if tapped.
         if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
         if (e.found) this.announceFind(e.to, e.item);
+        if (e.machine >= 0 && this.world.cat.machines[this.world.machines[e.machine]!.kind]!.belt) this.onBelt(e.from, e.to);
         if (e.machine < 0) {
           if (!this.same(e.from, e.to)) this.fx.fly(e.item, e.from, e.to); // else thrown away
           break;
@@ -1456,9 +1466,11 @@ export class GameScene implements Scene {
       case "conveyed":
         // The belt draws what it carries; from a spawner, it squashes as if tapped.
         if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
+        this.onBelt(e.from, e.to);
         break;
       case "made": {
         // Quiet: many machines would drown out the player's own merges. A new find is rare and says so wherever it went.
+        if (e.into >= 0 && this.world.cat.machines[this.world.machines[e.into]!.kind]!.belt) this.onBelt(e.from, e.to);
         if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineTile(e.into));
         else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
         else this.fx.fly(e.item, e.from, e.to);
@@ -2352,7 +2364,7 @@ export class GameScene implements Scene {
     const y = ty * TILE;
     if (kind.belt) {
       // What it carries is drawn over the map's structures (see drawBeltLoads).
-      p.sprite(beltSprite(w.cat, m.kind, m.dir), x, y, "normal", 1, scale);
+      p.sprite(beltSprite(w.cat, m.kind, m.dir, beltJoins(w, index)), x, y, "normal", 1, scale);
       if (m.locked) this.drawPadlock(p, tx, ty);
       this.drawLevel(p, m.level, tx, ty);
       return;
@@ -2377,10 +2389,41 @@ export class GameScene implements Scene {
     this.drawLevel(p, m.level, tx, ty);
   }
 
+  /** An item went from `from` onto the belt on `to`: it comes in from that side (see beltIn). */
+  private onBelt(from: At, to: At): void {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    let dir = -1;
+    for (let d = 0; d < 4; d++) if (DIR_DX[d] === dx && DIR_DY[d] === dy) dir = d;
+    this.beltIn[to.y * MAP + to.x] = dir;
+  }
+
+  /**
+   * The heading what the belt `index` carries came in by: the one it came
+   * from (see beltIn), unless that is unknown or straight back against it;
+   * else from its one side on a bend (see beltJoins), else from behind.
+   */
+  private beltEntry(index: number): number {
+    const w = this.world;
+    const m = w.machines[index]!;
+    const known = this.beltIn[m.y * MAP + m.x]!;
+    if (known >= 0 && (DIR_DX[known] !== -DIR_DX[m.dir]! || DIR_DY[known] !== -DIR_DY[m.dir]!)) return known;
+    const joins = beltJoins(w, index);
+    if (!(joins & JOIN_BEND)) return m.dir;
+    // Coming in from the left side, it heads the way the belt's right is.
+    const dx = DIR_DX[m.dir]!;
+    const dy = DIR_DY[m.dir]!;
+    const sx = joins & JOIN_LEFT ? -dy : dy;
+    const sy = joins & JOIN_LEFT ? dx : -dx;
+    for (let d = 0; d < 4; d++) if (DIR_DX[d] === sx && DIR_DY[d] === sy) return d;
+    return m.dir;
+  }
+
   /**
    * What belts carry, a little smaller than an item lying on the ground,
-   * moving from the back edge of the belt's tile to its front edge in its
-   * work time, so it goes on straight over the next belt.
+   * moving from the edge of the belt's tile it came in by to the middle,
+   * then on to its front edge in its work time, so it goes on straight
+   * over the next belt and turns on a bend.
    */
   private drawBeltLoads(p: WorldPainter, isLifted: (x: number, y: number) => boolean): void {
     const w = this.world;
@@ -2390,8 +2433,9 @@ export class GameScene implements Scene {
       if (m.load < 0 || !w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
       const done = Math.min(1, Math.max(0, m.progress) / w.work(m));
       const d = Math.round((done - 0.5) * TILE);
-      const x = m.x * TILE + (TILE - size) / 2 + DIR_DX[m.dir]! * d;
-      const y = m.y * TILE + (TILE - size) / 2 + DIR_DY[m.dir]! * d;
+      const dir = d < 0 ? this.beltEntry(i) : m.dir;
+      const x = m.x * TILE + (TILE - size) / 2 + DIR_DX[dir]! * d;
+      const y = m.y * TILE + (TILE - size) / 2 + DIR_DY[dir]! * d;
       p.shadow(SHADOW, x + 1, y + size - 3, size - 2, 4, 0.25);
       this.drawIcon(p, m.load, x, y - (TILE - size) / 2, size / TILE);
     }

@@ -6,6 +6,7 @@
 import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
+import { JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
 import { BRONZE_ART } from "./bronze.ts";
 import { CLASSICAL_ART } from "./classical.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
@@ -132,15 +133,137 @@ export function turned(rows: readonly string[], dir: number): string[] {
   );
 }
 
-/** A belt's sprite for its heading (see turned); its art faces right. */
-export function beltSprite(cat: Catalog, kind: number, dir: number): Sprite {
-  const id = kind * 4 + dir;
+/** The side a heading points to as a heading (see DIR_DX): down ↔ up, right ↔ left. */
+const OPPOSITE: readonly number[] = [3, 2, 1, 0];
+
+/** The heading of the side to a belt's left and to its right (see JOIN_LEFT), for each heading. */
+const LEFT_OF: readonly number[] = [1, 3, 0, 2];
+const RIGHT_OF: readonly number[] = [2, 0, 3, 1];
+
+/** The first and last drawn rows of a belt's art facing right: its band across. */
+function bandRows(rows: readonly string[]): readonly [number, number] {
+  const drawn = (r: string) => /[^.]/.test(r);
+  let last = rows.length - 1;
+  while (last > 0 && !drawn(rows[last]!)) last--;
+  return [rows.findIndex(drawn), last];
+}
+
+/**
+ * A belt's mask joined from its `side` (a heading, see DIR_DX): the end of
+ * the belt on that side, pointing in, drawn over this belt's gap and rail
+ * there, so its band runs on into this one.
+ */
+function joined(rows: readonly string[], dir: number, side: number): string[] {
+  const n = rows.length;
+  const [lo, hi] = bandRows(rows);
+  const base = turned(rows, dir).map((r) => [...r]);
+  const feeder = turned(rows, OPPOSITE[side]!);
+  const from = side === 3 || side === 2 ? 0 : hi;
+  const to = side === 3 || side === 2 ? lo : n - 1;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const across = side === 3 || side === 0 ? y : x;
+      const c = feeder[y]![x]!;
+      if (across >= from && across <= to && c !== ".") base[y]![x] = c;
+    }
+  }
+  return base.map((r) => r.join(""));
+}
+
+/** The key drawn most often in a row of a mask. */
+function commonest(row: string): string {
+  const count = new Map<string, number>();
+  for (const c of row) count.set(c, (count.get(c) ?? 0) + 1);
+  return [...count].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+}
+
+/**
+ * A belt's mask bending from its `side` (a heading, see DIR_DX) to its
+ * heading, from its art facing right. Straight, the art at (x, y) is the
+ * art facing right at a row across the band (y going sideways, x going up
+ * or down; that keeps the light from the top left) and a column along it.
+ * Bending, the band's edges are quarter ellipses about the tile corner
+ * between the side it comes in from and the one it leaves by, sized to
+ * meet the straight belts on both: its row across is the one of the
+ * nearer end. It is plain, with one roller across its middle.
+ */
+function bent(rows: readonly string[], dir: number, side: number): string[] {
+  const n = rows.length;
+  const [lo, hi] = bandRows(rows);
+  const sideIsH = side === 1 || side === 2;
+  const h = sideIsH ? side : dir;
+  const v = sideIsH ? dir : side;
+  // The corner the band bends about, and its band's span from it along each edge there.
+  const px = h === 2 ? 0 : n;
+  const py = v === 3 ? 0 : n;
+  const u0 = px === 0 ? lo : n - hi - 1;
+  const v0 = py === 0 ? lo : n - hi - 1;
+  const span = hi + 1 - lo;
+  const axis = (r: number, d: number) => (r > 0 ? d / r : d > 0 ? Infinity : 0);
+  const reach = (u: number, v: number, s: number) => axis(u0 + span * s, u) ** 2 + axis(v0 + span * s, v) ** 2;
+  // Bending, the band is plain but for one roller: the chevron and rollers of the straight art break up on a curve.
+  const plain = rows.map(commonest);
+  const mid = (lo + hi) >> 1;
+  const rollerAt = Math.max(0, [...rows[mid]!].findIndex((c) => c !== plain[mid]));
+  const out: string[] = [];
+  for (let y = 0; y < n; y++) {
+    let line = "";
+    for (let x = 0; x < n; x++) {
+      const u = Math.abs(x + 0.5 - px);
+      const w = Math.abs(y + 0.5 - py);
+      if (reach(u, w, 0) < 1 || reach(u, w, 1) > 1) {
+        line += ".";
+        continue;
+      }
+      let a = 0;
+      let b = 1;
+      for (let i = 0; i < 20; i++) {
+        const s = (a + b) / 2;
+        if (reach(u, w, s) > 1) a = s;
+        else b = s;
+      }
+      const s = (a + b) / 2;
+      const ru = u0 + span * s;
+      const rv = v0 + span * s;
+      // 0 on the edge the vertical end leaves by, 1 on the one the horizontal end does.
+      const f = Math.atan2(w / Math.max(rv, 1e-9), u / Math.max(ru, 1e-9)) / (Math.PI / 2);
+      // On the pixels along an end, the row is the straight belt's there, so the rails meet exactly.
+      const across = u < 1 ? y + 0.5 : w < 1 ? x + 0.5 : f >= 0.5 ? (py === 0 ? rv : n - rv) : px === 0 ? ru : n - ru;
+      const row = Math.min(hi, Math.max(lo, Math.floor(across)));
+      // One pixel wide across the middle of the bend, measured along its middle.
+      const roller = Math.abs(f - 0.5) * (Math.PI / 4) * (ru + rv) < 0.5;
+      line += roller ? rows[row]![rollerAt]! : plain[row]!;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** A belt's mask for its heading and joins (see turned, beltJoins), from its art facing right. */
+export function beltRows(rows: readonly string[], dir: number, joins: number): string[] {
+  const left = (joins & JOIN_LEFT) !== 0;
+  const right = (joins & JOIN_RIGHT) !== 0;
+  if (joins & JOIN_BEND) return bent(rows, dir, left ? LEFT_OF[dir]! : RIGHT_OF[dir]!);
+  let out = turned(rows, dir);
+  if (left) out = overlay(out, joined(rows, dir, LEFT_OF[dir]!));
+  if (right) out = overlay(out, joined(rows, dir, RIGHT_OF[dir]!));
+  return out;
+}
+
+/** `over`'s drawn pixels on `under`. */
+function overlay(under: readonly string[], over: readonly string[]): string[] {
+  return under.map((r, y) => [...r].map((c, x) => (over[y]![x] !== "." ? over[y]![x]! : c)).join(""));
+}
+
+/** A belt's sprite for its heading and how it joins its neighbours (see beltRows); its art faces right. */
+export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0): Sprite {
+  const id = (kind * 4 + dir) * 8 + joins;
   let s = belts.get(id);
   if (!s) {
     const key = cat.machines[kind]!.key;
     const art = MACHINE_ART[key];
     if (!art) throw new Error(`no art for belt "${key}"`);
-    s = make(`belt:${key}:${dir}`, { mats: art.mats, rows: turned(art.rows, dir) });
+    s = make(`belt:${key}:${dir}${joins ? `:${joins}` : ""}`, { mats: art.mats, rows: beltRows(art.rows, dir, joins) });
     belts.set(id, s);
   }
   return s;

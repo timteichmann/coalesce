@@ -8,7 +8,8 @@ import { gameCatalog } from "../game/eras/index.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { OVERHANG, type ItemArt } from "./mask.ts";
 import { SPAWNER_ART } from "./spawners.ts";
-import { ITEM_ART, centred, itemFoot, itemSprite } from "./index.ts";
+import { ITEM_ART, beltRows, centred, itemFoot, itemSprite, turned } from "./index.ts";
+import { JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
 import "./icons.ts";
 
 describe("item art", () => {
@@ -134,5 +135,38 @@ describe("declared sprites", () => {
     const all = allSprites();
     expect(all.length).toBeGreaterThan(0);
     for (const s of all) expect(() => s.parse(), s.name).not.toThrow();
+  });
+});
+
+describe("belt art", () => {
+  const cat = gameCatalog();
+  // The heading of the side to a belt's left and right, and the heading pointing back at a side.
+  const LEFT_OF = [1, 3, 0, 2];
+  const RIGHT_OF = [2, 0, 3, 1];
+  const BACK = [3, 2, 1, 0];
+  /** The pixels along a mask's edge on `side` (a heading). */
+  const edge = (rows: readonly string[], side: number) =>
+    Array.from({ length: 16 }, (_, i) => rows[side === 0 ? 15 : side === 3 ? 0 : i]![side === 1 ? 15 : side === 2 ? 0 : i]!);
+  /** Whether `got` draws every pixel `want` does, the same. */
+  const meets = (got: readonly string[], want: readonly string[]) => want.every((c, i) => c === "." || got[i] === c);
+
+  it("meets straight belts on both ends of every bend and on every join", () => {
+    for (const m of cat.machines.filter((k) => k.belt && !k.split)) {
+      const rows = MACHINE_ART[m.key]!.rows;
+      for (let dir = 0; dir < 4; dir++) {
+        for (const [bit, side] of [[JOIN_LEFT, LEFT_OF[dir]!], [JOIN_RIGHT, RIGHT_OF[dir]!]] as const) {
+          const from = turned(rows, BACK[side]!);
+          for (const joined of [beltRows(rows, dir, bit | JOIN_BEND), beltRows(rows, dir, bit)]) {
+            expect(meets(edge(joined, dir), edge(turned(rows, dir), dir)), `${m.key} ${dir} ${bit} ahead`).toBe(true);
+            expect(meets(edge(joined, side), edge(from, side)), `${m.key} ${dir} ${bit} side`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("is the turned art where nothing joins", () => {
+    const rows = MACHINE_ART["belt"]!.rows;
+    for (let dir = 0; dir < 4; dir++) expect(beltRows(rows, dir, 0)).toEqual(turned(rows, dir));
   });
 });

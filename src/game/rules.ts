@@ -1724,6 +1724,53 @@ export function beltOuts(w: World, m: Machine): At[] {
   return [ahead, { x: m.x + dy, y: m.y - dx }, { x: m.x - dy, y: m.y + dx }];
 }
 
+/** A belt join (see beltJoins): fed from the side to its left. */
+export const JOIN_LEFT = 1;
+/** A belt join (see beltJoins): fed from the side to its right. */
+export const JOIN_RIGHT = 2;
+/** A belt join (see beltJoins): a bend, fed from its one side (JOIN_LEFT or JOIN_RIGHT) and nothing behind it. */
+export const JOIN_BEND = 4;
+
+/** Whether the belt `n` hands over onto the tile of the belt `m` (see beltOuts, beltTarget). */
+function feedsBelt(w: World, n: Machine, m: Machine): boolean {
+  // A belt facing straight back takes nothing from it.
+  if (m.x + DIR_DX[m.dir]! === n.x && m.y + DIR_DY[m.dir]! === n.y) return false;
+  const dx = DIR_DX[n.dir]!;
+  const dy = DIR_DY[n.dir]!;
+  const ox = m.x - n.x;
+  const oy = m.y - n.y;
+  if (ox === dx && oy === dy) return true;
+  return w.cat.machines[n.kind]!.split && ((ox === dy && oy === -dx) || (ox === -dy && oy === dx));
+}
+
+/** Whether a belt on (x, y), beside the belt `m`, hands onto it. */
+function sideFeeds(w: World, m: Machine, x: number, y: number): boolean {
+  const n = w.machineAt(x, y);
+  return n >= 0 && w.cat.machines[w.machines[n]!.kind]!.belt && feedsBelt(w, w.machines[n]!, m);
+}
+
+/**
+ * How a belt joins its neighbours, for drawing: JOIN_LEFT and JOIN_RIGHT
+ * for the sides a belt (or a divider's side) hands onto it from, with
+ * JOIN_BEND when that is one side only and nothing feeds it from behind
+ * (a belt handing onto it, or a spawner, machine or container). 0 for a
+ * divider, which keeps its own look. Allocates nothing: it runs for every
+ * belt drawn.
+ */
+export function beltJoins(w: World, index: number): number {
+  const m = w.machines[index]!;
+  if (w.cat.machines[m.kind]!.split) return 0;
+  const dx = DIR_DX[m.dir]!;
+  const dy = DIR_DY[m.dir]!;
+  const joins = (sideFeeds(w, m, m.x + dy, m.y - dx) ? JOIN_LEFT : 0) | (sideFeeds(w, m, m.x - dy, m.y + dx) ? JOIN_RIGHT : 0);
+  if (joins !== JOIN_LEFT && joins !== JOIN_RIGHT) return joins;
+  const bx = m.x - dx;
+  const by = m.y - dy;
+  const behind = w.machineAt(bx, by);
+  if (behind >= 0 && w.cat.machines[w.machines[behind]!.kind]!.belt) return feedsBelt(w, w.machines[behind]!, m) ? joins : joins | JOIN_BEND;
+  return w.cell(bx, by) < 0 ? joins : joins | JOIN_BEND;
+}
+
 /**
  * Where a belt hands its item over, on the tile ahead: into a belt (not
  * one facing straight back), a machine that takes it or an energy store
