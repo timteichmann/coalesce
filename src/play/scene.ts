@@ -394,6 +394,8 @@ export class GameScene implements Scene {
   private beltDir = 1;
   /** The belt kind being laid (a belt or a divider), picked in the build drawer; -1 for the newest belt. */
   private layKind = -1;
+  /** The belt laid last while laying, which turns to meet the next one laid beside it (see layAt); null after a turn. */
+  private lastLaid: At | null = null;
   /**
    * Per tile, the heading an item went onto the belt there (see DIR_DX),
    * so what it carries comes in from where it came from; -1 where that is
@@ -1075,6 +1077,9 @@ export class GameScene implements Scene {
    * A tap while laying: on the player's land it lays the current foundation,
    * or takes it off where it lies already. Laying belts, it places one on a
    * free tile facing the way the last one did, or turns the belt tapped.
+   * A belt laid beside the last one laid (not behind it) faces on from it,
+   * and the last one turns to hand onto it, so a line bends where the
+   * player taps.
    */
   private layAt(at: At, held: number): void {
     const w = this.world;
@@ -1084,11 +1089,20 @@ export class GameScene implements Scene {
       if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
         const e = turnBelt(w, at);
         if (e.kind === "turned") this.beltDir = e.dir;
+        this.lastLaid = null;
         return this.apply(e, held);
       }
       if (!w.free(at.x, at.y)) return;
       const e = build(w, this.beltKind(), at);
-      if (e.kind === "built") w.machines[e.machine]!.dir = this.beltDir;
+      if (e.kind === "built") {
+        const step = this.layStep(at);
+        if (step >= 0) {
+          w.machines[w.machineAt(this.lastLaid!.x, this.lastLaid!.y)]!.dir = step;
+          this.beltDir = step;
+        }
+        w.machines[e.machine]!.dir = this.beltDir;
+        this.lastLaid = at;
+      }
       this.apply(e, held);
       // Laying goes on: the belt stays unselected.
       if (e.kind === "built") this.selected = null;
@@ -1096,6 +1110,26 @@ export class GameScene implements Scene {
     }
     const floor = foundationEra(w);
     this.apply(w.groundAt(at.x, at.y) >= floor ? removeFoundation(w, at) : layFoundation(w, at), held);
+  }
+
+  /**
+   * The heading from the belt laid last to `at`, where a belt is laid next,
+   * if `at` is beside it but not behind it; -1 otherwise, and for
+   * dividers, which keep their own heading.
+   */
+  private layStep(at: At): number {
+    const w = this.world;
+    if (!this.lastLaid || w.cat.machines[this.beltKind()]!.split) return -1;
+    const index = w.machineAt(this.lastLaid.x, this.lastLaid.y);
+    if (index < 0) return -1;
+    const prev = w.machines[index]!;
+    const k = w.cat.machines[prev.kind]!;
+    if (!k.belt || k.split) return -1;
+    for (let d = 0; d < 4; d++) {
+      if (prev.x + DIR_DX[d]! !== at.x || prev.y + DIR_DY[d]! !== at.y) continue;
+      return DIR_DX[d] === -DIR_DX[prev.dir]! && DIR_DY[d] === -DIR_DY[prev.dir]! ? -1 : d;
+    }
+    return -1;
   }
 
   /** The belt kind laid: the one picked in the build drawer, else the newest plain belt of the eras reached. */
@@ -1123,6 +1157,7 @@ export class GameScene implements Scene {
       this.plot = null;
       this.laying = belt ? "belt" : "foundation";
       this.layKind = belt ? entry.kind : -1;
+      this.lastLaid = null;
       return;
     }
     const e = buyNear(this.world, entry.kind, { x: this.cam.x / TILE, y: this.cam.y / TILE });

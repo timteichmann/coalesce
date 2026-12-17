@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { drag, freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
+import { JOIN_BEND, JOIN_LEFT, beltJoins, drag, freeSpot, looseCount, machineCost, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World, boxCount } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import type { Effects } from "./fx.ts";
@@ -118,6 +118,42 @@ describe("the build drawer", () => {
     // Never straight back against it: then as if unknown.
     e.onBelt({ x: o.x + 1, y: o.y - 1 }, { x: o.x + 1, y: o.y });
     expect(e.beltEntry(bend)).toBe(1);
+  });
+
+  it("bends a line of belts where the player taps beside the last one laid", () => {
+    const { scene, world: w } = ironSetup();
+    const g = scene as unknown as { laying: string | null; lastLaid: unknown; beltDir: number; layAt(at: { x: number; y: number }, held: number): void };
+    const belt = w.cat.machineId("belt")!;
+    // Free land: a row of three with room above the middle, and the belts' items lying further off.
+    const ok = (x: number, y: number) => [0, 1, 2].every((i) => w.free(x + i, y) && w.free(x + i, y - 1) && w.free(x + i, y - 2));
+    let o = freeSpot(w, { x: MAP / 2, y: MAP / 2 })!;
+    for (let r = 0; !ok(o.x, o.y); r++) o = { x: MAP / 2 - 6 + (r % 12), y: MAP / 2 - 6 + Math.floor(r / 12) };
+    g.laying = "belt";
+    g.beltDir = 1;
+    const lay = (dx: number, dy: number) => g.layAt({ x: o.x + dx, y: o.y + dy }, 0);
+    const dirAt = (dx: number, dy: number) => w.machines[w.machineAt(o.x + dx, o.y + dy)]!.dir;
+    // Right, right, then the tile above: the second turns up to meet it, and laying goes on up.
+    lay(0, 0);
+    // The first is free; the items for the rest lie further off.
+    for (const c of machineCost(w, belt).items) {
+      for (let i = 0; i < c.count * 8; i++) {
+        const spot = freeSpot(w, { x: o.x + 6, y: o.y + 6 })!;
+        w.setItem(spot.x, spot.y, c.item);
+      }
+    }
+    lay(1, 0);
+    lay(1, -1);
+    expect([dirAt(0, 0), dirAt(1, 0), dirAt(1, -1)]).toEqual([1, 3, 3]);
+    expect(beltJoins(w, w.machineAt(o.x + 1, o.y))).toBe(JOIN_BEND | JOIN_LEFT);
+    // Turning a belt by tapping it: the next one laid beside it leaves it as turned.
+    lay(1, -1);
+    expect(dirAt(1, -1)).toBe(1);
+    lay(1, -2);
+    expect([dirAt(1, -1), dirAt(1, -2)]).toEqual([1, 1]);
+    // Laid behind the last one, it faces on into it, and turns nothing.
+    lay(0, -2);
+    expect([dirAt(1, -2), dirAt(0, -2)]).toEqual([1, 1]);
+    expect(w.machines.filter((m) => m.kind === belt)).toHaveLength(5);
   });
 
   it("takes one item out of a tapped container, without selecting it, like a spawner", () => {
