@@ -8,7 +8,10 @@
 // Two minutes are measured: one with the player's finger away for good
 // (the animals settle), one with a touch every 5 s (they keep stirring).
 // Usage: WAKES=path/to/save.json npx vitest run tools/wakes.test.ts
-// (WAKES=new runs a new game instead, to try the tool.)
+// (WAKES=new runs a new game instead, to try the tool; WAKES=factory:N a
+// made-up factory: N furnaces kept running on staggered phases, never
+// finishing, and N/2 spawners emptied whenever full, for their bars' and refills'
+// wakes without the inputs and energy a real one needs.)
 // Optional: WAKES_ZOOM (default 6), WAKES_SECONDS (default 60).
 
 import { readFileSync } from "node:fs";
@@ -19,7 +22,7 @@ import { Recorder } from "../src/engine/recorder.ts";
 import { importSave } from "../src/core/saves.ts";
 import { newState } from "../src/core/state.ts";
 import { GameScene } from "../src/play/scene.ts";
-import { World } from "../src/game/world.ts";
+import { MAP, PLOT, PLOTS, World } from "../src/game/world.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { FakeCanvas, installFakeCanvas } from "./fakeCanvas.ts";
 
@@ -32,7 +35,10 @@ interface Inner {
 
 function measure(path: string, zoom: number, seconds: number, touchEvery: number): Record<string, number | string> {
   let now = 1;
-  const world = World.fromSave(gameCatalog(), path === "new" ? newState(1) : importSave(readFileSync(path, "utf8")));
+  const factory = /^factory:(\d+)$/.exec(path);
+  const world = World.fromSave(gameCatalog(), path === "new" || factory ? newState(1) : importSave(readFileSync(path, "utf8")));
+  let keep = () => {};
+  if (factory) keep = madeUpFactory(world, Number(factory[1]));
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} }, () => now);
   // The phone the power logs came from.
   const f = fit(448, 998, 2.25);
@@ -60,6 +66,7 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
         if (count) awake.set(busy, (awake.get(busy) ?? 0) + FRAME);
         now += FRAME;
         scene.update(FRAME);
+        keep();
       } else {
         const sleep = Math.max(FRAME, Math.min(scene.wakeIn(), nextTouch - now, until - now));
         const why = now + sleep >= nextTouch ? "input" : now + sleep >= until ? "" : scene.wakeSource();
@@ -67,6 +74,7 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
         now += sleep;
         scene.resumed(sleep - FRAME);
         scene.update(FRAME);
+        keep();
       }
       draw();
     }
@@ -97,6 +105,35 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
   for (const [k, v] of [...wakes].sort((a, b) => b[1] - a[1])) out[`wakes_${k}_per_s`] = per(v);
   for (const [k, v] of [...awake].sort((a, b) => b[1] - a[1])) out[`awake_${k}_share`] = +(v / seconds).toFixed(3);
   return out;
+}
+
+/** Places the made-up factory (see the head of this file); returns what keeps it going, to run after each update. */
+function madeUpFactory(world: World, n: number): () => void {
+  const cat = world.cat;
+  world.era = 2;
+  const furnace = cat.machineId("furnace")!;
+  const spawner = world.spawners[0]!.kind;
+  const mid = MAP / 2;
+  // Land enough around the middle.
+  for (let py = mid / PLOT - 7; py < mid / PLOT + 7; py++) for (let px = mid / PLOT - 7; px < mid / PLOT + 7; px++) world.plots[py * PLOTS + px] = 1;
+  const free: { x: number; y: number }[] = [];
+  for (let r = 1; free.length < n + n / 2 && r < 12; r++) {
+    for (let y = mid - r; y <= mid + r; y++) for (let x = mid - r; x <= mid + r; x++) if ((Math.abs(x - mid) === r || Math.abs(y - mid) === r) && (x + y) % 2 === 0 && world.fits(x, y) && world.cell(x, y) === 0) free.push({ x, y });
+  }
+  for (let i = 0; i < n; i++) {
+    const at = free.shift()!;
+    const m = world.machines[world.addMachine(furnace, at.x, at.y)]!;
+    m.progress = Math.floor(((i * 7) % n) / n * world.work(m));
+  }
+  for (let i = 0; i < n / 2; i++) {
+    const at = free.shift()!;
+    world.addSpawner(spawner, at.x, at.y, 0, Math.floor(((i * 5) % n) / n * 100));
+  }
+  return () => {
+    for (const m of world.machines) if (m.progress < 0 || m.progress >= world.work(m) - 1) m.progress = 0;
+    // Emptied when full, as machines pulling from them would.
+    for (const sp of world.spawners) if (sp.stock >= cat.spawners[sp.kind]!.stock) sp.stock = 0;
+  };
 }
 
 describe.runIf(process.env["WAKES"])("wakes", () => {
