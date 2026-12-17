@@ -1342,10 +1342,7 @@ export class GameScene implements Scene {
         audio.play("spawn");
         this.fx.tapSpawner(e.from);
         this.fx.fly(e.item, e.from, e.to);
-        if (e.found) {
-          this.foundLabel(e.to, e.item);
-          audio.play("found");
-        }
+        if (e.found) this.announceFind(e.to, e.item);
         break;
       case "refused":
         audio.play("error");
@@ -1408,8 +1405,9 @@ export class GameScene implements Scene {
         this.mark(e.to, "small");
         break;
       case "pulled": {
-        // Quiet, like "made". From a spawner it squashes as if tapped.
+        // Quiet, like "made", but for a new find. From a spawner it squashes as if tapped.
         if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
+        if (e.found) this.announceFind(e.to, e.item);
         if (e.machine < 0) {
           if (!this.same(e.from, e.to)) this.fx.fly(e.item, e.from, e.to); // else thrown away
           break;
@@ -1422,13 +1420,11 @@ export class GameScene implements Scene {
         if (this.world.spawnerAt(e.from.x, e.from.y) >= 0) this.fx.tapSpawner(e.from);
         break;
       case "made": {
-        // Quiet: many machines would drown out the player's own merges.
+        // Quiet: many machines would drown out the player's own merges. A new find is rare and says so wherever it went.
         if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineMiddle(e.into));
         else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
-        else {
-          this.fx.fly(e.item, e.from, e.to);
-          if (e.found) this.foundLabel(e.to, e.item);
-        }
+        else this.fx.fly(e.item, e.from, e.to);
+        if (e.found) this.announceFind(e.to, e.item);
         break;
       }
       case "built":
@@ -1670,6 +1666,16 @@ export class GameScene implements Scene {
   /** The name of a new find floats up from its tile; a merge that was only a new recipe says so. */
   private foundLabel(at: At, item: number, newItem = true): void {
     this.fx.label(at, newItem ? t("New: {item}", { item: tr(this.world.cat.name[item]!) }) : t("New recipe"));
+  }
+
+  /**
+   * A new item that came without a merge (tapped, pulled, made by a
+   * machine): its name floats up where it went, with the "found" bell,
+   * the same however it came.
+   */
+  private announceFind(at: At, item: number): void {
+    this.foundLabel(at, item);
+    audio.play("found");
   }
 
   /** Keeps the view on the land open in this era (owned or for sale), the rest being solid mist. */

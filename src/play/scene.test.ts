@@ -913,6 +913,32 @@ describe("an item dropped into something", () => {
   });
 });
 
+describe("a new find", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Labels = { fx: { labels: { text: string; x: number; y: number }[] }; apply(e: GameEvent): void };
+
+  it("floats its name up wherever it went, however it came", () => {
+    const s = setup();
+    const inner = s.scene as unknown as Labels;
+    const item = s.world.cat.itemId("clay:3")!;
+    const at = { x: 30, y: 28 };
+    const events: GameEvent[] = [
+      { kind: "spawn", from: at, to: at, item, found: true },
+      { kind: "pulled", from: at, to: at, item, machine: 0, found: true },
+      { kind: "made", from: at, to: at, item, machine: 0, into: -1, container: 0, found: true },
+      { kind: "made", from: at, to: at, item, machine: 0, into: 1, container: -1, found: true },
+    ];
+    s.world.addMachine(s.world.cat.machineId("camp")!, 30, 29);
+    s.world.addMachine(s.world.cat.machineId("camp")!, 31, 28);
+    for (const e of events) {
+      inner.fx.labels.length = 0;
+      inner.apply(e);
+      expect(inner.fx.labels.map((l) => l.text)).toEqual(["New: clay coil"]);
+    }
+  });
+});
+
 describe("the info panel and toasts", () => {
   beforeAll(() => installFakeCanvas());
 
