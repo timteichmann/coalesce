@@ -680,7 +680,8 @@ export const BOOST = 2;
 export function boostStore(w: World, s: Spawner): number {
   if (w.cat.spawners[s.kind]!.items.some((i) => w.cat.fuel[i]! > 0)) return -1;
   for (let i = 0; i < 4; i++) {
-    const c = w.machineAt(s.x + DIR_DX[i]!, s.y + DIR_DY[i]!);
+    const t = edgeTile(s, i);
+    const c = w.machineAt(t.x, t.y);
     if (c < 0) continue;
     const k = w.cat.machines[w.machines[c]!.kind]!;
     if (k.boost > 0 && w.machines[c]!.energy >= k.boost) return c;
