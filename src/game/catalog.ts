@@ -91,6 +91,8 @@ export interface MachineKind {
   readonly store: number;
   /** A belt (see MachineDef.belt); its workTicks are per tile. */
   readonly belt: boolean;
+  /** A divider, a belt that hands its items to three sides in turn (see MachineDef.split). */
+  readonly split: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
   /** A goal machine (see GoalDef): runs in a row it needs, and ticks it may wait between them; 0 for any other machine. */
@@ -354,6 +356,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const belt = m.belt === true;
       if (belt && (m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
+      if (m.split && !belt) throw new Error(`${where}: only a belt can be a divider`);
       if (m.made ? m.price !== undefined || m.unlock !== undefined || m.items !== undefined : !(m.price !== undefined && m.price >= 0))
         throw new Error(m.made ? `${where}: one made by merging has no price, unlock or items` : `${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
@@ -393,6 +396,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         energy,
         store,
         belt,
+        split: m.split === true,
         items: costs(m.items, where),
         goalRuns: m.goal?.runs ?? 0,
         goalWait: m.goal ? Math.max(1, Math.round(m.goal.wait * TICKS_PER_SECOND)) : 0,

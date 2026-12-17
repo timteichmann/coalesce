@@ -380,6 +380,8 @@ export class GameScene implements Scene {
   private laying: "foundation" | "belt" | null = null;
   /** The heading the next belt laid faces: the last one placed or turned (see DIR_DX). */
   private beltDir = 1;
+  /** The belt kind being laid (a belt or a divider), picked in the build drawer; -1 for the newest belt. */
+  private layKind = -1;
   private buttons: Hit[] = [];
   /** A press on one of `buttons`, which fires on letting go. */
   private readonly button = new ButtonPress<Hit>();
@@ -1067,12 +1069,13 @@ export class GameScene implements Scene {
     this.apply(w.groundAt(at.x, at.y) >= floor ? removeFoundation(w, at) : layFoundation(w, at), held);
   }
 
-  /** The belt kind laid: the newest of the eras reached. */
+  /** The belt kind laid: the one picked in the build drawer, else the newest plain belt of the eras reached. */
   private beltKind(): number {
+    if (this.layKind >= 0) return this.layKind;
     const cat = this.world.cat;
     let kind = -1;
     cat.machines.forEach((m, i) => {
-      if (m.belt && m.era <= this.world.era) kind = i;
+      if (m.belt && !m.split && m.era <= this.world.era) kind = i;
     });
     return kind;
   }
@@ -1090,6 +1093,7 @@ export class GameScene implements Scene {
       this.selected = null;
       this.plot = null;
       this.laying = belt ? "belt" : "foundation";
+      this.layKind = belt ? entry.kind : -1;
       return;
     }
     const e = buyNear(this.world, entry.kind, { x: this.cam.x / TILE, y: this.cam.y / TILE });
@@ -2667,7 +2671,7 @@ export class GameScene implements Scene {
     });
     let tx = 30;
     if (!belts) tx += price(gfx, style, coinIcon(w.cat.eras[era]!.id), each, tx, y + Math.floor((h - 8) / 2), afford) + 4;
-    const say = belts ? t("Tap your land to place belts, a belt to turn it") : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
+    const say = belts ? (w.cat.machines[this.beltKind()]!.split ? t("Tap your land to place dividers, one to turn it") : t("Tap your land to place belts, a belt to turn it")) : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
     // One line sits in the middle.
     const lines = wrap(gfx, say, left - 4 - tx).length;
     textLines(gfx, say, tx, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - 4 - tx, text);

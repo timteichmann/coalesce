@@ -195,8 +195,13 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     const k = cat.machines[s.kind]!;
     const me = { kind: s.kind, level: s.level ?? 0 };
     if (k.belt) {
-      lines.push(t("Carries: 1 item to the tile ahead, {s} s a tile", { s: secs(w.work(me)) }));
-      lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers, free land"));
+      if (k.split) {
+        lines.push(t("Splits: ahead, left, right in turn, {s} s an item", { s: secs(w.work(me)) }));
+        lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers"));
+      } else {
+        lines.push(t("Carries: 1 item to the tile ahead, {s} s a tile", { s: secs(w.work(me)) }));
+        lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers, free land"));
+      }
       lines.push(needs(w, s.kind));
       levels(w, { type: "machine", kind: s.kind }, s.level, lines);
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));

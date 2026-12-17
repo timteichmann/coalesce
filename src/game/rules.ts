@@ -1706,26 +1706,51 @@ function beltSource(w: World, index: number): { readonly from: "item" | "contain
 }
 
 /**
+ * The tiles a belt hands over to: the one ahead; for a divider, then the
+ * ones to its left and right.
+ */
+export function beltOuts(w: World, m: Machine): At[] {
+  const ahead = aheadTile(m, 1);
+  if (!w.cat.machines[m.kind]!.split) return [ahead];
+  const dx = DIR_DX[m.dir]!;
+  const dy = DIR_DY[m.dir]!;
+  return [ahead, { x: m.x + dy, y: m.y - dx }, { x: m.x - dy, y: m.y + dx }];
+}
+
+/**
  * Where a belt hands its item over, on the tile ahead: into a belt (not
  * one facing straight back), a machine that takes it or an energy store
  * it fuels (into ≥ 0), a container with room (container ≥ 0), or onto the
  * tile if it is free; null while none of those can take it. Spawners
- * ahead take nothing.
+ * ahead take nothing. A divider tries its sides in turn (see beltOuts),
+ * from the one after the side it last handed to (`side`), and never drops
+ * onto the ground.
  */
-function beltTarget(w: World, index: number, item: number): { readonly at: At; readonly into: number; readonly container: number } | null {
+function beltTarget(w: World, index: number, item: number): { readonly at: At; readonly into: number; readonly container: number; readonly side: number } | null {
   const m = w.machines[index]!;
-  const t = aheadTile(m, 1);
-  const next = w.machineAt(t.x, t.y);
-  if (next >= 0) {
-    const n = w.machines[next]!;
-    const k = w.cat.machines[n.kind]!;
-    if (room(w, next, item) < 0) return null;
-    if (k.belt && n.x + DIR_DX[n.dir]! === m.x && n.y + DIR_DY[n.dir]! === m.y) return null;
-    return { at: t, into: next, container: -1 };
+  const outs = beltOuts(w, m);
+  const split = outs.length > 1;
+  const first = split ? (m.last + 1) % outs.length : 0;
+  for (let i = 0; i < outs.length; i++) {
+    const side = (first + i) % outs.length;
+    const t = outs[side]!;
+    if (!w.inMap(t.x, t.y)) continue;
+    const next = w.machineAt(t.x, t.y);
+    if (next >= 0) {
+      const n = w.machines[next]!;
+      const k = w.cat.machines[n.kind]!;
+      if (room(w, next, item) < 0) continue;
+      if (k.belt && n.x + DIR_DX[n.dir]! === m.x && n.y + DIR_DY[n.dir]! === m.y) continue;
+      return { at: t, into: next, container: -1, side };
+    }
+    const box = w.containerAt(t.x, t.y);
+    if (box >= 0) {
+      if (accepts(w, box, item)) return { at: t, into: -1, container: box, side };
+      continue;
+    }
+    if (!split && w.free(t.x, t.y)) return { at: t, into: -1, container: -1, side };
   }
-  const box = w.containerAt(t.x, t.y);
-  if (box >= 0) return accepts(w, box, item) ? { at: t, into: -1, container: box } : null;
-  return w.free(t.x, t.y) ? { at: t, into: -1, container: -1 } : null;
+  return null;
 }
 
 /**
@@ -1762,6 +1787,8 @@ function convey(w: World, index: number): GameEvent | null {
   const item = m.load;
   m.load = -1;
   m.progress = -1;
+  // A divider's next item goes to the side after this one.
+  if (w.cat.machines[m.kind]!.split) m.last = out.side;
   if (out.into >= 0) {
     put(w, out.into, room(w, out.into, item), item);
     if (w.cat.machines[w.machines[out.into]!.kind]!.belt) return { kind: "conveyed", from: here, to: out.at, item, belt: out.into };
@@ -1797,10 +1824,10 @@ export function edgeTiles(at: At): At[] {
 export function reach(w: World, at: At): At[] {
   if (!w.structure(at.x, at.y)) return [];
   const index = w.machineAt(at.x, at.y);
-  // A belt works only the tiles behind and ahead of it.
+  // A belt works only the tiles behind and ahead of it (a divider: and its sides).
   if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
     const m = w.machines[index]!;
-    return [aheadTile(m, -1), aheadTile(m, 1)].filter((t) => w.inMap(t.x, t.y));
+    return [aheadTile(m, -1), ...beltOuts(w, m)].filter((t) => w.inMap(t.x, t.y));
   }
   return edgeTiles(at);
 }

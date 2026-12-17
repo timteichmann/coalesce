@@ -2083,7 +2083,7 @@ describe("belts", () => {
   // Era one with belts: 2 tiles a second (10 ticks a tile), 2 coins each.
   const big = compile(
     TEST_ERAS.map((e, i) =>
-      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }] },
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }, { id: "divider", name: e.name, inputs: [], belt: true, split: true, time: 0.5, price: 2 }] },
     ),
   );
   const belt = big.machineId("belt")!;
@@ -2111,6 +2111,32 @@ describe("belts", () => {
     if (end) addBox(w, box, at(0, 1));
     return w;
   }
+
+  it("split at a divider: ahead, left and right in turn, passing a side that can't take one, never onto the ground", () => {
+    // Box (0, -3) with six rocks, a belt down at (0, -2), a divider facing down at (0, -1);
+    // ahead (0, 0) a box, its left (1, -1) a box, its right (-1, -1) free ground.
+    const w = World.fromSave(big, newState(1));
+    addBox(w, box, at(0, -3));
+    w.containers[0]!.held = [{ item: rock(0), count: 2 }];
+    lay(w, 0, at(0, -2));
+    w.addMachine(big.machineId("divider")!, mid, mid - 1);
+    w.machines[1]!.dir = 0;
+    expect(reach(w, at(0, -1))).toEqual([at(0, -2), at(0, 0), at(1, -1), at(-1, -1)]);
+    addBox(w, box, at(0, 0));
+    addBox(w, box, at(1, -1));
+    run(w, 300);
+    expect(boxCount(w.containers[1]!)).toBe(1);
+    expect(boxCount(w.containers[2]!)).toBe(1);
+    expect(w.itemAt(mid - 1, mid - 1)).toBe(-1);
+    // With a belt on its right leading away, that side takes its turn too.
+    w.containers[0]!.held = [{ item: rock(0), count: 2 }];
+    w.containers[1]!.held = [];
+    w.containers[2]!.held = [];
+    lay(w, 2, at(-1, -1));
+    run(w, 300);
+    expect([boxCount(w.containers[1]!), boxCount(w.containers[2]!)]).toEqual([1, 0]);
+    expect(w.itemAt(mid - 2, mid - 1)).toBe(rock(0));
+  });
 
   it("carry items one at a time from a container behind, tile by tile, into a container ahead", () => {
     const w = setup();

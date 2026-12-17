@@ -121,6 +121,13 @@ export interface MachineDef {
    * tile there. It needs no energy and no foundation.
    */
   readonly belt?: boolean;
+  /**
+   * Makes a belt a divider: it takes like a belt, from behind, and hands
+   * its items ahead, to the left and to the right in turn, passing a side
+   * that can't take one. It hands over only into something (a belt, a
+   * machine, a store, a container), never onto the ground.
+   */
+  readonly split?: boolean;
   /** For one bought (not made): its price in its era's currency, the same for every one. */
   readonly price?: number;
   /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */
