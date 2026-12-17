@@ -210,8 +210,10 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     if (k.store > 0) {
       lines.push(t("Stores: {n} energy", { n: w.storeCap(me) }));
       if (me.level > 0) lines.push(t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(me.level) * 100) / 100 }));
-      lines.push(t("Needs: fuel"), t("Gives energy to: 4 sides"));
-      if (k.boost > 0) lines.push(t("Spawners next to it: {x}× refill, {n} energy an item", { x: BOOST, n: k.boost }));
+      const fuels = k.burns && k.burns.length > 0 ? k.burns.map((c) => tr(cat.name[cat.chains[c]!.first]!)).join(", ") : null;
+      lines.push(fuels ? t("Needs: {what}", { what: fuels }) : t("Needs: fuel"));
+      lines.push(k.reach > 0 ? t("Gives energy to: {n} tiles around", { n: k.reach }) : t("Gives energy to: 4 sides"));
+      if (k.boost > 0) lines.push(k.reach > 0 ? t("Spawners in reach: {x}× refill, {n} energy an item", { x: BOOST, n: k.boost }) : t("Spawners next to it: {x}× refill, {n} energy an item", { x: BOOST, n: k.boost }));
     } else {
       const set = s.set && s.set.output >= 0 ? s.set : null;
       if (set) {

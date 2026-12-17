@@ -2446,6 +2446,51 @@ describe("machine plans, boosts and goal machines", () => {
     expect(pit(fast).stock).toBe(3);
   });
 
+  describe("an energy store with a reach", () => {
+    // Era two's brazier reaching two tiles, burning no fuel at all.
+    const far = compile(TEST_ERAS.map((e, i) => (i !== 1 ? e : { ...e, machines: e.machines!.map((m) => (m.id === "brazier" ? { ...m, store: { capacity: 6, boost: 1, reach: 2, burns: [] } } : m)) })));
+    const setup = (dx: number, dy: number) => {
+      const w = World.fromSave(far, newState(1));
+      w.era = 1;
+      const eater = w.addMachine(far.machineId("eater")!, mid, mid);
+      const brazier = w.addMachine(far.machineId("brazier")!, mid + dx, mid + dy);
+      w.machines[brazier]!.energy = 6;
+      return { w, eater, brazier };
+    };
+
+    it("powers machines up to its reach away, diagonals included", () => {
+      for (const [dx, dy] of [[2, 2], [-2, 1], [0, 2], [1, 1]] as const) {
+        const { w, eater } = setup(dx, dy);
+        expect(starved(w, eater)).toBe(false);
+      }
+      const { w, eater } = setup(3, 0);
+      expect(starved(w, eater)).toBe(true);
+    });
+
+    it("boosts spawners in its reach and shows its reach as a square", () => {
+      const { w, brazier } = setup(2, 2);
+      w.discover(far.itemId("rock:0")!);
+      const pit = w.addSpawner(far.spawnerId("pit")!, mid - 0, mid + 4, 0, 0);
+      expect(boostStore(w, w.spawners[pit]!)).toBe(brazier);
+      expect(reach(w, { x: mid + 2, y: mid + 2 })).toHaveLength(24);
+    });
+
+    it("burns only the fuel it is made for", () => {
+      const { w, brazier } = setup(2, 2);
+      w.machines[brazier]!.energy = 0;
+      w.setItem(mid + 3, mid + 2, far.itemId("rock:1")!);
+      for (let i = 0; i < PULL_TICKS * 2; i++) step(w);
+      expect(w.itemAt(mid + 3, mid + 2)).toBe(far.itemId("rock:1")!);
+      expect(w.machines[brazier]!.energy).toBe(0);
+    });
+
+    it("must reach two tiles or more, and burn known chains", () => {
+      const bad = (store: object) => () => compile(TEST_ERAS.map((e, i) => (i !== 1 ? e : { ...e, machines: e.machines!.map((m) => (m.id === "brazier" ? { ...m, store: { capacity: 6, ...store } } : m)) })));
+      expect(bad({ reach: 1 })).toThrow(/reach/);
+      expect(bad({ burns: ["coal"] })).toThrow(/unknown chain "coal"/);
+    });
+  });
+
   it("refill boosted spawners the same when quiet ticks are skipped", () => {
     const make = () => {
       const w = eraTwo();

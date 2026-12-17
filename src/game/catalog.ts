@@ -99,6 +99,10 @@ export interface MachineKind {
   readonly items: readonly ItemCost[];
   /** For an energy store: energy a spawner touching it uses per item it refills, refilling BOOST times as fast; 0 for none. */
   readonly boost: number;
+  /** For an energy store: tiles its energy reaches, diagonals included (see StoreDef.reach); 0: only the four straight neighbours. */
+  readonly reach: number;
+  /** For an energy store: the chains whose items it burns, or null for every fuel (see StoreDef.burns). */
+  readonly burns: readonly number[] | null;
   /** Era index of the foundation it must stand on (that one or a later one), or -1 if it may stand anywhere. */
   readonly ground: number;
   /** Made by merging two items (see MadeDef), not bought. */
@@ -155,6 +159,8 @@ export interface Catalog {
   readonly chain: readonly number[];
   /** Per item id: energy it gives an energy store, or 0 if it isn't fuel. */
   readonly fuel: readonly number[];
+  /** The farthest reach of any energy store (see MachineKind.reach); 0 when all power only their four sides. */
+  readonly maxReach: number;
   /** Per item id: whether something needs it besides merging: making a structure, a machine's cost, energy, or an era goal. */
   readonly material: readonly boolean[];
   itemId(key: string): number | undefined;
@@ -371,6 +377,15 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const output = m.output === undefined ? -1 : item(m.output, where);
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
+      const reach = m.store?.reach ?? 0;
+      if (!Number.isInteger(reach) || reach < 0 || reach === 1) throw new Error(`${where}: reach must be a whole number ≥ 2, or none`);
+      const burns =
+        m.store?.burns?.map((c) => {
+          const first = ids.get(`${c}:0`);
+          const at = first === undefined ? -1 : chain[first]!;
+          if (at < 0) throw new Error(`${where} burns unknown chain "${c}"`);
+          return at;
+        }) ?? null;
       // The frontier rule: by default a machine opens once the level above its output has been made.
       // One made by merging is there whenever its items are.
       let unlock = -1;
@@ -395,6 +410,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
         split: m.split === true,
         items: costs(m.items, where),
         boost,
+        reach,
+        burns,
         // Belts lie on any of the player's land.
         ground: belt ? -1 : groundOf[ei]!,
         made: m.made !== undefined,
@@ -533,6 +550,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     chains,
     chain,
     fuel,
+    maxReach: Math.max(0, ...machines.map((m) => m.reach)),
     material,
     start,
     starts,

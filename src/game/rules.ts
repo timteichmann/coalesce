@@ -8,7 +8,7 @@
 // same world always give the same result.
 
 import { random } from "../engine/rng.ts";
-import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
+import { recipeKey, type BuildInfo, type Catalog, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
 import { BUFFER_RUNS, LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, boxHas, plotRing, structureKey, type Container, type Machine, type Slot, type Spawner, type Structure, type World } from "./world.ts";
 
@@ -651,7 +651,7 @@ function room(w: World, index: number, item: number): number {
   // A belt takes anything while it carries nothing.
   if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? 0 : -1;
   // An energy store takes any fuel while it isn't full.
-  if (w.cat.machines[m.kind]!.store > 0) return w.cat.fuel[item]! > 0 && m.energy < w.storeCap(m) ? 0 : -1;
+  if (w.cat.machines[m.kind]!.store > 0) return burns(w.cat, m.kind, item) && m.energy < w.storeCap(m) ? 0 : -1;
   const slot = m.inputs.indexOf(item);
   return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * BUFFER_RUNS ? slot : -1;
 }
@@ -677,32 +677,51 @@ function wantsInput(w: World, index: number): boolean {
 /** How many times as fast a spawner refills beside an energy store that boosts it (see StoreDef.boost). */
 export const BOOST = 2;
 
+/** Whether an energy store of kind `kind` burns an item: fuel of a chain it takes (see StoreDef.burns). */
+export function burns(cat: Catalog, kind: number, item: number): boolean {
+  const b = cat.machines[kind]!.burns;
+  return cat.fuel[item]! > 0 && (b === null || b.includes(cat.chain[item]!));
+}
+
 /**
- * The first energy store straight next to a spawner that boosts it and has
- * the energy for its next item, or -1. A spawner that drops fuel is never
- * boosted: a camp eating from it would otherwise run on its own boost.
+ * The first energy store whose energy reaches the 1 × 1 structure on `at`
+ * and that `ok` accepts, or -1: those straight next to it first (the one
+ * below first, see edgeTile), then those farther off whose reach covers it
+ * (see StoreDef.reach), row by row from the top.
  */
-export function boostStore(w: World, s: Spawner): number {
-  if (w.cat.spawners[s.kind]!.items.some((i) => w.cat.fuel[i]! > 0)) return -1;
+function storeFor(w: World, at: At, ok: (c: number) => boolean): number {
   for (let i = 0; i < 4; i++) {
-    const t = edgeTile(s, i);
+    const t = edgeTile(at, i);
     const c = w.machineAt(t.x, t.y);
-    if (c < 0) continue;
-    const k = w.cat.machines[w.machines[c]!.kind]!;
-    if (k.boost > 0 && w.machines[c]!.energy >= k.boost) return c;
+    if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.store > 0 && ok(c)) return c;
+  }
+  const far = w.cat.maxReach;
+  for (let dy = -far; dy <= far; dy++) {
+    for (let dx = -far; dx <= far; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) <= 1 || !w.inMap(at.x + dx, at.y + dy)) continue;
+      const c = w.machineAt(at.x + dx, at.y + dy);
+      if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.reach >= Math.max(Math.abs(dx), Math.abs(dy)) && ok(c)) return c;
+    }
   }
   return -1;
 }
 
-/** The first energy store straight next to a machine holding at least `energy`, or -1. */
+/**
+ * The first energy store reaching a spawner (see storeFor) that boosts it
+ * and has the energy for its next item, or -1. A spawner that drops fuel is
+ * never boosted: a camp eating from it would otherwise run on its own boost.
+ */
+export function boostStore(w: World, s: Spawner): number {
+  if (w.cat.spawners[s.kind]!.items.some((i) => w.cat.fuel[i]! > 0)) return -1;
+  return storeFor(w, s, (c) => {
+    const k = w.cat.machines[w.machines[c]!.kind]!;
+    return k.boost > 0 && w.machines[c]!.energy >= k.boost;
+  });
+}
+
+/** The first energy store reaching a machine (see storeFor) holding at least `energy`, or -1. */
 function energyStore(w: World, index: number, energy: number): number {
-  const m = w.machines[index]!;
-  for (let i = 0; i < 4; i++) {
-    const t = edgeTile(m, i);
-    const c = w.machineAt(t.x, t.y);
-    if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.store > 0 && w.machines[c]!.energy >= energy) return c;
-  }
-  return -1;
+  return storeFor(w, w.machines[index]!, (c) => w.machines[c]!.energy >= energy);
 }
 
 /** Whether a container has room for an item: it holds that item and isn't full of it, or it has a kind free. */
@@ -1486,7 +1505,7 @@ export function build(w: World, kind: number, at: At): GameEvent {
 
 const NO_IDS: readonly number[] = [];
 
-/** What a machine is doing: unset (a machine made for one item, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store touching it with enough), working, or done with no free tile for its output. */
+/** What a machine is doing: unset (a machine made for one item, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store reaching it with enough), working, or done with no free tile for its output. */
 export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "blocked";
 
 export function machineStatus(w: World, index: number): MachineStatus {
@@ -1498,7 +1517,7 @@ export function machineStatus(w: World, index: number): MachineStatus {
 }
 
 /**
- * Whether a machine that uses energy has none to start its next run: it isn't under way, and no energy store touching it holds enough.
+ * Whether a machine that uses energy has none to start its next run: it isn't under way, and no energy store reaching it holds enough.
  * Unlike machineStatus's noEnergy, it doesn't wait for the inputs to be
  * there; a machine made for one item needs nothing until set.
  */
@@ -1618,7 +1637,7 @@ function work(w: World, index: number): GameEvent | null {
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
     if (!hasInputs(m)) return null;
-    // A run takes its energy from an energy store touching the machine.
+    // A run takes its energy from an energy store reaching the machine.
     if (kind.energy > 0) {
       const source = energyStore(w, index, kind.energy);
       if (source < 0) return null;
@@ -1816,6 +1835,13 @@ export function reach(w: World, at: At): At[] {
   if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
     const m = w.machines[index]!;
     return [aheadTile(m, -1), ...beltOuts(w, m)].filter((t) => w.inMap(t.x, t.y));
+  }
+  // An energy store with a reach powers a square around it (see storeFor).
+  const far = index >= 0 ? w.cat.machines[w.machines[index]!.kind]!.reach : 0;
+  if (far > 0) {
+    const out: At[] = [];
+    for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) if ((dx || dy) && w.inMap(at.x + dx, at.y + dy)) out.push({ x: at.x + dx, y: at.y + dy });
+    return out;
   }
   return edgeTiles(at);
 }

@@ -71,6 +71,7 @@ import {
   edgeTiles,
   machineStatus,
   boostStore,
+  burns,
   starved,
   salePrice,
   refund,
@@ -2941,7 +2942,7 @@ export class GameScene implements Scene {
     }
     if (kind.store > 0) {
       // Each fuel chain's first item.
-      const fuels = cat.chains.filter((c) => cat.fuel[c.first]! > 0).map((c) => slotPart(gfx, style, itemSprite(cat, c.first)));
+      const fuels = cat.chains.filter((c) => burns(cat, m.kind, c.first)).map((c) => slotPart(gfx, style, itemSprite(cat, c.first)));
       const fill = Math.min(1, m.energy / w.storeCap(m));
       const energy = gaugePart(gfx, style, t("Energy {n}", { n: m.energy }), fill, gauge(fill, "full"));
       return { ...base, body: [{ kind: "row", parts: [...fuels, energy] }], actions: [] };

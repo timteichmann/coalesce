@@ -159,6 +159,14 @@ export interface StoreDef {
    * spawner it speeds up. None by default.
    */
   readonly boost?: number;
+  /**
+   * How far its energy reaches: every machine and spawner up to this many
+   * tiles away, diagonals included (a square around it). None: only the
+   * four tiles straight next to it, like a camp.
+   */
+  readonly reach?: number;
+  /** The fuel chains it burns; none: every fuel. An empty list burns nothing (yet). */
+  readonly burns?: readonly string[];
 }
 
 /** A chain whose items are fuel (food, later e.g. coal): level 0 gives `energy`, each level up twice as much. */

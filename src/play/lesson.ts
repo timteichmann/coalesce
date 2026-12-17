@@ -15,7 +15,7 @@ import type { PointerAt } from "../engine/input.ts";
 import { Reveal } from "../engine/reveal.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import type { Lesson } from "../game/guide.ts";
-import { machineCost, type Cost } from "../game/rules.ts";
+import { burns, machineCost, type Cost } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { floorTiles } from "./ground.ts";
 import { needs, planUse, recipeLine, type InfoText } from "./info.ts";
@@ -35,9 +35,9 @@ function seen(w: World, item: number): string {
   return w.discovered[item] === 1 ? tr(w.cat.name[item]!) : "?";
 }
 
-/** Energy store kinds' names, as "Camp" or "Camp, Hearth". */
-function storeNames(w: World): string {
-  return w.cat.machines.filter((k) => k.store > 0).map((k) => tr(k.name)).join(", ");
+/** Names of the energy store kinds that burn an item, as "Camp" or "Camp, Hearth". */
+function storeNames(w: World, item: number): string {
+  return w.cat.machines.flatMap((k, i) => (k.store > 0 && burns(w.cat, i, item) ? [tr(k.name)] : [])).join(", ");
 }
 
 /** What a lesson's card says. */
@@ -65,7 +65,7 @@ export function lessonText(w: World, l: Lesson): InfoText {
       const k = cat.machines[l.ref.kind]!;
       const lines: string[] = [];
       if (k.store > 0) {
-        lines.push(t("Set: drop fuel on it"), t("Gives energy to: 4 sides"));
+        lines.push(t("Set: drop fuel on it"), k.reach > 0 ? t("Gives energy to: {n} tiles around", { n: k.reach }) : t("Gives energy to: 4 sides"));
       } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
         if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, l.ref.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));
@@ -82,7 +82,7 @@ export function lessonText(w: World, l: Lesson): InfoText {
         const first = cat.itemId(`${f.chain}:0`)!;
         return t("{item}: {n} energy", { item: seen(w, first), n: w.fuelEnergy(first) });
       });
-      lines.push(t("Drop it on: {store}", { store: storeNames(w) }));
+      lines.push(t("Drop it on: {store}", { store: storeNames(w, cat.itemId(`${cat.eras[l.era]!.fuel![0]!.chain}:0`)!) }));
       return { title: t("Fuel"), lines };
     }
     case "foundation": {
