@@ -93,9 +93,9 @@ export interface IngredientDef {
 /**
  * A machine: a producer when it has no inputs (it makes its output on its
  * own), a merger otherwise (it turns its inputs into the output). Either
- * way it drops what it makes onto a free tile next to it. A workbench has
- * neither inputs nor output of its own: the player sets it to a merge they
- * have already made by hand. An energy store (e.g. a camp) makes nothing:
+ * way it drops what it makes onto a free tile next to it. A machine made
+ * for one item (see makes) has neither inputs nor output of its own until
+ * the player sets it by dropping an item on it. An energy store (e.g. a camp) makes nothing:
  * it turns fuel into energy for the machines touching it.
  */
 export interface MachineDef {
@@ -103,10 +103,8 @@ export interface MachineDef {
   readonly name: Msg;
   /** Items used per run; empty for a producer. */
   readonly inputs: readonly IngredientDef[];
-  /** Item key made per run; none for a workbench. */
+  /** Item key made per run; none for a machine made for one item. */
   readonly output?: string;
-  /** Settable to any merge already made by hand; holds inputs for one run only. */
-  readonly workbench?: boolean;
   /** Seconds per run; none for an energy store. */
   readonly time?: number;
   /** Energy used per run, taken from an energy store touching it; 0 (none) by default. */

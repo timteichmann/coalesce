@@ -36,7 +36,7 @@ export function plotRing(px: number, py: number): number {
   return Math.max(d(px), d(py));
 }
 
-/** A machine holds inputs for this many runs; a workbench for one. */
+/** A machine holds inputs for this many runs. */
 export const BUFFER_RUNS = 2;
 
 /**
@@ -95,14 +95,13 @@ export interface Machine {
   /** Its tile. */
   x: number;
   y: number;
-  /** A workbench's merge, or what a machine made for one item makes from: its two items (the same one twice for same + same), or -1 while unset. */
+  /** What a machine made for one item makes from: its two items (the same one twice for same + same), or -1 while unset. */
   a: number;
   b: number;
-  /** One run: item ids used and how many of each, what it makes (-1: nothing yet), and how many runs it holds inputs for. Follows from kind and merge; not saved. */
+  /** One run: item ids used and how many of each, and what it makes (-1: nothing yet). Follows from kind and merge; not saved. */
   inputs: number[];
   counts: number[];
   output: number;
-  runs: number;
   /** Items held per input, in input order. */
   buffer: number[];
   /** Ticks into the current run; -1 while waiting for inputs. A run at workTicks is done and waits for a free tile. */
@@ -217,11 +216,6 @@ export class World {
     this.built = new Set(s.built.filter((k) => buildable.has(k)));
   }
 
-  /** How many runs of inputs a machine of a kind holds: one for a workbench. */
-  private runsFor(kind: number): number {
-    return this.cat.machines[kind]!.workbench ? 1 : BUFFER_RUNS;
-  }
-
   static fromSave(cat: Catalog, s: GameState): World {
     const w = new World(cat, s);
     for (const p of s.land) if (p < w.plots.length) w.plots[p] = 1;
@@ -253,12 +247,12 @@ export class World {
       if (!w.fits(m.x, m.y)) continue;
       const machine = w.machines[w.addMachine(kind, m.x, m.y)]!;
       machine.level = Math.min(m.level ?? 0, LEVELS - 1);
-      if ((k.workbench || k.makes) && m.merge) {
+      if (k.makes && m.merge) {
         const [a, b] = m.merge.split("+").map((key) => cat.itemId(key) ?? -1) as [number, number];
         const out = a >= 0 && b >= 0 ? cat.merge(a, b) : null;
         if (out && "item" in out) w.setMerge(w.machines.length - 1, a, b);
       }
-      machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * machine.runs));
+      machine.buffer = machine.inputs.map((_, i) => Math.min(m.buffer[i] ?? 0, machine.counts[i]! * BUFFER_RUNS));
       machine.progress = machine.output < 0 ? -1 : Math.min(m.progress, w.work(machine));
       // An energy store may hold more than it fills up to: the last fuel taken in may overshoot.
       machine.energy = k.store > 0 ? m.energy : 0;
@@ -544,7 +538,7 @@ export class World {
     return ignore !== null && this.owned(x, y) && this.structureAt(x, y) === ignore.thing;
   }
 
-  /** Places a machine, empty and idle (a workbench unset). */
+  /** Places a machine, empty and idle (one made for one item unset). */
   addMachine(kind: number, x: number, y: number): number {
     const k = this.cat.machines[kind]!;
     const index = this.machines.length;
@@ -557,7 +551,6 @@ export class World {
       inputs: [...k.inputs],
       counts: [...k.counts],
       output: k.output,
-      runs: this.runsFor(kind),
       buffer: k.inputs.map(() => 0),
       progress: -1,
       extra: false,
@@ -574,7 +567,7 @@ export class World {
     return index;
   }
 
-  /** Sets a workbench, or a machine made for one item, to merge items a and b (or unsets it with -1), emptying it. The rules check what is allowed. */
+  /** Sets a machine made for one item to merge items a and b (or unsets it with -1), emptying it. The rules check what is allowed. */
   setMerge(index: number, a: number, b: number): void {
     const m = this.machines[index]!;
     const out = a >= 0 ? this.cat.merge(a, b) : null;

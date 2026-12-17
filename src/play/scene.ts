@@ -87,7 +87,6 @@ import {
   declutterPlan,
   DECLUTTER_MAX,
   sellContainer,
-  setBench,
   setLocked,
   quietTicks,
   skip,
@@ -103,7 +102,7 @@ import {
   type GameEvent,
   type MachineStatus,
 } from "../game/rules.ts";
-import { MAP, PLOT, PLOTS, START, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { BUFFER_RUNS, MAP, PLOT, PLOTS, START, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { experiments } from "../engine/experiments.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { WorldLayer } from "../engine/layer.ts";
@@ -113,7 +112,6 @@ import { Ambient } from "./ambient.ts";
 import { BIRD, BUTTERFLY, RABBIT_HOP, RABBIT_SIT } from "../art/nature.ts";
 import { Journal } from "../menu/journal.ts";
 import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
-import { BenchPicker } from "./bench.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { InfoCard, planUse, type InfoSubject } from "./info.ts";
@@ -391,10 +389,6 @@ export class GameScene implements Scene {
   private pressed: Overlay | null = null;
   /** A new era opening, while its animation runs. */
   private eraChange: EraChange | null = null;
-  private readonly picker = new BenchPicker(
-    (machine, a, b) => this.apply(setBench(this.world, machine, a, b)),
-    () => audio.play("button"),
-  );
 
   constructor(world: World, changed: () => void, actions: GameActions, clock: () => number = () => performance.now() / 1000) {
     this.world = world;
@@ -430,7 +424,7 @@ export class GameScene implements Scene {
     this.cam.y = (MAP / 2) * TILE;
     this.cam.minZoom = ZOOM_LEVELS[0]!;
     this.cam.maxZoom = ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!;
-    this.overlays = [this.info, this.menu, this.picker, this.journal, this.drawer];
+    this.overlays = [this.info, this.menu, this.journal, this.drawer];
   }
 
   /**
@@ -926,7 +920,7 @@ export class GameScene implements Scene {
 
   /**
    * A back press (on Android also the edge swipe) shuts what is open, topmost
-   * first: menu page, journal, picker, build drawer, then a selection or land
+   * first: menu page, journal, build drawer, then a selection or land
    * on offer. With nothing open it says that one more back leaves the game.
    */
   back(): boolean {
@@ -1360,13 +1354,6 @@ export class GameScene implements Scene {
         this.mark(e.at, "big");
         this.selected = e.at;
         break;
-      case "bench": {
-        const m = this.world.machines[e.machine]!;
-        this.selected = { x: m.x, y: m.y };
-        // What it held comes out onto the tiles beside it.
-        e.items.forEach((item, i) => this.fx.fly(item, this.selected!, e.to[i]!));
-        break;
-      }
     }
     this.changed();
   }
@@ -2081,8 +2068,8 @@ export class GameScene implements Scene {
     const own = machineSprite(w.cat, m.kind);
     if (own) {
       p.sprite(own, x, y - rise(own, span), "normal", 1, scale);
-      // A workbench shows what it is set to make.
-      if (kind.workbench && m.output >= 0) this.drawIcon(p, m.output, x + 4, y - 6, scale * 0.6);
+      // A machine made for one item shows what it is set to make.
+      if (kind.makes && m.output >= 0) this.drawIcon(p, m.output, x + 4, y - 6, scale * 0.6);
     } else {
       p.rect(x + 1, y + 1, span - 2, span - 2, "0", 0.35);
       p.sprite(platformSprite(), x, y, "normal", 1, scale);
@@ -2356,7 +2343,6 @@ export class GameScene implements Scene {
     if (this.eraChange) this.drawEraChange(gfx, style, this.eraChange);
 
     this.journal.draw(gfx, style, w);
-    this.picker.draw(gfx, style, w);
     this.menu.draw(gfx, style);
     this.info.draw(gfx, style, w);
 
@@ -2632,7 +2618,7 @@ export class GameScene implements Scene {
     };
   }
 
-  /** A machine: what it uses and makes (inputs with how many it holds, an arrow, the output) and what it is doing; a workbench can be set. An energy store: the fuel it takes and its energy. */
+  /** A machine: what it uses and makes (inputs with how many it holds, an arrow, the output) and what it is doing. An energy store: the fuel it takes and its energy. */
   private machineSpec(gfx: Frame["gfx"], style: EraStyle, index: number): PanelSpec {
     const w = this.world;
     const cat = w.cat;
@@ -2655,7 +2641,7 @@ export class GameScene implements Scene {
       const energy = gaugePart(gfx, style, t("Energy {n}", { n: m.energy }), fill, gauge(fill, "full"));
       return { ...base, body: [{ kind: "row", parts: [...fuels, energy] }], actions: [] };
     }
-    const parts: Part[] = m.inputs.map((id, i) => slotPart(gfx, style, itemSprite(cat, id), `${m.buffer[i]}/${m.counts[i]! * m.runs}`));
+    const parts: Part[] = m.inputs.map((id, i) => slotPart(gfx, style, itemSprite(cat, id), `${m.buffer[i]}/${m.counts[i]! * BUFFER_RUNS}`));
     if (m.inputs.length > 0) parts.push(arrowPart(gfx));
     if (m.output >= 0) parts.push(slotPart(gfx, style, itemSprite(cat, m.output)));
     const status = machineStatus(w, index);
@@ -2663,14 +2649,13 @@ export class GameScene implements Scene {
     // A machine made for one item says how it gets its item while unset.
     const label = status === "unset" && kind.makes ? t("Drop to set") : statusText(status);
     parts.push(gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working"));
-    const set: Action[] = kind.workbench ? [{ label: t("Set"), run: () => this.picker.show(index) }] : [];
     // A goal machine: its runs in a row so far, out of those it needs.
     const streak: Block[] = [];
     if (kind.goalRuns > 0) {
       const done = Math.min(1, m.streak / kind.goalRuns);
       streak.push({ kind: "row", parts: [gaugePart(gfx, style, t("In a row {n}/{runs}", { n: m.streak, runs: kind.goalRuns }), done, gauge(done, "full"))] });
     }
-    return { ...base, body: [{ kind: "row", parts }, ...streak], actions: set };
+    return { ...base, body: [{ kind: "row", parts }, ...streak], actions: [] };
   }
 
   /** A container: what it holds and how full it is; selling everything in it. */

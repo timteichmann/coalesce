@@ -76,9 +76,8 @@ export interface MachineKind {
   /** Item ids used per run, with counts; empty for a producer. */
   readonly inputs: readonly number[];
   readonly counts: readonly number[];
-  /** Item id made per run; -1 for a workbench (its merge is set per machine). */
+  /** Item id made per run; -1 for a machine made for one item until set (see makes). */
   readonly output: number;
-  readonly workbench: boolean;
   /** A machine made for one item (see MachineDef.makes), or null. */
   readonly makes: "level" | "recipe" | null;
   readonly workTicks: number;
@@ -348,10 +347,10 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const store = m.store?.capacity ?? 0;
       if (m.store) {
         if (!(store > 0)) throw new Error(`${where}: an energy store needs capacity > 0`);
-        if (m.workbench || m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: an energy store has no inputs, output or energy use`);
+        if (m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: an energy store has no inputs, output or energy use`);
       } else if (!(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
       const belt = m.belt === true;
-      if (belt && (m.workbench || m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
+      if (belt && (m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (m.made ? m.price !== undefined || m.unlock !== undefined || m.items !== undefined : !(m.price !== undefined && m.price >= 0))
         throw new Error(m.made ? `${where}: one made by merging has no price, unlock or items` : `${where} needs price ≥ 0`);
@@ -363,14 +362,12 @@ export function compile(eras: readonly EraDef[]): Catalog {
         if (!Number.isInteger(i.count) || i.count < 1) throw new Error(`${where}: count of "${i.item}" must be ≥ 1`);
         return i.count;
       });
-      const workbench = m.workbench === true;
-      if (workbench && (m.output !== undefined || m.inputs.length > 0)) throw new Error(`${where}: a workbench has no inputs or output of its own`);
       if (m.goal) {
-        if (m.output !== undefined || m.inputs.length === 0 || workbench || m.store || belt) throw new Error(`${where}: a goal machine has inputs and no output of its own`);
+        if (m.output !== undefined || m.inputs.length === 0 || m.store || belt) throw new Error(`${where}: a goal machine has inputs and no output of its own`);
         if (!Number.isInteger(m.goal.runs) || m.goal.runs < 1 || !(m.goal.wait > 0)) throw new Error(`${where}: a goal needs runs ≥ 1 and wait > 0`);
       }
-      if (m.makes && (m.output !== undefined || m.inputs.length > 0 || workbench || m.store || belt || m.goal)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
-      if (!workbench && !m.makes && !m.store && !belt && !m.goal && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (m.makes && (m.output !== undefined || m.inputs.length > 0 || m.store || belt || m.goal)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
+      if (!m.makes && !m.store && !belt && !m.goal && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.goal ? goalItemIds.get(m.id)! : m.output === undefined ? -1 : item(m.output, where);
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
@@ -387,7 +384,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
         inputs,
         counts,
         output,
-        workbench,
         makes: m.makes ?? null,
         workTicks: Math.max(1, Math.round((m.time ?? 1) * TICKS_PER_SECOND)),
         price: m.price ?? 0,

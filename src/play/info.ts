@@ -207,7 +207,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       if (set) {
         // One on the map: what it makes, set or not.
         lines.push(recipeLine(w, set.inputs, set.counts, set.output), needs(w, s.kind));
-      } else if (k.makes || k.workbench) {
+      } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
         if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, s.kind, [t("2 of the level below")]));
         else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, s.kind, [t("that recipe's 2 items")]));

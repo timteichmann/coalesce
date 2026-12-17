@@ -32,7 +32,7 @@ export interface SavedMachine {
   kind: string;
   x: number;
   y: number;
-  /** A workbench's merge as "a+b" item keys (sorted), or "". */
+  /** What a machine made for one item makes from, as "a+b" item keys (sorted), or "". */
   merge: string;
   /** Items held per input, in the machine's input order. */
   buffer: number[];

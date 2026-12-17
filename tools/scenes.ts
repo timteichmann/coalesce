@@ -204,7 +204,7 @@ function fireClay(open?: "jar" | "item" | "top" | "camp" | "sell" | "spawner" | 
 
 /**
  * The Bronze Age under way: the Bronze furnace between the Riverbank and
- * the Tin river, a workbench made for malachite beside it, camps powering
+ * the Tin river, a Workbench set to awls beside it, camps powering
  * both, and a storehouse; optionally a panel, the build drawer or the
  * Bronze furnace's info card open.
  */
@@ -223,13 +223,14 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "info")
     spawner("tinriver", 2, 0);
     spawner("oakwood", -2, -1);
     const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
-    // The Bronze furnace takes tin from the spawners touching it, malachite from the workbench beside it.
+    // The Bronze furnace takes malachite and tin from the spawners touching it.
     const furnace = world.machines[machine("furnace", 1, 0)]!;
     furnace.buffer = [1, 1];
     furnace.progress = 20;
     machine("workbench", 0, 0);
     machine("kiln", 0, -1);
-    world.setItem(mid - 1, mid, cat.itemId("ore:0")!);
+    // An awl dropped on the Workbench sets it to awls: bronze drops + twig bundles, a recipe made by hand.
+    world.setItem(mid - 1, mid, cat.itemId("arms:0")!);
     drag(world, { x: mid - 1, y: mid }, { x: mid, y: mid });
     world.machines[machine("camp", 1, 1)]!.energy = 31;
     world.machines[machine("camp", 0, 1)]!.energy = 12;

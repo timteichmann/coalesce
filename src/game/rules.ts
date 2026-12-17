@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
+import { BUFFER_RUNS, LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -107,8 +107,6 @@ export type GameEvent =
   | { readonly kind: "leveled"; readonly from: At; readonly to: At; readonly type: StructureType; readonly index: number; readonly level: number; readonly spilled: readonly { readonly item: number; readonly to: At }[]; readonly lost: number }
   /** The player dropped `item` onto an unset machine on `to` (see MachineDef.makes): it makes that item from now on. */
   | { readonly kind: "targeted"; readonly from: At; readonly to: At; readonly machine: number; readonly item: number }
-  /** A workbench set to a new merge; what it held went onto the free tiles `to` (see outlet; `items`, in order), and `lost` more found no room at all. */
-  | { readonly kind: "bench"; readonly machine: number; readonly output: number; readonly items: readonly number[]; readonly to: readonly At[]; readonly lost: number }
   | { readonly kind: "hint"; readonly recipe: string; readonly era: number; readonly cost: number };
 
 /**
@@ -645,7 +643,7 @@ function room(w: World, index: number, item: number): number {
   // An energy store takes any fuel while it isn't full.
   if (w.cat.machines[m.kind]!.store > 0) return w.cat.fuel[item]! > 0 && m.energy < w.storeCap(m) ? 0 : -1;
   const slot = m.inputs.indexOf(item);
-  return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * m.runs ? slot : -1;
+  return slot >= 0 && m.buffer[slot]! < m.counts[slot]! * BUFFER_RUNS ? slot : -1;
 }
 
 /** Puts an item into a machine's input slot from room(); an energy store turns fuel into energy. */
@@ -663,7 +661,7 @@ function put(w: World, index: number, slot: number, item: number): void {
 function wantsInput(w: World, index: number): boolean {
   const m = w.machines[index]!;
   if (w.cat.machines[m.kind]!.store > 0) return m.energy < w.storeCap(m);
-  return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * m.runs);
+  return m.output >= 0 && m.inputs.some((_, i) => m.buffer[i]! < m.counts[i]! * BUFFER_RUNS);
 }
 
 /** How many times as fast a spawner refills beside an energy store that boosts it (see StoreDef.boost). */
@@ -1442,72 +1440,9 @@ export function build(w: World, kind: number, at: At): GameEvent {
   return { kind: "built", at, machine, cost: cost.money[w.cat.machines[kind]!.era]! };
 }
 
-/**
- * What a merge a + b would make on a workbench once the frontier allows
- * it, or -1: the player has made that merge by hand (a recipe they made,
- * or two of an item they have) and it makes an item (not a spawner) below
- * the top level.
- */
-function benchOutput(w: World, a: number, b: number): number {
-  const out = w.cat.merge(a, b);
-  if (!out || w.cat.level[out.item]! < 0 || w.cat.level[out.item]! >= LEVELS - 1) return -1;
-  const made = a === b ? w.discovered[out.item] === 1 : w.recipes.has(recipeKey(w.cat.key[a]!, w.cat.key[b]!));
-  return made ? out.item : -1;
-}
-
-/**
- * Whether a workbench may be set to merge a and b: the player has made
- * that merge by hand, it makes an item, and the frontier rule holds: the
- * level above its result has been made too.
- */
-export function canMergeOnBench(w: World, a: number, b: number): boolean {
-  const out = benchOutput(w, a, b);
-  return out >= 0 && w.discovered[out + 1] === 1;
-}
-
-/** Every merge made by hand that a workbench may make or will once the level above its result is made, as [a, b] item pairs, in a fixed order. */
-function handMerges(w: World): [number, number][] {
-  const out: [number, number][] = [];
-  for (let id = 0; id < w.cat.key.length; id++) if (benchOutput(w, id, id) >= 0) out.push([id, id]);
-  for (const r of w.cat.recipes) if (benchOutput(w, r.a, r.b) >= 0) out.push([r.a, r.b]);
-  return out;
-}
-
-/** Every merge a workbench may be set to now, as [a, b] item pairs. */
-export function benchMerges(w: World): [number, number][] {
-  return handMerges(w).filter(([a, b]) => canMergeOnBench(w, a, b));
-}
-
-/** Every merge made by hand that waits only for the frontier: the level above its result hasn't been made yet. */
-export function benchLocked(w: World): [number, number][] {
-  return handMerges(w).filter(([a, b]) => !canMergeOnBench(w, a, b));
-}
-
-/**
- * The player sets a workbench to a merge (or unsets it with -1). What it
- * holds comes out: its inputs, those a run in progress took (its energy
- * stays spent), and a finished run's output. Each lands as everything
- * that comes out does (see outlet); those that find no room at all are
- * thrown away. Choosing the merge it is already set to changes nothing.
- */
-export function setBench(w: World, index: number, a: number, b: number): GameEvent {
-  const m = w.machines[index];
-  if (!m || !w.cat.machines[m.kind]!.workbench) return NONE;
-  if (a >= 0 && !canMergeOnBench(w, a, b)) return NONE;
-  const keep = a < 0 ? m.a < 0 : (m.a === a && m.b === b) || (m.a === b && m.b === a);
-  if (keep) return { kind: "bench", machine: index, output: m.output, items: NO_IDS, to: NO_TILES, lost: 0 };
-  const held = heldBy(w, index);
-  w.setMerge(index, a, b);
-  const out = spill(w, m, held);
-  const items = out.spilled.map((p) => p.item);
-  const to = out.spilled.map((p) => p.to);
-  return { kind: "bench", machine: index, output: m.output, items, to, lost: out.lost };
-}
-
 const NO_IDS: readonly number[] = [];
-const NO_TILES: readonly At[] = [];
 
-/** What a machine is doing: unset (a workbench, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store touching it with enough), working, or done with no free tile for its output. */
+/** What a machine is doing: unset (a machine made for one item, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store touching it with enough), working, or done with no free tile for its output. */
 export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "blocked";
 
 export function machineStatus(w: World, index: number): MachineStatus {
@@ -1521,7 +1456,7 @@ export function machineStatus(w: World, index: number): MachineStatus {
 /**
  * Whether a machine that uses energy has none to start its next run: it isn't under way, and no energy store touching it holds enough.
  * Unlike machineStatus's noEnergy, it doesn't wait for the inputs to be
- * there; a workbench not set yet needs nothing.
+ * there; a machine made for one item needs nothing until set.
  */
 export function starved(w: World, index: number): boolean {
   const m = w.machines[index]!;
@@ -1629,7 +1564,7 @@ export function skip(w: World, n: number): void {
  */
 function work(w: World, index: number): GameEvent | null {
   const m = w.machines[index]!;
-  if (m.output < 0) return null; // a workbench not set yet
+  if (m.output < 0) return null; // a machine made for one item, not set yet
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
     // A goal machine waiting too long between runs starts its count over.
@@ -1946,7 +1881,7 @@ function pullSource(w: World, index: number): { readonly from: "item" | "contain
 /**
  * Where the next thing coming out of a structure on `at` lands, the same for everything that comes out: an
  * item tapped from a spawner or container, a spawner's drop a machine
- * can't use, what a workbench held when it is set anew, and what a sold
+ * can't use, and what a sold
  * structure gives back. Only the tiles touching it: first those of its
  * own tile if it has just left it (`own`), then the free tiles
  * straight next to it (see edgeTile: the row below, in front of it,

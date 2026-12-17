@@ -110,7 +110,7 @@ describe("compile", () => {
     // A later era's recipe made only of earlier items could be merged before its era opens.
     const second = TEST_ERAS[1]!;
     expect(() => compile([base, { ...second, recipes: [...second.recipes, { a: "rock:6", b: "wood:3", out: "rock:0" }] }])).toThrow("recipe rock:6 + wood:3: makes something of another era");
-    expect(broken({ machines: [{ ...machine, workbench: true }] })).toThrow(/a workbench has no inputs or output/);
+    expect(broken({ machines: [{ ...machine, makes: "level" }] })).toThrow(/a machine made for one item has no inputs or output/);
     expect(broken({ machines: [{ id: "m", name: msg("M"), inputs: [], time: 1, price: 1 }] })).toThrow(/needs an output/);
     expect(broken({ machines: [{ ...machine, made: { a: "rock:6", b: "wood:6" } }] })).toThrow(/one made by merging has no price/);
     expect(broken({ machines: [{ ...machine, price: undefined }] })).toThrow(/needs price/);

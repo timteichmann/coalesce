@@ -6,8 +6,8 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, benchMerges, benchLocked, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, canMergeOnBench, targetMerge, maxLevel, partsOf, takeApart, setBench, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
-import { LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps, structureKey } from "./world.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
 const cat = compile(TEST_ERAS);
@@ -1233,7 +1233,7 @@ describe("machines", () => {
   });
 });
 
-describe("workbenches", () => {
+describe("machines made for one item", () => {
   const bench = cat.machineId("bench")!;
   const ticks = (s: number) => s * TICKS_PER_SECOND;
   const run = (w: World, n: number) => {
@@ -1251,7 +1251,7 @@ describe("workbenches", () => {
 
   it("are among the places an item can go only while they have room for it, as are containers that would store it", () => {
     const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
-    expect(setBench(w, 0, id("rock:0"), id("rock:0"))).toMatchObject({ kind: "bench" });
+    w.setMerge(0, id("rock:0"), id("rock:0"));
     for (const [x, y] of [[-3, 2], [-2, 2], [-3, -3]]) expect(w.free(mid + x!, mid + y!) && w.owned(mid + x!, mid + y!)).toBe(true);
     const empty = w.addContainer(0, mid - 3, mid + 2);
     const wood = w.addContainer(0, mid - 2, mid + 2);
@@ -1265,57 +1265,28 @@ describe("workbenches", () => {
       w.setItem(mid - 3, mid - 3, id("rock:0"));
       expect(["feed", "store"]).toContain(dropKind(w, at(-3, -3), { x: s.x, y: s.y }));
     }
-    w.machines[0]!.buffer[0] = w.machines[0]!.counts[0]! * w.machines[0]!.runs;
+    w.machines[0]!.buffer[0] = w.machines[0]!.counts[0]! * BUFFER_RUNS;
     expect(where("rock:0")).toEqual([`container:${empty}`]);
   });
 
   it("do nothing until set", () => {
     const w = withBench("rock:1");
-    expect(cat.machines[bench]).toMatchObject({ workbench: true, output: -1, unlock: id("rock:1") });
+    expect(cat.machines[bench]).toMatchObject({ makes: "level", output: -1, unlock: id("rock:1") });
     expect(run(w, ticks(10))).toEqual([]);
     w.setItem(mid - 2, mid, id("rock:0"));
     expect(dropKind(w, at(-2, 0), at(0, 0))).toBe("none");
   });
 
-  it("take only merges made by hand, one level behind the frontier", () => {
-    const w = withBench("rock:0", "rock:1");
-    // rock:0 + rock:0 makes rock:1, but rock:2 hasn't been made: still the frontier.
-    expect(canMergeOnBench(w, id("rock:0"), id("rock:0"))).toBe(false);
-    w.discover(id("rock:2"));
-    expect(canMergeOnBench(w, id("rock:0"), id("rock:0"))).toBe(true);
-    // A recipe counts only once made by hand, and never one that makes a spawner.
-    w.discover(id("wood:1"));
-    w.discover(id("tool:0"));
-    w.discover(id("tool:1"));
-    expect(canMergeOnBench(w, id("rock:1"), id("wood:1"))).toBe(false);
-    w.recipes.add("rock:1+wood:1");
-    expect(canMergeOnBench(w, id("wood:1"), id("rock:1"))).toBe(true);
-    w.discover(id("rock:3"));
-    w.recipes.add("rock:3+tool:0");
-    expect(canMergeOnBench(w, id("rock:3"), id("tool:0"))).toBe(false);
-    // rock:3 is made now too, so rock:1 + rock:1 (making rock:2) is behind the frontier as well.
-    expect(benchMerges(w)).toEqual([
-      [id("rock:0"), id("rock:0")],
-      [id("rock:1"), id("rock:1")],
-      [id("rock:1"), id("wood:1")],
-    ]);
-    // Made by hand but waiting for the frontier (rock:4, wood:2, tool:2 not made); never one that makes a spawner.
-    expect(benchLocked(w)).toEqual([
-      [id("rock:2"), id("rock:2")],
-      [id("wood:0"), id("wood:0")],
-      [id("tool:0"), id("tool:0")],
-    ]);
-  });
-
-  it("merge what they are set to, holding inputs for one run only", () => {
+  it("merge what they are set to, holding inputs for two runs", () => {
     const w = withBench("rock:0", "rock:1", "rock:2");
-    expect(setBench(w, 0, id("rock:0"), id("rock:0"))).toMatchObject({ kind: "bench", output: id("rock:1") });
-    for (let i = 0; i < 3; i++) {
+    w.setMerge(0, id("rock:0"), id("rock:0"));
+    expect(w.machines[0]).toMatchObject({ inputs: [id("rock:0")], counts: [2], output: id("rock:1") });
+    for (let i = 0; i < 5; i++) {
       w.setItem(mid - 2, mid, id("rock:0"));
       drag(w, at(-2, 0), at(0, 0));
     }
-    expect(w.machines[0]!.buffer).toEqual([2]);
-    expect(w.itemAt(mid - 2, mid)).toBe(id("rock:0")); // the third didn't fit
+    expect(w.machines[0]!.buffer).toEqual([4]);
+    expect(w.itemAt(mid - 2, mid)).toBe(id("rock:0")); // the fifth didn't fit
     run(w, ticks(4) - 1);
     expect(run(w, 1)).toMatchObject([{ kind: "made", item: id("rock:1"), to: at(0, 1) }]);
   });
@@ -1326,7 +1297,7 @@ describe("workbenches", () => {
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, bench, at(0, -1)); // right of the pile
-    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.setMerge(0, id("rock:0"), id("rock:0"));
     const events = run(w, ticks(20));
     const pulled = events.filter((e) => e.kind === "pulled");
     expect(pulled.length).toBeGreaterThan(2);
@@ -1339,7 +1310,7 @@ describe("workbenches", () => {
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, bench, at(0, -1));
-    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.setMerge(0, id("rock:0"), id("rock:0"));
     w.spawners[0]!.level = 6; // nearly half the drops come a level higher
     const spilled = run(w, ticks(20)).flatMap((e) => (e.kind === "pulled" && e.machine < 0 ? [e] : []));
     // Once the tiles around it are full, the rest is thrown away (it stays "at" the spawner).
@@ -1353,7 +1324,7 @@ describe("workbenches", () => {
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, bench, at(0, -1));
-    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.setMerge(0, id("rock:0"), id("rock:0"));
     // Every tile straight beside the pile but the bench taken.
     for (const t of reach(w, at(-1, -1))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
     w.spawners[0]!.level = 6;
@@ -1372,7 +1343,7 @@ describe("workbenches", () => {
     w.currencies[0] = 100;
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, bench, at(0, -1));
-    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.setMerge(0, id("rock:0"), id("rock:0"));
     // Every free tile taken but one right of the bench, for its output.
     for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y) && !(x === mid + 1 && y === mid - 1)) w.setItem(x, y, id("wood:3"));
     w.spawners[0]!.level = 6; // nearly every other drop comes a level higher
@@ -1392,7 +1363,7 @@ describe("workbenches", () => {
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, cat.machineId("digger")!, at(1, 1)); // drops rock:0 at (1, 2)
     build(w, bench, at(2, 2)); // (1, 2) is left of it
-    setBench(w, 1, id("rock:0"), id("rock:0"));
+    w.setMerge(1, id("rock:0"), id("rock:0"));
     const made = run(w, ticks(12)).filter((e) => e.kind === "made" && e.machine === 1);
     expect(made.length).toBeGreaterThan(0);
     expect(made[0]).toMatchObject({ item: id("rock:1") });
@@ -1404,7 +1375,7 @@ describe("workbenches", () => {
     for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
     build(w, cat.machineId("digger")!, at(1, 1));
     build(w, bench, at(1, 2)); // right below the digger, where its output would land
-    setBench(w, 1, id("rock:0"), id("rock:0"));
+    w.setMerge(1, id("rock:0"), id("rock:0"));
     // The digger makes one rock:0 a second: the first two go straight into the bench.
     const first = run(w, ticks(2)).filter((e) => e.kind === "made");
     expect(first).toMatchObject([
@@ -1412,64 +1383,17 @@ describe("workbenches", () => {
       { machine: 0, item: id("rock:0"), into: 1, container: -1, to: at(1, 2) },
     ]);
     expect(w.itemAt(mid + 2, mid + 1)).toBe(-1); // nothing on the ground beside the digger
-    // The bench (4 s) takes in one more run while it works; after that the digger's output lands beside it.
-    expect(run(w, ticks(2)).filter((e) => e.kind === "made")).toMatchObject([{ machine: 0, into: 1 }, { machine: 0, into: 1 }]);
-    expect(run(w, ticks(1)).filter((e) => e.kind === "made")).toMatchObject([{ machine: 0, into: -1, container: -1 }]);
-    expect(run(w, ticks(4)).some((e) => e.kind === "made" && e.machine === 1 && e.item === id("rock:1"))).toBe(true);
-  });
-
-  it("change their merge any time, putting what they held on the free tiles beside them", () => {
-    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
-    setBench(w, 0, id("rock:0"), id("rock:0"));
-    w.setItem(mid - 2, mid, id("rock:0"));
-    drag(w, at(-2, 0), at(0, 0));
-    expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ kind: "bench", output: id("rock:2"), items: [id("rock:0")], to: [at(0, 1)], lost: 0 });
-    expect(w.itemAt(mid, mid + 1)).toBe(id("rock:0"));
-    expect(w.machines[0]!.buffer).toEqual([0]);
-    expect(setBench(w, 0, -1, -1)).toMatchObject({ kind: "bench", output: -1, items: [] });
-  });
-
-  it("give back the inputs of a run in progress, and a finished run's output", () => {
-    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
-    setBench(w, 0, id("rock:0"), id("rock:0"));
-    w.machines[0]!.buffer[0] = 2;
-    run(w, 1);
-    expect(w.machines[0]!.progress).toBeGreaterThanOrEqual(0);
-    expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ items: [id("rock:0"), id("rock:0")], lost: 0 });
-    expect(w.machines[0]!.progress).toBe(-1);
-    w.machines[0]!.progress = cat.machines[w.machines[0]!.kind]!.workTicks;
-    expect(setBench(w, 0, -1, -1)).toMatchObject({ items: [id("rock:2")], lost: 0 });
-  });
-
-  it("put what they held further out when no tile beside them is free", () => {
-    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
-    setBench(w, 0, id("rock:0"), id("rock:0"));
-    for (const t of reach(w, at(0, 0))) if (w.free(t.x, t.y)) w.setItem(t.x, t.y, id("wood:3"));
-    w.machines[0]!.buffer[0] = 2;
-    const e = setBench(w, 0, id("rock:1"), id("rock:1"));
-    expect(e).toMatchObject({ kind: "bench", items: [id("rock:0"), id("rock:0")], lost: 0 });
-  });
-
-  it("throw away what they held only when there is no room at all", () => {
-    const w = withBench("rock:0", "rock:1", "rock:2", "rock:3");
-    setBench(w, 0, id("rock:0"), id("rock:0"));
-    for (let y = 0; y < MAP; y++) for (let x = 0; x < MAP; x++) if (w.free(x, y)) w.setItem(x, y, id("wood:3"));
-    w.machines[0]!.buffer[0] = 2;
-    expect(setBench(w, 0, id("rock:1"), id("rock:1"))).toMatchObject({ kind: "bench", items: [], lost: 2 });
-    expect(w.machines[0]!.buffer).toEqual([0]);
-  });
-
-  it("keep what they hold when set to the merge they already make", () => {
-    const w = withBench("rock:0", "rock:1", "rock:2");
-    setBench(w, 0, id("rock:0"), id("rock:0"));
-    w.machines[0]!.buffer[0] = 1;
-    expect(setBench(w, 0, id("rock:0"), id("rock:0"))).toMatchObject({ kind: "bench", items: [], lost: 0 });
-    expect(w.machines[0]!.buffer).toEqual([1]);
+    // The bench (4 s for two) keeps taking them in while it works; only once it holds two runs does the digger's output land beside it.
+    const later: GameEvent[] = [];
+    while (!later.some((e) => e.kind === "made" && e.machine === 0 && e.into === -1) && later.length < 100) later.push(...run(w, 1));
+    expect(later.filter((e) => e.kind === "made" && e.machine === 0).at(-1)).toMatchObject({ into: -1, container: -1 });
+    expect(w.machines[1]!.buffer).toEqual([4]);
+    expect(later.some((e) => e.kind === "made" && e.machine === 1 && e.item === id("rock:1"))).toBe(true);
   });
 
   it("keep their merge through a save", () => {
     const w = withBench("rock:0", "rock:1", "rock:2");
-    setBench(w, 0, id("rock:0"), id("rock:0"));
+    w.setMerge(0, id("rock:0"), id("rock:0"));
     w.machines[0]!.buffer[0] = 1;
     expect(w.toSave().machines[0]).toMatchObject({ kind: "bench", merge: "rock:0+rock:0", buffer: [1] });
     const again = World.fromSave(cat, w.toSave());
@@ -1597,7 +1521,7 @@ describe("energy", () => {
     expect(machineStatus(w, 0)).toBe("noEnergy");
   });
 
-  it("tells a machine is starved of energy before its inputs are there, but not while it runs or before a workbench is set", () => {
+  it("tells a machine is starved of energy before its inputs are there, but not while it runs or before a bench is set", () => {
     // The press and the bench, using energy.
     const powered = compile(TEST_ERAS.map((e, i) => (i > 0 ? e : { ...e, machines: e.machines!.map((m) => (m.id === "press" || m.id === "bench" ? { ...m, energy: 1 } : m)) })));
     const w = World.fromSave(powered, newState(1));
@@ -2007,7 +1931,7 @@ describe("locks", () => {
 });
 
 describe("skipping quiet ticks", () => {
-  /** A small factory: a workbench pulling from the pile, a digger into a box that a second workbench empties, a digger onto the land, an eater on a camp with fuel lying by. */
+  /** A small factory: a bench pulling from the pile, a digger into a box that a second bench empties, a digger onto the land, an eater on a camp with fuel lying by. */
   function factory(): World {
     const w = world(7);
     w.currencies[0] = 1000;
@@ -2022,10 +1946,10 @@ describe("skipping quiet ticks", () => {
       build(w, digger, at(2, -3)),
       build(w, cat.machineId("eater")!, at(1, 2)),
       build(w, cat.machineId("camp")!, at(2, 2)),
-      setBench(w, 0, id("rock:0"), id("rock:0")),
-      setBench(w, 2, id("rock:0"), id("rock:0")),
     ];
     expect(built.map((e) => e.kind)).not.toContain("none");
+    w.setMerge(0, id("rock:0"), id("rock:0"));
+    w.setMerge(2, id("rock:0"), id("rock:0"));
     addBox(w, cat.containerId("box")!, at(-4, 3));
     for (const [dx, dy] of [[3, 2], [2, 3], [2, 1]] as const) w.setItem(mid + dx, mid + dy, id("rock:1"));
     return w;
