@@ -32,7 +32,7 @@ import { gameCatalog } from "./game/eras/index.ts";
 import { World } from "./game/world.ts";
 import { SOURCE_URL } from "./menu/menu.ts";
 import { BootScene } from "./menu/boot.ts";
-import { GameScene } from "./play/scene.ts";
+import { AMBIENT_FPS, AMBIENT_ONLY, GameScene } from "./play/scene.ts";
 import { registerServiceWorker } from "./sw.ts";
 
 const canvas = document.getElementById("game");
@@ -80,9 +80,10 @@ const loop: Loop = new Loop(
       }
     },
     animating: () => {
-      if (!meter) return scenes.animating();
       const reason = scenes.busyReason();
-      meter.because(reason);
+      meter?.because(reason);
+      // Only ambient motion moving: half the frames will do (input lifts the cap at once).
+      loop.setMaxFps(reason !== null && AMBIENT_ONLY.has(reason) ? AMBIENT_FPS : 0);
       return reason !== null;
     },
     wakeIn: () => scenes.wakeIn(),
@@ -91,7 +92,7 @@ const loop: Loop = new Loop(
       perf?.frameStart(t);
       if (meter) {
         if (meter.due(frameAt)) powerRow();
-        meter.frameStart(t);
+        meter.frameStart(t, loop.capMs);
       }
     },
     slept: () => {
@@ -116,6 +117,7 @@ const input = new Input(canvas, () => scenes, () => display.current.scale, () =>
   backGuard.arm();
   audio.unlock();
   screenAwake.request();
+  loop.setMaxFps(0);
   loop.wake("input");
 });
 if (experiments.noaudio) audio.disabled = true;

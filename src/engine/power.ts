@@ -25,7 +25,7 @@ import type { ProbeSink } from "./debug.ts";
 
 /** One row per this many ms of visible play. */
 export const ROW_MS = 60_000;
-/** A frame gap above this counts as janky (1.5 frames at 60 Hz). */
+/** A frame gap above this counts as janky (1.5 frames at 60 Hz), or above 1.5 frames under a frame cap. */
 export const JANK_MS = 25;
 /** The loop's reason while it is kept up by recent input. */
 export const INPUT = "input";
@@ -67,8 +67,8 @@ export class PowerMeter implements ProbeSink {
     return this.visibleSince >= 0 && this.visibleMs + now - this.visibleSince >= ROW_MS;
   }
 
-  /** A frame started at `t` (ms, page clock); the time since the last one counts as awake unless the loop slept. */
-  frameStart(t: number): void {
+  /** A frame started at `t` (ms, page clock), `capMs` after the last one under a frame cap (0: none); the time since the last one counts as awake unless the loop slept. */
+  frameStart(t: number, capMs = 0): void {
     if (this.lastFrame >= 0 && !this.asleep) {
       const gap = t - this.lastFrame;
       if (gap > 0) {
@@ -76,7 +76,7 @@ export class PowerMeter implements ProbeSink {
         this.gaps++;
         this.awake.set(this.reason, (this.awake.get(this.reason) ?? 0) + gap);
         if (gap > this.gapMax) this.gapMax = gap;
-        if (gap > JANK_MS) this.janks++;
+        if (gap > Math.max(JANK_MS, 1.5 * capMs)) this.janks++;
       }
     }
     this.lastFrame = t;

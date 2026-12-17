@@ -6,8 +6,8 @@
 // loop sleeps instead of waking the CPU 60–120 times a second; input or
 // wake() starts it again at once. Time asleep is not replayed as update
 // steps; hosts whose clocks must keep going get it through resumed().
-// Time while the page is hidden doesn't count. A frame cap (the battery saver) skips
-// display refreshes so 120 Hz screens run at 60.
+// Time while the page is hidden doesn't count. A frame cap (setMaxFps) skips
+// display refreshes, e.g. while only slow ambient motion moves.
 
 export const STEP = 1 / 60;
 /** Most steps run per frame, so a long stall doesn't freeze the page catching up. */
@@ -123,6 +123,11 @@ export class Loop {
       if (this.sleptAt >= 0) this.banked += this.now() - this.sleptAt;
       this.sleptAt = -1;
     } else this.sleptAt = this.now();
+  }
+
+  /** Milliseconds between frames under the current cap (0 when uncapped). */
+  get capMs(): number {
+    return this.minFrameMs > 0 ? this.minFrameMs + 2 : 0;
   }
 
   /** Caps presented frames per second (0 or Infinity = uncapped). */

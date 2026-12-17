@@ -80,6 +80,15 @@ describe("PowerMeter", () => {
     expect(row["gap_max_ms"]).toBe(50);
   });
 
+  it("judges gaps by the frame cap in effect", () => {
+    const m = new PowerMeter(0);
+    m.frameStart(0, 1000 / 30);
+    m.frameStart(33, 1000 / 30);
+    m.frameStart(66, 1000 / 30);
+    m.frameStart(126, 1000 / 30);
+    expect(m.take(130)["janks"]).toBe(1);
+  });
+
   it("sums sections and keeps their columns in later rows", () => {
     const m = new PowerMeter(0);
     m.section("tiles", 1.5);

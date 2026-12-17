@@ -3,7 +3,8 @@
 
 // What wakes a sleeping game, from a save: runs the game scene headless on
 // a fake clock the way the frame loop does (frames while something moves,
-// otherwise a sleep until wakeIn()), and prints wakes per second by what
+// at AMBIENT_FPS while only ambient motion does, otherwise a sleep until
+// wakeIn()), and prints wakes per second by what
 // they were for, frames run and presented, and the canvas share repainted.
 // Two minutes are measured: one with the player's finger away for good
 // (the animals settle), one with a touch every 5 s (they keep stirring).
@@ -21,7 +22,7 @@ import { Gfx, type Draw2D } from "../src/engine/gfx.ts";
 import { Recorder } from "../src/engine/recorder.ts";
 import { importSave } from "../src/core/saves.ts";
 import { newState } from "../src/core/state.ts";
-import { GameScene } from "../src/play/scene.ts";
+import { AMBIENT_FPS, AMBIENT_ONLY, GameScene } from "../src/play/scene.ts";
 import { MAP, PLOT, PLOTS, World } from "../src/game/world.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { FakeCanvas, installFakeCanvas } from "./fakeCanvas.ts";
@@ -63,9 +64,11 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
       }
       const busy = scene.busyReason();
       if (busy) {
-        if (count) awake.set(busy, (awake.get(busy) ?? 0) + FRAME);
-        now += FRAME;
-        scene.update(FRAME);
+        // As the host does: fewer frames while only ambient motion moves.
+        const frame = AMBIENT_ONLY.has(busy) ? 1 / AMBIENT_FPS : FRAME;
+        if (count) awake.set(busy, (awake.get(busy) ?? 0) + frame);
+        now += frame;
+        scene.update(frame);
         keep();
       } else {
         const sleep = Math.max(FRAME, Math.min(scene.wakeIn(), nextTouch - now, until - now));
