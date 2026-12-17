@@ -73,7 +73,7 @@ export const IRON_ART: Readonly<Record<string, ItemArt>> = {
     0000%%%%%%%%%%
     `,
   ),
-  // A beam stack: beams stacked crosswise, an iron band round them.
+  // A timber beam stack: beams stacked crosswise, an iron band round them.
   "timber:5": art(
     [PINE],
     `

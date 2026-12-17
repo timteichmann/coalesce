@@ -9,7 +9,7 @@
 // Workbench; dropping on it an item of a recipe the player has made by
 // hand makes it a workbench for that item, malachite say. Bronze makes arms, arms make
 // cut stone and wheels. The goal is the next era's machine: a shield on a
-// Bronze furnace makes the Forge, which opens the Iron Age. A beam stack and an oak beam make another Oak wood; a
+// Bronze furnace makes the Forge, which opens the Iron Age. An oak beam stack and an oak beam make another Oak wood; a
 // plan from a sacred basin and an oak plank makes it an Oak grove. The
 // Storehouse grows out of a Storage jar. Every structure is 1 × 1.
 // Currency: rings. Chains that start from recipes are worth half as much
@@ -27,7 +27,7 @@ export const BRONZE: EraDef = {
     {
       id: "oak",
       line: "wood",
-      names: [msg("acorn"), msg("oak twig"), msg("oak bough"), msg("oak plank"), msg("oak beam"), msg("beam stack"), msg("oak chest")],
+      names: [msg("acorn"), msg("oak twig"), msg("oak bough"), msg("oak plank"), msg("oak beam"), msg("oak beam stack"), msg("oak chest")],
     },
     {
       id: "arms",

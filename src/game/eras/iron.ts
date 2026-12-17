@@ -29,7 +29,7 @@ export const IRON: EraDef = {
     {
       id: "timber",
       line: "wood",
-      names: [msg("wood chips"), msg("split log"), msg("pine log"), msg("squared log"), msg("timber beam"), msg("beam stack"), msg("roof truss")],
+      names: [msg("wood chips"), msg("split log"), msg("pine log"), msg("squared log"), msg("timber beam"), msg("timber beam stack"), msg("roof truss")],
     },
     {
       id: "iron",
