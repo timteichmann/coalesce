@@ -11,6 +11,7 @@
 // later), then the structures grown out of others with an item, once
 // made. Drag to scroll, tap an entry to read its name.
 
+import { coinIcon } from "../art/icons.ts";
 import { itemSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
@@ -284,8 +285,10 @@ export class Journal implements Overlay {
       // Recipes found, in as many columns as fit.
       y += 4;
       const hint = hintCost(world, era);
-      const hintLabel = hint ? t("Hint {n} {currency}", { n: hintPrice(world, era), currency: tr(cat.eras[era]!.currency) }) : "";
-      const hintW = hint ? g.measureText(hintLabel) + 12 : 0;
+      // Priced like every buy button: the era's coin, then the amount.
+      const coin = coinIcon(cat.eras[era]!.id);
+      const hintLabel = hint ? t("Hint {n}", { n: hintPrice(world, era) }) : "";
+      const hintW = hint ? coin.width + 3 + g.measureText(hintLabel) + 12 : 0;
       g.text(t("Recipes {n}/{m}", { n: made.length + builds.length + madeGrown.length, m: recipes.length + allBuilds.length + allGrown.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
       if (hint) {
         // A hint button at the right of the heading, with its price.
@@ -296,7 +299,8 @@ export class Journal implements Overlay {
         const afford = canPay(world, hint);
         if (by > top - 14 && by < top + viewH) {
           buttonPanel(g, style, bx, by, bw, 13);
-          g.text(label, bx + bw / 2, by + 3, { ...text, align: "center", alpha: afford ? 1 : 0.6 });
+          g.sprite(coin, bx + 6, by + Math.floor((13 - coin.height) / 2), { alpha: afford ? 1 : 0.6 });
+          g.text(label, bx + 6 + coin.width + 3, by + 3, { ...text, alpha: afford ? 1 : 0.6 });
           if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
         }
       }
