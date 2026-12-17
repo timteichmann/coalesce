@@ -117,7 +117,7 @@ export class PowerLog {
     return numberCsv(rows, [
       ...about,
       "one row per minute of visible play; at_s = when it ended (s since 1970)",
-      "awake_*_s = seconds the loop ran because of *; *_ms = total ms in a probed part (bake runs inside ground and items_layer, items_layer inside tiles)",
+      "awake_*_s = seconds the loop ran because of *; *_ms = total ms in a probed part (bake runs inside ground and items_layer, items_layer inside tiles, diff inside replay)",
     ]);
   }
 }

@@ -30,6 +30,7 @@
 // one plain rectangle, saves left open), are repainted whole.
 
 import { changeOf, type Baked } from "./bake.ts";
+import { mark, measure } from "./debug.ts";
 import type { Draw2D } from "./gfx.ts";
 
 const Op = {
@@ -302,13 +303,17 @@ export class Recorder implements Draw2D {
 
   /** Ends the frame; replays it, or the part that changed, if it differs. Returns whether it was presented. */
   end(): boolean {
+    // Comparing with the last frame and finding what changed, apart from the canvas calls (probe "diff").
+    const diff = mark();
     const same = this.skipUnchanged && this.len === this.prevLen && this.equalToPrev();
     if (same) {
+      measure("diff", diff);
       this.stats.unchanged++;
       return false;
     }
     this.resolve();
     const rects = this.skipUnchanged && this.repaintChanged ? this.findDamage() : -1;
+    measure("diff", diff);
     if (rects === 0) {
       // Different calls, same pixels (say, a state set twice).
       this.settle(this.sb);

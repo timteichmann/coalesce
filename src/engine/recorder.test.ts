@@ -4,6 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FakeCanvas, installFakeCanvas } from "../../tools/fakeCanvas.ts";
 import { bake, setCanvasFactory } from "./bake.ts";
+import { setProbeSink } from "./debug.ts";
 import { Gfx, type Draw2D } from "./gfx.ts";
 import { Recorder } from "./recorder.ts";
 import { Sprite } from "./sprites.ts";
@@ -19,6 +20,20 @@ function frame(rec: Recorder, draw: (g: Gfx) => void): boolean {
 describe("Recorder", () => {
   beforeAll(installFakeCanvas);
   afterAll(() => setCanvasFactory(null));
+
+  it("times comparing frames, unchanged or not, for the probe", () => {
+    const names: string[] = [];
+    setProbeSink({ section: (name) => names.push(name) });
+    try {
+      const rec = new Recorder(new FakeCanvas(20, 20).getContext("2d") as unknown as Draw2D);
+      frame(rec, (g) => g.rect(1, 1, 3, 3, "r"));
+      frame(rec, (g) => g.rect(1, 1, 3, 3, "r"));
+      frame(rec, (g) => g.rect(2, 1, 3, 3, "r"));
+    } finally {
+      setProbeSink(null);
+    }
+    expect(names).toEqual(["diff", "diff", "diff"]);
+  });
 
   it("replays a frame exactly as direct drawing would", () => {
     const direct = new FakeCanvas(20, 20);
