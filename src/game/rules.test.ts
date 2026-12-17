@@ -446,6 +446,22 @@ describe("taking apart", () => {
     expect(w.spawnerAt(e.copy!.x, e.copy!.y)).toBe(1);
   });
 
+  it("shares a levelled container's contents with its copy, spilling nothing", () => {
+    const w = world();
+    const box = addBox(w, cat.containerId("box")!, at(2, 0));
+    const c = w.containers[box]!;
+    c.level = 2;
+    c.item = id("rock:0");
+    c.count = 7; // a level-1 box holds 4
+    const e = takeApart(w, at(2, 0));
+    if (e.kind !== "parted") throw new Error(e.kind);
+    expect(e.spilled).toEqual([]);
+    expect(w.containers.map((x) => [x.level, x.item, x.count])).toEqual([
+      [1, id("rock:0"), 4],
+      [1, id("rock:0"), 3],
+    ]);
+  });
+
   it("gives a machine made for an item back unset, with that item", () => {
     const w = world();
     w.era = 1;

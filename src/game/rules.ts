@@ -337,10 +337,10 @@ function lastMerge(w: World, s: Structure): Parts | null {
 /**
  * The player takes the structure on `at` apart (see Parts): the first part
  * stays on its tile, the second lands beside it (see outlet), and what it
- * held comes out, but for what the part on its tile keeps: a spawner
- * level-down keeps half the stock and its copy the rest, an energy store
- * half its energy, a container what it still holds. Refused when locked,
- * or with no room beside it for the second part.
+ * held comes out, but for what a level-down shares with its copy: a
+ * spawner its stock and an energy store its energy, half each, a container
+ * its contents, the part on its tile full first. Refused when locked, or
+ * with no room beside it for the second part.
  */
 export function takeApart(w: World, at: At): GameEvent {
   const s = w.structure(at.x, at.y);
@@ -380,12 +380,17 @@ export function takeApart(w: World, at: At): GameEvent {
       m.energy -= twin.energy;
       twin.dir = m.dir;
     } else {
+      // What no longer fits goes into the copy, as two equal ones' contents added up (see levelUp).
       const c = s.thing;
-      w.addContainer(c.kind, beside.x, beside.y);
-      w.containers[w.containers.length - 1]!.level = c.level;
-      const cap = w.capacity(s.index);
-      for (; c.count > cap; c.count--) held.push(c.item);
-      if (c.count === 0) c.item = -1;
+      const i = w.addContainer(c.kind, beside.x, beside.y);
+      const twin = w.containers[i]!;
+      twin.level = c.level;
+      const over = Math.max(0, c.count - w.capacity(s.index));
+      if (over > 0) {
+        twin.item = c.item;
+        twin.count = over;
+        c.count -= over;
+      }
     }
     copy = beside;
   } else {
