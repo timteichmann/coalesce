@@ -371,6 +371,8 @@ export class GameScene implements Scene {
   private readonly simWhy = { source: "none" };
   /** The camera at the last drawn frame and what that frame showed, for the power log's repaint split (see paintKind). */
   private paintedCam = { x: NaN, y: NaN, zoom: NaN };
+  /** The grid's fade at the last drawn frame, to tell frames that faded it (see paintKind). */
+  private paintedGrid = 0;
   private lastPaintKind = "other";
   private hold: Hold | null = null;
   /** What the player selected: a structure itself, or the item on a tile; see `selected`. */
@@ -2091,7 +2093,7 @@ export class GameScene implements Scene {
     }
   }
 
-  /** What the last drawn frame showed: "pan" (the camera moved), "drag" (something lifted), "touch" (another finger down) or "other". */
+  /** What the last drawn frame showed: "pan" (the camera moved), "grid" (the grid faded in or out), "drag" (something lifted), "touch" (another finger down) or "other". */
   paintKind(): string {
     return this.lastPaintKind;
   }
@@ -2103,7 +2105,10 @@ export class GameScene implements Scene {
     last.x = c.x;
     last.y = c.y;
     last.zoom = c.zoom;
-    this.lastPaintKind = moved ? "pan" : this.lifted() ? "drag" : this.hold ? "touch" : "other";
+    const grid = this.gridFade;
+    const faded = grid !== this.paintedGrid;
+    this.paintedGrid = grid;
+    this.lastPaintKind = moved ? "pan" : faded ? "grid" : this.lifted() ? "drag" : this.hold ? "touch" : "other";
   }
 
   perfGauges(): Record<string, number> {
