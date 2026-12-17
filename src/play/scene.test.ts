@@ -1086,6 +1086,29 @@ describe("the world while the loop sleeps", () => {
     expect(scene.paintKind()).toBe("other");
   });
 
+  it("fades the drag grid in and out in a few steps, each frame of them told apart", () => {
+    const { scene, world, draw, tile } = setup();
+    world.setItem(26, 32, world.cat.itemId("clay:2")!);
+    draw();
+    draw();
+    /** Kinds of the next frames, at 60 a second. */
+    const frames = () =>
+      Array.from({ length: 15 }, () => {
+        scene.update(1 / 60);
+        draw();
+        return scene.paintKind();
+      });
+    scene.pointerDown(tile(26, 32));
+    scene.pointerMove(tile(26, 32, 20));
+    const lifting = frames();
+    expect(lifting.filter((k) => k === "grid")).toHaveLength(3);
+    expect(lifting.at(-1)).toBe("drag");
+    scene.pointerUp(tile(26, 32));
+    const dropped = frames();
+    expect(dropped.filter((k) => k === "grid")).toHaveLength(3);
+    expect(dropped.at(-1)).toBe("other");
+  });
+
   it("wakes for the world's changes on the clock's whole beats, so machines share their wakes", () => {
     for (const later of [100, 100.03, 100.2, 107.77]) {
       let now = 0;

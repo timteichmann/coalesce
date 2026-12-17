@@ -279,6 +279,11 @@ const MARKS = {
 
 /** Seconds the drag grid takes to fade in or out. */
 const GRID_FADE = 0.15;
+/**
+ * Steps the grid fades in: each one changes lines across the whole view, so
+ * each repaints the whole canvas, and frames between steps repaint nothing.
+ */
+const GRID_STEPS = 3;
 /** Seconds a "+n" under the counter shows. */
 const GAIN_TIME = 1.1;
 const TICK = 1 / TICKS_PER_SECOND;
@@ -1885,7 +1890,7 @@ export class GameScene implements Scene {
     if (own >= 0) this.drawWhereTo(p, partnerOf!, own, x0, y0, x1, y1);
     const ownStructure = partnerOf ? w.structure(partnerOf.x, partnerOf.y) : null;
     if (ownStructure) for (const o of levelPartners(w, ownStructure)) this.drawGoes(p, o.x, o.y);
-    if (this.gridFade > 0) this.drawGrid(p, x0, y0, x1, y1);
+    if (this.gridShown() > 0) this.drawGrid(p, x0, y0, x1, y1);
     const target = held && !this.overSell(held.at) ? this.dropTarget(held.from, this.dropAt(held.at)) : null;
     if (target) this.drawTarget(p, target, "fill");
     if (this.eraChange) this.drawEraGlow(p, this.eraChange);
@@ -2105,7 +2110,7 @@ export class GameScene implements Scene {
     last.x = c.x;
     last.y = c.y;
     last.zoom = c.zoom;
-    const grid = this.gridFade;
+    const grid = this.gridShown();
     const faded = grid !== this.paintedGrid;
     this.paintedGrid = grid;
     this.lastPaintKind = moved ? "pan" : faded ? "grid" : this.lifted() ? "drag" : this.hold ? "touch" : "other";
@@ -2180,6 +2185,11 @@ export class GameScene implements Scene {
     ctx.imageSmoothingEnabled = smoothing;
   }
 
+  /** How far the grid shows (0–1): its fade in whole steps (see GRID_STEPS). */
+  private gridShown(): number {
+    return Math.ceil(this.gridFade * GRID_STEPS) / GRID_STEPS;
+  }
+
   /**
    * Faint tile lines over owned land, drawn plot by plot so each line is
    * drawn once. Fades out when tiles get too small to aim at anyway.
@@ -2187,7 +2197,7 @@ export class GameScene implements Scene {
   private drawGrid(p: WorldPainter, x0: number, y0: number, x1: number, y1: number): void {
     const w = this.world;
     const tilePx = TILE * this.cam.zoom;
-    const alpha = 0.16 * this.gridFade * Math.max(0, Math.min(1, (tilePx - 10) / 14));
+    const alpha = 0.16 * this.gridShown() * Math.max(0, Math.min(1, (tilePx - 10) / 14));
     if (alpha <= 0) return;
     const px = Math.max(1, Math.round(this.cam.zoom / 4));
     const span = PLOT * TILE;
