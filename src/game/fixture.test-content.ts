@@ -89,6 +89,8 @@ export const TEST_ERAS: readonly EraDef[] = [
       // Machines made for one item: a level one and a recipe one.
       { id: "forge", name: msg("Forge"), inputs: [], makes: "level", time: 1, made: { a: "clay:6", b: "clay:6" } },
       { id: "mixer", name: msg("Mixer"), inputs: [], makes: "recipe", time: 1, made: { a: "clay:5", b: "rock:5" } },
+      // Two levels a run, grown out of a forge.
+      { id: "doubleforge", name: msg("Double forge"), inputs: [], makes: "level", steps: 2, time: 1, made: { a: "machine:forge", b: "clay:4" } },
       {
         id: "yard",
         name: msg("Yard"),

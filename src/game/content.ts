@@ -146,6 +146,8 @@ export interface MachineDef {
    * for a recipe the player has made by hand.
    */
   readonly makes?: "level" | "recipe";
+  /** For a "level" machine: levels it climbs in one run, taking 2^steps of the item that many levels below; 1 by default (a Double forge: 2). */
+  readonly steps?: number;
 }
 
 /**

@@ -169,6 +169,6 @@ describe("compile", () => {
     expect(mine).toMatchObject({ out: { type: "spawner", kind: cat.spawnerId("mine")! }, era: 0 });
     expect(cat.upgrade({ type: "machine", kind: cat.machineId("camp")! }, id("clay:4"))).toMatchObject({ out: { type: "machine", kind: cat.machineId("stove")! }, era: 1 });
     expect(cat.upgrade({ type: "machine", kind: cat.machineId("camp")! }, id("clay:3"))).toBeNull();
-    expect(cat.upgrades).toHaveLength(4);
+    expect(cat.upgrades).toHaveLength(5);
   });
 });

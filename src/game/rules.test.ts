@@ -276,6 +276,21 @@ describe("machines made for one item", () => {
     expect(targetMerge(w, m, id("clay:6"))).toEqual([id("clay:5"), id("clay:5")]);
   });
 
+  it("climbs two levels a run in a Double forge, from four of the item two levels below", () => {
+    const { w, m } = withMachine("doubleforge");
+    expect(targetMerge(w, m, id("rock:1"))).toBeNull();
+    expect(targetMerge(w, m, id("rock:2"))).toEqual([id("rock:0"), id("rock:0")]);
+    w.setItem(mid, mid, id("rock:4"));
+    drag(w, at(0, 0), at(2, 0));
+    expect(w.machines[m]).toMatchObject({ inputs: [id("rock:2")], counts: [4], output: id("rock:4") });
+    w.machines[m]!.buffer = [4];
+    const made = [];
+    for (let i = 0; i < TICKS_PER_SECOND + 2; i++) made.push(...step(w).filter((e) => e.kind === "made"));
+    expect(made).toContainEqual(expect.objectContaining({ item: id("rock:4") }));
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.machines[m]).toMatchObject({ counts: [4], output: id("rock:4") });
+  });
+
   it("makes a recipe machine only for a recipe the player has made by hand", () => {
     // Also what a machine of its own makes (tool:0 is the press's): that one just does it better.
     const { w, m } = withMachine("mixer");

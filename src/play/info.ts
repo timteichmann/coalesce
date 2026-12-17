@@ -219,7 +219,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
         lines.push(recipeLine(w, set.inputs, set.counts, set.output), needs(w, s.kind));
       } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
-        if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, s.kind, [t("2 of the level below")]));
+        if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, s.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));
+        else if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, s.kind, [t("2 of the level below")]));
         else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, s.kind, [t("that recipe's 2 items")]));
       } else {
         lines.push(k.inputs.length > 0 ? recipeLine(w, k.inputs, k.counts, k.output) : t("Makes: {out}", { out: seen(w, k.output) }), needs(w, s.kind));

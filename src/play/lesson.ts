@@ -68,7 +68,8 @@ export function lessonText(w: World, l: Lesson): InfoText {
         lines.push(t("Set: drop fuel on it"), t("Gives energy to: 4 sides"));
       } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
-        if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, l.ref.kind, [t("2 of the level below")]));
+        if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, l.ref.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));
+        else if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, l.ref.kind, [t("2 of the level below")]));
         else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, l.ref.kind, [t("that recipe's 2 items")]));
       } else {
         if (k.goalRuns > 0) lines.push(t("Goal: {n} runs in a row", { n: k.goalRuns }));

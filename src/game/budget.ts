@@ -248,7 +248,7 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario, pace: P
       const p = perItem.get(id);
       if (p !== undefined) {
         const m = cat.machines[p]!;
-        if (m.makes === "level" && level > 0) machineRun(p, [id - 1], [2]);
+        if (m.makes === "level" && level >= m.steps) machineRun(p, [id - m.steps], [2 ** m.steps]);
         if (m.makes === "recipe") {
           const r = cat.recipes.find((x) => x.out.item === id);
           if (r) machineRun(p, r.a === r.b ? [r.a] : [r.a, r.b], r.a === r.b ? [2] : [1, 1]);

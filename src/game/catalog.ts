@@ -80,6 +80,8 @@ export interface MachineKind {
   readonly output: number;
   /** A machine made for one item (see MachineDef.makes), or null. */
   readonly makes: "level" | "recipe" | null;
+  /** For a "level" machine: levels climbed in one run (see MachineDef.steps); 1 otherwise. */
+  readonly steps: number;
   readonly workTicks: number;
   /** For one bought: its price, the same for every one; 0 for one made by merging. */
   readonly price: number;
@@ -357,6 +359,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (belt && (m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (m.split && !belt) throw new Error(`${where}: only a belt can be a divider`);
+      const steps = m.steps ?? 1;
+      if (!Number.isInteger(steps) || steps < 1 || steps >= LEVELS || (steps > 1 && m.makes !== "level")) throw new Error(`${where}: steps must be 1 to ${LEVELS - 1}, above 1 only for a level machine`);
       if (m.made ? m.price !== undefined || m.unlock !== undefined || m.items !== undefined : !(m.price !== undefined && m.price >= 0))
         throw new Error(m.made ? `${where}: one made by merging has no price, unlock or items` : `${where} needs price ≥ 0`);
       const energy = m.energy ?? 0;
@@ -390,6 +394,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         counts,
         output,
         makes: m.makes ?? null,
+        steps,
         workTicks: Math.max(1, Math.round((m.time ?? 1) * TICKS_PER_SECOND)),
         price: m.price ?? 0,
         unlock,

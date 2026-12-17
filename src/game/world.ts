@@ -594,11 +594,14 @@ export class World {
   setMerge(index: number, a: number, b: number): void {
     const m = this.machines[index]!;
     const out = a >= 0 ? this.cat.merge(a, b) : null;
+    // One climbing several levels a run (a Double forge) takes 2^steps of its item, as many merges as that.
+    const steps = this.cat.machines[m.kind]!.steps;
+    const climb = out && "item" in out && a === b && steps > 1 && this.cat.level[a]! + steps < LEVELS;
     m.a = out ? a : -1;
     m.b = out ? b : -1;
     m.inputs = !out ? [] : a === b ? [a] : [a, b];
-    m.counts = !out ? [] : a === b ? [2] : [1, 1];
-    m.output = out && "item" in out ? out.item : -1;
+    m.counts = !out ? [] : a === b ? [2 ** (climb ? steps : 1)] : [1, 1];
+    m.output = out && "item" in out ? (climb ? a + steps : out.item) : -1;
     m.buffer = m.inputs.map(() => 0);
     m.progress = -1;
     m.extra = false;

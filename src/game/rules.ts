@@ -224,7 +224,8 @@ export function targetMerge(w: World, index: number, item: number): [number, num
   const m = w.machines[index]!;
   const makes = w.cat.machines[m.kind]!.makes;
   if (!makes || m.output >= 0 || w.cat.level[item]! < 0) return null;
-  if (makes === "level") return w.cat.level[item]! >= 1 ? [item - 1, item - 1] : null;
+  const steps = w.cat.machines[m.kind]!.steps;
+  if (makes === "level") return w.cat.level[item]! >= steps ? [item - steps, item - steps] : null;
   const r = w.cat.recipes.find((x) => x.out.item === item && w.recipes.has(recipeKey(w.cat.key[x.a]!, w.cat.key[x.b]!)));
   return r ? [r.a, r.b] : null;
 }
