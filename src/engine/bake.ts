@@ -75,3 +75,28 @@ export function bake(w: number, h: number, paint: (ctx: Paint2D) => void): Baked
   if (depth === 0) measure("bake", since);
   return img;
 }
+
+/** What a baked image changed from a predecessor (see derive). */
+export interface Change {
+  readonly from: Baked;
+  /** Rectangles (x, y, w, h in the image's pixels, four numbers each) outside which the image equals `from`. */
+  readonly rects: readonly number[];
+}
+
+const changes = new WeakMap<object, Change>();
+
+/**
+ * Declares that `img` (same size as `from`) shows what `from` shows except
+ * inside `rects` (x, y, w, h in image pixels, four numbers each), so the
+ * frame recorder, seeing one drawn where the other was, repaints only
+ * those. `from` forgets its own such link, so a chain of them isn't kept.
+ */
+export function derive(img: Baked, from: Baked, rects: readonly number[]): void {
+  changes.delete(from);
+  changes.set(img, { from, rects });
+}
+
+/** What `img` changed from its predecessor, if it was declared (see derive). */
+export function changeOf(img: unknown): Change | undefined {
+  return typeof img === "object" && img !== null ? changes.get(img) : undefined;
+}

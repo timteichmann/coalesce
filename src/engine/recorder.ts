@@ -11,17 +11,25 @@
 // nothing per frame.
 //
 // When a frame differs only in some draws (an animal hops, a progress bar
-// grows), only the pixels those draws touch are repainted: the screen boxes
-// of every changed draw, where it was and where it is now, are merged into a
-// few rectangles and the whole frame is replayed clipped to each, skipping
-// draws outside it. Every pixel outside them is covered by the same draws in
-// the same state as last frame, so it already holds what a full repaint would
-// put there. The browser then rasters a few small rectangles instead of the
-// whole canvas every frame, which is what kept phones busy and hot. Frames
-// that differ in shape (calls added or removed, a clip moved) or mostly
-// change are repainted whole.
+// grows, a mark appears), only the pixels those draws touch are repainted.
+// Each frame's draws are resolved once into what decides their pixels (the
+// call, its arguments, transform, alpha, fill or smoothing, and clip) and
+// the device box they can touch; draws that can't show (off the canvas,
+// clipped away, transparent) are left out. The draws of the two frames are
+// then lined up like a text diff: in order, equal with equal, so draws
+// added, removed or changed anywhere stand out. The boxes of those, where
+// they were and where they are now, are merged into a few rectangles and
+// the whole frame is replayed clipped to each, skipping draws outside it.
+// A pixel outside them is touched by the same draws in the same order as
+// last frame, so it already holds what a full repaint would put there. The
+// browser then rasters a few small rectangles instead of the whole canvas,
+// which is what kept phones busy and hot.
+// A cached image that replaces another can say where it differs (see
+// derive in bake.ts): drawn where the other was, only those parts repaint.
+// Frames that mostly change, or that can't be lined up (a clip that isn't
+// one plain rectangle, saves left open), are repainted whole.
 
-import type { Baked } from "./bake.ts";
+import { changeOf, type Baked } from "./bake.ts";
 import type { Draw2D } from "./gfx.ts";
 
 const Op = {
@@ -52,6 +60,12 @@ const MAX_RECTS = 6;
 const MERGE_GAP = 8;
 /** Beyond this many changed boxes, they are merged into one without searching. */
 const MAX_BOXES = 64;
+/** How far ahead (draws in both frames together) lining up looks for the next equal pair before giving up on a frame. */
+const LOOKAHEAD = 48;
+/** Most draw comparisons lining up may make in one frame before giving up on it (repainting it whole). */
+const COMPARE_BUDGET = 40_000;
+/** Numbers kept per resolved draw: transform a–f, alpha, and the clip's x0, y0, x1, y1 (exact device pixels). */
+const NUM = 11;
 
 type Value = number | string | boolean | Baked | CanvasGradient | CanvasPattern;
 
@@ -66,6 +80,11 @@ class State {
   alpha = 1;
   fill: Value = "#000000";
   smooth = true;
+  /** The clip in exact device pixels (no clip: all of the plane). */
+  cx0 = -Infinity;
+  cy0 = -Infinity;
+  cx1 = Infinity;
+  cy1 = Infinity;
   depth = 0;
   private readonly stack: Value[] = [];
 
@@ -79,16 +98,31 @@ class State {
     this.alpha = 1;
     this.fill = "#000000";
     this.smooth = true;
+    this.unclip();
     this.depth = 0;
     return this;
   }
 
-  /** Copies another state's values (not its stack: frames start with none). */
+  private unclip(): void {
+    this.cx0 = this.cy0 = -Infinity;
+    this.cx1 = this.cy1 = Infinity;
+  }
+
+  /** Narrows the clip to an exact device rectangle. */
+  clip(x0: number, y0: number, x1: number, y1: number): void {
+    this.cx0 = Math.max(this.cx0, x0);
+    this.cy0 = Math.max(this.cy0, y0);
+    this.cx1 = Math.min(this.cx1, x1);
+    this.cy1 = Math.min(this.cy1, y1);
+  }
+
+  /** Copies another state's values (not its stack or clip: frames start with neither). */
   copy(o: State): this {
     this.setTransform(o.a, o.b, o.c, o.d, o.e, o.f);
     this.alpha = o.alpha;
     this.fill = o.fill;
     this.smooth = o.smooth;
+    this.unclip();
     this.depth = 0;
     return this;
   }
@@ -108,7 +142,7 @@ class State {
 
   save(): void {
     const s = this.stack;
-    const i = this.depth++ * 9;
+    const i = this.depth++ * 13;
     s[i] = this.a;
     s[i + 1] = this.b;
     s[i + 2] = this.c;
@@ -118,17 +152,25 @@ class State {
     s[i + 6] = this.alpha;
     s[i + 7] = this.fill;
     s[i + 8] = this.smooth;
+    s[i + 9] = this.cx0;
+    s[i + 10] = this.cy0;
+    s[i + 11] = this.cx1;
+    s[i + 12] = this.cy1;
   }
 
   /** Like a canvas, restoring with nothing saved does nothing. */
   restore(): void {
     if (this.depth === 0) return;
     const s = this.stack;
-    const i = --this.depth * 9;
+    const i = --this.depth * 13;
     this.setTransform(s[i] as number, s[i + 1] as number, s[i + 2] as number, s[i + 3] as number, s[i + 4] as number, s[i + 5] as number);
     this.alpha = s[i + 6] as number;
     this.fill = s[i + 7]!;
     this.smooth = s[i + 8] as boolean;
+    this.cx0 = s[i + 9] as number;
+    this.cy0 = s[i + 10] as number;
+    this.cx1 = s[i + 11] as number;
+    this.cy1 = s[i + 12] as number;
   }
 
   /** Applies a state op at index i of `v`. */
@@ -176,6 +218,27 @@ class State {
   }
 }
 
+/** A frame's draws resolved against the state they run in (see Recorder.resolve). */
+class Resolved {
+  /** Draws in the frame, shown or not. */
+  n = 0;
+  /** Index of each draw's op in the frame's values. */
+  readonly at: number[] = [];
+  /** NUM numbers per draw (see NUM). */
+  readonly num: number[] = [];
+  /** The fill a rectangle is drawn with, or whether an image is smoothed. */
+  readonly style: Value[] = [];
+  /** Device box each draw can touch, clipped and on the canvas, four numbers each (all 0 for a draw that can't show). */
+  readonly box: number[] = [];
+  /** The draws that can show, in order. */
+  readonly vis: number[] = [];
+  visN = 0;
+  /** True when the frame can't be lined up draw by draw (an odd clip, saves left open). */
+  odd = false;
+  /** Marks for lining up: 1 for a shown draw left unmatched. */
+  readonly loose: number[] = [];
+}
+
 export class Recorder implements Draw2D {
   private readonly target: Draw2D;
   private cur: Value[] = [];
@@ -199,13 +262,14 @@ export class Recorder implements Draw2D {
   /** The target's state when the previous and the current frame started. */
   private prevStart = new State();
   private curStart = new State();
-  /** Scratch states for comparing and replaying. */
-  private readonly sa = new State();
+  /** The current and the previous frame's draws, resolved. */
+  private curR = new Resolved();
+  private prevR = new Resolved();
+  /** Scratch states: the current frame's end state, and one for mapping boxes. */
   private readonly sb = new State();
+  private readonly sm = new State();
   private readonly want = new State();
   private readonly has = new State();
-  /** Device box of each draw of the current frame, four numbers each. */
-  private readonly boxes: number[] = [];
   /** Changed boxes, then the merged rectangles to repaint, four numbers each. */
   private readonly damage: number[] = [];
 
@@ -243,6 +307,7 @@ export class Recorder implements Draw2D {
       this.stats.unchanged++;
       return false;
     }
+    this.resolve();
     const rects = this.skipUnchanged && this.repaintChanged ? this.findDamage() : -1;
     if (rects === 0) {
       // Different calls, same pixels (say, a state set twice).
@@ -262,7 +327,6 @@ export class Recorder implements Draw2D {
       this.stats.painted += area / (this.width * this.height);
     } else {
       this.replay();
-      this.endState(this.sb);
       this.stats.painted += 1;
     }
     this.swap();
@@ -276,6 +340,9 @@ export class Recorder implements Draw2D {
     this.prev = this.cur;
     this.cur = t;
     this.prevLen = this.len;
+    const r = this.prevR;
+    this.prevR = this.curR;
+    this.curR = r;
     const s = this.prevStart;
     this.prevStart = this.curStart;
     this.curStart = s.copy(this.sb);
@@ -288,13 +355,6 @@ export class Recorder implements Draw2D {
     return true;
   }
 
-  /** Walks the current frame's state calls from its start state into `s`. */
-  private endState(s: State): void {
-    s.copy(this.curStart);
-    const a = this.cur;
-    for (let i = 0; i < this.len; i += 1 + ARGS[a[i] as Op]!) s.apply(a[i] as Op, a, i);
-  }
-
   /** After a clipped replay the target is back in the frame's start state; this moves it to its end state `s`. */
   private settle(s: State): void {
     const t = this.target;
@@ -304,83 +364,243 @@ export class Recorder implements Draw2D {
     t.imageSmoothingEnabled = s.smooth;
   }
 
-  private sameArgs(i: number, n: number): boolean {
-    const a = this.cur;
-    const b = this.prev;
-    for (let k = i + 1; k <= i + n; k++) if (a[k] !== b[k]) return false;
-    return true;
-  }
-
   /**
-   * Compares the frame with the previous one draw by draw and collects the
-   * rectangles to repaint into `damage`. Returns how many, or -1 when the
-   * whole frame must be repainted. Leaves the frame's end state in `sb`.
+   * Resolves the current frame's draws (see Resolved) from its start state,
+   * leaving its end state in `sb`.
    */
-  private findDamage(): number {
-    const n = this.len;
-    if (n !== this.prevLen || this.width <= 0 || this.height <= 0) return -1;
-    // Each frame starts from the state the one before left; a draw that
-    // leans on a different inherited state counts as changed below.
-    const sa = this.sa.copy(this.prevStart);
-    const sb = this.sb.copy(this.curStart);
-    const a = this.prev;
-    const b = this.cur;
-    const boxes = this.boxes;
-    const dmg = this.damage;
-    let count = 0;
-    let draws = 0;
+  private resolve(): void {
+    const r = this.curR;
+    const s = this.sb.copy(this.curStart);
+    const v = this.cur;
+    r.n = 0;
+    r.visN = 0;
+    r.odd = false;
+    // The path a clip takes: one plain rectangle, in exact device pixels.
+    let paths = 0;
+    let p0 = 0;
+    let p1 = 0;
+    let p2 = 0;
+    let p3 = 0;
     let i = 0;
-    while (i < n) {
-      const op = b[i] as Op;
-      if (a[i] !== op) return -1;
-      const args = ARGS[op]!;
+    while (i < this.len) {
+      const op = v[i] as Op;
       switch (op) {
         case Op.Restore:
           // A restore past this frame's saves would pop the repaint clip.
-          if (sb.depth === 0) return -1;
-          sa.restore();
-          sb.restore();
+          if (s.depth === 0) r.odd = true;
+          s.restore();
           break;
         case Op.Begin:
-        case Op.Clip:
+          paths = 0;
           break;
-        case Op.Rect:
-          // A clip that moved changes what every draw inside it shows.
-          if (!this.sameArgs(i, args) || !sa.sameTransform(sb)) return -1;
+        case Op.Rect: {
+          // Only an axis-aligned rectangle stays one under the transform.
+          if (s.b !== 0 || s.c !== 0) r.odd = true;
+          const x = v[i + 1] as number;
+          const y = v[i + 2] as number;
+          const xa = s.a * x + s.e;
+          const xb = s.a * (x + (v[i + 3] as number)) + s.e;
+          const ya = s.d * y + s.f;
+          const yb = s.d * (y + (v[i + 4] as number)) + s.f;
+          p0 = Math.min(xa, xb);
+          p1 = Math.min(ya, yb);
+          p2 = Math.max(xa, xb);
+          p3 = Math.max(ya, yb);
+          paths++;
+          break;
+        }
+        case Op.Clip:
+          // A clip must be one rectangle, undone by a restore within the frame.
+          if (paths !== 1 || s.depth === 0) r.odd = true;
+          else s.clip(p0, p1, p2, p3);
           break;
         case Op.FillRect:
         case Op.Image:
         case Op.Part: {
-          const at = draws++ * 4;
-          // An image's position follows the image itself (and its source rectangle).
+          const k = r.n++;
+          r.at[k] = i;
+          const n = k * NUM;
+          const num = r.num;
+          num[n] = s.a;
+          num[n + 1] = s.b;
+          num[n + 2] = s.c;
+          num[n + 3] = s.d;
+          num[n + 4] = s.e;
+          num[n + 5] = s.f;
+          num[n + 6] = s.alpha;
+          num[n + 7] = s.cx0;
+          num[n + 8] = s.cy0;
+          num[n + 9] = s.cx1;
+          num[n + 10] = s.cy1;
+          r.style[k] = op === Op.FillRect ? s.fill : s.smooth;
           const p = op === Op.Image ? i + 2 : op === Op.Part ? i + 6 : i + 1;
-          sb.box(b[p] as number, b[p + 1] as number, b[p + 2] as number, b[p + 3] as number, boxes, at);
-          const same =
-            this.sameArgs(i, args) && sa.alpha === sb.alpha && sa.sameTransform(sb) && (op === Op.FillRect ? sa.fill === sb.fill : sa.smooth === sb.smooth);
-          if (!same) {
-            // Where it is now and where it was.
-            const j = count * 4;
-            for (let k = 0; k < 4; k++) dmg[j + k] = boxes[at + k]!;
-            sa.box(a[p] as number, a[p + 1] as number, a[p + 2] as number, a[p + 3] as number, dmg, j + 4);
-            count += 2;
-          }
+          const b = k * 4;
+          s.box(v[p] as number, v[p + 1] as number, v[p + 2] as number, v[p + 3] as number, r.box, b);
+          if (this.clipBox(r.box, b, s.cx0, s.cy0, s.cx1, s.cy1) && s.alpha > 0) r.vis[r.visN++] = k;
           break;
         }
         default:
-          sa.apply(op, a, i);
-          sb.apply(op, b, i);
+          s.apply(op, v, i);
       }
-      i += 1 + args;
+      i += 1 + ARGS[op]!;
     }
-    if (sb.depth !== 0) return -1;
+    if (s.depth !== 0) r.odd = true;
+  }
+
+  /** Narrows box `at` of `out` to a clip (exact device pixels, widened a pixel) and the canvas; true if anything is left, else sets it to all 0. */
+  private clipBox(out: number[], at: number, cx0: number, cy0: number, cx1: number, cy1: number): boolean {
+    const x0 = Math.max(out[at]!, Math.floor(cx0) - 1, 0);
+    const y0 = Math.max(out[at + 1]!, Math.floor(cy0) - 1, 0);
+    const x1 = Math.min(out[at + 2]!, Math.ceil(cx1) + 1, this.width);
+    const y1 = Math.min(out[at + 3]!, Math.ceil(cy1) + 1, this.height);
+    if (x1 > x0 && y1 > y0) {
+      out[at] = x0;
+      out[at + 1] = y0;
+      out[at + 2] = x1;
+      out[at + 3] = y1;
+      return true;
+    }
+    out[at] = out[at + 1] = out[at + 2] = out[at + 3] = 0;
+    return false;
+  }
+
+  /**
+   * Whether draw k of the previous frame and draw j of the current one put
+   * the same pixels down: 0 no, 1 yes, 2 yes but for the parts its image
+   * declares changed from the one drawn before (see derive in bake.ts).
+   */
+  private same(k: number, j: number): number {
+    const A = this.prevR;
+    const B = this.curR;
+    const a = this.prev;
+    const b = this.cur;
+    const ia = A.at[k]!;
+    const ib = B.at[j]!;
+    const op = b[ib] as Op;
+    if (a[ia] !== op || A.style[k] !== B.style[j]) return 0;
+    const na = k * NUM;
+    const nb = j * NUM;
+    for (let n = 0; n < NUM; n++) if (A.num[na + n] !== B.num[nb + n]) return 0;
+    const args = ARGS[op]!;
+    const first = op === Op.FillRect ? 1 : 2;
+    for (let m = first; m <= args; m++) if (a[ia + m] !== b[ib + m]) return 0;
+    if (op === Op.FillRect || a[ia + 1] === b[ib + 1]) return 1;
+    return changeOf(b[ib + 1])?.from === a[ia + 1] ? 2 : 0;
+  }
+
+  /**
+   * Lines the previous frame's shown draws up with the current one's (see
+   * the head of this file) and collects the boxes of those left unmatched,
+   * and the declared changes of images that replaced another, into
+   * `damage`, merged into rectangles. Returns how many, or -1 when the
+   * whole frame must be repainted.
+   */
+  private findDamage(): number {
+    const A = this.prevR;
+    const B = this.curR;
+    if (this.prevLen < 0 || this.width <= 0 || this.height <= 0 || A.odd || B.odd) return -1;
+    const N = A.visN;
+    const M = B.visN;
+    const av = A.vis;
+    const bv = B.vis;
+    const al = A.loose;
+    const bl = B.loose;
+    for (let x = 0; x < N; x++) al[x] = 0;
+    for (let y = 0; y < M; y++) bl[y] = 0;
+    let count = 0;
+    let budget = COMPARE_BUDGET;
+    let i = 0;
+    let j = 0;
+    while (i < N && j < M) {
+      let r = this.same(av[i]!, bv[j]!);
+      budget--;
+      if (r === 0) {
+        // The nearest equal pair ahead, fewest draws passed over first.
+        let p = 0;
+        let q = 0;
+        for (let d = 1; d <= LOOKAHEAD && r === 0; d++) {
+          for (p = 0; p <= d; p++) {
+            q = d - p;
+            if (i + p >= N || j + q >= M) continue;
+            budget--;
+            r = this.same(av[i + p]!, bv[j + q]!);
+            if (r !== 0) break;
+          }
+        }
+        if (budget < 0) return -1;
+        if (r === 0) {
+          // Nothing equal near: both differ.
+          al[i++] = 1;
+          bl[j++] = 1;
+          continue;
+        }
+        while (p-- > 0) al[i++] = 1;
+        while (q-- > 0) bl[j++] = 1;
+      }
+      if (r === 2) count = this.changedParts(bv[j]!, count);
+      i++;
+      j++;
+    }
+    while (i < N) al[i++] = 1;
+    while (j < M) bl[j++] = 1;
+    for (let x = 0; x < N; x++) if (al[x] === 1) count = this.push(A.box, av[x]! * 4, count);
+    for (let y = 0; y < M; y++) if (bl[y] === 1) count = this.push(B.box, bv[y]! * 4, count);
     count = this.clampBoxes(count);
     count = this.mergeBoxes(count);
+    const dmg = this.damage;
     let area = 0;
     for (let r = 0; r < count; r++) {
-      const j = r * 4;
-      area += (dmg[j + 2]! - dmg[j]!) * (dmg[j + 3]! - dmg[j + 1]!);
+      const q = r * 4;
+      area += (dmg[q + 2]! - dmg[q]!) * (dmg[q + 3]! - dmg[q + 1]!);
     }
     if (!(area <= FULL_SHARE * this.width * this.height)) return -1;
+    return count;
+  }
+
+  /** Adds box `at` of `boxes` to the damage; returns the new count. */
+  private push(boxes: readonly number[], at: number, count: number): number {
+    const d = this.damage;
+    const o = count * 4;
+    d[o] = boxes[at]!;
+    d[o + 1] = boxes[at + 1]!;
+    d[o + 2] = boxes[at + 2]!;
+    d[o + 3] = boxes[at + 3]!;
+    return count + 1;
+  }
+
+  /** Adds the device boxes of the parts current draw j's image declares changed (see derive); returns the new count. */
+  private changedParts(j: number, count: number): number {
+    const B = this.curR;
+    const v = this.cur;
+    const i = B.at[j]!;
+    const img = v[i + 1] as Baked;
+    const rects = changeOf(img)!.rects;
+    const n = j * NUM;
+    const num = B.num;
+    const s = this.sm;
+    s.setTransform(num[n]!, num[n + 1]!, num[n + 2]!, num[n + 3]!, num[n + 4]!, num[n + 5]!);
+    // Image pixels to user space: the source rectangle onto the destination.
+    const part = v[i] === Op.Part;
+    const sx = part ? (v[i + 2] as number) : 0;
+    const sy = part ? (v[i + 3] as number) : 0;
+    const sw = part ? (v[i + 4] as number) : img.width;
+    const sh = part ? (v[i + 5] as number) : img.height;
+    const d = part ? i + 6 : i + 2;
+    const dx = v[d] as number;
+    const dy = v[d + 1] as number;
+    const kx = (v[d + 2] as number) / sw;
+    const ky = (v[d + 3] as number) / sh;
+    const dmg = this.damage;
+    for (let r = 0; r + 3 < rects.length; r += 4) {
+      const x0 = Math.max(rects[r]!, sx);
+      const y0 = Math.max(rects[r + 1]!, sy);
+      const x1 = Math.min(rects[r]! + rects[r + 2]!, sx + sw);
+      const y1 = Math.min(rects[r + 1]! + rects[r + 3]!, sy + sh);
+      if (!(x1 > x0 && y1 > y0)) continue;
+      const o = count * 4;
+      s.box(dx + (x0 - sx) * kx, dy + (y0 - sy) * ky, (x1 - x0) * kx, (y1 - y0) * ky, dmg, o);
+      if (this.clipBox(dmg, o, num[n + 7]!, num[n + 8]!, num[n + 9]!, num[n + 10]!)) count++;
+    }
     return count;
   }
 
@@ -546,7 +766,7 @@ export class Recorder implements Draw2D {
     const y0 = d[at + 1]!;
     const x1 = d[at + 2]!;
     const y1 = d[at + 3]!;
-    const boxes = this.boxes;
+    const boxes = this.curR.box;
     const want = this.want.copy(this.curStart);
     const has = this.has.copy(this.curStart);
     t.save();

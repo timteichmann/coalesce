@@ -147,18 +147,19 @@ describe("Recorder", () => {
       expect(rec.stats.painted).toBeLessThan(1.5);
     });
 
-    it("repaints whole when draws are added, or most of the canvas changes", () => {
+    it("repaints only draws added or removed, and whole when most of the canvas changes", () => {
       const { canvas, rec } = check([scene({})]);
       let kept = mark(canvas);
       frame(rec, scene({ extra: true }));
-      expect(kept()).toBe(false);
-      kept = mark(canvas);
+      expect(kept()).toBe(true);
       frame(rec, scene({ extra: true, big: 2 }));
-      expect(kept()).toBe(false);
-      kept = mark(canvas);
+      expect(kept()).toBe(true);
+      frame(rec, scene({ big: 2 }));
+      expect(kept()).toBe(true);
+      expect(rec.stats.painted).toBeLessThan(1.2);
       frame(rec, scene({ extra: true, big: 18 }));
       expect(kept()).toBe(false);
-      expect(rec.stats.painted).toBe(4);
+      expect(rec.stats.painted).toBeGreaterThan(2);
     });
 
     it("repaints whole with ?nodamage and after invalidate()", () => {
