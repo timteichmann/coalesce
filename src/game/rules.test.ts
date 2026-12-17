@@ -1319,6 +1319,18 @@ describe("machines made for one item", () => {
     for (const e of landed) expect(Math.max(Math.abs(e.to.x - (mid - 1)), Math.abs(e.to.y - (mid - 1)))).toBe(1);
   });
 
+  it("count a spilled drop never seen before as found", () => {
+    const w = world();
+    w.currencies[0] = 100;
+    for (const k of ["rock:0", "rock:1", "rock:2"]) w.discover(id(k));
+    build(w, bench, at(0, -1));
+    w.setMerge(0, id("rock:0"), id("rock:0"));
+    w.spawners[0]!.level = 6;
+    w.discovered[id("rock:1")] = 0;
+    const first = run(w, ticks(20)).find((e) => e.kind === "pulled" && e.machine < 0 && e.item === id("rock:1"));
+    expect(first).toMatchObject({ found: true });
+  });
+
   it("spill onto a spawner's corners when the tiles straight beside it are taken, never further", () => {
     const w = world();
     w.currencies[0] = 100;

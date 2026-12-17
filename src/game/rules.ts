@@ -1860,8 +1860,10 @@ function pull(w: World, index: number): GameEvent | null {
   }
   const spill = outlet(w, t);
   if (!spill) return { kind: "pulled", from: t, to: t, item, machine: -1, found: false };
+  // Found before it lands: whatever is on the land counts as seen (see World.setItem).
+  const found = w.discover(item);
   w.setItem(spill.x, spill.y, item);
-  return { kind: "pulled", from: t, to: spill, item, machine: -1, found: w.discover(item) };
+  return { kind: "pulled", from: t, to: spill, item, machine: -1, found };
 }
 
 /** Where pull() would reach now, changing nothing: an item lying next to the machine, a container, or a spawner (with its index), or null. */
