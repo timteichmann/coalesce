@@ -2576,7 +2576,7 @@ export class GameScene implements Scene {
         gfx.sprite(lock, x + 36 - lock.width - 1, y + 36 - lock.height - 1);
       },
       onPicture: () => this.apply(setLocked(w, at, !locked)),
-      info: () => this.showInfo({ type: s.type, kind: s.thing.kind, level: s.thing.level }),
+      info: () => this.showInfo({ type: s.type, kind: s.thing.kind, level: s.thing.level, set: s.type === "machine" ? s.thing : undefined }),
       body: sale ? own.body : [...own.body, { kind: "text", text: t("Can't be sold") }],
       actions: sale ? [...own.actions, sale] : own.actions,
     };
@@ -2661,7 +2661,7 @@ export class GameScene implements Scene {
     const status = machineStatus(w, index);
     const fill = m.progress < 0 ? 0 : Math.min(1, m.progress / w.work(m));
     // A machine made for one item says how it gets its item while unset.
-    const label = status === "unset" && kind.makes ? t("Drop on it what it should make") : statusText(status);
+    const label = status === "unset" && kind.makes ? t("Drop to set") : statusText(status);
     parts.push(gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working"));
     const set: Action[] = kind.workbench ? [{ label: t("Set"), run: () => this.picker.show(index) }] : [];
     // A goal machine: its runs in a row so far, out of those it needs.

@@ -6,14 +6,16 @@
 // a title, body text and rows, and actions. Two layouts draw the same
 // description: a bar along the bottom of a tall screen, and a column down
 // the left edge of a wide one. In both, the actions keep their order and
-// the last one (selling, where there is one) is the lowest.
+// the last one (selling, where there is one) is the lowest. Where there is
+// more to know, tapping the title and body opens the info card; a small
+// "i" after the title shows it.
 
 import { REGULAR, SMALL } from "../engine/font.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import type { Sprite } from "../engine/sprites.ts";
-import { ARROW } from "../art/icons.ts";
+import { ARROW, INFO } from "../art/icons.ts";
 import { framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, INFO_SIZE, Stack, infoButton, clip, fitSprite, itemCost, itemCostWidth, labelButton, labelWidth, meter, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, INFO_SIZE, Stack, clip, fitSprite, itemCost, itemCostWidth, labelButton, labelWidth, meter, price, slot, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Least height of the bar, in logical pixels. */
 export const PANEL_H = 48;
@@ -26,6 +28,8 @@ const LINE = 10;
 /** Room between parts of a row, and between stacked buttons. */
 const GAP = 3;
 const BUTTON_GAP = 2;
+/** Room between the title and its "i". */
+const INFO_GAP = 3;
 
 /** Something drawn in a row: `w` × `h`, drawn at (x, y) as `width` wide (narrower than `w` only if it has a `min`). */
 export interface Part {
@@ -58,7 +62,7 @@ export interface PanelSpec {
   readonly overlay?: (x: number, y: number) => void;
   /** What tapping the picture slot does, if anything. */
   readonly onPicture?: () => void;
-  /** Opens the info card about it: an "i" button in the picture's top-right corner. */
+  /** Opens the info card about it: tapping the title and body does, and an "i" after the title says so. */
   readonly info?: () => void;
   readonly title: string;
   readonly body: readonly Block[];
@@ -128,7 +132,13 @@ export function panelBar(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], 
   }
   // Title and body, centred on the bar.
   let y = py + Math.max(4, Math.floor((h - content) / 2));
-  g.text(clip(g, spec.title, tw), tx, y, { key: style.text, shadow: style.shadow });
+  const title = clip(g, spec.title, spec.info ? tw - INFO_GAP - INFO_SIZE : tw);
+  g.text(title, tx, y, { key: style.text, shadow: style.shadow });
+  if (spec.info) {
+    g.sprite(INFO, tx + g.measureText(title) + INFO_GAP, y - 2);
+    // All between the picture and the actions, top to bottom.
+    hits.push({ x: tx - 2, y: py, w: tw + 4, h, run: spec.info });
+  }
   y += LINE;
   for (const b of blocks) {
     for (const line of b.text) {
@@ -165,7 +175,19 @@ export function panelColumn(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[
     const extra = a.extra;
     if (extra) s.above(extra.h, (y) => extra.draw(s.cx - Math.floor(Math.min(extra.w, s.w) / 2), y, Math.min(extra.w, s.w)));
   }
-  s.text(spec.title, false, 2);
+  const textTop = s.y;
+  if (spec.info) {
+    // The title wrapped short of the "i", which follows its last line.
+    const lines = wrap(g, spec.title, s.w - INFO_GAP - INFO_SIZE, REGULAR, 2);
+    lines.forEach((line, i) => {
+      const last = i === lines.length - 1;
+      const lw = g.measureText(line) + (last ? INFO_GAP + INFO_SIZE : 0);
+      const lx = s.cx - Math.floor(lw / 2);
+      g.text(line, lx, s.y, { key: style.text, shadow: style.shadow });
+      if (last) g.sprite(INFO, lx + lw - INFO_SIZE, s.y - 2);
+      s.gap(LINE);
+    });
+  } else s.text(spec.title, false, 2);
   s.gap(2);
   for (const b of spec.body) {
     if (b.kind === "text") s.text(b.text, true, b.lines ?? 1);
@@ -177,6 +199,7 @@ export function panelColumn(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[
       );
     }
   }
+  if (spec.info) hits.push({ x: 0, y: textTop - 3, w: COLUMN_W, h: Math.max(LINE, s.y - textTop + 3), run: spec.info });
 }
 
 /** The picture slot with its picture and overlay; tapping it runs onPicture. */
@@ -185,7 +208,6 @@ function picture(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], x: numbe
   fitSprite(g, spec.picture, x + 2, y + 2, PICTURE - 4, PICTURE - 4, spec.pictureMax ?? 2);
   spec.overlay?.(x, y);
   if (spec.onPicture) hits.push({ x, y, w: PICTURE, h: PICTURE, run: spec.onPicture });
-  if (spec.info) infoButton(g, style, x + PICTURE - INFO_SIZE + 3, y - 3, hits, spec.info);
 }
 
 /** An action right-aligned at `right`: a button, or its note. Returns its left edge. */

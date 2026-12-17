@@ -12,6 +12,7 @@ import { drag, freeSpot, looseCount, sell, step, type GameEvent } from "../game/
 import { MAP, World } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import { GameScene } from "./scene.ts";
+import { BUTTON_H } from "./widgets.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
@@ -179,7 +180,7 @@ describe("the info panel", () => {
       s.scene.pointerUp(s.tile(30, 28));
       s.draw();
       // In the column (below the top bar), the one button is sell, in its bottom half.
-      const sell = buttons(s.scene).filter((b) => b.x < 100 && b.y >= 20);
+      const sell = buttons(s.scene).filter((b) => b.x < 100 && b.y >= 20 && b.h === BUTTON_H);
       expect(sell).toHaveLength(1);
       expect(sell[0]!.x + sell[0]!.w).toBeLessThanOrEqual(100);
       expect(sell[0]!.y).toBeGreaterThan(s.f.height / 2);
@@ -385,7 +386,7 @@ describe("a long press on a spawner", () => {
     s.draw();
     // The panel's button right of the picture (the lock): take it apart.
     const hits = (s.scene as unknown as { buttons: { x: number; y: number; w: number; h: number }[] }).buttons;
-    const sell = hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40);
+    const sell = hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40 && b.h === BUTTON_H);
     expect(sell).toHaveLength(1);
     const before = s.world.currencies[0]!;
     const b = s.at(sell[0]!.x + 2, sell[0]!.y + 2);
@@ -405,9 +406,9 @@ describe("a long press on a spawner", () => {
     s.wait(0.5);
     s.scene.pointerUp(p);
     s.draw();
-    const hits = (s.scene as unknown as { buttons: { x: number; y: number }[] }).buttons;
+    const hits = (s.scene as unknown as { buttons: { x: number; y: number; h: number }[] }).buttons;
     expect(selected(s.scene)).toEqual({ x: start.x, y: start.y });
-    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40)).toHaveLength(0);
+    expect(hits.filter((b) => b.y >= s.f.height - 48 && b.x > 40 && b.h === BUTTON_H)).toHaveLength(0);
   });
 
   it("is still a tap when short", () => {
@@ -843,7 +844,7 @@ describe("a button", () => {
     s.scene.pointerDown(s.tile(30, 28));
     s.scene.pointerUp(s.tile(30, 28));
     s.draw();
-    const sell = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= s.f.height - 48 && b.x > 40).at(-1)!;
+    const sell = (s.scene as unknown as { buttons: Button[] }).buttons.filter((b) => b.y >= s.f.height - 48 && b.x > 40 && b.h === BUTTON_H).at(-1)!;
     const on = s.at(sell.x + 2, sell.y + 2);
     s.scene.pointerDown(on);
     expect(w.itemAt(30, 28)).toBeGreaterThanOrEqual(0); // not yet
@@ -1283,16 +1284,16 @@ describe("the info card", () => {
     expect(inner.info.subject).toEqual({ type: "spawner", kind });
   });
 
-  it("opens from the selection panel's badge", () => {
-    const s = setup();
-    s.world.setItem(30, 28, 0);
-    (s.scene as unknown as { selected: unknown }).selected = { x: 30, y: 28 };
-    s.draw();
-    const hits = (s.scene as unknown as { buttons: Hit[] }).buttons;
-    // The badge sits on the picture's top-right corner, in the panel at the bottom (the top bar's buttons are as big).
-    const badge = hits.find((b) => b.w === 17 && b.h === 17 && b.y > s.f.height / 2)!;
-    press(s, badge);
-    expect((s.scene as unknown as Inner).info.subject).toEqual({ type: "item", kind: 0 });
+  it("opens from tapping the selection panel's text, in the bar and in the column", () => {
+    for (const wide of [false, true]) {
+      const s = setup(() => 0, wide);
+      s.world.setItem(30, 28, 0);
+      (s.scene as unknown as { selected: unknown }).selected = { x: 30, y: 28 };
+      s.draw();
+      // Just right of the picture in the bar, just under it in the column.
+      press(s, wide ? { x: 10, y: 20 + 5 + 36 + 4, w: 80, h: 8 } : { x: 46, y: s.f.height - 30, w: 20, h: 8 });
+      expect((s.scene as unknown as Inner).info.subject).toEqual({ type: "item", kind: 0 });
+    }
   });
 });
 
