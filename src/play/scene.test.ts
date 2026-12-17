@@ -11,7 +11,8 @@ import { gameCatalog } from "../game/eras/index.ts";
 import { drag, freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World, boxCount } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
-import { SIM_BEAT, GameScene } from "./scene.ts";
+import type { Effects } from "./fx.ts";
+import { AMBIENT_ONLY, SIM_BEAT, GameScene } from "./scene.ts";
 import { BUTTON_H } from "./widgets.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { skipAllLessons } from "../game/guide.ts";
@@ -1122,6 +1123,36 @@ describe("the world while the loop sleeps", () => {
       expect(at).toBeGreaterThan(now);
       expect((at / SIM_BEAT) % 1).toBeLessThan(0.01);
     }
+  });
+
+  it("runs the factory's effects as ambient motion, the player's at full speed, and sleeps through those out of sight", () => {
+    let now = 0;
+    const { scene, world } = setup(() => now);
+    for (const sp of world.spawners) sp.untapped = false;
+    now = 100;
+    scene.update(1 / 60);
+    expect(scene.busyReason()).toBeNull();
+    const inner = scene as unknown as { fx: Effects; cam: Camera };
+    const fx = inner.fx;
+    const v = inner.cam.visible();
+    const mid = { x: Math.floor((v.x + v.w / 2) / 16), y: Math.floor((v.y + v.h / 2) / 16) };
+    fx.byWorld = true;
+    fx.feed(3, mid, { x: mid.x + 1, y: mid.y });
+    fx.byWorld = false;
+    expect(scene.busyReason()).toBe("factory");
+    expect(AMBIENT_ONLY.has("factory")).toBe(true);
+    fx.pop(mid);
+    expect(scene.busyReason()).toBe("effects");
+    scene.update(1);
+    expect(scene.busyReason()).toBeNull();
+    // A merge out of sight, say by a machine's spill: the loop may sleep, and the effects play on meanwhile.
+    const far = { x: Math.floor((v.x + v.w) / 16) + 8, y: mid.y };
+    fx.pop(far);
+    fx.sparkle(far, "A", 6);
+    expect(fx.busy).toBe(true);
+    expect(scene.busyReason()).toBeNull();
+    scene.resumed(1);
+    expect(fx.busy).toBe(false);
   });
 
   it("says what its wake timer is for", () => {

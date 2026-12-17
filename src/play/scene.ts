@@ -300,9 +300,10 @@ export const SIM_BEAT = 0.25;
 /**
  * Busy reasons (see busyReason) the host may run at AMBIENT_FPS when
  * nothing else moves and no finger is on the game: animals, glints and
- * glows, small and slow enough that every other frame shows them as well.
+ * glows, small and slow enough that every other frame shows them as well,
+ * and the effects of the factory at work, which the player only watches.
  */
-export const AMBIENT_ONLY: ReadonlySet<string> = new Set(["animals", "twinkle", "glow"]);
+export const AMBIENT_ONLY: ReadonlySet<string> = new Set(["factory", "animals", "twinkle", "glow"]);
 export const AMBIENT_FPS = 30;
 /** What the world waits for that keeps moving every tick, not on the beat (see simWake). */
 const SMOOTH: ReadonlySet<string> = new Set(["panel_bar", "belt_load", "belt"]);
@@ -608,6 +609,8 @@ export class GameScene implements Scene {
   /** The time the loop slept still has to be simulated: the world keeps going while the game is open. */
   resumed(seconds: number): void {
     this.acc += seconds;
+    // Effects out of sight let the loop sleep (see busyReason); they played on meanwhile.
+    this.fx.skip(seconds);
   }
 
   /**
@@ -633,7 +636,13 @@ export class GameScene implements Scene {
           continue;
         }
       }
-      for (const e of step(w)) this.apply(e);
+      // What the world does plays as its effects, which may run at the ambient frame rate (see busyReason).
+      this.fx.byWorld = true;
+      try {
+        for (const e of step(w)) this.apply(e);
+      } finally {
+        this.fx.byWorld = false;
+      }
       due--;
       steps++;
     }
@@ -658,8 +667,11 @@ export class GameScene implements Scene {
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
     if (this.hold) return "finger";
     if (this.nudge !== 0 || this.glide || this.gridFade > 0 || this.panelReveal.busy) return "ui_motion";
-    if (this.fx.busy || this.coins.length > 0 || this.gains.length > 0 || this.counterFlash > 0) return "effects";
+    // Effects out of sight don't count; the world's (machines, belts) count as ambient motion below.
+    const fx = this.fx.busyIn(this.cam.visible());
+    if (fx === "player" || this.coins.length > 0 || this.gains.length > 0 || this.counterFlash > 0) return "effects";
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE && this.ground.busy()) return "ground_bake";
+    if (fx === "world") return "factory";
     // Ambient motion last: while only it moves, the host may run fewer frames (see main.ts).
     if (this.ambient.busy(this.clock())) return "animals";
     if (this.twinkleState(this.clock()).busy) return "twinkle";

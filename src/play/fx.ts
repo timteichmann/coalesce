@@ -9,11 +9,20 @@
 // has played the loop may sleep again. Purely visual: nothing here touches the world or the save, so
 // it may use Math.random. The rules have already moved things; effects
 // only decide how they look on the way.
+//
+// Each effect remembers whether the world made it (machines, belts) or the
+// player did, and the loop is only kept up for effects near the view:
+// world ones may run at the host's slower ambient frame rate, and ones out
+// of sight play on through skip() while the loop sleeps.
 
+import type { Bounds } from "../engine/camera.ts";
+import { STEP } from "../engine/loop.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { At } from "../game/rules.ts";
 
 export interface Flight {
+  /** Made by the world (a machine or belt at work), not by the player. */
+  world: boolean;
   item: number;
   /** World pixels of the top-left at start and end. */
   fx: number;
@@ -27,6 +36,8 @@ export interface Flight {
 
 /** Something sliding from `from` to its tile `to` (both in tiles, `from` maybe fractional). */
 export interface Slide {
+  /** Made by the world (a machine or belt at work), not by the player. */
+  world: boolean;
   /** The item sliding, or null for the structure on `to`. */
   item: number | null;
   from: At;
@@ -36,6 +47,8 @@ export interface Slide {
 }
 
 export interface Spark {
+  /** Made by the world (a machine or belt at work), not by the player. */
+  world: boolean;
   x: number;
   y: number;
   vx: number;
@@ -48,6 +61,8 @@ export interface Spark {
 
 /** A pixel ring growing from `r0` to `r1` world pixels about (x, y), fading as it goes. */
 export interface Ring {
+  /** Made by the world (a machine or belt at work), not by the player. */
+  world: boolean;
   x: number;
   y: number;
   r0: number;
@@ -61,6 +76,8 @@ export interface Ring {
 
 /** Words floating up from a world point (its middle), e.g. the name of a new find. */
 export interface Label {
+  /** Made by the world (a machine or belt at work), not by the player. */
+  world: boolean;
   text: string;
   x: number;
   y: number;
@@ -69,6 +86,8 @@ export interface Label {
 }
 
 export interface Pop {
+  /** Made by the world (a machine or belt at work), not by the player. */
+  world: boolean;
   at: At;
   t: number;
   duration: number;
@@ -85,7 +104,9 @@ export class Effects {
   readonly slides: Slide[] = [];
   readonly sparks: Spark[] = [];
   readonly pops: Pop[] = [];
-  readonly squash: { at: At; t: number }[] = [];
+  readonly squash: { at: At; t: number; world: boolean }[] = [];
+  /** While true, new effects are the world's (see busyIn). */
+  byWorld = false;
   readonly rings: Ring[] = [];
   readonly labels: Label[] = [];
 
@@ -99,7 +120,7 @@ export class Effects {
   }
 
   fly(item: number, fromTile: At, to: At): void {
-    this.flights.push({ item, fx: fromTile.x * 16, fy: fromTile.y * 16 - 4, to, t: 0, duration: 0.28 });
+    this.flights.push({ item, fx: fromTile.x * 16, fy: fromTile.y * 16 - 4, to, t: 0, duration: 0.28, world: this.byWorld });
   }
 
   /**
@@ -108,30 +129,30 @@ export class Effects {
    * top-left), where the player let go of it.
    */
   feed(item: number, fromTile: At, to: At, start?: { x: number; y: number }): void {
-    this.flights.push({ item, fx: start?.x ?? fromTile.x * 16, fy: start?.y ?? fromTile.y * 16, to, t: 0, duration: 0.24, into: true });
+    this.flights.push({ item, fx: start?.x ?? fromTile.x * 16, fy: start?.y ?? fromTile.y * 16, to, t: 0, duration: 0.24, into: true, world: this.byWorld });
   }
 
   /** An item (or, for null, the structure on `to`) sliding from `from` to `to`. */
   slide(item: number | null, from: At, to: At, duration = SLIDE): void {
-    this.slides.push({ item, from, to, t: 0, duration });
+    this.slides.push({ item, from, to, t: 0, duration, world: this.byWorld });
   }
 
-  pop(at: At, duration = 0.18, wobble = 0, flash = 0): void {
-    this.pops.push({ at, t: 0, duration, wobble, flash });
+  pop(at: At, duration = 0.18, wobble = 0, flash = 0, world = this.byWorld): void {
+    this.pops.push({ at, t: 0, duration, wobble, flash, world });
   }
 
   /** A ring about the middle of tile `at` (tiles, may be fractional). */
   ring(at: At, r0: number, r1: number, key: string, duration = 0.32, delay = 0): void {
-    this.rings.push({ x: at.x * 16 + 8, y: at.y * 16 + 8, r0, r1, key, t: -delay, duration, delay });
+    this.rings.push({ x: at.x * 16 + 8, y: at.y * 16 + 8, r0, r1, key, t: -delay, duration, delay, world: this.byWorld });
   }
 
   /** Words floating up from above tile `at`. */
   label(at: At, text: string, duration = 1.6): void {
-    this.labels.push({ text, x: at.x * 16 + 8, y: at.y * 16, t: 0, duration });
+    this.labels.push({ text, x: at.x * 16 + 8, y: at.y * 16, t: 0, duration, world: this.byWorld });
   }
 
   tapSpawner(at: At): void {
-    this.squash.push({ at, t: 0 });
+    this.squash.push({ at, t: 0, world: this.byWorld });
   }
 
   /** Sparks bursting from tile `at`; `shape` as in Spark, `speed` scales how far they fly. */
@@ -147,6 +168,7 @@ export class Effects {
         life: 0.35 + Math.random() * 0.25,
         key: keys[i % keys.length]!,
         shape: shape === 2 && i % 3 !== 0 ? 1 : shape,
+        world: this.byWorld,
       });
     }
   }
@@ -158,7 +180,7 @@ export class Effects {
     for (const s of this.slides) s.t += dt;
     for (const p of this.pops) p.t += dt;
     // Landing on its tile: a little bump, starting now.
-    for (const f of this.flights) if (!f.into && f.t >= f.duration && f.t - dt < f.duration) this.pop(f.to, 0.12);
+    for (const f of this.flights) if (!f.into && f.t >= f.duration && f.t - dt < f.duration) this.pop(f.to, 0.12, 0, 0, f.world);
     for (const q of this.squash) q.t += dt;
     for (const s of this.sparks) {
       s.x += s.vx * dt;
@@ -175,6 +197,47 @@ export class Effects {
     prune(this.sparks, (s) => s.life > 0);
     prune(this.rings, (r) => r.t < r.duration);
     prune(this.labels, (l) => l.t < l.duration);
+  }
+
+  /**
+   * What effects near `view` (world pixels) keep the loop up for:
+   * "player" if any of the player's, else "world" if any of the world's,
+   * else null. Labels always count: they are rare and may be wide.
+   */
+  busyIn(view: Bounds): "player" | "world" | null {
+    const x0 = view.x - NEAR;
+    const y0 = view.y - NEAR;
+    const x1 = view.x + view.w + NEAR;
+    const y1 = view.y + view.h + NEAR;
+    // Whether a box (world pixels) is near the view.
+    const near = (ax: number, ay: number, bx: number, by: number) => Math.max(ax, bx) + 16 > x0 && Math.min(ax, bx) < x1 && Math.max(ay, by) + 16 > y0 && Math.min(ay, by) < y1;
+    let world = false;
+    const seen = (w: boolean) => {
+      world ||= w;
+      return !w;
+    };
+    for (const l of this.labels) if (seen(l.world)) return "player";
+    for (const f of this.flights) if (near(f.fx, f.fy, f.to.x * 16, f.to.y * 16) && seen(f.world)) return "player";
+    for (const sl of this.slides) if (near(sl.from.x * 16, sl.from.y * 16, sl.to.x * 16, sl.to.y * 16) && seen(sl.world)) return "player";
+    for (const p of this.pops) if (near(p.at.x * 16, p.at.y * 16, p.at.x * 16, p.at.y * 16) && seen(p.world)) return "player";
+    for (const q of this.squash) if (near(q.at.x * 16, q.at.y * 16, q.at.x * 16, q.at.y * 16) && seen(q.world)) return "player";
+    for (const sp of this.sparks) if (near(sp.x - 8, sp.y - 8, sp.x - 8, sp.y - 8) && seen(sp.world)) return "player";
+    for (const r of this.rings) if (near(r.x - 8 - r.r1, r.y - 8 - r.r1, r.x - 8 + r.r1, r.y - 8 + r.r1) && seen(r.world)) return "player";
+    return world ? "world" : null;
+  }
+
+  /**
+   * Plays `seconds` on in update steps, as if the loop had run: for
+   * effects out of sight while it slept. Past the longest effect, all end.
+   */
+  skip(seconds: number): void {
+    if (seconds > LONGEST) seconds = LONGEST;
+    // Less than a microsecond left is rounding, not a step.
+    while (seconds > 1e-6 && this.count > 0) {
+      const dt = Math.min(STEP, seconds);
+      this.update(dt);
+      seconds -= dt;
+    }
   }
 
   /** Whether a tile's content is drawn by an effect instead (in flight or sliding there). */
@@ -249,6 +312,11 @@ export class Effects {
 }
 
 const NO_LOOK = { sx: 1, sy: 1, flash: 0 } as const;
+/** World pixels around the view where an effect still keeps the loop up: sparks (which fly some 30 at most) and flights' arcs reach into it from there. */
+const NEAR = 32;
+/** Seconds at least as long as any effect plays (a label's 1.6 s and a delayed ring included). */
+const LONGEST = 3;
+
 const SLIDE = 0.14;
 const SQUASH = 0.14;
 
