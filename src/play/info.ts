@@ -64,10 +64,15 @@ export function needs(w: World, kind: number, first: readonly string[] = []): st
   return t("Needs: {what}", { what: what.length > 0 ? what.join(", ") : t("nothing") });
 }
 
+/** A name with "a" or "an" before it, by its first letter: "a Thicket", "an Oak wood". */
+export function withArticle(name: string): string {
+  return `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+}
+
 /** For a blueprint, what it is for (see BlueprintDef); null for any other item. */
 export function planUse(cat: Catalog, item: number): string | null {
   const u = cat.blueprint[item] ? cat.upgrades.find((x) => x.item === item) : undefined;
-  return u ? t("Drop it on a {on} to make a {out}", { on: tr(cat.structure(u.on).name), out: tr(cat.structure(u.out).name) }) : null;
+  return u ? t("Drop it on {on} to make {out}", { on: withArticle(tr(cat.structure(u.on).name)), out: withArticle(tr(cat.structure(u.out).name)) }) : null;
 }
 
 /**

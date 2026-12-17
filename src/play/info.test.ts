@@ -6,7 +6,7 @@ import { newState } from "../core/state.ts";
 import { compile } from "../game/catalog.ts";
 import { TEST_ERAS } from "../game/fixture.test-content.ts";
 import { World } from "../game/world.ts";
-import { infoText } from "./info.ts";
+import { infoText, withArticle } from "./info.ts";
 
 describe("infoText", () => {
   const cat = compile(TEST_ERAS);
@@ -45,6 +45,13 @@ describe("infoText", () => {
     expect(plan.filter((l) => l.startsWith("Level") || l.startsWith("2 →") || l === "Building material")).toEqual([]);
     const goal = infoText(w, { type: "item", kind: id("goal:yard") }).lines;
     expect(goal.filter((l) => l.startsWith("Level") || l.startsWith("2 →"))).toEqual([]);
+  });
+
+  it("puts \"an\" before a name that starts with a vowel", () => {
+    expect(withArticle("Oak wood")).toBe("an Oak wood");
+    expect(withArticle("Ore pit")).toBe("an Ore pit");
+    expect(withArticle("Iron mine")).toBe("an Iron mine");
+    expect(withArticle("Thicket")).toBe("a Thicket");
   });
 
   it("tells a spawner's drops, stock and refill", () => {
