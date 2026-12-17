@@ -410,6 +410,51 @@ function classical(open?: "hopper" | "divider" | "drawer" | "items" | "info"): (
   };
 }
 
+/**
+ * The Medieval Age under way: its spawners, a Double forge and a Trip
+ * hammer on paving beside a camp, a Boiler whose reach covers them, every
+ * new item lying about; optionally a panel.
+ */
+function medieval(open?: "boiler" | "doubleforge" | "items" | "info"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(15));
+    skipAllLessons(world);
+    world.era = cat.eras.findIndex((e) => e.id === "medieval");
+    world.currencies[world.era] = 140;
+    for (const k of ["wool:3", "peat:3", "lime:3", "window:3", "clockwork:3", "plate:3", "gears:2", "glass:2"]) world.discover(cat.itemId(k)!);
+    const mid = MAP / 2;
+    const items = ["wool", "peat", "lime", "window", "clockwork", "plate"];
+    if (open === "items") {
+      // Every level of every new chain, on the land.
+      items.forEach((k, i) => [0, 1, 2, 3, 4, 5, 6].forEach((l) => world.setItem(mid - 4 + l, mid - 3 + i, cat.itemId(`${k}:${l}`)!)));
+      return new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    }
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    spawner("sheepfold", -3, -3);
+    spawner("peatbog", -1, -3);
+    spawner("limepit", 1, -3);
+    spawner("flock", 3, -3);
+    spawner("deepbog", -3, -1);
+    spawner("limequarry", -1, -1);
+    const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
+    for (let y = -1; y <= 2; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    world.machines[machine("camp", 1, 0)]!.energy = 30;
+    machine("doubleforge", 2, 0);
+    world.machines[machine("triphammer", 1, 1)]!.buffer = [1, 1];
+    machine("glassworks", 0, 0);
+    machine("mechanic", 3, 1);
+    machine("boiler", 2, -1);
+    items.forEach((k, i) => [0, 3, 6].forEach((l, j) => world.setItem(mid - 4 + j, mid + 1 + i, cat.itemId(`${k}:${l}`)!)));
+    const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; info: { show(s: { type: "machine"; kind: number }): void } };
+    if (open === "boiler") inner.selected = { x: mid + 2, y: mid - 1 };
+    if (open === "doubleforge") inner.selected = { x: mid + 2, y: mid };
+    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("boiler")! });
+    return scene;
+  };
+}
+
 export const SCENES: Record<string, () => Scene> = {
   classical: classical(),
   "classical-items": classical("items"),
@@ -417,6 +462,11 @@ export const SCENES: Record<string, () => Scene> = {
   "classical-divider": classical("divider"),
   "classical-drawer": classical("drawer"),
   "classical-info": classical("info"),
+  medieval: medieval(),
+  "medieval-items": medieval("items"),
+  "medieval-boiler": medieval("boiler"),
+  "medieval-doubleforge": medieval("doubleforge"),
+  "medieval-info": medieval("info"),
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
   "bronze-workbench": bronze("workbench"),

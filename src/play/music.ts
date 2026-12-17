@@ -60,7 +60,18 @@ const CLASSICAL: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL };
+const MEDIEVAL: Theme = {
+  // D dorian, slow and stately: chant and a drone of fiddles over a tabor.
+  root: 50,
+  scale: [0, 2, 3, 5, 7, 9, 10],
+  bpm: 80,
+  beats: 3,
+  chords: [0, 0, 6, 0, 3, 4, 6, 0],
+  density: 0.55,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;

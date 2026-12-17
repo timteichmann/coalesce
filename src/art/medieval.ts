@@ -1,0 +1,672 @@
+// SPDX-FileCopyrightText: 2026 Tim Teichmann
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Item art for the Medieval Age, drawn like the eras before: masks in 3/4
+// view, shaded per material, top faces (^ ! ?) lit, details placed by
+// hand. Each chain keeps its material from first level to last: cream wool
+// turning to blue and red cloth, dark brown peat, chalk-white lime and grey
+// mortar in wooden tubs, lead cames holding coloured glass, brass and steel
+// clockwork, and dark riveted iron plate.
+
+import { BRONZE, CLOTH, DYED, FLEECE, LEAD, LIME, PEAT, PLATE, SACK, STEEL, WICKER, WIN_GLASS, WOOD } from "./materials.ts";
+import { art, type ItemArt } from "./mask.ts";
+
+export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
+  // ---- Wool: tufts to fleece and yarn, then cloth and a tapestry. ----
+  // A wool tuft: a soft cream wisp.
+  "wool:0": art(
+    [FLEECE],
+    `
+    .^^^..
+    ^^^^^.
+    ^^%^^^
+    %%%%%%
+    .%%.%.
+    `,
+  ),
+  // A fleece, curly, sheared in one piece.
+  "wool:1": art(
+    [FLEECE],
+    `
+    ..^^.^^..
+    .^^^^^^^.
+    ^^^^^^^^^
+    ^^%^^^%^^
+    %%%%%%%%%
+    %%%%%%%%%
+    .%%.%%.%.
+    `,
+  ),
+  // A carded wool roll, lying.
+  "wool:2": art(
+    [FLEECE],
+    `
+    ..^^^^^^^.
+    .^^^^^^^^^
+    ^^^^^^^^^%
+    %%%%%%%%%%
+    %%%e%%%%%%
+    %%%%%%e%%%
+    .%%%%%%%%.
+    `,
+  ),
+  // A ball of blue yarn, its strands wound across.
+  "wool:3": art(
+    [DYED],
+    `
+    ...^^^^...
+    .^^^^^^^^.
+    ^^^^Q^^^^^
+    ^^^Q^^^^^%
+    %%Q%%%%%%%
+    %%%%%Q%%%%
+    %%%%Q%%%%%
+    .%%%%%%%%.
+    ...%%%%...
+    `,
+  ),
+  // A bolt of blue cloth wound on a board.
+  "wool:4": art(
+    [DYED],
+    `
+    .^^^^^^^^^^.
+    ^^^^^^^^^^^^
+    ^^^^^^^^^^^^
+    %%%%%%%%%%%%
+    %Q%%%%%%%%Q%
+    %%%%%%%%%%%%
+    %Q%%%%%%%%Q%
+    %%%%%%%%%%%%
+    .%%%%%%%%%%.
+    `,
+  ),
+  // A stack of cloth bolts, blue and red.
+  "wool:5": art(
+    [DYED, CLOTH],
+    `
+    ..^^^^^^^^^..
+    .^^^^^^^^^^^.
+    .%%%%%%%%%%%.
+    .%Q%%%%%%%Q%.
+    !!!!!!!!!!!!!
+    &&&&&&&&&&&&&
+    &o&&&&&&&&&o&
+    &&&&&&&&&&&&&
+    ^^^^^^^^^^^^^
+    %%%%%%%%%%%%%
+    %Q%%%%%%%%%Q%
+    .%%%%%%%%%%%.
+    `,
+  ),
+  // A tapestry: red cloth worked in gold, hanging from a rod.
+  "wool:6": art(
+    [CLOTH, WOOD],
+    `
+    !!!!!!!!!!!!!!
+    &&&&&&&&&&&&&&
+    .%%%%%%%%%%%%.
+    .%zz%%%%%%zz%.
+    .%z%%%AA%%%z%.
+    .%%%%AzzA%%%%.
+    .%%%AzzzzA%%%.
+    .%%%%AzzA%%%%.
+    .%%%%%AA%%%%%.
+    .%z%%%%%%%%z%.
+    .%zz%%%%%%zz%.
+    .%%%%%%%%%%%%.
+    .%.%.%.%.%.%..
+    `,
+  ),
+
+  // ---- Peat: crumbs to cut sods and bricks, a stack, a basket and a barrow. ----
+  // A peat crumb.
+  "peat:0": art(
+    [PEAT],
+    `
+    .^^^.
+    ^^^^%
+    ^^%%%
+    %%%%%
+    .%%%.
+    `,
+  ),
+  // A peat clod, fibres in it.
+  "peat:1": art(
+    [PEAT],
+    `
+    ..^^^^..
+    .^^^^^^.
+    ^^^^^^^%
+    ^^j^^^%%
+    %%%%%%%%
+    %%%%j%%%
+    .%%%%%%.
+    `,
+  ),
+  // A sod of peat, cut with its grass still on top.
+  "peat:2": art(
+    [PEAT],
+    `
+    .=+=+=+==.
+    ^^^^^^^^^^
+    ^^^^^^^^^^
+    %%%%%%%%%%
+    %%%j%%%%%%
+    %%%%%%%j%%
+    .%%%%%%%%.
+    `,
+  ),
+  // A peat brick, cut square and dried.
+  "peat:3": art(
+    [PEAT],
+    `
+    ..^^^^^^^^
+    .^^^^^^^^%
+    ^^^^^^^^%%
+    %%%%%%%%%%
+    %%%j%%%%%%
+    %%%%%%%%%%
+    %%%%%%j%%%
+    %%%%%%%%%.
+    %%%%%%%%..
+    `,
+  ),
+  // A peat stack: bricks laid crosswise to dry.
+  "peat:4": art(
+    [PEAT],
+    `
+    ...^^^^^^...
+    ...%%%%%%...
+    .^^^^^^^^^^.
+    .%%%%a%%%%%.
+    .%%%%a%%%%%.
+    ^^^^^^^^^^^^
+    %%%a%%%%a%%%
+    %%%a%%%%a%%%
+    %%%%%%%%%%%%
+    .%%%%%%%%%%.
+    `,
+  ),
+  // A wicker basket heaped with peat bricks.
+  "peat:5": art(
+    [PEAT, WICKER],
+    `
+    ...^^^.^^^...
+    ..^^^^^^^^^..
+    .^^^%^^^^%^^.
+    !!!!!!!!!!!!!
+    &&&&&&&&&&&&&
+    &x&&x&&x&&x&&
+    &&&&&&&&&&&&&
+    &x&&x&&x&&x&&
+    &&&&&&&&&&&&&
+    .&&&&&&&&&&&.
+    ..&&&&&&&&&..
+    `,
+  ),
+  // A peat sledge: a wooden sledge stacked high with bricks.
+  "peat:6": art(
+    [PEAT, WOOD],
+    `
+    ...^^^^^^^^^....
+    ..^^^^^^^^^^^...
+    ..%%%%a%%%%%%...
+    .^^^^^^^^^^^^^..
+    .%%%a%%%%a%%%%..
+    ^^^^^^^^^^^^^^^.
+    %%a%%%%a%%%%a%%.
+    %%%%%%%%%%%%%%%.
+    !!!!!!!!!!!!!!!!
+    &&&&&&&&&&&&&&&&
+    .&...&....&...&&
+    &&&&&&&&&&&&&&&.
+    `,
+  ),
+
+  // ---- Lime: grit and limestone to blocks, a sack of quicklime, then mortar. ----
+  // Lime grit: a small white heap.
+  "lime:0": art(
+    [LIME],
+    `
+    ..^..
+    .^^^.
+    ^^%^^
+    %%%%%
+    .%.%.
+    `,
+  ),
+  // A lump of limestone, shells pressed into it.
+  "lime:1": art(
+    [LIME],
+    `
+    ..^^^...
+    .^^^^^^.
+    ^^^^^^^%
+    ^^4^^^%%
+    %%%%%%%%
+    %%%%4%%%
+    .%%%%%%.
+    `,
+  ),
+  // A squared lime block.
+  "lime:2": art(
+    [LIME],
+    `
+    .^^^^^^^^
+    ^^^^^^^^%
+    %%%%%%%%%
+    %%4%%%%%%
+    %%%%%%%%%
+    %%%%%4%%%
+    %%%%%%%%%
+    .%%%%%%%.
+    `,
+  ),
+  // A sack of quicklime, white lime showing at its open neck.
+  "lime:3": art(
+    [LIME, SACK],
+    `
+    ...^^^^...
+    ..^^^^^^..
+    .!!!!!!!!.
+    .&&&&&&&&.
+    &&&&&&&&&&
+    &&&&c&&&&&
+    &&&&&&&&&&
+    &&&&&&c&&&
+    &&&&&&&&&&
+    .&&&&&&&&.
+    `,
+  ),
+  // A wooden pail of grey mortar.
+  "lime:4": art(
+    [LIME, WOOD],
+    `
+    .^^^^^^^^^.
+    !^^^^^^^^^!
+    &!!!!!!!!!&
+    &&&&&&&&&&&
+    &3&&&&&&&3&
+    &&&&&&&&&&&
+    &3&&&&&&&3&
+    &&&&&&&&&&&
+    .&&&&&&&&&.
+    ..&&&&&&&..
+    `,
+  ),
+  // A tub of mortar, a trowel stuck in it.
+  "lime:5": art(
+    [LIME, WOOD],
+    `
+    .........i...
+    ........i....
+    .^^^^^^^4^^^.
+    !^^^^^^^^^^^!
+    &!!!!!!!!!!!&
+    &&&&&&&&&&&&&
+    &3&&&&&&&&&3&
+    &&&&&&&&&&&&&
+    &3&&&&&&&&&3&
+    .&&&&&&&&&&&.
+    `,
+  ),
+  // A long mortar trough on legs, a hoe in it.
+  "lime:6": art(
+    [LIME, WOOD],
+    `
+    ...........i...
+    ..........i....
+    .........i.....
+    .^^^^^^^^4^^^^.
+    ^^^^^^^^^^^^^^^
+    !^^^^^^^^^^^^^!
+    &!!!!!!!!!!!!!&
+    &&&&&&&&&&&&&&&
+    &3&&&&&&&&&&&3&
+    &&&&&&&&&&&&&&&
+    .&&&&&&&&&&&&&.
+    .&&&.......&&&.
+    `,
+  ),
+
+  // ---- Window: glass held in lead cames, then stained glass and a rose window. ----
+  // A pane chip: one diamond of glass in its lead.
+  "window:0": art(
+    [LEAD, WIN_GLASS],
+    `
+    ..%..
+    .%&%.
+    %&&&%
+    %&&&%
+    .%&%.
+    ..%..
+    `,
+  ),
+  // A diamond pane: small diamonds in a lead lattice.
+  "window:1": art(
+    [LEAD, WIN_GLASS],
+    `
+    %%%%%%%
+    %&%&%&%
+    %&&%&&%
+    %&%&%&%
+    %%&&&%%
+    %&%&%&%
+    %&&%&&%
+    %%%%%%%
+    `,
+  ),
+  // A leaded pane, a red diamond in its middle.
+  "window:2": art(
+    [LEAD, WIN_GLASS],
+    `
+    %%%%%%%%%
+    %&&&%&&&%
+    %&&%r%&&%
+    %&%rrr%&%
+    %%rrzrr%%
+    %&%rrr%&%
+    %&&%r%&&%
+    %&&&%&&&%
+    %%%%%%%%%
+    `,
+  ),
+  // A lattice window, arched at the top.
+  "window:3": art(
+    [LEAD, WIN_GLASS],
+    `
+    ...%%%%...
+    .%%&&&&%%.
+    %&&%&&%&&%
+    %&%&&&&%&%
+    %%&&%%&&%%
+    %&%&&&&%&%
+    %&&%&&%&&%
+    %%&&%%&&%%
+    %&%&&&&%&%
+    %&&%&&%&&%
+    %%%%%%%%%%
+    `,
+  ),
+  // A stained pane: red, gold, blue and green glass.
+  "window:4": art(
+    [LEAD, WIN_GLASS],
+    `
+    ...%%%%%...
+    ..%rrrrr%..
+    .%rr%z%rr%.
+    %rrr%z%rrr%
+    %%%%%%%%%%%
+    %UU%GGG%UU%
+    %UU%GzG%UU%
+    %UU%GGG%UU%
+    %%%%%%%%%%%
+    %zz%rrr%zz%
+    %zz%rrr%zz%
+    %%%%%%%%%%%
+    `,
+  ),
+  // A stained window, tall and arched.
+  "window:5": art(
+    [LEAD, WIN_GLASS],
+    `
+    ....%%%%....
+    ..%%UUUU%%..
+    .%UUU%%UUU%.
+    .%UU%zz%UU%.
+    %UUU%zz%UUU%
+    %%%%%%%%%%%%
+    %rr%GGGG%rr%
+    %rr%GzzG%rr%
+    %rr%GzzG%rr%
+    %rr%GGGG%rr%
+    %%%%%%%%%%%%
+    %zz%rrrr%zz%
+    %zz%rrrr%zz%
+    %%%%%%%%%%%%
+    `,
+  ),
+  // A rose window: rings of coloured glass round a gold heart.
+  "window:6": art(
+    [LEAD, WIN_GLASS],
+    `
+    .....%%%%%.....
+    ...%%rrrrr%%...
+    ..%rr%zzz%rr%..
+    .%rr%UUUUU%rr%.
+    .%r%UU%%%UU%r%.
+    %rr%U%GGG%U%rr%
+    %rz%U%GzG%U%zr%
+    %rz%%%zzz%%%zr%
+    %rz%U%GzG%U%zr%
+    %rr%U%GGG%U%rr%
+    .%r%UU%%%UU%r%.
+    .%rr%UUUUU%rr%.
+    ..%rr%zzz%rr%..
+    ...%%rrrrr%%...
+    .....%%%%%.....
+    `,
+  ),
+
+  // ---- Clockwork: a steel pinion to wheels, a foliot, a dial, a movement and an astrolabe. ----
+  // A pinion: a small steel wheel with few teeth.
+  "clockwork:0": art(
+    [STEEL],
+    `
+    .^.^.
+    ^^^^^
+    .^0^.
+    ^%%%^
+    .%.%.
+    `,
+  ),
+  // A crown wheel: brass, its teeth standing up round its rim.
+  "clockwork:1": art(
+    [BRONZE],
+    `
+    ^.^.^.^.
+    ^^^^^^^^
+    ^^^^^^^^
+    ^^0000^^
+    %%%%%%%%
+    %%%%%%%%
+    .%%%%%%.
+    `,
+  ),
+  // An escapement: a crown wheel on a steel verge.
+  "clockwork:2": art(
+    [BRONZE, STEEL],
+    `
+    ....&.....
+    .^.^&^.^..
+    .^^^&^^^..
+    ^^^^&^^^^.
+    ^^00&00^^^
+    %%%%&%%%%%
+    %%%%&%%%%%
+    .%%%&%%%%.
+    ....&.....
+    `,
+  ),
+  // A foliot: a weighted steel bar swinging over its brass wheel.
+  "clockwork:3": art(
+    [BRONZE, STEEL],
+    `
+    .....&.....
+    !!!!!&!!!!!
+    &&&&&&&&&&&
+    &&...&...&&
+    &&...&...&&
+    ^^^^^^^^^^^
+    %%%%%%%%%%%
+    %..0...0..%
+    %%%%%%%%%%%
+    %.%%%%%%%.%
+    %.%.....%.%
+    `,
+  ),
+  // A clock dial: a gilded face in a brass ring, one hand.
+  "clockwork:4": art(
+    [BRONZE],
+    `
+    ....^^^^....
+    ..^^BBBB^^..
+    .^BBBBBBBB^.
+    .^BB0BBBBB^.
+    ^BBBB0BBBBB^
+    ^BBBBB00000^
+    %BBBBBBBBBB%
+    %BBBBBBBBBB%
+    .%BBBBBBBB%.
+    .%BB0BB0BB%.
+    ..%%BBBB%%..
+    ....%%%%....
+    `,
+  ),
+  // A clock movement: brass wheels in a steel frame.
+  "clockwork:5": art(
+    [BRONZE, STEEL],
+    `
+    !!!!!!!!!!!!!
+    &&&&&&&&&&&&&
+    &.^.^.&.^.^.&
+    &^^^^^&^^^^^&
+    &^^0^^&^0^^^&
+    &%%%%%&%%%%%&
+    &.%.%..^.^..&
+    &.....^^^^..&
+    &.....^^0^^.&
+    &.....%%%%%.&
+    &&&&&&&&&&&&&
+    &...........&
+    `,
+  ),
+  // An astrolabe: a gilded brass disc, its star map cut through, hung from a ring.
+  "clockwork:6": art(
+    [BRONZE, STEEL],
+    `
+    ......&&&......
+    .....&...&.....
+    ......&&&......
+    ....^^^^^^^....
+    ..^^BBBBBBB^^..
+    .^BBB0BBB0BBB^.
+    .^BB00BBBBB0B^.
+    ^BBBB0B0B0BBBB^
+    ^BBBBBB0BBBBBB^
+    %BBB0B0B0BBBBB%
+    %BBBBBBB0BBBBB%
+    .%BB0BBBBB0BB%.
+    .%BBB0BBB0BBB%.
+    ..%%BBBBBBB%%..
+    ....%%%%%%%....
+    `,
+  ),
+
+  // ---- Plate: a rivet to strips and plates, a drum, a kettle and a cauldron. ----
+  // A rivet.
+  "plate:0": art(
+    [PLATE],
+    `
+    .^^^.
+    ^^^^^
+    %%%%%
+    .%%%.
+    ..%..
+    `,
+  ),
+  // An iron strip, punched for rivets.
+  "plate:1": art(
+    [PLATE],
+    `
+    .^^^^^^^^
+    ^^^^^^^^%
+    ^0^^0^^0%
+    %%%%%%%%%
+    %%%%%%%%.
+    .%%%%%%..
+    `,
+  ),
+  // An iron plate, holes at its corners.
+  "plate:2": art(
+    [PLATE],
+    `
+    ..^^^^^^^^
+    .^^^^^^^^%
+    ^^^^^^^^%%
+    ^0^^^^0^%%
+    %%%%%%%%%%
+    %%%%%%%%%.
+    %0%%%%0%..
+    %%%%%%%...
+    `,
+  ),
+  // A riveted plate: two plates lapped and riveted along the seam.
+  "plate:3": art(
+    [PLATE],
+    `
+    ..^^^^^^^^^
+    .^^^^^^^^^%
+    ^^^^^^^^^%%
+    ^0^0^0^0^%%
+    ^^^^^^^^^%%
+    %%%%%%%%%%%
+    %0%0%0%0%%.
+    %%%%%%%%%..
+    %%%%%%%%...
+    `,
+  ),
+  // An iron drum, its plates riveted round.
+  "plate:4": art(
+    [PLATE],
+    `
+    ..^^^^^^^^..
+    .^^^^^^^^^^.
+    ^^^^^^^^^^^^
+    .^^^^^^^^^^.
+    %%%%%%%%%%%%
+    %0%%%%%%%%0%
+    %%%%%%%%%%%%
+    %0%%%%%%%%0%
+    %%%%%%%%%%%%
+    .%%%%%%%%%%.
+    ..%%%%%%%%..
+    `,
+  ),
+  // A kettle: riveted iron, a lid and a spout.
+  "plate:5": art(
+    [PLATE],
+    `
+    ......^^.......
+    .....%%%%......
+    ..^^^^^^^^^^...
+    .^^^^^^^^^^^^.%
+    %%%%%%%%%%%%%%%
+    %0%%%%%%%%%0%%.
+    %%%%%%%%%%%%%%.
+    %0%%%%%%%%%0%%.
+    %%%%%%%%%%%%%%.
+    .%%%%%%%%%%%%..
+    ..%%%%%%%%%%...
+    `,
+  ),
+  // A cauldron on three legs, a handle arching over it.
+  "plate:6": art(
+    [PLATE],
+    `
+    ...%%%%%%%%%%...
+    ..%..........%..
+    .%^^^^^^^^^^^^%.
+    ^^^^^^^^^^^^^^^^
+    ^^^0000000000^^^
+    %%%%%%%%%%%%%%%%
+    %0%%%%%%%%%%%%0%
+    %%%%%%%%%%%%%%%%
+    %0%%%%%%%%%%%%0%
+    .%%%%%%%%%%%%%%.
+    ..%%%%%%%%%%%%..
+    ..%%.......%%...
+    ..%.........%...
+    `,
+  ),
+};

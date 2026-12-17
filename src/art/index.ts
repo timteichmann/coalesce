@@ -10,6 +10,7 @@ import { BRONZE_ART } from "./bronze.ts";
 import { CLASSICAL_ART } from "./classical.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
 import { IRON_ART } from "./iron.ts";
+import { MEDIEVAL_ART } from "./medieval.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
@@ -17,7 +18,7 @@ import type { ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt): Sprite {
   return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);

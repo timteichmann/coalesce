@@ -6,7 +6,7 @@
 // bronze, and oak frames.
 
 import { art, tall } from "./mask.ts";
-import { BRONZE, FIRE, GALENA, GRAPE, LEAD, LEAF, MARBLE, OAK, PINE, STEEL, STONE, WOOD } from "./materials.ts";
+import { BRONZE, GALENA, GRAPE, LEAD, LEAF, MARBLE, OAK, PINE, STEEL, STONE, WOOD } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
 
 export const CLASSICAL_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
@@ -188,26 +188,6 @@ export const CLASSICAL_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     &&&&&&&&&&&&&&&&
     &&..........&&&&
     &&.........?&&&&
-    `,
-  ),
-  // Two hearths side by side under one broad hood, two anvils before them.
-  doubleforge: tall(
-    [STONE, FIRE, STEEL],
-    `
-    ...^^^^^^^^^^...
-    ..^^^^^^^^^^^^..
-    .%%%%%%%%%%%%%%.
-    ^%%%%%%%%%%%%%%^
-    %%%%%%%%%%%%%%%%
-    %%&&&&%%%%&&&&%%
-    %&&&&&&%%&&&&&&%
-    %&&!!&&%%&&!!&&%
-    %%%%%%%%%%%%%%%%
-    ^^^^^^^^^^^^^^^^
-    %??????%%??????%
-    %.@@@@.%%.@@@@.%
-    %..@@..%%..@@..%
-    %.@@@@.%%.@@@@.%
     `,
   ),
   // A divider: belts meeting at a bronze turntable, leaving ahead and to both sides; drawn

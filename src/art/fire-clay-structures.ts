@@ -8,6 +8,7 @@
 
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
 import { CLASSICAL_CONTAINER_ART, CLASSICAL_MACHINE_ART } from "./classical-structures.ts";
+import { MEDIEVAL_MACHINE_ART } from "./medieval-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
 import { tall } from "./mask.ts";
 import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, TIN_ORE, WATER, WOOD } from "./materials.ts";
@@ -196,6 +197,7 @@ export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_MACHINE_ART,
   ...IRON_MACHINE_ART,
   ...CLASSICAL_MACHINE_ART,
+  ...MEDIEVAL_MACHINE_ART,
   // A hide tent and a fire in a stone ring: where the workers eat.
   camp: tall(
     [HIDE, WOOD, STONE],

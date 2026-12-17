@@ -718,6 +718,82 @@ const classicalRule = rules((ctx, h) => {
 
 export const CLASSICAL_SKIN: Skin = { frame: CLASSICAL_FRAME, button: CLASSICAL_BUTTON, divider: classicalDivider, rule: classicalRule };
 
+// --- Medieval Age: heraldic blue cloth, a stitched hem, gold fleurs at the corners. ---
+
+/** A gold fleur: three petals over a band. */
+const FLEUR = parseRows("ui:fleur", [
+  "..z..",
+  ".zAz.",
+  "zAzAz",
+  "yzBzy",
+  ".yzy.",
+  "..x..",
+]);
+
+/** A running stitch: short dashes of pale thread along a hem, `y` down from the top. */
+function stitch(ctx: Paint2D, x0: number, x1: number, y: number): void {
+  for (let x = x0 + 1; x + 1 < x1; x += 4) run(ctx, x, y, 2, 1, "A", 0.6);
+}
+
+const MEDIEVAL_FRAME: PanelDeco = {
+  id: "medieval-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    weave(ctx, 2, 2, w - 2, h - 2, key);
+    run(ctx, 2, 2, w - 4, 1, darker(key), 0.5);
+    stitch(ctx, 2, w - 2, 3);
+    stitch(ctx, 2, w - 2, h - 4);
+    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.5);
+    if (card) corners(ctx, FLEUR, w, h, 2);
+  },
+};
+
+const MEDIEVAL_BUTTON: PanelDeco = {
+  id: "medieval-button",
+  paint(ctx, w, h, key) {
+    // Dyed red cloth: a soft sheen along the top, a darker hem below.
+    run(ctx, 3, 2, Math.floor((w - 6) * 0.6), 1, lighter(key), 0.45);
+    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.45);
+    // Iron studs at the ends, clear of the label.
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 4]) {
+        run(ctx, x, y, 2, 2, "1");
+        dot(ctx, x, y, "4");
+      }
+    }
+  },
+};
+
+/** A chain of iron links: open ovals in turn with links seen edge on. */
+function links(along: number, fade: number, put: (t: number, across: number, key: string, alpha: number) => void): void {
+  const at = along % 6;
+  if (at < 4) {
+    put(along, at === 0 || at === 3 ? 2 : 1, "4", 0.85 * fade);
+    if (at === 1 || at === 2) put(along, 3, "2", 0.85 * fade);
+  } else put(along, 2, "3", 0.85 * fade);
+}
+
+const medievalDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 4) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    links(x, fade, (t, across, k, alpha) => dot(ctx, t, across, k, alpha));
+  }
+  piece(ctx, FLEUR, mid - 2, -1);
+});
+
+/** The divider's chain, hanging. */
+const medievalRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    links(y, fade, (t, across, k, alpha) => dot(ctx, across, t, k, alpha));
+  }
+});
+
+export const MEDIEVAL_SKIN: Skin = { frame: MEDIEVAL_FRAME, button: MEDIEVAL_BUTTON, divider: medievalDivider, rule: medievalRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

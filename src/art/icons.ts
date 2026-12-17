@@ -283,7 +283,19 @@ const COIN = sprite("icon:coin-coin", [
   "..0000..",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN };
+/** A silver penny, the Medieval Age's money: thin and round, a long cross struck across it. */
+const PENNY = sprite("icon:coin-penny", [
+  "..0000..",
+  ".054450.",
+  "05442430",
+  "04442320",
+  "02222220",
+  "04432320",
+  ".033230.",
+  "..0000..",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

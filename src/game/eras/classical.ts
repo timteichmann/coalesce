@@ -10,8 +10,8 @@
 // and automaton parts (rollers and gears) start by hand from level 1
 // items. The Toolsmith and the Millwright make Iron's ironware and rollers,
 // which Iron merged by hand. The goal is the Double forge, grown out of a
-// Forge: it climbs two levels a run, the end of the content for now (it
-// moves to the Medieval age once that era is built). Machines stand on
+// Forge with a gear train: the Medieval age's new mechanic, a Forge that
+// climbs two levels a run. Machines stand on
 // Iron's stone paving. Currency: coins. Chains that start from recipes are
 // worth half as much again. Numbers are proposals; npm run eras shows what
 // they ask.
@@ -125,9 +125,6 @@ export const CLASSICAL: EraDef = {
       energy: 1,
       made: { a: "machine:camp", b: "timber:6" },
     },
-    // The goal: made for one item like a Forge, it takes four of the item two levels
-    // below and makes it in one run. A Forge with a gear train.
-    { id: "doubleforge", name: msg("Double forge"), inputs: [], makes: "level", steps: 2, time: 6, energy: 4, made: { a: "machine:forge", b: "gears:5" } },
     // The era's new logistics: a divider splits a belt three ways. Bought, like belts.
     {
       id: "divider",
@@ -147,5 +144,6 @@ export const CLASSICAL: EraDef = {
   // from it. A warehouse with a capstan: Iron's goal.
   containers: [{ id: "hopper", name: msg("Hopper"), capacity: 16, kinds: 4, made: { a: "container:warehouse", b: "rollers:5" } }],
   start: ["marblequarry", "vineyard", "leadmine"],
+  // The Double forge belongs to the Medieval age: making it opens that era.
   goal: "machine:doubleforge",
 };

@@ -77,8 +77,8 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: machines for Classical's recipe chains in the Medieval age.
-    expect(none).toEqual(["gears", "glass", "automaton"]);
+    // To do: machines for the Medieval age's recipe chains in the Steam age.
+    expect(none).toEqual(["window", "clockwork", "plate"]);
   });
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
@@ -134,6 +134,15 @@ describe("eras", () => {
     w.setItem(box.x + 1, box.y, cat.itemId("rollers:5")!);
     expect(drag(w, { x: box.x + 1, y: box.y }, box)).toMatchObject({ kind: "assembled", key: "container:hopper", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("classical");
+    // Classical: a gear train on a Forge makes the Double forge, which opens the Medieval age.
+    expect(drop("gears:5")).toMatchObject({ kind: "assembled", key: "machine:doubleforge", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("medieval");
+    // Medieval: a kettle on a camp makes the Boiler, the end of the content for now. It stands on paving.
+    const boiler = { x: c.x + 1, y: c.y - 1 };
+    w.addMachine(camp, boiler.x, boiler.y);
+    w.ground[boiler.y * MAP + boiler.x] = cat.eras.findIndex((e) => e.id === "iron") + 1;
+    w.setItem(boiler.x, boiler.y + 1, cat.itemId("plate:5")!);
+    expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:boiler" });
   });
 
   it("hint every era's goal with that era's recipes", () => {

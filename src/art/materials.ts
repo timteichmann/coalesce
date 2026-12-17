@@ -60,3 +60,13 @@ export const LEAD: Material = { tones: "12234", rim: "S" };
 export const GALENA: Material = { tones: "01234", rim: "R", glint: "5" };
 export const GLASS: Material = { tones: "LMNOP", rim: "W", glint: "*" };
 export const WICKER: Material = { tones: "wxyzA" };
+
+// Medieval.
+export const FLEECE: Material = { tones: "defg*", rim: "5" };
+export const DYED: Material = { tones: "QRSTU", rim: "V" };
+export const CLOTH: Material = { tones: "opqrs", rim: "t" };
+export const PEAT: Material = { tones: "abbcd", rim: "e" };
+export const LIME: Material = { tones: "3efg*", rim: "6" };
+export const SACK: Material = { tones: "cdeff" };
+export const WIN_GLASS: Material = { tones: "RSTUV", rim: "W", glint: "*" };
+export const PLATE: Material = { tones: "01234", rim: "U", glint: "5" };

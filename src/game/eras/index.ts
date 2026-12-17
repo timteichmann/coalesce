@@ -9,9 +9,10 @@ import { BRONZE } from "./bronze.ts";
 import { CLASSICAL } from "./classical.ts";
 import { FIRE_CLAY } from "./fire-clay.ts";
 import { IRON } from "./iron.ts";
+import { MEDIEVAL } from "./medieval.ts";
 import { STONE_AGE } from "./stone-age.ts";
 
-export const ERAS: readonly EraDef[] = [STONE_AGE, FIRE_CLAY, BRONZE, IRON, CLASSICAL];
+export const ERAS: readonly EraDef[] = [STONE_AGE, FIRE_CLAY, BRONZE, IRON, CLASSICAL, MEDIEVAL];
 
 let catalog: Catalog | null = null;
 

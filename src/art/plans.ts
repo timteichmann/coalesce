@@ -172,7 +172,66 @@ const slate = (picto: readonly string[]) => draw(SLATE, [SLATE_DARK], picto.map(
 /** A Classical plan: ink (i) on papyrus rolled on two rods. */
 const scroll = (picto: readonly string[]) => draw(SCROLL, [PAPYRUS, ROD], picto.map((r) => r.replaceAll("a", "i")), 1);
 
+/** Cream parchment, so iron gall ink shows dark; a red wax seal in its corner. */
+const VELLUM: Material = { tones: "deffg" };
+
+/** A parchment sheet with a red wax seal at its lower right. */
+const PARCHMENT: readonly string[] = [
+  "................",
+  "................",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%qq%.",
+  ".%%%%%%%%%%qrsq.",
+  ".%%%%%%%%%%%qq..",
+  "................",
+];
+
+/** A Medieval plan: iron gall ink (1) on sealed parchment. */
+const parchment = (picto: readonly string[]) => draw(PARCHMENT, [VELLUM], picto.map((r) => r.replaceAll("a", "1")), 1);
+
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
+  // A sheep, its head to the left.
+  "plan:flock": parchment([
+    "...aaaaa..",
+    "aa.aaaaaaa",
+    "aaaaaaaaaa",
+    "aa.aaaaaaa",
+    "...aaaaaa.",
+    "...a.a.a.a",
+    "...a.a.a.a",
+    "aaaaaaaaaa",
+  ]),
+  // A peat spade in a cut bank, water below.
+  "plan:deepbog": parchment([
+    "......aa..",
+    "......a...",
+    "......a...",
+    "aaaaa.a...",
+    "a...a.a...",
+    "a...aaaa..",
+    "a.a.a.aa..",
+    "aaaaaaaaaa",
+  ]),
+  // A pick over a stepped pit.
+  "plan:limequarry": parchment([
+    "aaa.......",
+    "..aa......",
+    "...a......",
+    "aaaaaaa...",
+    "......a...",
+    "......aaaa",
+    ".........a",
+    "aaaaaaaaaa",
+  ]),
   // A hill of stone with a vein of flint.
   "plan:quarry": hide([
     "....11....",
