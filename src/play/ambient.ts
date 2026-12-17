@@ -52,6 +52,8 @@ export interface Bird {
 const HOP = 0.32;
 const FLIT = 1.6;
 const BIRD_LIFE = 9;
+/** A bird's drawn box (sprite and shadow) from its position, in world pixels, with a pixel to spare. */
+const BIRD_BOX = { x0: -1, y0: -1, x1: 20, y1: 32 };
 /** Seconds after the last touch that animals keep moving. */
 export const RESTLESS = 20;
 
@@ -196,10 +198,10 @@ export class Ambient {
     }
   }
 
-  /** True while something is moving. */
+  /** True while something is moving on screen or about to come onto it. */
   busy(now: number): boolean {
     return (
-      this.birds.length > 0 ||
+      this.birds.some((b) => !this.birdGone(b, now)) ||
       this.rabbits.some((r) => now < r.start + HOP) ||
       this.butterflies.some((b) => now < b.start + FLIT)
     );
@@ -230,6 +232,14 @@ export class Ambient {
     const y = (b.fromY + (b.y - b.fromY) * e) * TILE + 6 - Math.sin(k * Math.PI) * 10 + Math.sin(now * 9 + b.phase) * (k < 1 ? 1.5 : 0);
     const resting = k >= 1;
     return { x, y, open: resting ? Math.floor((now + b.phase) / 1.3) % 3 !== 0 : Math.floor(now * 12 + b.phase) % 2 === 0, resting };
+  }
+
+  /** Whether a bird has left the view and flies on away from it, so it won't be seen again (unless the view moves, which input does). */
+  birdGone(b: Bird, now: number): boolean {
+    const { x, y } = this.birdPos(b, now);
+    const v = this.view;
+    const away = (lo: number, hi: number, from: number, to: number, speed: number) => (hi < from && speed <= 0) || (lo > to && speed >= 0);
+    return away(x + BIRD_BOX.x0, x + BIRD_BOX.x1, v.x, v.x + v.w, b.vx) || away(y + BIRD_BOX.y0, y + BIRD_BOX.y1, v.y, v.y + v.h, b.vy);
   }
 
   birdPos(b: Bird, now: number): { x: number; y: number; frame: number } {

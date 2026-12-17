@@ -49,6 +49,23 @@ describe("Ambient", () => {
     expect(ambient.nextIn(t)).toBeLessThan(Infinity);
   });
 
+  it("keeps the loop up for birds on their way over the view, not once they have flown past it", () => {
+    const { ambient } = start();
+    ambient.rabbits.length = 0;
+    ambient.butterflies.length = 0;
+    // From the left of the view (x 900 to 1200), 40 px a second.
+    ambient.birds.push({ x: 850, y: 1000, vx: 40, vy: 0, start: 0, phase: 0 });
+    expect(ambient.busy(0)).toBe(true);
+    expect(ambient.busy(5)).toBe(true);
+    // Its box's left edge (a pixel left of it) passes the right edge at 8.775 s.
+    expect(ambient.busy(8.75)).toBe(true);
+    expect(ambient.busy(8.8)).toBe(false);
+    // One flying off the bottom.
+    ambient.birds[0] = { x: 1000, y: 1390, vx: 0, vy: 20, start: 0, phase: 0 };
+    expect(ambient.busy(0)).toBe(true);
+    expect(ambient.busy(1)).toBe(false);
+  });
+
   it("sends rabbits running from a nearby touch", () => {
     const { ambient } = start();
     const r = ambient.rabbits[0]!;
