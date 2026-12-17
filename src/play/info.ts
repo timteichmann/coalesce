@@ -175,7 +175,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     if (better > 0) lines.push(t("{p}% of drops a level higher", { p: pct(LEVEL_UPGRADE * better) }));
     lines.push(t("Stock: {n}, +1 every {s} s", { n: k.stock, s: secs(w.refill({ kind: s.kind, level: s.level ?? 0 })) }));
     // What energy next to it does: it refills faster, unless it drops fuel. Whatever gives the energy.
-    const boosters = energyStores(w, true);
+    const boosters = boostingStores(w);
     if (boosters.length > 0) {
       if (k.items.some((i) => cat.fuel[i]! > 0)) lines.push(t("Energy: no effect"));
       else for (const n of new Set(boosters.map((b) => cat.machines[b]!.boost))) lines.push(t("With energy: {x}× refill, {n} energy an item", { x: BOOST, n }));
@@ -233,11 +233,11 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   return { title: tr(k.name), lines };
 }
 
-/** Energy store kinds unlocked so far; with `boosting`, only those that speed up spawners. */
-function energyStores(w: World, boosting: boolean): number[] {
+/** Energy store kinds unlocked so far that speed up spawners. */
+function boostingStores(w: World): number[] {
   const out: number[] = [];
   w.cat.machines.forEach((k, kind) => {
-    if (k.store > 0 && (!boosting || k.boost > 0) && machineUnlocked(w, kind)) out.push(kind);
+    if (k.store > 0 && k.boost > 0 && machineUnlocked(w, kind)) out.push(kind);
   });
   return out;
 }

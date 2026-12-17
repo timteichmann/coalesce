@@ -144,8 +144,3 @@ export function commitSheets(): void {
     if (old && "close" in old && typeof old.close === "function") old.close();
   }
 }
-
-/** Pages in use, for the perf figures. */
-export function sheetPages(): number {
-  return pages.length;
-}
