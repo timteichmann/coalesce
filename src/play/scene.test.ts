@@ -1123,10 +1123,10 @@ describe("the world while the loop sleeps", () => {
     // Close in, where items bob (far out a pixel's hop wouldn't show).
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
     cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
-    const inner = scene as unknown as { bobbers: { x: number; y: number }[]; bobNext(now: number): number; bobLift(x: number, y: number, now: number): number };
+    const inner = scene as unknown as { bobbers: { x: number; y: number }[]; bobNext(now: number): number; bobLift(x: number, y: number, now: number): number; bobMotion(x: number, y: number): string };
     draw();
     draw();
-    const at = inner.bobbers[0]!;
+    const at = inner.bobbers.find((b) => inner.bobMotion(b.x, b.y) === "hop")!;
     // Through its next whole hop: it rises and sinks back, and each wake lands on a new pixel.
     while (inner.bobLift(at.x, at.y, now) === 0 && inner.bobLift(at.x, at.y, now + inner.bobNext(now)) === 0) {
       now += inner.bobNext(now);
@@ -1144,6 +1144,53 @@ describe("the world while the loop sleeps", () => {
     draw();
     expect(inner.bobNext(now)).toBe(Infinity);
     expect(scene.wakeIn()).toBe(Infinity);
+  });
+
+  it.each([
+    ["breathes", "clay:1", "breath", [0, 1, 2, 1, 0]],
+    ["breathes", "clay:5", "breath", [0, 1, 0]],
+    ["wobbles", "clay:1", "wobble", [0, 1, 2, 1, 0, -1, -2, -1, 0]],
+    ["wobbles", "clay:5", "wobble", [0, 1, 0, -1, 0]],
+  ])("lets some bobbing items move otherwise, a heavier one less, waking the loop only for a new pixel: %s (%s)", (_, item, motion, path) => {
+    let now = 1;
+    const { scene, world, draw } = setup(() => now);
+    // The start spawner's pulse would wake the loop too.
+    for (const sp of world.spawners) sp.untapped = false;
+    for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId(item)!);
+    const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
+    cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
+    const inner = scene as unknown as {
+      bobbers: { x: number; y: number }[];
+      bobNext(now: number): number;
+      bobStep(x: number, y: number, now: number): number;
+      bobLift(x: number, y: number, now: number): number;
+      bobMotion(x: number, y: number): string;
+    };
+    draw();
+    draw();
+    // Every motion is dealt out.
+    expect(new Set(inner.bobbers.map((b) => inner.bobMotion(b.x, b.y)))).toEqual(new Set(["hop", "breath", "wobble"]));
+    const at = inner.bobbers.find((b) => inner.bobMotion(b.x, b.y) === motion)!;
+    while (inner.bobStep(at.x, at.y, now) === 0 && inner.bobStep(at.x, at.y, now + inner.bobNext(now)) === 0) {
+      now += inner.bobNext(now);
+      draw();
+    }
+    // Other items' motions wake the loop too: keep the changes only.
+    const steps = [inner.bobStep(at.x, at.y, now)];
+    while (steps.length < path.length) {
+      now += inner.bobNext(now);
+      draw();
+      expect(scene.animating()).toBe(false);
+      const step = inner.bobStep(at.x, at.y, now);
+      if (step !== steps.at(-1)) {
+        // A pixel at a time.
+        expect(Math.abs(step - steps.at(-1)!)).toBe(1);
+        steps.push(step);
+      }
+      // Only a hop lifts.
+      expect(inner.bobLift(at.x, at.y, now)).toBe(0);
+    }
+    expect(steps).toEqual(path);
   });
 
   it("with animations off, no item hops or glints, and nothing wakes the loop for them", () => {
@@ -1177,7 +1224,7 @@ describe("the world while the loop sleeps", () => {
     for (let y = MAP / 2 - 8; y <= MAP / 2 + 8; y++) for (let x = MAP / 2 - 6; x <= MAP / 2 + 6; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
     cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
-    const inner = scene as unknown as { bobRound: number; bobSince: number; bobbers: { x: number; y: number }[]; bobLift(x: number, y: number, now: number): number; itemsLayer: { stats: { builds: number } } };
+    const inner = scene as unknown as { bobRound: number; bobSince: number; bobbers: { x: number; y: number }[]; bobStep(x: number, y: number, now: number): number; itemsLayer: { stats: { builds: number } } };
     draw();
     draw();
     const round = inner.bobRound;
@@ -1199,11 +1246,11 @@ describe("the world while the loop sleeps", () => {
     expect(inner.itemsLayer.stats.builds).toBe(builds + 1);
     expect(inner.bobRound).toBe(round + 1);
     expect(inner.bobbers.map((b) => `${b.x},${b.y}`).join(" ")).not.toBe(before);
-    for (const b of inner.bobbers) expect(inner.bobLift(b.x, b.y, now)).toBe(0);
+    for (const b of inner.bobbers) expect(inner.bobStep(b.x, b.y, now)).toBe(0);
     // Not by luck: some of them were due mid-hop and wait for their next.
     const since = inner.bobSince;
     inner.bobSince = -Infinity;
-    expect(inner.bobbers.some((b) => inner.bobLift(b.x, b.y, now) > 0)).toBe(true);
+    expect(inner.bobbers.some((b) => inner.bobStep(b.x, b.y, now) > 0)).toBe(true);
     inner.bobSince = since;
   });
 
@@ -1215,7 +1262,7 @@ describe("the world while the loop sleeps", () => {
     for (let y = MAP / 2 - 3; y <= MAP / 2 + 3; y++) for (let x = MAP / 2 - 3; x <= MAP / 2 + 3; x++) if (world.cell(x, y) === 0) world.setItem(x, y, world.cat.itemId("clay:1")!);
     const cam = (scene as unknown as { cam: { zoomTo(z: number, x: number, y: number): void; viewW: number; viewH: number } }).cam;
     cam.zoomTo(6, cam.viewW / 2, cam.viewH / 2);
-    const inner = scene as unknown as { bobRound: number; bobSince: number; bobbers: { x: number; y: number }[]; bobNext(now: number): number; bobLift(x: number, y: number, now: number): number; itemsLayer: { stats: { builds: number } } };
+    const inner = scene as unknown as { bobRound: number; bobSince: number; bobbers: { x: number; y: number }[]; bobNext(now: number): number; bobStep(x: number, y: number, now: number): number; itemsLayer: { stats: { builds: number } } };
     draw();
     draw();
     const start = inner.bobSince;
@@ -1224,14 +1271,14 @@ describe("the world while the loop sleeps", () => {
     // Woken only by the bobbing items, as the loop would be.
     while (inner.bobRound === round) {
       now += inner.bobNext(now);
-      const lifted = inner.bobbers.filter((b) => inner.bobLift(b.x, b.y, now) > 0).length;
+      const lifted = inner.bobbers.filter((b) => inner.bobStep(b.x, b.y, now) > 0).length;
       expect(now - start).toBeLessThan(10);
       draw();
       if (inner.bobRound !== round) expect(lifted).toBe(0);
     }
     expect(now - start).toBeGreaterThanOrEqual(5);
     expect(inner.itemsLayer.stats.builds).toBe(builds + 1);
-    for (const b of inner.bobbers) expect(inner.bobLift(b.x, b.y, now)).toBe(0);
+    for (const b of inner.bobbers) expect(inner.bobStep(b.x, b.y, now)).toBe(0);
     expect(scene.perfGauges().bob_reshuffles).toBe(1);
     // Once the game sits unused, the items rest and stay as they are.
     now += 60;

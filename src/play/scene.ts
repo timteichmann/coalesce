@@ -163,7 +163,7 @@ function glowAt(now: number): number {
   return phase < GLOW_TIME ? phase / GLOW_TIME : -1;
 }
 
-/** Seconds between a bobbing item's hops, how long one lasts, and how many pixels the lightest item (level 0) rises. */
+/** Seconds between a bobbing item's motions, how long a hop lasts, and how many pixels the lightest item (level 0) moves. */
 const BOB_EVERY = 5;
 const BOB_TIME = 0.5;
 const BOB_LIFT = 2;
@@ -202,6 +202,36 @@ const BOB_STEPS: readonly (readonly number[])[] = Array.from({ length: BOB_LIFT 
 function bobsAt(x: number, y: number, round: number): boolean {
   return hash2(x ^ 0x5bd1e995, (y ^ 0x1b873593) + Math.imul(round, 0x9e3779b1)) < BOB_SHARE;
 }
+
+/**
+ * How an idle item moves on its beat, each by whole pixels up to its
+ * bobHeight, so heavier items move less: a hop rises and sinks back; a
+ * breath, slower, stretches it taller about where it stands and lets it
+ * settle; a wobble sways it to one side, then the other, and back. Each
+ * round deals every bobbing item one of them at random.
+ */
+const MOTIONS = ["hop", "breath", "wobble"] as const;
+type Motion = (typeof MOTIONS)[number];
+const BREATH_TIME = 1.6;
+const WOBBLE_TIME = 1;
+
+/** The motion of the bobbing item on tile x, y in round `round`. */
+function motionAt(x: number, y: number, round: number): Motion {
+  return MOTIONS[Math.floor(hash2((y ^ 0x27d4eb2f) + Math.imul(round, 0x165667b1), x ^ 0x7feb352d) * MOTIONS.length)]!;
+}
+
+/** Seconds a motion lasts. */
+function motionTime(motion: Motion): number {
+  return motion === "hop" ? BOB_TIME : motion === "breath" ? BREATH_TIME : WOBBLE_TIME;
+}
+
+/** Signed pixels a motion of height `height` moves, `u` (0 to 1) through it: up and back for a hop or breath, right, left and back for a wobble. */
+function motionPixels(motion: Motion, u: number, height: number): number {
+  return Math.round(Math.sin(u * Math.PI * (motion === "wobble" ? 2 : 1)) * height) || 0;
+}
+
+/** Where in a wobble (0 to 1) its sway changes by a pixel, by its height: a hop's steps, twice as fast, once each way. */
+const WOBBLE_STEPS: readonly (readonly number[])[] = BOB_STEPS.map((ks) => [...ks.map((k) => k / 2), ...ks.map((k) => 0.5 + k / 2)]);
 
 /** Seconds since a bobbing item at `at` last began a hop, on its beat in round `round`. */
 function bobPhase(at: At, now: number, round: number): number {
@@ -370,7 +400,7 @@ export class GameScene implements Scene {
   private readonly twinklers: At[] = [];
   /** Whether a spawner not tapped yet was drawn last frame: they pulse while the game is in use (see drawGlow). */
   private glowing = false;
-  /** Bobbing items drawn last frame: each hops now and then while the game is in use (see bobLift). */
+  /** Bobbing items drawn last frame: each hops, breathes or wobbles now and then while the game is in use (see bobStep). */
   private readonly bobbers: At[] = [];
   /** Which tiles bob and on which beat (see newBobRound), and when this round began. */
   private bobRound = 0;
@@ -1478,18 +1508,20 @@ export class GameScene implements Scene {
     }
   }
 
-  /** Seconds until a bobbing item on screen next rises or sinks a pixel (Infinity: none, or settled). */
+  /** Seconds until a bobbing item on screen next moves a pixel, whatever its motion (Infinity: none, or settled). */
   private bobNext(now: number): number {
     if (!this.bobbing || this.modal() || !this.ambient.restless(now)) return Infinity;
     let next = Infinity;
     for (const at of this.bobbers) {
+      const motion = this.bobMotion(at.x, at.y);
+      const time = motionTime(motion);
       const phase = this.bobPhaseNow(at, now);
-      const steps = BOB_STEPS[this.bobHeightAt(at.x, at.y)]!;
+      const steps = (motion === "wobble" ? WOBBLE_STEPS : BOB_STEPS)[this.bobHeightAt(at.x, at.y)]!;
       if (steps.length === 0) continue;
-      let wait = BOB_EVERY - phase + steps[0]! * BOB_TIME;
+      let wait = BOB_EVERY - phase + steps[0]! * time;
       for (const k of steps) {
-        if (k * BOB_TIME > phase) {
-          wait = k * BOB_TIME - phase;
+        if (k * time > phase) {
+          wait = k * time - phase;
           break;
         }
       }
@@ -1500,26 +1532,49 @@ export class GameScene implements Scene {
   }
 
   /**
-   * Seconds since a bobbing item at `at` began its hop in this round. A
-   * hop under way when the round began is left out (as if it had ended),
-   * so an item that starts bobbing never pops up mid-hop.
+   * Seconds since a bobbing item at `at` began its motion in this round. A
+   * motion under way when the round began is left out (as if it had ended),
+   * so an item that starts bobbing never pops up mid-hop or mid-breath.
    */
   private bobPhaseNow(at: At, now: number): number {
     const phase = bobPhase(at, now, this.bobRound);
-    return now - phase < this.bobSince - 1e-6 && phase < BOB_TIME ? BOB_TIME : phase;
+    const time = motionTime(this.bobMotion(at.x, at.y));
+    return now - phase < this.bobSince - 1e-6 && phase < time ? time : phase;
   }
 
-  /** Pixels a still item on tile x, y rises now: a bobbing item in its hop while the game is in use, else 0. */
-  private bobLift(x: number, y: number, now: number): number {
+  /** Signed pixels a still item on tile x, y is moved now, whatever its motion: a bobbing item under way while the game is in use, else 0. */
+  private bobStep(x: number, y: number, now: number): number {
     if (!this.bobbing || this.modal() || !this.ambient.restless(now)) return 0;
+    const motion = this.bobMotion(x, y);
+    const time = motionTime(motion);
     const phase = this.bobPhaseNow({ x, y }, now);
-    return phase >= BOB_TIME ? 0 : Math.round(Math.sin((phase / BOB_TIME) * Math.PI) * this.bobHeightAt(x, y));
+    return phase >= time ? 0 : motionPixels(motion, phase / time, this.bobHeightAt(x, y));
   }
 
-  /** Whole pixels the item on tile x, y rises at the top of its hop, by its level (see bobHeight). */
+  /** Pixels a still item on tile x, y rises now: a hopping item in its hop, else 0. */
+  private bobLift(x: number, y: number, now: number): number {
+    return this.bobMotion(x, y) === "hop" ? this.bobStep(x, y, now) : 0;
+  }
+
+  /** Pixels a still item on tile x, y stands taller now: a breathing item in its breath, else 0. */
+  private bobBreath(x: number, y: number, now: number): number {
+    return this.bobMotion(x, y) === "breath" ? this.bobStep(x, y, now) : 0;
+  }
+
+  /** Pixels a still item on tile x, y sways right (left if below 0) now: a wobbling item in its wobble, else 0. */
+  private bobSway(x: number, y: number, now: number): number {
+    return this.bobMotion(x, y) === "wobble" ? this.bobStep(x, y, now) : 0;
+  }
+
+  /** Whole pixels the item on tile x, y moves at the height of its motion, by its level (see bobHeight). */
   private bobHeightAt(x: number, y: number): number {
     const c = this.world.cell(x, y);
     return c > 0 ? bobHeight(this.world.cat.level[c - 1]!) : 0;
+  }
+
+  /** How the item on tile x, y moves when it bobs in this round. */
+  private bobMotion(x: number, y: number): Motion {
+    return motionAt(x, y, this.bobRound);
   }
 
   /** Whether the item on tile x, y bobs in this round. */
@@ -1535,7 +1590,7 @@ export class GameScene implements Scene {
    */
   private reshuffleDue(now: number): boolean {
     if (experiments.noreshuffle || !this.bobbing || this.modal() || !this.ambient.restless(now) || this.bobSince === -Infinity || now - this.bobSince < BOB_EVERY) return false;
-    for (const at of this.bobbers) if (this.bobLift(at.x, at.y, now) > 0) return false;
+    for (const at of this.bobbers) if (this.bobStep(at.x, at.y, now) !== 0) return false;
     return true;
   }
 
@@ -1773,12 +1828,22 @@ export class GameScene implements Scene {
           if (inLayer(x, y, c)) continue;
           const sprite = itemSprite(cat, c - 1);
           let wy = y * TILE - midPivot(look.sy);
+          let wx = x * TILE;
+          let sy = look.sy;
           if (this.bobs(x, y) && !live.has(y * MAP + x)) {
             bobbers.push({ x, y });
             wy -= this.bobLift(x, y, now);
+            wx += this.bobSway(x, y, now);
+            // A breath stretches it about where it stands, its top rising by whole pixels.
+            const breath = this.bobBreath(x, y, now);
+            if (breath > 0) {
+              const foot = itemFoot(cat, c - 1);
+              sy = 1 + breath / foot;
+              wy += (sprite.height - foot) * (sy - 1);
+            }
           }
-          p.sprite(sprite, x * TILE, wy, "normal", 1, look.sx, false, look.sy);
-          if (look.flash > 0) p.sprite(sprite, x * TILE, wy, "white", look.flash * 0.85, look.sx, false, look.sy);
+          p.sprite(sprite, wx, wy, "normal", 1, look.sx, false, sy);
+          if (look.flash > 0) p.sprite(sprite, wx, wy, "white", look.flash * 0.85, look.sx, false, sy);
         } else {
           // Drawn once, from its top-left tile.
           const s = w.structure(x, y)!;
