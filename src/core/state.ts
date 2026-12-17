@@ -78,11 +78,7 @@ export interface GameState {
   era: number;
   /** Currency held, by era id. */
   currencies: Record<string, number>;
-  /**
-   * Indices of owned plots (PLOT × PLOT tiles each, see game/world.ts);
-   * empty means a new game. Named "land" since plots became 2 × 2 tiles,
-   * so saves from before, under "plots", start with fresh land.
-   */
+  /** Indices of owned plots (PLOT × PLOT tiles each, see game/world.ts); empty means a new game. */
   land: number[];
   /** Tile indices owned on their own, outside owned plots: where an era's start spawners came (see World.gifts). */
   gifts: number[];

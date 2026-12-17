@@ -6,12 +6,9 @@
 // (a spawner drops an item, a container gives one back), and otherwise
 // selects it, showing its panel, or unselects it. A long press always
 // selects, whatever a tap would do. One finger drags items to merge or
-// move them, structures to move them, and the ground to pan; two fingers
-// zoom.
-// The view button in the bottom left switches between pan mode (arrows:
-// dragging the ground moves the map) and locked mode (padlock: one finger
-// never moves the map, so presses can't slip into panning). Two fingers
-// and the mouse wheel zoom (and pan) in both modes.
+// move them and structures to move them, but never moves the map: two
+// fingers pan it (a mouse dragging the ground does too). A pinch, the
+// mouse wheel or the + and - buttons step through the zoom levels.
 // A lifted item sits centred under the finger (or mouse) and lands where it
 // is drawn, the tile under the pointer; while
 // it is held, a faint grid shows the tiles and the tile it would land on
@@ -124,7 +121,7 @@ import { COLUMN_W, PANEL_H, arrowPart, gaugePart, panelBar, panelColumn, pricePa
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
 const COIN_TIME = 0.45;
-/** Seconds a finger rests on a spawner before it opens the spawner's panel instead of tapping it. */
+/** Seconds a finger rests on anything before it selects it (opening its panel) instead of tapping it. */
 const LONG_PRESS = 0.4;
 /** Device pixels a drag may start beside an item or structure and still lift it (about a fingertip's miss). */
 const GRAB_SLOP = 28;
@@ -244,15 +241,15 @@ function plate(gfx: Frame["gfx"], x: number, y: number, w: number, alpha: number
   gfx.rect(x, y + 1, w, 9, "0", 0.78 * alpha);
 }
 
-/**
- * How far up to draw an item scaled by `scale` so it grows about the middle
- * of its tile, where its art stands, not about its bottom edge.
- */
 /** How far a structure's sprite stands up out of its tile, `span` pixels tall (see OVERHANG). */
 function rise(s: Sprite, span: number): number {
   return s.height - span;
 }
 
+/**
+ * How far up to draw an item scaled by `scale` so it grows about the middle
+ * of its tile, where its art stands, not about its bottom edge.
+ */
 function midPivot(scale: number): number {
   return (TILE / 2) * (1 - scale);
 }
@@ -320,7 +317,7 @@ type PanelSubject = { readonly kind: "selection"; readonly sel: Selection } | { 
 const TOP = 20;
 /** Room kept between the column and a selection the camera slides out from under it, in logical pixels. */
 const NUDGE_MARGIN = 6;
-/** Side of the round buttons in the bottom corners: the hammer that opens the build drawer, and the view lock. */
+/** Side of the round buttons over the map: the hammer that opens the build drawer, and zoom in and out. */
 const FAB = 24;
 /** Height of the laying bar under the top bar. */
 const LAYING_H = 8 + 2 * LINE;
@@ -336,8 +333,7 @@ const PINCH_STEP = 1.2;
 /** At most this share of the screen, across and down, shows the solid mist past the open land. */
 const OVERHANG = 0.25;
 
-/** Width of the bar under a machine of `size` tiles on the map, in world pixels. */
-/** Pixels of a machine's bar. */
+/** Width of the bar under a machine on the map, in world pixels. */
 const MACHINE_BAR = TILE - 4;
 
 export class GameScene implements Scene {
@@ -373,8 +369,7 @@ export class GameScene implements Scene {
   /** What the player selected: a structure itself, or the item on a tile; see `selected`. */
   private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
-  /** Laying mode (from the build drawer's foundation card): taps on the land lay the current foundation or take it off, until Done. */
-  /** What taps on the land lay, until Done: a foundation, or belts (see layAt). */
+  /** What taps on the land lay, until Done (from the build drawer's foundation or belt card): a foundation, or belts (see layAt). */
   private laying: "foundation" | "belt" | null = null;
   /** The heading the next belt laid faces: the last one placed or turned (see DIR_DX). */
   private beltDir = 1;
@@ -988,7 +983,7 @@ export class GameScene implements Scene {
   }
 
   /** A machine's tile. */
-  private machineMiddle(index: number): At {
+  private machineTile(index: number): At {
     const m = this.world.machines[index]!;
     return { x: m.x, y: m.y };
   }
@@ -1174,11 +1169,8 @@ export class GameScene implements Scene {
     }
     if (!this.same(this.nudgedFor, sel)) {
       this.nudgedFor = sel;
-      const w = this.world;
-      const m = w.machineAt(sel.x, sel.y);
-      const left = m >= 0 ? w.machines[m]!.x : sel.x;
       const want = (COLUMN_W + NUDGE_MARGIN) * f.scale;
-      this.nudge = Math.max(0, want - this.cam.toScreenX(left * TILE));
+      this.nudge = Math.max(0, want - this.cam.toScreenX(sel.x * TILE));
     }
     if (this.nudge === 0) return;
     // Eases out: quick at first, settling onto the spot.
@@ -1305,7 +1297,7 @@ export class GameScene implements Scene {
       case "targeted":
         // The item goes in for good: the machine makes it from now on.
         audio.play("spawner");
-        this.fx.feed(e.item, e.from, this.machineMiddle(e.machine), this.released);
+        this.fx.feed(e.item, e.from, this.machineTile(e.machine), this.released);
         this.mark(e.to, "big");
         this.selected = { x: this.world.machines[e.machine]!.x, y: this.world.machines[e.machine]!.y };
         break;
@@ -1401,7 +1393,7 @@ export class GameScene implements Scene {
         break;
       case "fed":
         audio.play("drop");
-        this.fx.feed(e.item, e.from, this.machineMiddle(e.machine), this.released);
+        this.fx.feed(e.item, e.from, this.machineTile(e.machine), this.released);
         this.mark(e.to, "small");
         break;
       case "pulled": {
@@ -1412,7 +1404,7 @@ export class GameScene implements Scene {
           if (!this.same(e.from, e.to)) this.fx.fly(e.item, e.from, e.to); // else thrown away
           break;
         }
-        this.fx.feed(e.item, e.from, this.machineMiddle(e.machine));
+        this.fx.feed(e.item, e.from, this.machineTile(e.machine));
         break;
       }
       case "conveyed":
@@ -1421,7 +1413,7 @@ export class GameScene implements Scene {
         break;
       case "made": {
         // Quiet: many machines would drown out the player's own merges. A new find is rare and says so wherever it went.
-        if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineMiddle(e.into));
+        if (e.into >= 0) this.fx.feed(e.item, e.from, this.machineTile(e.into));
         else if (e.container >= 0) this.fx.feed(e.item, e.from, e.to);
         else this.fx.fly(e.item, e.from, e.to);
         if (e.found) this.announceFind(e.to, e.item);
