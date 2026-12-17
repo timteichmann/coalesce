@@ -3,12 +3,13 @@
 
 import { describe, expect, it } from "vitest";
 import { shadeMask } from "../engine/shade.ts";
-import { parseRows } from "../engine/sprites.ts";
+import { allSprites, parseRows } from "../engine/sprites.ts";
 import { gameCatalog } from "../game/eras/index.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { OVERHANG, type ItemArt } from "./mask.ts";
 import { SPAWNER_ART } from "./spawners.ts";
 import { ITEM_ART, centred, itemFoot, itemSprite } from "./index.ts";
+import "./icons.ts";
 
 describe("item art", () => {
   const cat = gameCatalog();
@@ -125,5 +126,13 @@ describe("centred item art", () => {
       expect(itemFoot(cat, id), cat.key[id]).toBe(ys[ys.length - 1]! + 1);
       expect(itemSprite(cat, id).height).toBe(16);
     }
+  });
+});
+
+describe("declared sprites", () => {
+  it("all parse: icons, badges and coins", () => {
+    const all = allSprites();
+    expect(all.length).toBeGreaterThan(0);
+    for (const s of all) expect(() => s.parse(), s.name).not.toThrow();
   });
 });
