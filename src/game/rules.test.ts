@@ -153,6 +153,14 @@ describe("structures made by merging", () => {
     const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
     expect([...back.built]).toEqual(["spawner:heap"]);
   });
+
+  it("saves structures grown out of another, so the journal keeps showing them", () => {
+    const w = world();
+    w.setItem(mid, mid, id("plan:mine"));
+    expect(drag(w, at(0, 0), at(-1, -1))).toMatchObject({ kind: "assembled", key: "spawner:mine" });
+    const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect(back.built.has("spawner:mine")).toBe(true);
+  });
 });
 
 describe("structures made from other structures", () => {

@@ -228,7 +228,8 @@ export class World {
     this.recipes = new Set(s.recipes.filter((r) => known.has(r)));
     const hintable = new Set([...known, ...cat.builds.map((b) => b.key), ...cat.upgrades.map((u) => u.key)]);
     this.hints = new Set(s.hints.filter((r) => hintable.has(r)));
-    const buildable = new Set(cat.builds.map((b) => structureKey(cat, b.out)));
+    // Made by merging two items, or grown out of another structure with an item.
+    const buildable = new Set([...cat.builds, ...cat.upgrades].map((b) => structureKey(cat, b.out)));
     this.built = new Set(s.built.filter((k) => buildable.has(k)));
     this.guide = new Set(s.guide ?? []);
   }
