@@ -1722,7 +1722,8 @@ export class GameScene implements Scene {
     twinklers.length = 0;
     this.glowing = false;
     if (this.reshuffleDue(now)) {
-      this.itemsLayer.invalidate();
+      // Other bobbers are picked as it paints; the tiles' keys tell which changed.
+      this.itemsLayer.refresh();
       this.reshuffling = true;
     }
     const bobbers = this.bobbers;
@@ -1733,10 +1734,22 @@ export class GameScene implements Scene {
     if (held && held.kind === "item") live.add(held.from.y * MAP + held.from.x);
     this.fx.tilesInPlay(live, (x, y) => y * MAP + x);
     this.bobbing = animationSetting.get() && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE;
-    const layered = !experiments.nolayer && scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE && this.itemsLayer.draw(p, (a, b, c, d) => this.itemsKey(a, b, c, d), x0, y0, x1, y1, (lp, a, b, c, d) => {
-      this.newBobRound();
-      this.drawStillItems(lp, a, b, c, d);
-    });
+    const layered =
+      !experiments.nolayer &&
+      scaleFor(this.cam.zoom) > MAX_CHUNK_SCALE &&
+      this.itemsLayer.draw(
+        p,
+        (a, b, c, d) => this.itemsKey(a, b, c, d),
+        x0,
+        y0,
+        x1,
+        y1,
+        (lp, a, b, c, d) => {
+          this.newBobRound();
+          this.drawStillItems(lp, a, b, c, d);
+        },
+        (x, y) => this.itemKey(x, y),
+      );
     if (!layered && scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.itemsLayer.clear();
     const inLayer = (x: number, y: number, c: number) => layered && c > 0 && !this.drawnLive(x, y);
     // Shadows first, so no shadow falls over a neighbour.
@@ -1865,16 +1878,15 @@ export class GameScene implements Scene {
    * layer still shows the same.
    */
   private itemsKey(x0: number, y0: number, x1: number, y1: number): number {
-    const w = this.world;
     let h = 0x811c9dc5;
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const c = w.cell(x, y);
-        const v = c <= 0 ? 0 : this.drawnLive(x, y) ? -1 : c;
-        h = Math.imul(h ^ v, 16777619);
-      }
-    }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) h = Math.imul(h ^ this.itemKey(x, y), 16777619);
     return h;
+  }
+
+  /** What the items layer shows on a tile (see drawStillItems): its item, or nothing when it has none or it is drawn live. */
+  private itemKey(x: number, y: number): number {
+    const c = this.world.cell(x, y);
+    return c <= 0 ? 0 : this.drawnLive(x, y) ? -1 : c;
   }
 
   /** The loose items that hold still over tiles x0..x1, y0..y1, as the live loops would draw them: shadows first, then the items. */
