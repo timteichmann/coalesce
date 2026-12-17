@@ -3,13 +3,25 @@
 
 // What a guide lesson's card says (see game/guide.ts): its title and a few
 // terse lines, in the info card's style: one fact per line, "Label: value".
-// Worked out from the content, so it is tested without drawing.
+// Worked out from the content, so it is tested without drawing. The card
+// lies over the land while the world runs on behind it; "Show me" shuts
+// it and starts the lesson's pointer, OK just shuts it.
 
+import { coinIcon } from "../art/icons.ts";
+import { containerSprite, itemSprite, machineSprite, platformSprite } from "../art/index.ts";
+import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
+import type { PointerAt } from "../engine/input.ts";
+import { Reveal } from "../engine/reveal.ts";
+import type { Sprite } from "../engine/sprites.ts";
 import type { Lesson } from "../game/guide.ts";
 import { machineCost, type Cost } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
+import { floorTiles } from "./ground.ts";
 import { needs, planUse, recipeLine, type InfoText } from "./info.ts";
+import type { Overlay } from "./overlay.ts";
+import { framePanel, type EraStyle } from "./style.ts";
+import { BUTTON_H, ButtonPress, fitSprite, inside, labelButton, labelWidth, slot, wrap, type Hit } from "./widgets.ts";
 
 /** A cost as "4 bars" or "4 bars + 1 × timber beam". */
 function costText(w: World, c: Cost): string {
@@ -92,5 +104,151 @@ export function lessonText(w: World, l: Lesson): InfoText {
       return { title: t("Levels"), lines: [t("Merge 2 equal structures: 1 level up"), t("Each level: faster or better")] };
     case "hints":
       return { title: t("Hints"), lines: [t("Buy: Journal, one recipe at a time"), t("Shows a recipe you haven't made")] };
+  }
+}
+
+/** A lesson's picture: what it is about; four tiles of a foundation; none for land, levels and hints. */
+function lessonSprites(w: World, l: Lesson): readonly Sprite[] {
+  const cat = w.cat;
+  switch (l.type) {
+    case "era":
+      return [coinIcon(cat.eras[l.era]!.id)];
+    case "plan":
+      return [itemSprite(cat, l.item)];
+    case "structure":
+      return [l.ref.type === "container" ? containerSprite(cat, l.ref.kind) : (machineSprite(cat, l.ref.kind) ?? platformSprite())];
+    case "buy":
+      return [machineSprite(cat, l.kind) ?? platformSprite()];
+    case "fuel":
+      return [itemSprite(cat, cat.itemId(`${cat.eras[l.era]!.fuel![0]!.chain}:0`)!)];
+    case "foundation":
+      return floorTiles(cat.eras[l.era]!.id);
+    default:
+      return [];
+  }
+}
+
+const PICTURE = 36;
+const LINE = 10;
+const PAD = 7;
+
+/** What the card's buttons do; the scene supplies them. */
+export interface LessonActions {
+  /** Shut the card and point at what the lesson is about. */
+  show(l: Lesson): void;
+  /** A button pressed: its click. */
+  click(): void;
+}
+
+export class LessonCard implements Overlay {
+  /** The lesson shown; null while shut. */
+  lesson: Lesson | null = null;
+  /** Whether it has something to point at: then it offers "Show me". */
+  points = false;
+  readonly modal = true;
+  readonly reveal = new Reveal();
+  private readonly press = new ButtonPress<Hit>();
+  private hits: Hit[] = [];
+  private box = { x: 0, y: 0, w: 0, h: 0 };
+  private readonly actions: LessonActions;
+
+  constructor(actions: LessonActions) {
+    this.actions = actions;
+  }
+
+  get open(): boolean {
+    return this.lesson !== null;
+  }
+
+  get busy(): boolean {
+    return this.reveal.busy;
+  }
+
+  show(l: Lesson, points: boolean): void {
+    this.lesson = l;
+    this.points = points;
+  }
+
+  /** A press: on a button it fires on letting go; elsewhere it does nothing, so the card isn't shut by a stray tap before it is read. */
+  pointerDown(p: PointerAt): boolean {
+    if (!this.open) return false;
+    this.press.press(this.hits, p);
+    return true;
+  }
+
+  pointerMove(_p: PointerAt): void {}
+
+  pointerUp(p: PointerAt): void {
+    const b = this.press.release(p);
+    if (b) {
+      this.actions.click();
+      b.run();
+    }
+  }
+
+  pointerCancel(): void {
+    this.press.cancel();
+  }
+
+  wheel(): boolean {
+    return this.open;
+  }
+
+  back(): boolean {
+    if (!this.open) return false;
+    this.lesson = null;
+    return true;
+  }
+
+  update(dt: number): void {
+    this.reveal.follow(this.open, dt);
+  }
+
+  draw(g: Gfx, style: EraStyle, w: World): void {
+    this.hits = [];
+    const l = this.lesson;
+    if (!l) return;
+    const text = lessonText(w, l);
+    const pics = lessonSprites(w, l);
+    const cw = Math.min(g.width - 16, 200);
+    const textW = cw - 2 * PAD;
+    const lines = text.lines.flatMap((x) => wrap(g, x, textW, undefined, 4));
+    const pic = pics.length > 0 ? PICTURE : 0;
+    const head = PAD + Math.max(pic, 2 * LINE) + 6;
+    const ch = head + lines.length * LINE + 6 + BUTTON_H + PAD;
+    const x = Math.floor((g.width - cw) / 2);
+    const y = Math.max(20, Math.floor((g.height - ch) / 2));
+    this.box = { x, y, w: cw, h: ch };
+    g.cover(style.shadow, 0.35);
+    framePanel(g, style, x, y, cw, ch);
+    let tx = x + PAD;
+    if (pic) {
+      slot(g, style, x + PAD, y + PAD, PICTURE, PICTURE);
+      if (pics.length === 1) fitSprite(g, pics[0]!, x + PAD + 2, y + PAD + 2, PICTURE - 4, PICTURE - 4, 2);
+      else for (let i = 0; i < 4; i++) g.sprite(pics[i % pics.length]!, x + PAD + 2 + (i % 2) * 16, y + PAD + 2 + Math.floor(i / 2) * 16);
+      tx += PICTURE + 6;
+    }
+    const titleW = x + cw - PAD - tx;
+    const title = wrap(g, text.title, titleW, undefined, 2);
+    const ty = y + PAD + Math.max(0, Math.floor((Math.max(pic, 2 * LINE) - title.length * LINE) / 2));
+    title.forEach((line, i) => g.text(line, tx, ty + i * LINE, { key: style.text, shadow: style.shadow, width: titleW }));
+    lines.forEach((line, i) => g.text(line, x + PAD, y + head + i * LINE, { key: style.accent, shadow: style.shadow, width: textW }));
+    const by = y + ch - PAD - BUTTON_H;
+    const ok = t("OK");
+    const right = x + cw - PAD;
+    const shut = () => (this.lesson = null);
+    labelButton(g, style, ok, right, by, this.hits, shut);
+    if (this.points) {
+      const label = t("Show me");
+      labelButton(g, style, label, right - labelWidth(g, ok) - 4, by, this.hits, () => {
+        this.lesson = null;
+        this.actions.show(l);
+      });
+    }
+  }
+
+  /** Whether a point lies on the card, as last drawn. */
+  contains(p: { x: number; y: number }): boolean {
+    return this.open && inside(this.box, p);
   }
 }

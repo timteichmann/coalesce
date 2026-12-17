@@ -21,7 +21,7 @@ import type { World } from "../game/world.ts";
 import { floorTiles } from "./ground.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
-import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TICK_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, price, slot, textLines, tickBox, wrap, type CostItem, type Hit } from "./widgets.ts";
+import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TICK_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, pointFrame, price, slot, textLines, tickBox, wrap, type CostItem, type Hit } from "./widgets.ts";
 
 /** Something the drawer offers: a machine kind, or an era's foundation (laid tile by tile, see the scene's laying mode). */
 export type BuildEntry = { readonly type: "machine"; readonly kind: number } | { readonly type: "foundation"; readonly era: number };
@@ -58,6 +58,9 @@ export class BuildDrawer implements Overlay {
   private entries: BuildEntry[] = [];
   /** Only the current era's entries are shown. */
   eraOnly = true;
+  /** The entry the guide points at (see game/guide.ts), and how far through its pulse the mark is (see pointFrame). */
+  point: BuildEntry | null = null;
+  pulse = -1;
   /** Height of the tick box below the header. */
   private readonly controlsH = TICK_H + 7;
   private cols = 1;
@@ -203,6 +206,7 @@ export class BuildDrawer implements Overlay {
         const cy = top + Math.floor(i / this.cols) * (CARD_H + GAP) + GAP - this.scroll;
         if (cy + CARD_H < top || cy > this.y + this.h) return;
         this.card(g, style, w, e, cx, cy, coinIcon(w.cat.eras[this.era(w, e)]!.id), top, viewBottom, actions);
+        if (this.point && sameEntry(this.point, e)) pointFrame(g, cx, cy, CARD_W, CARD_H, this.pulse);
       });
     });
     // A hint of more below: a soft shade at the bottom edge while it scrolls.
@@ -269,6 +273,11 @@ export class BuildDrawer implements Overlay {
     labelButton(g, style, label, x + Math.floor((CARD_W + labelWidth(g, label)) / 2), by, hits, () => actions.buy(e as BuildEntry), { dim: !afford });
     if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
   }
+}
+
+/** Whether two build menu entries are the same. */
+function sameEntry(a: BuildEntry, b: BuildEntry): boolean {
+  return a.type === "foundation" ? b.type === "foundation" && a.era === b.era : b.type === "machine" && a.kind === b.kind;
 }
 
 /** An item cost as pictures for itemCost(), each marked by whether the player has enough. */

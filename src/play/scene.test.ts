@@ -14,6 +14,7 @@ import type { Camera } from "../engine/camera.ts";
 import { SIM_BEAT, GameScene } from "./scene.ts";
 import { BUTTON_H } from "./widgets.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
+import { skipAllLessons } from "../game/guide.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
 
@@ -21,6 +22,7 @@ const actions = { exportSave: () => {}, importSave: async () => null, openSource
 function setup(clock: () => number = () => 0, landscape = false): { scene: GameScene; world: World; f: Fit; draw: () => void; at: (x: number, y: number) => PointerAt; tile: (tx: number, ty: number, lift?: number) => PointerAt } {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(3));
+  skipAllLessons(world);
   world.era = 1;
   world.currencies[1] = 500;
   const scene = new GameScene(world, () => {}, actions, clock);
@@ -1566,5 +1568,119 @@ describe("an era change", () => {
     const before = { x: cam.x, y: cam.y };
     for (let i = 0; i < 300; i++) s.scene.update(1 / 60);
     expect({ x: cam.x, y: cam.y }).toEqual(before);
+  });
+});
+
+describe("the guide", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Card = { lesson: { type: string } | null; points: boolean; hits: { x: number; y: number; w: number; h: number }[] };
+  type Guided = { lessonCard: Card; pointer: { menu: string | null; tiles: unknown[] } | null; drawer: { open: boolean; point: unknown }; cam: Camera; glide: unknown };
+  const inner = (scene: GameScene) => scene as unknown as Guided;
+
+  /** An Iron Age game that has made a sett, with only the paving lesson left to show. */
+  function pavingSetup() {
+    const s = setup();
+    const w = s.world;
+    const cat = w.cat;
+    w.era = cat.eras.findIndex((e) => e.id === "iron");
+    w.currencies[w.era] = 500;
+    w.discover(cat.itemId("cutstone:2")!);
+    w.guide.delete("foundation:iron");
+    return s;
+  }
+
+  const press = (s: ReturnType<typeof setup>, b: { x: number; y: number; w: number; h: number }) => {
+    const p = s.at(b.x + b.w / 2, b.y + b.h / 2);
+    s.scene.pointerDown(p);
+    s.scene.pointerUp(p);
+  };
+
+  it("shows a new game's first card once, and nothing behind it", () => {
+    const s = setup();
+    s.world.era = 0;
+    s.world.guide.clear();
+    s.scene.update(0.02);
+    const card = inner(s.scene).lessonCard;
+    expect(card.lesson).toEqual({ type: "era", era: 0 });
+    expect(card.points).toBe(false);
+    expect(s.world.guide.has("era:stone")).toBe(true);
+    s.draw();
+    // OK is the only button.
+    expect(card.hits).toHaveLength(1);
+    press(s, card.hits[0]!);
+    expect(card.lesson).toBeNull();
+    for (let i = 0; i < 60; i++) s.scene.update(0.02);
+    expect(card.lesson).toBeNull();
+  });
+
+  it("waits while a finger is down or a menu is open", () => {
+    const s = pavingSetup();
+    const g = inner(s.scene);
+    s.draw();
+    s.scene.pointerDown(s.at(100, 300));
+    s.scene.update(0.02);
+    expect(g.lessonCard.lesson).toBeNull();
+    s.scene.pointerUp(s.at(100, 300));
+    g.drawer.open = true;
+    s.scene.update(0.6);
+    expect(g.lessonCard.lesson).toBeNull();
+    g.drawer.open = false;
+    s.scene.update(0.6);
+    expect(g.lessonCard.lesson).toEqual({ type: "foundation", era: s.world.era });
+  });
+
+  it("points a foundation's way through the build menu until a tile is laid", () => {
+    const s = pavingSetup();
+    const g = inner(s.scene);
+    s.scene.update(0.02);
+    expect(g.lessonCard.points).toBe(true);
+    s.draw();
+    // Show me stands left of OK.
+    press(s, g.lessonCard.hits[1]!);
+    expect(g.lessonCard.lesson).toBeNull();
+    expect(g.pointer).toMatchObject({ menu: "build" });
+    s.draw();
+    expect(g.drawer.point).toEqual({ type: "foundation", era: s.world.era });
+    // Buy on its card starts laying; a tap on the land lays a tile, and the pointer goes.
+    const hammer = s.at(s.f.width - 4 - 12, s.f.height - 4 - 12);
+    s.scene.pointerDown(hammer);
+    s.scene.pointerUp(hammer);
+    (s.scene as unknown as { buy(e: unknown): void }).buy({ type: "foundation", era: s.world.era });
+    const spot = freeSpot(s.world, { x: MAP / 2, y: MAP / 2 })!;
+    const p = s.tile(spot.x, spot.y);
+    s.scene.pointerDown(p);
+    s.scene.pointerUp(p);
+    expect(s.world.groundAt(spot.x, spot.y)).toBe(s.world.era);
+    expect(g.pointer).toBeNull();
+  });
+
+  it("glides the camera to what it points at when none of it shows", () => {
+    const s = setup();
+    const w = s.world;
+    const g = inner(s.scene);
+    w.guide.delete("structure:jar");
+    w.guide.delete("container:jar");
+    const spot = freeSpot(w, { x: MAP / 2, y: MAP / 2 })!;
+    w.addContainer(w.cat.containerId("jar")!, spot.x, spot.y);
+    g.cam.x = 0;
+    g.cam.y = 0;
+    s.scene.update(0.02);
+    expect(g.lessonCard.lesson).toMatchObject({ type: "structure" });
+    s.draw();
+    press(s, g.lessonCard.hits[1]!);
+    expect(g.glide).not.toBeNull();
+    expect(s.scene.animating()).toBe(true);
+    for (let i = 0; i < 60; i++) s.scene.update(0.02);
+    expect(g.glide).toBeNull();
+    expect(Math.round(g.cam.x)).toBe((spot.x + 0.5) * 16);
+  });
+
+  it("lets the loop sleep while a card is open", () => {
+    const s = pavingSetup();
+    s.scene.update(0.02);
+    s.scene.settle();
+    expect(inner(s.scene).lessonCard.lesson).not.toBeNull();
+    expect(s.scene.busyReason()).toBeNull();
   });
 });

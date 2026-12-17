@@ -20,6 +20,7 @@ import type { Menu, MenuPage } from "../src/menu/menu.ts";
 import { BootScene } from "../src/menu/boot.ts";
 import { GameScene } from "../src/play/scene.ts";
 import { FakeCanvas } from "./fakeCanvas.ts";
+import { skipAllLessons } from "../src/game/guide.ts";
 
 export const SCREENS = [
   { name: "phone", w: 412, h: 915, dpr: 2.625 },
@@ -49,6 +50,7 @@ const SAMPLE_POWER: PowerSummary = { seconds: 912, awake: 0.38, fps: 60, work: 2
 function startedGame(page?: MenuPage): () => Scene {
   return () => {
     const world = World.fromSave(gameCatalog(), newState(7));
+    skipAllLessons(world);
     for (const s of world.spawners) for (let i = 0; i < 4; i++) tap(world, { x: s.x, y: s.y });
     const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {}, power: () => SAMPLE_POWER };
     // A fixed clock keeps the animals in the same places on every run.
@@ -61,6 +63,7 @@ function startedGame(page?: MenuPage): () => Scene {
 /** A fresh game whose only Scree slope just became a Quarry: the toast says pebbles stopped, and how to get them back. */
 function lastSpawner(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
+  skipAllLessons(world);
   const cat = world.cat;
   const scree = world.spawners.find((s) => s.kind === cat.spawnerId("scree"))!;
   const spot = freeSpot(world, { x: scree.x + 2, y: scree.y + 2 })!;
@@ -73,6 +76,7 @@ function lastSpawner(): Scene {
 /** In Iron: Thickets at every level in a row with their badges, and two level-1 Scree slopes just merged into level 2, its burst going off. */
 function levelUp(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
+  skipAllLessons(world);
   const cat = world.cat;
   world.era = 3;
   const scree = world.spawners.find((s) => s.kind === cat.spawnerId("scree"))!;
@@ -94,6 +98,7 @@ function levelUp(): Scene {
 /** The journal early on: one recipe made, one hint bought, enough shells for the next. */
 function journalHint(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
+  skipAllLessons(world);
   // Fire:1 merged from two sparks, so a hint for wood + fire:1 is ready to buy.
   for (const k of ["stone:0", "stone:1", "stone:2", "wood:0", "wood:1", "flint:0", "flint:1", "fibre:0", "fire:0", "fire:1"]) world.discover(world.cat.itemId(k)!);
   world.recipes.add(recipeKey("flint:1", "stone:1"));
@@ -107,6 +112,7 @@ function journalHint(): Scene {
 /** The journal in Fire & Clay with every recipe of both eras made: full recipe columns with their dividers. */
 function journalFull(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
+  skipAllLessons(world);
   const cat = world.cat;
   world.era = 1;
   for (const c of cat.chains) if (c.era <= 1) for (let l = 0; l < 4; l++) world.discover(c.first + l);
@@ -120,6 +126,7 @@ function journalFull(): Scene {
 /** The journal's Structures tab in Bronze: every structure of the first three eras made, the start spawner a level up. */
 function journalStructures(): Scene {
   const world = World.fromSave(gameCatalog(), newState(7));
+  skipAllLessons(world);
   const cat = world.cat;
   world.era = 2;
   for (const c of cat.chains) if (c.era <= 2) for (let l = 0; l < LEVELS; l++) world.discover(c.first + l);
@@ -132,11 +139,35 @@ function journalStructures(): Scene {
   return scene;
 }
 
+/** A new game showing the guide's first card. */
+function guideStart(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  scene.update(0.02);
+  return scene;
+}
+
+/** The journal's Guide tab, in the Iron Age with every lesson up to it shown. */
+function journalGuide(): Scene {
+  const world = World.fromSave(gameCatalog(), newState(7));
+  const cat = world.cat;
+  world.era = 3;
+  for (const c of cat.chains) for (let l = 0; l < LEVELS; l++) world.discover(c.first + l);
+  for (const b of [...cat.builds, ...cat.upgrades]) world.built.add(structureKey(cat, b.out));
+  skipAllLessons(world);
+  const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+  const journal = (scene as unknown as { journal: { show(): void; showTab(tab: string): void } }).journal;
+  journal.show();
+  journal.showTab("guide");
+  return scene;
+}
+
 /** Fire & Clay under way: its spawners, camps boosting the spawners they touch, some items and a jar; optionally a panel, the drawer or a menu open. */
 function fireClay(open?: "jar" | "item" | "top" | "camp" | "sell" | "spawner" | "start" | "locked" | "info" | MenuPage): () => Scene {
   return () => {
   const cat = gameCatalog();
   const world = World.fromSave(cat, newState(7));
+  skipAllLessons(world);
   world.era = 1;
   world.currencies[0] = 37;
   world.currencies[1] = 120;
@@ -214,6 +245,7 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "info")
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(11));
+    skipAllLessons(world);
     world.era = 2;
     world.currencies[1] = 40;
     world.currencies[2] = 260;
@@ -260,10 +292,11 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "info")
  * lodge beside it; optionally a panel, the build drawer, or belt or paving
  * laying.
  */
-function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "bridgeworks"): () => Scene {
+function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "bridgeworks" | "guide" | "guide-hammer" | "guide-drawer"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(12));
+    skipAllLessons(world);
     world.era = 3;
     world.currencies[2] = 30;
     world.currencies[3] = 340;
@@ -315,6 +348,12 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
     if (open === "drawer") inner.drawer.open = true;
     if (open === "laying") inner.laying = "belt";
     if (open === "paving") inner.laying = "foundation";
+    // The guide: the stone paving card, then its pointer on the hammer and in the drawer.
+    const paving = { type: "foundation" as const, era: 3 };
+    const guided = scene as unknown as { lessonCard: { show(l: unknown, points: boolean): void }; point(l: unknown): void };
+    if (open === "guide") guided.lessonCard.show(paving, true);
+    if (open === "guide-hammer" || open === "guide-drawer") guided.point(paving);
+    if (open === "guide-drawer") inner.drawer.open = true;
     return scene;
   };
 }
@@ -333,6 +372,9 @@ export const SCENES: Record<string, () => Scene> = {
   "iron-laying": iron("laying"),
   "iron-paving": iron("paving"),
   "iron-warehouse": iron("warehouse"),
+  "iron-guide": iron("guide"),
+  "iron-guide-hammer": iron("guide-hammer"),
+  "iron-guide-drawer": iron("guide-drawer"),
   "fire-clay": fireClay(),
   "fire-clay-jar": fireClay("jar"),
   "fire-clay-item": fireClay("item"),
@@ -353,6 +395,8 @@ export const SCENES: Record<string, () => Scene> = {
   "journal-hint": journalHint,
   "journal-full": journalFull,
   "journal-structures": journalStructures,
+  "journal-guide": journalGuide,
+  "game-guide": guideStart,
   "menu-stats": startedGame("stats"),
   "menu-power": startedGame("power"),
   "menu-reset": startedGame("reset"),

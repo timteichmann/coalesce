@@ -112,11 +112,13 @@ import { Menu, type MenuActions, type Resource } from "../menu/menu.ts";
 import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { InfoCard, planUse, type InfoSubject } from "./info.ts";
+import { LessonCard } from "./lesson.ts";
+import { lessonKey, lessonPointer, lessonUsed, nextLesson, type Lesson, type Pointer } from "../game/guide.ts";
 import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
 import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
-import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
+import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, pointFrame, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
 import { COLUMN_W, PANEL_H, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
 /** Seconds a sold item's currency icon takes to reach the counter. */
@@ -149,6 +151,11 @@ function twinkleAt(at: At, now: number): number {
   const phase = (now + hash2(at.x, at.y) * TWINKLE_EVERY) % TWINKLE_EVERY;
   return phase < TWINKLE_TIME ? phase / TWINKLE_TIME : -1;
 }
+
+/** Seconds between the guide's looks for a lesson that has opened (see updateGuide). */
+const GUIDE_EVERY = 0.5;
+/** Seconds the camera takes to glide to what a lesson points at. */
+const GLIDE_TIME = 0.6;
 
 /** Seconds between the pulses of the spawners not tapped yet, and how long one lasts. All pulse together. */
 const GLOW_EVERY = 2.4;
@@ -437,6 +444,18 @@ export class GameScene implements Scene {
   private pressed: Overlay | null = null;
   /** A new era opening, while its animation runs. */
   private eraChange: EraChange | null = null;
+  /** The guide's card for a lesson just opened (see game/guide.ts), over everything. */
+  private readonly lessonCard = new LessonCard({ show: (l) => this.point(l), click: () => audio.play("button") });
+  /** Whether a lesson may have opened since the last look, and seconds until the next look (see GUIDE_EVERY). */
+  private guideDue = true;
+  private guideWait = 0;
+  /** The lesson whose "Show me" was pressed, until the player uses what it is about; and where it points now. */
+  private pointing: Lesson | null = null;
+  private pointer: Pointer | null = null;
+  /** Whether the pointer's tiles may have moved since it was worked out. */
+  private pointerStale = false;
+  /** The camera gliding to what a lesson points at: from, to (world pixels), and how far along (0 to 1). */
+  private glide: { fx: number; fy: number; tx: number; ty: number; k: number } | null = null;
 
   constructor(world: World, changed: () => void, actions: GameActions, clock: () => number = () => performance.now() / 1000) {
     this.world = world;
@@ -472,7 +491,7 @@ export class GameScene implements Scene {
     this.cam.y = (MAP / 2) * TILE;
     this.cam.minZoom = ZOOM_LEVELS[0]!;
     this.cam.maxZoom = ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!;
-    this.overlays = [this.info, this.menu, this.journal, this.drawer];
+    this.overlays = [this.lessonCard, this.info, this.menu, this.journal, this.drawer];
   }
 
   /**
@@ -548,6 +567,7 @@ export class GameScene implements Scene {
       }
     }
     if (this.eraChange) this.updateEraChange(dt);
+    this.updateGuide(dt);
     // Nothing left to build, or an era change under way before its flash: the drawer shuts.
     if (this.drawer.open && ((this.eraChange && !this.eraChange.switched) || BuildDrawer.entries(this.world).length === 0)) this.drawer.open = false;
     this.checkLongPress();
@@ -628,7 +648,7 @@ export class GameScene implements Scene {
     if (this.eraChange) return "era_change";
     // Machines and spawners don't keep the loop awake: wakeIn() wakes it when they next change something.
     if (this.hold) return "finger";
-    if (this.nudge !== 0 || this.gridFade > 0 || this.panelReveal.busy) return "ui_motion";
+    if (this.nudge !== 0 || this.glide || this.gridFade > 0 || this.panelReveal.busy) return "ui_motion";
     if (this.fx.busy || this.coins.length > 0 || this.gains.length > 0 || this.counterFlash > 0) return "effects";
     if (scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE && this.ground.busy()) return "ground_bake";
     // Ambient motion last: while only it moves, the host may run fewer frames (see main.ts).
@@ -838,6 +858,7 @@ export class GameScene implements Scene {
   pointerDown(p: PointerAt): boolean {
     // A finger on the screen takes the camera over from a slide in progress.
     this.nudge = 0;
+    this.glide = null;
     this.eraChange?.stopGlide();
     this.pressed = this.overlays.find((o) => o.open && o.pointerDown(p)) ?? null;
     if (this.pressed) return true;
@@ -1254,6 +1275,7 @@ export class GameScene implements Scene {
 
   private apply(e: GameEvent, hold = 0): void {
     this.note(e, hold);
+    this.guideSaw(e);
     if ("found" in e && e.found) this.journal.unseen = true;
     switch (e.kind) {
       case "none":
@@ -1609,7 +1631,7 @@ export class GameScene implements Scene {
 
   /** Whether an untapped spawner's pulse is showing, and seconds until the next one starts (Infinity: none, or settled). */
   private glowState(now: number): { busy: boolean; next: number } {
-    if (!this.glowing || this.modal() || !animationSetting.get() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
+    if (!this.glowing || (this.modal() && !this.pointsInside()) || !animationSetting.get() || !this.ambient.restless(now)) return { busy: false, next: Infinity };
     return glowAt(now) >= 0 ? { busy: true, next: 0 } : { busy: false, next: GLOW_EVERY - (now % GLOW_EVERY) };
   }
 
@@ -1702,6 +1724,100 @@ export class GameScene implements Scene {
   }
 
   /** Shows a toast: longer text stays up longer, about 18 characters a second, at least 1.6 s. */
+  /**
+   * The guide (see game/guide.ts): now and then, while nothing else is
+   * going on (no era change, no menu, no finger down, not laying), a
+   * lesson that has opened shows its card, once. While one points, its
+   * tiles follow the land, and the camera glides to them.
+   */
+  private updateGuide(dt: number): void {
+    const w = this.world;
+    this.guideWait -= dt;
+    if (this.glide) {
+      const g = this.glide;
+      g.k = Math.min(1, g.k + dt / GLIDE_TIME);
+      const e = 1 - (1 - g.k) ** 3;
+      this.cam.x = g.fx + (g.tx - g.fx) * e;
+      this.cam.y = g.fy + (g.ty - g.fy) * e;
+      this.cam.pan(0, 0);
+      if (g.k >= 1) this.glide = null;
+    }
+    if (this.pointing && this.pointerStale && this.guideWait <= 0) {
+      this.pointerStale = false;
+      this.pointer = lessonPointer(w, this.pointing);
+      if (!this.pointer || (this.pointer.menu === null && this.pointer.tiles.length === 0)) this.stopPointing();
+    }
+    if (!this.guideDue || this.guideWait > 0 || this.eraChange || this.modal() || this.hold || this.laying) return;
+    this.guideWait = GUIDE_EVERY;
+    this.guideDue = false;
+    const l = nextLesson(w);
+    if (!l) return;
+    // More may wait behind it: look again once this card is shut.
+    this.guideDue = true;
+    w.guide.add(lessonKey(w, l));
+    this.changed();
+    const p = lessonPointer(w, l);
+    this.selected = null;
+    this.plot = null;
+    this.lessonCard.show(l, !!p && (p.menu !== null || p.tiles.length > 0));
+  }
+
+  /** What an event means for the guide: a lesson may have opened; the one pointing at something may be done, or its tiles moved. */
+  private guideSaw(e: GameEvent): void {
+    if (e.kind === "none") return;
+    // The world's own running changes nothing a lesson waits for, unless it finds something.
+    const own = e.kind === "pulled" || e.kind === "made" || e.kind === "conveyed" || e.kind === "ran";
+    if (!own || ("found" in e && e.found) || ("newEra" in e && e.newEra)) this.guideDue = true;
+    if (!this.pointing) return;
+    if (lessonUsed(this.world, this.pointing, e)) this.stopPointing();
+    else if (!own) this.pointerStale = true;
+  }
+
+  /** "Show me" on a lesson's card: point at what it is about, the camera gliding to it if none of it shows. */
+  private point(l: Lesson): void {
+    this.pointing = l;
+    this.pointer = lessonPointer(this.world, l);
+    this.pointerStale = false;
+    const tiles = this.pointer?.tiles ?? [];
+    if (tiles.length === 0) return;
+    const v = this.cam.visible();
+    const inView = (at: At) => (at.x + 0.5) * TILE >= v.x && (at.x + 0.5) * TILE <= v.x + v.w && (at.y + 0.5) * TILE >= v.y && (at.y + 0.5) * TILE <= v.y + v.h;
+    if (tiles.some(inView)) return;
+    let best = tiles[0]!;
+    let bestD = Infinity;
+    for (const at of tiles) {
+      const d = ((at.x + 0.5) * TILE - this.cam.x) ** 2 + ((at.y + 0.5) * TILE - this.cam.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = at;
+      }
+    }
+    this.glide = { fx: this.cam.x, fy: this.cam.y, tx: (best.x + 0.5) * TILE, ty: (best.y + 0.5) * TILE, k: 0 };
+  }
+
+  private stopPointing(): void {
+    this.pointing = null;
+    this.pointer = null;
+  }
+
+  /** Whether the guide points at something inside the open build menu or journal, which then pulses over the modal. */
+  private pointsInside(): boolean {
+    return !!this.pointer && ((this.drawer.open && this.pointer.entry !== null) || (this.journal.open && this.pointer.menu === "journal"));
+  }
+
+  /** How far through its pulse the guide's mark is (0 to 1), or -1 between pulses or while the game rests (see drawGlow). */
+  private pointPulse(): number {
+    const now = this.clock();
+    if (!animationSetting.get() || !this.ambient.restless(now) || (this.modal() && !this.pointsInside())) return -1;
+    return glowAt(now);
+  }
+
+  /** The guide's mark on a button of the bars. */
+  private pointAt(gfx: Frame["gfx"], x: number, y: number, w: number, h: number): void {
+    this.glowing = true;
+    pointFrame(gfx, x, y, w, h, this.pointPulse());
+  }
+
   private say(text: string): void {
     this.toast = { text, time: Math.max(1.6, text.length / 18) };
   }
@@ -1767,6 +1883,7 @@ export class GameScene implements Scene {
     const target = held && !this.overSell(held.at) ? this.dropTarget(held.from, this.dropAt(held.at)) : null;
     if (target) this.drawTarget(p, target, "fill");
     if (this.eraChange) this.drawEraGlow(p, this.eraChange);
+    if (this.pointer) for (const at of this.pointer.tiles) if (at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1) this.drawGlow(p, at.x, at.y);
 
     // "under": rabbits and the marks beneath the items (plot, selection, grid, drop target).
     measure("under", since);
@@ -2403,7 +2520,12 @@ export class GameScene implements Scene {
     this.buttons.push({ x: 2, y: 3, w: chipW, h: 14, run: () => this.menu.show("resources") });
     const bx = W - 19;
     iconButton(gfx, style, bx, 2, 17, MENU, this.buttons, () => this.menu.show());
-    iconButton(gfx, style, bx - 19, 2, 17, BOOK, this.buttons, () => this.journal.show());
+    iconButton(gfx, style, bx - 19, 2, 17, BOOK, this.buttons, () => {
+      // Pointed at for hints: they are on the Items tab.
+      if (this.pointer?.menu === "journal") this.journal.showTab("items");
+      this.journal.show();
+    });
+    if (this.pointer?.menu === "journal" && !this.journal.open) this.pointAt(gfx, bx - 19, 2, 17, 17);
     iconButton(gfx, style, bx - 38, 2, 17, BROOM, this.buttons, () => this.menu.show("declutter"));
     // A dot on the journal when something new was found.
     if (this.journal.unseen) {
@@ -2435,6 +2557,13 @@ export class GameScene implements Scene {
         this.info.show({ type: "machine", kind });
       },
     };
+    // The guide's mark on a build menu entry or the journal's hint button, pulsing with the rest.
+    const pulse = this.pointPulse();
+    this.drawer.point = this.pointer?.entry ?? null;
+    this.drawer.pulse = pulse;
+    this.journal.pointHint = this.pointer?.menu === "journal";
+    this.journal.pulse = pulse;
+    if (this.pointer && (this.drawer.open || this.journal.open)) this.glowing = true;
     // The info panel's right edge in the column, for the toast to centre beside it.
     let panelRight = 0;
     if (this.drawer.open) {
@@ -2462,6 +2591,7 @@ export class GameScene implements Scene {
         this.laying = null;
         this.drawer.open = true;
       });
+      if (this.pointer?.menu === "build") this.pointAt(gfx, fx, fy, FAB, FAB);
       if (W <= H) bottom = Math.min(bottom, fy);
     }
     if (!hidden && !this.drawer.open) {
@@ -2488,6 +2618,7 @@ export class GameScene implements Scene {
     this.journal.draw(gfx, style, w);
     this.menu.draw(gfx, style);
     this.info.draw(gfx, style, w);
+    this.lessonCard.draw(gfx, style, w);
 
     // A toast, over everything: centred in the room the info column leaves (if it shows), above the bottom's buttons
     // (or, over a modal overlay, the bottom edge). It rises and fades in, and sinks away.

@@ -384,3 +384,27 @@ export class Stack {
     this.above(BUTTON_H, (y) => labelButton(this.g, this.style, label, this.cx + Math.ceil(labelWidth(this.g, label, opts) / 2), y, this.hits, run, opts));
   }
 }
+
+/**
+ * The guide's mark on something to press (see game/guide.ts): gold
+ * corner marks around a box and, while `k` is 0 to 1, a frame growing out
+ * of it and fading, like the glow of a spawner not tapped yet.
+ */
+export function pointFrame(g: Gfx, x: number, y: number, w: number, h: number, k: number): void {
+  const arm = 4;
+  const x0 = x - 2;
+  const y0 = y - 2;
+  const x1 = x + w + 1;
+  const y1 = y + h + 1;
+  for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]] as const) {
+    g.rect(sx > 0 ? cx : cx - arm + 1, cy, arm, 1, "A", 0.95);
+    g.rect(cx, sy > 0 ? cy : cy - arm + 1, 1, arm, "A", 0.95);
+  }
+  if (k < 0) return;
+  const grow = Math.round(2 + k * 4);
+  const a = 0.8 * (1 - k);
+  g.rect(x - grow, y - grow, w + grow * 2, 1, "A", a);
+  g.rect(x - grow, y + h + grow - 1, w + grow * 2, 1, "A", a);
+  g.rect(x - grow, y - grow, 1, h + grow * 2, "A", a);
+  g.rect(x + w + grow - 1, y - grow, 1, h + grow * 2, "A", a);
+}

@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // The Journal: everything the player has discovered, grouped by era, on
-// two tabs. Items: each chain shows all seven levels, those not found yet
+// three tabs. Items: each chain shows all seven levels, those not found yet
 // as dark silhouettes; recipes (merges of two different items, and of two
 // items into a structure) appear once they have been made. A player who
 // is stuck can buy a hint per era: it shows the two ingredients of a
 // recipe, both made before, the result stays hidden. Structures: each
 // structure kind with its levels (reached on your land, open now, opening
 // later), then the structures grown out of others with an item, once
-// made. Drag to scroll, tap an entry to read its name.
+// made. Guide: every guide card shown so far (see game/guide.ts), to read
+// again. Drag to scroll, tap an entry to read its name.
 
 import { coinIcon } from "../art/icons.ts";
 import { itemSprite } from "../art/index.ts";
@@ -24,9 +25,11 @@ import type { StructureRef, StructureType, UpgradeInfo } from "../game/catalog.t
 import { canPay, hintCost, hintPrice, maxLevel } from "../game/rules.ts";
 import { structureKey, type World } from "../game/world.ts";
 import { infoSprite, type InfoSubject } from "../play/info.ts";
+import { lessonText } from "../play/lesson.ts";
+import { lessonKey, lessons } from "../game/guide.ts";
 import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
-import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, tabs, type Hit } from "../play/widgets.ts";
+import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, pointFrame, tabs, wrap, LINE, type Hit } from "../play/widgets.ts";
 
 const CELL = 18;
 /** Width of one recipe, "a + b → c". */
@@ -40,8 +43,8 @@ const JOURNAL_SLIDE = 24;
 /** Width of one level pip on the Structures tab, and the room after it. */
 const PIP = 5;
 
-export type JournalTab = "items" | "structures";
-const TABS: readonly JournalTab[] = ["items", "structures"];
+export type JournalTab = "items" | "structures" | "guide";
+const TABS: readonly JournalTab[] = ["items", "structures", "guide"];
 
 /** A merge shown as "a + b → c": its three pictures, whether its result is known yet, what tapping it says and opens. */
 interface Shown {
@@ -82,6 +85,9 @@ export class Journal implements Overlay {
   private label: string | null = null;
   /** What the tapped entry shows, or null. */
   private subject: InfoSubject | null = null;
+  /** Whether the guide points at the hint buttons (see game/guide.ts), and how far through its pulse the mark is (see pointFrame). */
+  pointHint = false;
+  pulse = -1;
   /** The tab shown; kept between openings. */
   tab: JournalTab = "items";
   private readonly click: () => void;
@@ -204,14 +210,16 @@ export class Journal implements Overlay {
     closeButton(g, style, px + pw - 4, py + 4, this.head, () => (this.open = false));
 
     const ty = py + HEADER;
-    tabs(g, style, [t("Items"), t("Structures")], TABS.indexOf(this.tab), px + 6, ty, pw - 12, this.head, (i) => this.showTab(TABS[i]!));
+    tabs(g, style, [t("Items"), t("Structures"), t("Guide")], TABS.indexOf(this.tab), px + 6, ty, pw - 12, this.head, (i) => this.showTab(TABS[i]!));
     const top = ty + TAB_H + 4;
     const viewH = py + ph - FOOTER - 2 - top;
     const left = px + 6;
     const innerW = pw - 14;
     let y = 0;
     g.clip(left, top, innerW, viewH, () => {
-      y = this.tab === "items" ? this.drawItems(g, style, world, left, top, innerW, viewH) : this.drawStructures(g, style, world, left, top, innerW, viewH);
+      if (this.tab === "items") y = this.drawItems(g, style, world, left, top, innerW, viewH);
+      else if (this.tab === "structures") y = this.drawStructures(g, style, world, left, top, innerW, viewH);
+      else y = this.drawGuide(g, style, world, left, top, innerW, viewH);
     });
     this.contentH = y;
     this.scroller.setRange(this.contentH, viewH);
@@ -228,9 +236,33 @@ export class Journal implements Overlay {
     const fy = py + ph - FOOTER;
     g.rect(px + 5, fy - 1, pw - 10, 1, style.shadow, 0.5);
     const badge = this.subject ? INFO_SIZE + 4 : 0;
-    g.text(clip(g, this.label ?? t("Tap an entry to read it"), pw - 12 - 2 * badge), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
+    g.text(clip(g, this.label ?? (this.tab === "guide" ? "" : t("Tap an entry to read it")), pw - 12 - 2 * badge), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
     const subject = this.subject;
     if (subject) infoButton(g, style, px + pw - 6 - INFO_SIZE, fy + 1, this.head, () => this.info(subject));
+  }
+
+  /** The Guide tab: every lesson's card shown so far (see game/guide.ts), in the order they show. Returns the content's height. */
+  private drawGuide(g: Gfx, style: EraStyle, world: World, left: number, top: number, innerW: number, viewH: number): number {
+    const text = { key: style.text, shadow: style.shadow };
+    let y = 0;
+    const shown = lessons(world).filter((l) => world.guide.has(lessonKey(world, l)));
+    if (shown.length === 0) {
+      g.text(t("Nothing here yet"), left + innerW / 2, top + 12, { ...text, align: "center", alpha: 0.7 });
+      return 0;
+    }
+    for (const l of shown) {
+      const card = lessonText(world, l);
+      const title = wrap(g, card.title, innerW - 4, undefined, 2);
+      const lines = card.lines.flatMap((x) => wrap(g, x, innerW - 10, undefined, 4));
+      const h = 2 + (title.length + lines.length) * LINE + 4;
+      const sy = top + y - this.scroll;
+      if (sy + h > top && sy < top + viewH) {
+        title.forEach((x, i) => g.text(x, left + 2, sy + 2 + i * LINE, { ...text, key: style.accent, width: innerW - 4 }));
+        lines.forEach((x, i) => g.text(x, left + 8, sy + 2 + (title.length + i) * LINE, { ...text, width: innerW - 10 }));
+      }
+      y += h;
+    }
+    return y;
   }
 
   /** The Items tab: per era its chains, then its recipes. Returns the content's height. */
@@ -302,6 +334,7 @@ export class Journal implements Overlay {
           g.sprite(coin, bx + 6, by + Math.floor((13 - coin.height) / 2), { alpha: afford ? 1 : 0.6 });
           g.text(label, bx + 6 + coin.width + 3, by + 3, { ...text, alpha: afford ? 1 : 0.6 });
           if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
+          if (this.pointHint && afford) pointFrame(g, bx, by, bw, 13, this.pulse);
         }
       }
       y += 12;

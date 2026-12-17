@@ -182,6 +182,11 @@ export function skipOpenLessons(w: World): void {
   for (const l of lessons(w)) if (lessonOpen(w, l)) w.guide.add(lessonKey(w, l));
 }
 
+/** Marks every lesson seen: for tests and screenshots that aren't about the guide. */
+export function skipAllLessons(w: World): void {
+  for (const l of lessons(w)) w.guide.add(lessonKey(w, l));
+}
+
 /** The tiles a structure kind's structures stand on. */
 function tilesOf(w: World, ref: StructureRef): At[] {
   const list: readonly { readonly kind: number; readonly x: number; readonly y: number }[] = ref.type === "spawner" ? w.spawners : ref.type === "machine" ? w.machines : w.containers;

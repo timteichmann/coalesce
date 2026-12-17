@@ -32,6 +32,7 @@ import { LEVELS } from "../src/game/content.ts";
 import { MAP, PLOT, PLOTS, World } from "../src/game/world.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { FakeCanvas, installFakeCanvas } from "./fakeCanvas.ts";
+import { skipAllLessons } from "../src/game/guide.ts";
 
 const FRAME = 1 / 60;
 
@@ -76,6 +77,7 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
   let now = 1;
   const factory = /^factory:(\d+)$/.exec(path);
   const world = World.fromSave(gameCatalog(), path === "new" || path === "full" || factory ? newState(1) : importSave(readFileSync(path, "utf8")));
+  skipAllLessons(world);
   let keep = () => {};
   if (path === "full") fullBoard(world);
   if (factory) keep = madeUpFactory(world, Number(factory[1]));
