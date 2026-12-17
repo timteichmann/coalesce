@@ -105,6 +105,30 @@ describe("Loop wake timer", () => {
     expect(h.hasPending()).toBe(true);
   });
 
+  it("tells the host what woke it", () => {
+    const woke: string[] = [];
+    let pending: ((t: number) => void) | null = null;
+    let fire: (() => void) | null = null;
+    const loop = new Loop(
+      { update: () => {}, draw: () => {}, animating: () => false, wakeIn: () => 1, woke: (c) => void woke.push(c) },
+      { requestFrame: (cb) => ((pending = cb), 1), now: () => 1e6, lastInput: () => 0, timer: (_ms, cb) => ((fire = cb), () => {}) },
+    );
+    const frame = () => {
+      const cb = pending;
+      pending = null;
+      cb?.(1e6);
+    };
+    loop.start();
+    frame();
+    fire!();
+    frame();
+    loop.wake("input");
+    frame();
+    loop.wake();
+    frame();
+    expect(woke).toEqual(["timer", "input", "other"]);
+  });
+
   it("sets no timer when nothing will move", () => {
     const h = timed(() => Infinity);
     h.loop.start();

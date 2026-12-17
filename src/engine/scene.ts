@@ -33,6 +33,10 @@ export interface Scene extends InputHandler {
   busyReason?(): string | null;
   /** Seconds until something will move on its own again (Infinity: never). */
   wakeIn?(): number;
+  /** What the last wakeIn() waits for, a short name for the power log. */
+  wakeSource?(): string;
+  /** What the last drawn frame showed, a short name for the power log's repaint split (e.g. "pan", "drag"). */
+  paintKind?(): string;
   /** The loop slept this many seconds that update() didn't see; a clock that must not lose time catches up. */
   resumed?(seconds: number): void;
   /** Figures for the ?perf overlay and log (items, draws…); read twice a second. */
@@ -123,6 +127,15 @@ export class SceneManager implements InputHandler {
 
   wakeIn(): number {
     return this.current?.wakeIn?.() ?? Infinity;
+  }
+
+  wakeSource(): string {
+    return this.current?.wakeSource?.() ?? "scene";
+  }
+
+  paintKind(): string {
+    if (this.fading) return "scene_fade";
+    return this.current?.paintKind?.() ?? "other";
   }
 
   resumed(seconds: number): void {

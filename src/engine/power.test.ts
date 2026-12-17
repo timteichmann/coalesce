@@ -36,6 +36,40 @@ describe("PowerMeter", () => {
     expect(row["work_avg_ms"]).toBeCloseTo((22 * 2) / 23);
   });
 
+  it("counts only frames that follow an awake frame towards the frame rate awake", () => {
+    const m = new PowerMeter(0);
+    // Ten wakes from a timer, one frame each, between sleeps.
+    for (let i = 0; i < 10; i++) {
+      m.frameStart(i * 1000);
+      m.woke("bar");
+      m.because(null);
+      m.slept();
+    }
+    // Then a second at 60 fps.
+    frames(m, 10_000, 61);
+    const row = m.take(11_000);
+    expect(row["frames"]).toBe(71);
+    expect(row["awake_s"]).toBeCloseTo(0.96);
+    expect(row["fps_awake"]).toBeCloseTo(60 / 0.96);
+    expect(row["wakes_bar"]).toBe(10);
+  });
+
+  it("splits presented frames and their repaint by kind, keeping the columns in later rows", () => {
+    const m = new PowerMeter(0);
+    m.painted("pan", 1);
+    m.painted("pan", 0.5);
+    m.painted("drag", 0.1);
+    m.woke("input");
+    const a = m.take(1000);
+    expect(a["drawn_pan"]).toBe(2);
+    expect(a["painted_pan"]).toBe(0.75);
+    expect(a["drawn_drag"]).toBe(1);
+    expect(a["painted_drag"]).toBeCloseTo(0.1);
+    expect(a["wakes_input"]).toBe(1);
+    const b = m.take(2000);
+    expect([b["drawn_pan"], b["painted_pan"], b["drawn_drag"], b["wakes_input"]]).toEqual([0, 0, 0, 0]);
+  });
+
   it("counts janky frames and the worst gap", () => {
     const m = new PowerMeter(0);
     m.frameStart(0);

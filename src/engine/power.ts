@@ -13,7 +13,11 @@
 //   stayed awake: the reason the scene gave (see Scene.busyReason), or
 //   "input" while a recent touch keeps it up;
 // - our own work per frame (update + draw) and each probed section's total;
-// - frames run, sleeps, and janky frames (lag).
+// - frames run, sleeps, and janky frames (lag);
+// - what woke the sleeping loop each time (input, or what the scene's timer
+//   was for), since a wake costs a frame the awake time doesn't show;
+// - presented frames and the share of the canvas repainted, split by what
+//   the frame showed (e.g. a pan or a drag).
 // Hosts add their own figures (frames presented, area repainted, items on
 // the map, battery level…) when the row is taken.
 
@@ -37,6 +41,8 @@ export class PowerMeter implements ProbeSink {
   private asleep = false;
   private reason = INPUT;
   private frames = 0;
+  /** Frames that followed an awake frame: the gaps summed into awakeMs. */
+  private gaps = 0;
   private sleeps = 0;
   private janks = 0;
   private gapMax = 0;
@@ -47,6 +53,10 @@ export class PowerMeter implements ProbeSink {
   private readonly awake = new Map<string, number>();
   /** Per section: total ms and the longest single run. */
   private readonly sections = new Map<string, { sum: number; max: number }>();
+  /** Wakes per cause; keys stay across rows. */
+  private readonly wakes = new Map<string, number>();
+  /** Per kind of frame: frames presented and the summed share of the canvas they repainted; keys stay across rows. */
+  private readonly paints = new Map<string, { frames: number; share: number }>();
 
   constructor(now: number) {
     this.visibleSince = now;
@@ -63,6 +73,7 @@ export class PowerMeter implements ProbeSink {
       const gap = t - this.lastFrame;
       if (gap > 0) {
         this.awakeMs += gap;
+        this.gaps++;
         this.awake.set(this.reason, (this.awake.get(this.reason) ?? 0) + gap);
         if (gap > this.gapMax) this.gapMax = gap;
         if (gap > JANK_MS) this.janks++;
@@ -77,6 +88,19 @@ export class PowerMeter implements ProbeSink {
   /** Why the loop keeps running after this frame (null: nothing; it sleeps). Not called while input keeps it up. */
   because(reason: string | null): void {
     this.reason = reason ?? "none";
+  }
+
+  /** The sleeping loop was woken by `cause` (see LoopHost.woke). */
+  woke(cause: string): void {
+    this.wakes.set(cause, (this.wakes.get(cause) ?? 0) + 1);
+  }
+
+  /** A frame of kind `kind` was presented, repainting `share` of the canvas (0–1). */
+  painted(kind: string, share: number): void {
+    let p = this.paints.get(kind);
+    if (!p) this.paints.set(kind, (p = { frames: 0, share: 0 }));
+    p.frames++;
+    p.share += share;
   }
 
   /** The loop went to sleep after this frame. */
@@ -125,7 +149,8 @@ export class PowerMeter implements ProbeSink {
       visible_s: this.visible(now) / 1000,
       awake_s: awakeS,
       frames: this.frames,
-      fps_awake: awakeS > 0 ? this.frames / awakeS : 0,
+      // Frames run right after a sleep add no awake time, so only the others count here.
+      fps_awake: awakeS > 0 ? this.gaps / awakeS : 0,
       sleeps: this.sleeps,
       janks: this.janks,
       gap_max_ms: this.gapMax,
@@ -138,6 +163,11 @@ export class PowerMeter implements ProbeSink {
       row[`${name}_ms`] = s.sum;
       row[`${name}_max_ms`] = s.max;
     }
+    for (const [cause, n] of this.wakes) row[`wakes_${cause}`] = n;
+    for (const [kind, p] of this.paints) {
+      row[`drawn_${kind}`] = p.frames;
+      row[`painted_${kind}`] = p.frames > 0 ? p.share / p.frames : 0;
+    }
     return row;
   }
 
@@ -149,9 +179,15 @@ export class PowerMeter implements ProbeSink {
       s.sum = 0;
       s.max = 0;
     }
+    for (const cause of this.wakes.keys()) this.wakes.set(cause, 0);
+    for (const p of this.paints.values()) {
+      p.frames = 0;
+      p.share = 0;
+    }
     this.visibleMs = 0;
     if (this.visibleSince >= 0) this.visibleSince = now;
     this.frames = 0;
+    this.gaps = 0;
     this.sleeps = 0;
     this.janks = 0;
     this.gapMax = 0;

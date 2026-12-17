@@ -1513,29 +1513,38 @@ export function step(w: World): readonly GameEvent[] {
  * How many ticks until step() may do more than count: refill timers,
  * runs in progress and the tick itself. 1 means the very next step;
  * Infinity, that nothing happens until the player acts. The steps before
- * that one change nothing else, so skip() may jump over them.
+ * that one change nothing else, so skip() may jump over them. `why`,
+ * when given, gets what the returned tick is for (for the power log).
  */
-export function quietTicks(w: World): number {
+export function quietTicks(w: World, why?: { source: string }): number {
   let next = Infinity;
+  let source = "none";
+  const sooner = (ticks: number, what: string) => {
+    if (ticks < next) {
+      next = ticks;
+      source = what;
+    }
+  };
   for (const s of w.spawners) {
-    if (s.stock < w.cat.spawners[s.kind]!.stock) next = Math.min(next, Math.max(1, Math.ceil((w.refill(s) - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))));
+    if (s.stock < w.cat.spawners[s.kind]!.stock) sooner(Math.max(1, Math.ceil((w.refill(s) - s.timer) / (boostStore(w, s) >= 0 ? BOOST : 1))), "refill");
   }
   for (let i = 0; i < w.machines.length && next > 1; i++) {
     const m = w.machines[i]!;
     if (w.cat.machines[m.kind]!.belt) {
-      next = Math.min(next, beltQuiet(w, i));
+      sooner(beltQuiet(w, i), "belt");
       continue;
     }
     // Machine i reaches on the steps where (tick + i) is a multiple of PULL_TICKS.
-    if (pullSource(w, i)) next = Math.min(next, PULL_TICKS - ((w.tick + i) % PULL_TICKS));
+    if (pullSource(w, i)) sooner(PULL_TICKS - ((w.tick + i) % PULL_TICKS), "pull");
     if (m.output < 0) continue;
     const kind = w.cat.machines[m.kind]!;
     const ticks = w.work(m);
     if (m.progress < 0) {
-      if (hasInputs(m) && (kind.energy <= 0 || energyStore(w, i, kind.energy) >= 0)) next = 1;
-    } else if (m.progress < ticks) next = Math.min(next, ticks - m.progress);
-    else if (outputTarget(w, i)) next = 1;
+      if (hasInputs(m) && (kind.energy <= 0 || energyStore(w, i, kind.energy) >= 0)) sooner(1, "start");
+    } else if (m.progress < ticks) sooner(ticks - m.progress, "run");
+    else if (outputTarget(w, i)) sooner(1, "output");
   }
+  if (why) why.source = source;
   return next;
 }
 

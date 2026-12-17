@@ -316,6 +316,12 @@ export class GameScene implements Scene {
   private readonly clock: () => number;
   private painter: WorldPainter | null = null;
   private acc = 0;
+  /** What the last wakeIn() waits for, and what the world waits for (filled by quietTicks); for the power log. */
+  private wakeFor = "none";
+  private readonly simWhy = { source: "none" };
+  /** The camera at the last drawn frame and what that frame showed, for the power log's repaint split (see paintKind). */
+  private paintedCam = { x: NaN, y: NaN, zoom: NaN };
+  private lastPaintKind = "other";
   private hold: Hold | null = null;
   /** What the player selected: a structure itself, or the item on a tile; see `selected`. */
   private sel: Selection | null = null;
@@ -705,8 +711,26 @@ export class GameScene implements Scene {
   /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
   wakeIn(): number {
     const sim = Math.max(0, this.simWake() * TICK - this.acc);
+    this.wakeFor = this.simWhy.source;
     if (this.modal()) return sim;
-    return Math.min(sim, this.ambient.nextIn(this.clock()), this.twinkleState(this.clock()).next, this.glowState(this.clock()).next, this.bobNext(this.clock()));
+    const now = this.clock();
+    let next = sim;
+    const sooner = (s: number, what: string) => {
+      if (s < next) {
+        next = s;
+        this.wakeFor = what;
+      }
+    };
+    sooner(this.ambient.nextIn(now), "animals");
+    sooner(this.twinkleState(now).next, "twinkle");
+    sooner(this.glowState(now).next, "glow");
+    sooner(this.bobNext(now), "bob");
+    return next;
+  }
+
+  /** What the last wakeIn() waits for: an ambient motion, or what the world does next (see quietTicks, simWake). */
+  wakeSource(): string {
+    return this.wakeFor;
   }
 
   /**
@@ -716,16 +740,24 @@ export class GameScene implements Scene {
    */
   private simWake(): number {
     const w = this.world;
-    let next = quietTicks(w);
+    const why = this.simWhy;
+    let next = quietTicks(w, why);
     const selected = this.selected ? w.machineAt(this.selected.x, this.selected.y) : -1;
     for (let i = 0; i < w.machines.length && next > 1; i++) {
       const m = w.machines[i]!;
       const kind = w.cat.machines[m.kind]!;
       const ticks = w.work(m);
       // What a belt carries moves about a world pixel a tick.
-      if (kind.belt && m.load >= 0 && m.progress < ticks) next = 1;
+      if (kind.belt && m.load >= 0 && m.progress < ticks) {
+        next = 1;
+        why.source = "belt_load";
+      }
       if (kind.store > 0 || m.output < 0 || m.progress < 0 || m.progress >= ticks) continue;
-      next = Math.min(next, i === selected ? 1 : nextBarStep(m.progress, ticks, MACHINE_BAR) - m.progress);
+      const bar = i === selected ? 1 : nextBarStep(m.progress, ticks, MACHINE_BAR) - m.progress;
+      if (bar < next) {
+        next = bar;
+        why.source = i === selected ? "panel_bar" : "bar";
+      }
     }
     return next;
   }
@@ -1608,6 +1640,7 @@ export class GameScene implements Scene {
     const p = (this.painter ??= new WorldPainter(ctx));
     const w = this.world;
     const cat = w.cat;
+    this.notePaintKind();
     p.begin(this.cam);
     // Off the map is solid mist, like the land not yet open around it.
     p.clear(this.terrain.fogKey);
@@ -1840,6 +1873,21 @@ export class GameScene implements Scene {
         if (c > 0 && !this.drawnLive(x, y)) p.sprite(itemSprite(cat, c - 1), x * TILE, y * TILE - midPivot(1), "normal", 1, 1, false, 1);
       }
     }
+  }
+
+  /** What the last drawn frame showed: "pan" (the camera moved), "drag" (something lifted), "touch" (another finger down) or "other". */
+  paintKind(): string {
+    return this.lastPaintKind;
+  }
+
+  private notePaintKind(): void {
+    const c = this.cam;
+    const last = this.paintedCam;
+    const moved = c.x !== last.x || c.y !== last.y || c.zoom !== last.zoom;
+    last.x = c.x;
+    last.y = c.y;
+    last.zoom = c.zoom;
+    this.lastPaintKind = moved ? "pan" : this.lifted() ? "drag" : this.hold ? "touch" : "other";
   }
 
   perfGauges(): Record<string, number> {

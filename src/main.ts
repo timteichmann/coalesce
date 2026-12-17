@@ -68,8 +68,10 @@ const loop: Loop = new Loop(
       recorder.begin();
       scenes.draw({ ctx: recorder, gfx, fit: display.current });
       const replay = mark();
-      recorder.end();
+      const paintedBefore = recorder.stats.painted;
+      const presented = recorder.end();
       measure("replay", replay);
+      if (meter && presented) meter.painted(scenes.paintKind(), recorder.stats.painted - paintedBefore);
       // Our work this frame, updates and draw: from the frame's start.
       if (perf || meter) {
         const work = performance.now() - frameAt;
@@ -97,6 +99,7 @@ const loop: Loop = new Loop(
       meter?.slept();
     },
     resumed: (seconds) => scenes.resumed(seconds),
+    woke: (cause) => meter?.woke(cause === "timer" ? scenes.wakeSource() : cause),
   },
   // Half a second after the last touch the loop may sleep: whatever still moves (a held
   // finger, effects, menus, toasts…) keeps it awake by itself, and a touch wakes it at
@@ -105,7 +108,7 @@ const loop: Loop = new Loop(
 );
 // Back (and Android's edge swipe) goes to the game; put up on input, when browsers allow it.
 const backGuard = new BackGuard(browserHistoryHost(), () => {
-  loop.wake();
+  loop.wake("input");
   return scenes.back();
 });
 const input = new Input(canvas, () => scenes, () => display.current.scale, () => {
@@ -113,7 +116,7 @@ const input = new Input(canvas, () => scenes, () => display.current.scale, () =>
   backGuard.arm();
   audio.unlock();
   screenAwake.request();
-  loop.wake();
+  loop.wake("input");
 });
 if (experiments.noaudio) audio.disabled = true;
 

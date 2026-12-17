@@ -26,6 +26,8 @@ export interface LoopHost {
   slept?(): void;
   /** Called on the first frame after a sleep, before its update, with the seconds asleep that update() steps don't cover (hidden time left out). */
   resumed?(seconds: number): void;
+  /** Called on the first frame after a sleep with what woke the loop: the cause given to wake(), or "timer" for wakeIn(). */
+  woke?(cause: string): void;
 }
 
 export interface LoopOptions {
@@ -55,6 +57,8 @@ export class Loop {
   private last = -1;
   private lastPresent = -Infinity;
   private acc = 0;
+  /** What woke the sleeping loop, for woke(). */
+  private wakeCause = "other";
   /** Whether the last frame put the loop to sleep (until the next frame runs). */
   private asleep = false;
   /** When the loop went to sleep (its last frame's time) or the page came back while asleep (now()); -1 while hidden. */
@@ -100,9 +104,10 @@ export class Loop {
     this.cancelTimer = null;
   }
 
-  /** Wakes a sleeping loop (input, a resize, a finished load). */
-  wake(): void {
+  /** Wakes a sleeping loop (input, a resize, a finished load); `cause` is passed on to the host's woke(). */
+  wake(cause = "other"): void {
     if (!this.running || this.scheduled) return;
+    this.wakeCause = cause;
     this.cancelTimer?.();
     this.cancelTimer = null;
     this.last = -1;
@@ -142,6 +147,7 @@ export class Loop {
     this.host.frameStart?.(t);
     if (this.asleep) {
       this.asleep = false;
+      this.host.woke?.(this.wakeCause);
       const ms = this.banked + (this.sleptAt >= 0 ? Math.max(0, t - this.sleptAt) : 0);
       this.banked = 0;
       // The first update step below covers one STEP of it.
@@ -173,7 +179,7 @@ export class Loop {
       const wakeIn = this.host.wakeIn?.() ?? Infinity;
       if (Number.isFinite(wakeIn)) this.cancelTimer = this.timer(Math.max(0, wakeIn * 1000), () => {
         this.cancelTimer = null;
-        this.wake();
+        this.wake("timer");
       });
       return;
     }

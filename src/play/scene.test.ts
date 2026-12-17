@@ -1045,6 +1045,27 @@ describe("the world while the loop sleeps", () => {
     expect(scene.wakeIn()).toBeLessThan(5);
   });
 
+  it("says whether a drawn frame showed a pan", () => {
+    const { scene, draw } = setup();
+    draw();
+    draw();
+    expect(scene.paintKind()).toBe("other");
+    const cam = (scene as unknown as { cam: { pan(dx: number, dy: number): void } }).cam;
+    cam.pan(10, 0);
+    draw();
+    expect(scene.paintKind()).toBe("pan");
+    draw();
+    expect(scene.paintKind()).toBe("other");
+  });
+
+  it("says what its wake timer is for", () => {
+    const { scene } = running();
+    scene.update(1 / 60);
+    scene.wakeIn();
+    // The running furnace's bar grows sooner than an empty spawner refills.
+    expect(scene.wakeSource()).toBe("bar");
+  });
+
   it("lets a top item on screen twinkle while the game is in use, and sleep once it settles", () => {
     let now = 1;
     const { scene, world, draw } = setup(() => now);
