@@ -46,21 +46,9 @@ describe("compile", () => {
     expect(pile.refillTicks).toBe(40);
     expect(pile.cumulative).toEqual([0.75, 1]);
     expect(cat.start).toEqual([cat.spawnerId("pile")]);
-    expect(cat.goal).toEqual([id("tool:2"), id("goal:yard")]);
+    expect(cat.goal).toEqual([id("tool:2"), id("clay:6")]);
   });
 
-  it("gives a goal machine its goal item, outside every chain", () => {
-    const yard = cat.machines[cat.machineId("yard")!]!;
-    expect(yard.output).toBe(id("goal:yard"));
-    expect([yard.goalRuns, yard.goalWait]).toEqual([3, 40]);
-    expect(cat.level[yard.output]).toBe(-1);
-  });
-
-  it("refuses a goal machine with an output", () => {
-    const [one, two] = TEST_ERAS;
-    const bad = { ...two!, machines: two!.machines!.map((m) => (m.id === "yard" ? { ...m, output: "clay:0" } : m)) };
-    expect(() => compile([one!, bad])).toThrow(/goal machine/);
-  });
 
   it("marks start spawners and the one a goal turns into as given", () => {
     expect(cat.spawners[cat.spawnerId("pile")!]!.start).toBe(true);

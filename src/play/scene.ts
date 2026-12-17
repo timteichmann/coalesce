@@ -1770,7 +1770,7 @@ export class GameScene implements Scene {
   private guideSaw(e: GameEvent): void {
     if (e.kind === "none") return;
     // The world's own running changes nothing a lesson waits for, unless it finds something.
-    const own = e.kind === "pulled" || e.kind === "made" || e.kind === "conveyed" || e.kind === "ran";
+    const own = e.kind === "pulled" || e.kind === "made" || e.kind === "conveyed";
     if (!own || ("found" in e && e.found) || ("newEra" in e && e.newEra)) this.guideDue = true;
     if (!this.pointing) return;
     if (lessonUsed(this.world, this.pointing, e)) this.stopPointing();
@@ -2927,13 +2927,7 @@ export class GameScene implements Scene {
     // A machine made for one item says how it gets its item while unset.
     const label = status === "unset" && kind.makes ? t("Drop to set") : statusText(status);
     parts.push(gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working"));
-    // A goal machine: its runs in a row so far, out of those it needs.
-    const streak: Block[] = [];
-    if (kind.goalRuns > 0) {
-      const done = Math.min(1, m.streak / kind.goalRuns);
-      streak.push({ kind: "row", parts: [gaugePart(gfx, style, t("In a row {n}/{runs}", { n: m.streak, runs: kind.goalRuns }), done, gauge(done, "full"))] });
-    }
-    return { ...base, body: [{ kind: "row", parts }, ...streak], actions: [] };
+    return { ...base, body: [{ kind: "row", parts }], actions: [] };
   }
 
   /** A container: what it holds and how full it is; selling everything in it. */

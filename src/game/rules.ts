@@ -83,8 +83,6 @@ export type GameEvent =
   | { readonly kind: "pulled"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly found: boolean }
   /** A machine finished an item: straight into the machine covering `to` (into ≥ 0), into the container there (container ≥ 0), or onto the free tile `to`. */
   | { readonly kind: "made"; readonly from: At; readonly to: At; readonly item: number; readonly machine: number; readonly into: number; readonly container: number; readonly found: boolean; readonly newEra?: true; readonly spawners?: readonly At[] }
-  /** A goal machine finished a run that counts towards its row (see GoalDef). */
-  | { readonly kind: "ran"; readonly machine: number; readonly streak: number }
   /** The player put an item into a container. */
   | { readonly kind: "stored"; readonly from: At; readonly to: At; readonly item: number; readonly container: number }
   /** The player took an item out of a container onto a free tile. */
@@ -1598,9 +1596,6 @@ export function skip(w: World, n: number): void {
   w.tick += n;
   for (const s of w.spawners) if (s.stock < w.cat.spawners[s.kind]!.stock) s.timer += n * (boostStore(w, s) >= 0 ? BOOST : 1);
   for (const m of w.machines) {
-    // A goal machine waiting with runs in a row counts the wait (see work).
-    const k = w.cat.machines[m.kind]!;
-    if (k.goalRuns > 0 && m.progress < 0 && m.streak > 0 && (m.idle += n) > k.goalWait) m.streak = m.idle = 0;
     if (w.cat.machines[m.kind]!.belt) {
       if (m.load >= 0 && m.progress < w.work(m)) m.progress += n;
     } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.work(m)) m.progress += n;
@@ -1618,8 +1613,6 @@ function work(w: World, index: number): GameEvent | null {
   if (m.output < 0) return null; // a machine made for one item, not set yet
   const kind = w.cat.machines[m.kind]!;
   if (m.progress < 0) {
-    // A goal machine waiting too long between runs starts its count over.
-    if (kind.goalRuns > 0 && m.streak > 0 && ++m.idle > kind.goalWait) m.streak = m.idle = 0;
     if (!hasInputs(m)) return null;
     // A run takes its energy from an energy store touching the machine.
     if (kind.energy > 0) {
@@ -1633,18 +1626,8 @@ function work(w: World, index: number): GameEvent | null {
   const ticks = w.work(m);
   if (m.progress < ticks) m.progress++;
   if (m.progress < ticks) return null;
-  if (kind.goalRuns > 0 && m.streak < kind.goalRuns) {
-    // A goal machine's run counts towards its row; the last one makes the goal.
-    m.streak++;
-    m.idle = 0;
-    if (m.streak < kind.goalRuns) {
-      m.progress = -1;
-      return { kind: "ran", machine: index, streak: m.streak };
-    }
-  }
   const out = outputTarget(w, index);
   if (!out) return null;
-  if (kind.goalRuns > 0) m.streak = 0;
   // Its level: now and then a run makes a second item.
   const better = betterSteps(m.level);
   if (m.extra) m.extra = false;

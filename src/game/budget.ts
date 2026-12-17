@@ -199,7 +199,6 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario, pace: P
     options.push({ ref: { type: "spawner", kind: k }, item: -1 });
   });
 
-  const goalMachine = cat.machines.findIndex((m) => m.goalRuns > 0 && cat.itemId(`goal:${m.key}`) === cat.goal[era]);
   const evaluate = (have: readonly Option[]): { work: Work; uses: Option[] } => {
     const spawners = new Set(have.filter((o) => o.ref.type === "spawner").map((o) => o.ref.kind));
     const fixed = new Map<number, number>(); // output item -> machine kind
@@ -280,14 +279,8 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario, pace: P
       if (u) return add(structure(u.on, seen), item(u.item), { ...nothing(), merges: 1 });
       return nothing(); // bought: its currency isn't counted
     };
-    // The goal: an item, a structure, or a goal machine's runs in a row.
-    let goal: Work;
-    if (goalMachine >= 0) {
-      const m = cat.machines[goalMachine]!;
-      const runs = add(...m.inputs.map((x, i) => scale(input(x), m.counts[i]!)), { ...nothing(), runs: new Map([[goalMachine, 1]]) });
-      goal = add(structure({ type: "machine", kind: goalMachine }), scale(runs, m.goalRuns));
-    } else if (cat.goalBuild[era]) goal = structure(cat.goalBuild[era]!);
-    else goal = item(cat.goal[era]!);
+    // The goal: an item or a structure.
+    const goal = cat.goalBuild[era] ? structure(cat.goalBuild[era]!) : item(cat.goal[era]!);
     // What this era's options cost to make, once; a machine that needs energy a camp beside it too.
     const store = cat.machines.findIndex((m) => m.store > 0 && m.era <= era);
     const made = have.filter((o) => !free.includes(o)).map((o) => {
@@ -308,16 +301,15 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario, pace: P
       for (const r of cat.recipes) if (r.out.item === id) [walk(r.a), walk(r.b)];
       for (const m of cat.machines) if (m.output === id) for (const x of m.inputs) walk(x);
     };
-    if (goalMachine >= 0) for (const x of cat.machines[goalMachine]!.inputs) walk(x);
-    else if (cat.goal[era]! >= 0) walk(cat.goal[era]!);
-    const goalRef = goalMachine >= 0 ? ({ type: "machine", kind: goalMachine } as StructureRef) : cat.goalBuild[era];
+    if (cat.goal[era]! >= 0) walk(cat.goal[era]!);
+    const goalRef = cat.goalBuild[era];
     if (goalRef) {
       const b = builtBy(goalRef);
       const u = upgradeTo(goalRef);
       for (const x of [b?.a, b?.b, u?.item]) if (x !== undefined) walk(x);
     }
     cat.machines.forEach((m, k) => {
-      if (m.era > era || m.goalRuns > 0 || (!builtBy({ type: "machine", kind: k }) && !upgradeTo({ type: "machine", kind: k }))) return;
+      if (m.era > era || (!builtBy({ type: "machine", kind: k }) && !upgradeTo({ type: "machine", kind: k }))) return;
       if (m.output >= 0 && m.inputs.length > 0 && m.era === era) options.push({ ref: { type: "machine", kind: k }, item: -1 });
       if (m.makes) for (const id of tree) if (cat.level[id]! >= 0 && cat.chain[id]! >= 0) options.push({ ref: { type: "machine", kind: k }, item: id });
     });

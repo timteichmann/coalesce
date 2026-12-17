@@ -2442,35 +2442,4 @@ describe("machine plans, boosts and goal machines", () => {
     expect(b.toSave()).toEqual(a.toSave());
   });
 
-  it("count a goal machine's runs in a row, make the goal after enough, and start over after a long wait", () => {
-    const w = eraTwo();
-    w.discover(id("rock:0"));
-    const yard = w.addMachine(cat.machineId("yard")!, mid, mid);
-    const m = w.machines[yard]!;
-    const feed = () => (m.buffer = m.buffer.map((_, i) => m.counts[i]!));
-    const second = TICKS_PER_SECOND;
-    feed();
-    let events = run(w, second + 1);
-    expect(events).toContainEqual({ kind: "ran", machine: yard, streak: 1 });
-    // Waiting longer than 2 s for inputs starts the count over.
-    run(w, 3 * second);
-    expect(m.streak).toBe(0);
-    for (let i = 0; i < 3; i++) {
-      feed();
-      events = run(w, second + 1);
-    }
-    expect(events.some((e) => e.kind === "made" && e.item === id("goal:yard"))).toBe(true);
-    expect(w.discovered[id("goal:yard")]).toBe(1);
-    expect(m.streak).toBe(0);
-  });
-
-  it("keep a goal machine's count in a save", () => {
-    const w = eraTwo();
-    w.discover(id("rock:0"));
-    const m = w.machines[w.addMachine(cat.machineId("yard")!, mid, mid)]!;
-    m.streak = 2;
-    m.idle = 5;
-    const back = World.fromSave(cat, w.toSave());
-    expect([back.machines[0]!.streak, back.machines[0]!.idle]).toEqual([2, 5]);
-  });
 });

@@ -48,9 +48,6 @@ export interface SavedMachine {
   last?: number;
   /** Its level (see game/world.ts); left out when 0. */
   level?: number;
-  /** A goal machine's runs in a row and ticks waited since (see Machine.streak); left out when 0. */
-  streak?: number;
-  idle?: number;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
 }
@@ -166,10 +163,6 @@ export function parseState(raw: unknown): GameState | null {
     if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) optional.dir = m["dir"];
     if (typeof m["load"] === "string" && m["load"]) optional.load = m["load"];
     if (typeof m["last"] === "number" && Number.isInteger(m["last"]) && m["last"] >= 0) optional.last = m["last"];
-    if (count(m["streak"]) > 0) {
-      optional.streak = count(m["streak"]);
-      optional.idle = count(m["idle"]);
-    }
     machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...level(m), ...optional, ...locked(m) });
   }
   const containers: SavedContainer[] = [];

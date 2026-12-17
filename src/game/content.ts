@@ -134,8 +134,6 @@ export interface MachineDef {
   readonly unlock?: string;
   /** For one bought: items it costs besides its price, from the second one of its kind on. */
   readonly items?: readonly IngredientDef[];
-  /** Makes it an era's goal: see GoalDef. */
-  readonly goal?: GoalDef;
   /** The merge that makes it (see MadeDef); without one it is bought from the build menu. */
   readonly made?: MadeDef;
   /**
@@ -148,18 +146,6 @@ export interface MachineDef {
   readonly makes?: "level" | "recipe";
   /** For a "level" machine: levels it climbs in one run, taking 2^steps of the item that many levels below; 1 by default (a Double forge: 2). */
   readonly steps?: number;
-}
-
-/**
- * A goal machine: its runs make nothing until `runs` of them come in a
- * row, then it makes the goal item (named `item`, key "goal:<machine id>")
- * that opens the next era. Waiting longer than `wait` seconds for its
- * inputs between runs starts the count over.
- */
-export interface GoalDef {
-  readonly runs: number;
-  readonly wait: number;
-  readonly item: Msg;
 }
 
 /** An energy store (a camp, later e.g. a boiler): fed with fuel, giving energy to the machines touching it. */
@@ -218,8 +204,8 @@ export interface EraDef {
   /** Spawner the previous era's goal item turns into when this era opens (it stays on its tile). */
   readonly fromGoal?: string;
   /**
-   * Making this opens the next era: an item key (merged, or "goal:<machine
-   * id>" from a goal machine), or a structure made by merging
+   * Making this opens the next era: an item key (merged), or a structure
+   * made by merging
    * ("spawner:<id>", "machine:<id>", "container:<id>", see MadeDef).
    */
   readonly goal?: string;

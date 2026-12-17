@@ -18,8 +18,8 @@ describe("eras", () => {
   const cat = gameCatalog();
 
   it("compile", () => {
-    // Goal machines' items and blueprints come after the chains'.
-    const plans = ERAS.reduce((n, e) => n + (e.blueprints ?? []).length + (e.machines ?? []).reduce((k, m) => k + (m.goal ? 1 : 0), 0), 0);
+    // Blueprints come after the chains' items.
+    const plans = ERAS.reduce((n, e) => n + (e.blueprints ?? []).length, 0);
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
   });
 
@@ -94,7 +94,7 @@ describe("eras", () => {
       return c.merges * PACE.merge + [...c.drops.values()].reduce((a, b) => a + b, 0) * PACE.tap;
     };
     const weak = cat.machines.filter((m) => {
-      if (m.output < 0 || m.inputs.length === 0 || m.goalRuns > 0) return false;
+      if (m.output < 0 || m.inputs.length === 0) return false;
       const inputs = m.inputs.reduce((s, x, i) => s + hand(x, m.era) * m.counts[i]!, 0);
       return hand(m.output, -1) < 1.25 * inputs;
     });
@@ -188,12 +188,11 @@ describe("eras", () => {
       };
       for (const b of cat.builds) if (b.out.type === "spawner" && items.has(b.a) && items.has(b.b)) raise(b.out.kind);
       for (const u of cat.upgrades) if (u.out.type === "spawner" && u.on.type === "spawner" && spawners.has(u.on.kind) && items.has(u.item)) raise(u.out.kind);
-      // An open machine makes its output (or its goal item) from what it uses.
+      // An open machine makes its output from what it uses.
       for (const m of cat.machines) {
         const open = m.unlock >= 0 ? items.has(m.unlock) : cat.starts[m.era]!.some((s) => spawners.has(s));
         if (!open || m.inputs.some((i) => !items.has(i))) continue;
         if (m.output >= 0) add(m.output);
-        if (m.goalRuns > 0) add(cat.itemId(`goal:${m.key}`)!);
       }
       const have = [...items];
       for (const a of have) {

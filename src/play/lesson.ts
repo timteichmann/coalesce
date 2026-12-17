@@ -72,7 +72,6 @@ export function lessonText(w: World, l: Lesson): InfoText {
         else if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, l.ref.kind, [t("2 of the level below")]));
         else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, l.ref.kind, [t("that recipe's 2 items")]));
       } else {
-        if (k.goalRuns > 0) lines.push(t("Goal: {n} runs in a row", { n: k.goalRuns }));
         lines.push(k.inputs.length > 0 ? recipeLine(w, k.inputs, k.counts, k.output) : t("Makes: {out}", { out: seen(w, k.output) }), needs(w, l.ref.kind));
       }
       if (k.store === 0) lines.push(t("In and out: 4 sides"));

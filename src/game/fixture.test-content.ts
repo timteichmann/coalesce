@@ -101,9 +101,9 @@ export const TEST_ERAS: readonly EraDef[] = [
         time: 1,
         price: 2,
         unlock: "rock:0",
-        goal: { runs: 3, wait: 2, item: msg("Yard goal") },
+        output: "clay:3",
       },
     ],
-    goal: "goal:yard",
+    goal: "clay:6",
   },
 ];

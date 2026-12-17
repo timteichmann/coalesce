@@ -43,8 +43,6 @@ describe("infoText", () => {
     expect(plan).toContain("Drop it on a Pile to make a Mine");
     // No chain level or merge of its own.
     expect(plan.filter((l) => l.startsWith("Level") || l.startsWith("2 →") || l === "Building material")).toEqual([]);
-    const goal = infoText(w, { type: "item", kind: id("goal:yard") }).lines;
-    expect(goal.filter((l) => l.startsWith("Level") || l.startsWith("2 →"))).toEqual([]);
   });
 
   it("puts \"an\" before a name that starts with a vowel", () => {

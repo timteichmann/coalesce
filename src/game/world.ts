@@ -126,11 +126,8 @@ export interface Machine {
   dir: number;
   /** The item a belt carries, or -1. */
   load: number;
-  /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1. */
+  /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1; for a divider, the side it last handed to (see beltOuts). */
   last: number;
-  /** A goal machine's runs in a row so far, and ticks it has waited since the last (see GoalDef); 0 for other machines. */
-  streak: number;
-  idle: number;
   /** Its level (see LEVEL_SPEED). */
   level: number;
   /** Locked in place by the player: it can't be moved or sold. */
@@ -283,10 +280,6 @@ export class World {
         machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.work(machine))) : -1;
       }
       machine.last = m.last !== undefined && m.last < 4 ? m.last : -1;
-      if (k.goalRuns > 0) {
-        machine.streak = Math.min(m.streak ?? 0, k.goalRuns);
-        machine.idle = machine.streak > 0 ? Math.min(m.idle ?? 0, k.goalWait) : 0;
-      }
       machine.locked = m.locked === true;
     }
     for (const c of s.containers) {
@@ -360,7 +353,6 @@ export class World {
         ...(m.dir ? { dir: m.dir } : {}),
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
         ...(m.last >= 0 ? { last: m.last } : {}),
-        ...(m.streak > 0 ? { streak: m.streak, idle: m.idle } : {}),
         ...locked(m),
       })),
       containers: this.containers.map((c) => ({
@@ -581,8 +573,6 @@ export class World {
       dir: 0,
       load: -1,
       last: -1,
-      streak: 0,
-      idle: 0,
       level: 0,
       locked: false,
     });

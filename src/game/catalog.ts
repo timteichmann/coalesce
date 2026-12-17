@@ -97,9 +97,6 @@ export interface MachineKind {
   readonly split: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
-  /** A goal machine (see GoalDef): runs in a row it needs, and ticks it may wait between them; 0 for any other machine. */
-  readonly goalRuns: number;
-  readonly goalWait: number;
   /** For an energy store: energy a spawner touching it uses per item it refills, refilling BOOST times as fast; 0 for none. */
   readonly boost: number;
   /** Era index of the foundation it must stand on (that one or a later one), or -1 if it may stand anywhere. */
@@ -292,8 +289,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
     price.push(value);
     return id;
   };
-  const goalItemIds = new Map<string, number>();
-  for (const [mid, { def, era: ei }] of machineDefs) if (def.goal) goalItemIds.set(mid, synthetic(`goal:${mid}`, def.goal.item, ei, 0));
   // Blueprints, after them: each sells for what the ingredients of its first recipe sell for.
   const blueprintIds: number[] = [];
   eras.forEach((e, ei) => {
@@ -371,13 +366,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
         if (!Number.isInteger(i.count) || i.count < 1) throw new Error(`${where}: count of "${i.item}" must be ≥ 1`);
         return i.count;
       });
-      if (m.goal) {
-        if (m.output !== undefined || m.inputs.length === 0 || m.store || belt) throw new Error(`${where}: a goal machine has inputs and no output of its own`);
-        if (!Number.isInteger(m.goal.runs) || m.goal.runs < 1 || !(m.goal.wait > 0)) throw new Error(`${where}: a goal needs runs ≥ 1 and wait > 0`);
-      }
-      if (m.makes && (m.output !== undefined || m.inputs.length > 0 || m.store || belt || m.goal)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
-      if (!m.makes && !m.store && !belt && !m.goal && m.output === undefined) throw new Error(`${where} needs an output`);
-      const output = m.goal ? goalItemIds.get(m.id)! : m.output === undefined ? -1 : item(m.output, where);
+      if (m.makes && (m.output !== undefined || m.inputs.length > 0 || m.store || belt)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
+      if (!m.makes && !m.store && !belt && m.output === undefined) throw new Error(`${where} needs an output`);
+      const output = m.output === undefined ? -1 : item(m.output, where);
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
       // The frontier rule: by default a machine opens once the level above its output has been made.
@@ -403,8 +394,6 @@ export function compile(eras: readonly EraDef[]): Catalog {
         belt,
         split: m.split === true,
         items: costs(m.items, where),
-        goalRuns: m.goal?.runs ?? 0,
-        goalWait: m.goal ? Math.max(1, Math.round(m.goal.wait * TICKS_PER_SECOND)) : 0,
         boost,
         // Belts lie on any of the player's land.
         ground: belt ? -1 : groundOf[ei]!,
