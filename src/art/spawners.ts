@@ -9,6 +9,7 @@
 
 import { BRONZE_SPAWNER_ART } from "./bronze-structures.ts";
 import { FIRE_CLAY_SPAWNER_ART } from "./fire-clay-structures.ts";
+import { CLASSICAL_SPAWNER_ART } from "./classical-structures.ts";
 import { IRON_SPAWNER_ART } from "./iron-structures.ts";
 import { tall, type ItemArt } from "./mask.ts";
 import { BERRY, FIBRE, STONE, WOOD } from "./materials.ts";
@@ -17,6 +18,7 @@ export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   ...FIRE_CLAY_SPAWNER_ART,
   ...BRONZE_SPAWNER_ART,
   ...IRON_SPAWNER_ART,
+  ...CLASSICAL_SPAWNER_ART,
   // A scree slope: loose grey stones heaped high.
   scree: tall(
     [STONE],

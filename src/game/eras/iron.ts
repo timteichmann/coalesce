@@ -8,10 +8,9 @@
 // starts by hand from rust lumps and charcoal; the Bloomery makes it from
 // bog ore and charcoal, both from the Ore pit. The Smithy, the
 // Wheelwright and the Mason's lodge make awls, wheel discs and stone
-// chips, which Bronze merged by hand. The goal is the Bridge works, grown
-// out of a Forge: it builds the First Bridge from a steady supply of
-// steel, timber and cut stone, counting its runs in a row; a long wait
-// for an input starts the count over. Machines stand on stone paving,
+// chips, which Bronze merged by hand. The goal is the Hopper, grown out of
+// a Warehouse with a capstan: Classical's new mechanic, a store of four
+// kinds that feeds the machines touching it. Machines stand on stone paving,
 // bought tile by tile. New logistics: belts, bought tile by tile, which carry
 // items and need no energy and no foundation. Every structure is 1 × 1.
 // Currency: bars. Chains that start from recipes are worth half as much
@@ -158,16 +157,6 @@ export const IRON: EraDef = {
       energy: 1,
       made: { a: "machine:camp", b: "ironware:1" },
     },
-    // The goal: the First Bridge stands after 20 runs in a row. A Forge with a windlass.
-    {
-      id: "bridgeworks",
-      name: msg("Bridge works"),
-      inputs: [{ item: "steel:0", count: 1 }, { item: "timber:2", count: 1 }, { item: "cutstone:1", count: 1 }],
-      goal: { runs: 20, wait: 15, item: msg("First Bridge") },
-      time: 8,
-      energy: 4,
-      made: { a: "machine:forge", b: "rollers:4" },
-    },
     // The era's new logistics: a belt carries items tile by tile. Bought, like paving.
     {
       id: "belt",
@@ -188,5 +177,6 @@ export const IRON: EraDef = {
   // Machines from now on stand on paving, bought tile by tile once a sett has been made.
   foundation: { name: msg("Stone paving"), price: 4, unlock: "cutstone:2" },
   start: ["pinewood", "cattle", "orepit"],
-  goal: "goal:bridgeworks",
+  // The Hopper belongs to Classical: making it opens that era.
+  goal: "container:hopper",
 };

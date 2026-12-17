@@ -271,7 +271,19 @@ const BAR = sprite("icon:coin-bar", [
   "........",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR };
+/** A struck silver coin, the Classical Age's money: round, a stamped head on its face. */
+const COIN = sprite("icon:coin-coin", [
+  "..0000..",
+  ".045540.",
+  "045..540",
+  "05.43.30",
+  "04.43.20",
+  "0433.320",
+  ".032220.",
+  "..0000..",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

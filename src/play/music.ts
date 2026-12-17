@@ -49,7 +49,18 @@ const IRON: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON };
+const CLASSICAL: Theme = {
+  // D mixolydian, bright and measured: lyres and processions, the first tune in a major mode.
+  root: 62,
+  scale: [0, 2, 4, 5, 7, 9, 10],
+  bpm: 88,
+  beats: 3,
+  chords: [0, 3, 4, 0, 6, 3, 4, 0],
+  density: 0.6,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;

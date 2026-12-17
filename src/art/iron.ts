@@ -7,7 +7,7 @@
 // dark bark, butter-yellow cheese from white milk, dark steel with a cold
 // blue rim, iron tools on wooden hafts, and wooden rollers bound in iron.
 
-import { BARK, CHEESE, IRON, LIMESTONE, MILK, PINE, RIND, STEEL, WATER, WOOD } from "./materials.ts";
+import { BARK, CHEESE, IRON, MILK, PINE, RIND, STEEL, WOOD } from "./materials.ts";
 import { art, type ItemArt } from "./mask.ts";
 
 export const IRON_ART: Readonly<Record<string, ItemArt>> = {
@@ -559,21 +559,4 @@ export const IRON_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
 
-  // The goal: the First Bridge, two limestone arches over water.
-  "goal:bridgeworks": art(
-    [LIMESTONE, WATER],
-    `
-    ^..^..^..^..^..^
-    ^^^^^^^^^^^^^^^^
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    %%%e%%%%%%%%e%%%
-    %%%...%%%%...%%%
-    %%.....%%.....%%
-    %%.....%%.....%%
-    %%!!!!!%%!!!!!%%
-    !!!!!!!!!!!!!!!!
-    &&&&&&&&&&&&&&&&
-    `,
-  ),
 };

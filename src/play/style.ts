@@ -4,7 +4,7 @@
 // The look of bars and menus per era: every era dresses its interface in
 // its own materials (stone and hide first, later wood, brass, glass...).
 
-import { BRONZE_SKIN, CLAY_SKIN, IRON_SKIN, PLAIN_SKIN, STONE_SKIN, type Skin } from "../art/ui.ts";
+import { BRONZE_SKIN, CLASSICAL_SKIN, CLAY_SKIN, IRON_SKIN, PLAIN_SKIN, STONE_SKIN, type Skin } from "../art/ui.ts";
 import type { Gfx } from "../engine/gfx.ts";
 
 export interface EraStyle {
@@ -29,6 +29,8 @@ const STYLES: Readonly<Record<string, EraStyle>> = {
   bronze: { panel: "i", text: "B", shadow: "h", accent: "M", fog: "e", skin: BRONZE_SKIN },
   // Hammered iron bound in straps, a cold steel-blue accent; grey forge smoke over the wild.
   iron: { panel: "2", text: "6", shadow: "0", accent: "U", fog: "3", skin: IRON_SKIN },
+  // Purple cloth edged in gold, a gold accent; a warm dusty haze over the wild.
+  classical: { panel: "Y", text: "B", shadow: "X", accent: "y", fog: "e", skin: CLASSICAL_SKIN },
 };
 
 const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", fog: "5", skin: PLAIN_SKIN };

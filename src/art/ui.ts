@@ -636,6 +636,88 @@ const ironRule = rules((ctx, h) => {
 
 export const IRON_SKIN: Skin = { frame: IRON_FRAME, button: IRON_BUTTON, divider: ironDivider, rule: ironRule };
 
+// --- Classical Age: dyed purple cloth edged in gold dentils, gold rosettes at the corners. ---
+
+/** A gold rosette: four petals round a bright centre. */
+const GOLD_ROSETTE = parseRows("ui:gold-rosette", [
+  ".xzx.",
+  "xzAzx",
+  "zABAz",
+  "xzAzx",
+  ".xzx.",
+]);
+
+/** Woven cloth: a faint fine weave, threads along and across. */
+function weave(ctx: Paint2D, x0: number, y0: number, x1: number, y1: number, key: string): void {
+  const dark = darker(key);
+  const light = lighter(key);
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      if ((x + y) % 4 === 0) dot(ctx, x, y, dark, 0.12);
+      else if (noise(x * 0.5, y * 0.5, 3, 23) > 0.78) dot(ctx, x, y, light, 0.1);
+    }
+  }
+}
+
+/** A gold edge: a bright line and, on its inner side, a row of dentils (small blocks two apart). */
+function dentils(ctx: Paint2D, x0: number, x1: number, y: number, down: boolean): void {
+  run(ctx, x0, y, x1 - x0, 1, "z", 0.75);
+  const d = down ? y + 1 : y - 1;
+  for (let x = x0 + 1; x + 1 < x1; x += 3) run(ctx, x, d, 2, 1, "x", 0.7);
+}
+
+const CLASSICAL_FRAME: PanelDeco = {
+  id: "classical-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    weave(ctx, 2, 2, w - 2, h - 2, key);
+    dentils(ctx, 2, w - 2, 2, true);
+    dentils(ctx, 2, w - 2, h - 3, false);
+    if (card) corners(ctx, GOLD_ROSETTE, w, h, 1);
+  },
+};
+
+const CLASSICAL_BUTTON: PanelDeco = {
+  id: "classical-button",
+  paint(ctx, w, h, key) {
+    // Gilded: a bright streak along the top, a darker foot.
+    run(ctx, 3, 2, Math.floor((w - 6) * 0.7), 1, lighter(key, 2), 0.5);
+    dot(ctx, 3, 2, "B", 0.9);
+    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.4);
+    // Small gold bosses at the ends, clear of the label.
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 4]) {
+        run(ctx, x, y, 2, 2, "y");
+        dot(ctx, x, y, "B");
+      }
+    }
+  },
+};
+
+const classicalDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 4) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    dot(ctx, x, 1, "z", 0.8 * fade);
+    if (x % 3 !== 2) dot(ctx, x, 3, "x", 0.7 * fade);
+  }
+  piece(ctx, GOLD_ROSETTE, mid - 2, 0);
+});
+
+/** The divider's gold line, standing up, dentils along it and a rosette now and then. */
+const classicalRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    dot(ctx, 1, y, "z", 0.8 * fade);
+    if (y % 3 !== 2) dot(ctx, 3, y, "x", 0.7 * fade);
+  }
+  for (let y = 8; y + 8 < h; y += 20) piece(ctx, GOLD_ROSETTE, 0, y);
+});
+
+export const CLASSICAL_SKIN: Skin = { frame: CLASSICAL_FRAME, button: CLASSICAL_BUTTON, divider: classicalDivider, rule: classicalRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

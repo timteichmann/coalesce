@@ -24,6 +24,11 @@ const BOARD_OAK: Material = { tones: "hijkl" };
 /** Dark slate, so marks scratched with an iron point show light. */
 const SLATE_DARK: Material = { tones: "01122", rim: "3" };
 
+/** Pale papyrus, so ink shows dark. */
+const PAPYRUS: Material = { tones: "yzAAB" };
+/** The wooden rods it is rolled on. */
+const ROD: Material = { tones: "hijkl" };
+
 /** The hide, pegged out at its corners (wood). */
 const HIDE: readonly string[] = [
   "................",
@@ -104,6 +109,26 @@ const SLATE: readonly string[] = [
   "................",
 ];
 
+/** A papyrus sheet unrolled between two wooden rods. */
+const SCROLL: readonly string[] = [
+  "................",
+  "................",
+  ".&&&&&&&&&&&&&&.",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  "..%%%%%%%%%%%%..",
+  ".&&&&&&&&&&&&&&.",
+  "................",
+];
+
 /**
  * A pictogram (10 × 8, "." blank) put on a surface with its top-left at
  * (3, 4). The surface lies on the ground, seen in 3/4 view: its face is a
@@ -143,6 +168,9 @@ const board = (picto: readonly string[]) => draw(BOARD, [BOARD_WAX, BOARD_OAK], 
 
 /** An Iron Age plan: marks (5) scratched into a slate with an iron point. */
 const slate = (picto: readonly string[]) => draw(SLATE, [SLATE_DARK], picto.map((r) => r.replaceAll("a", "5")), 2);
+
+/** A Classical plan: ink (i) on papyrus rolled on two rods. */
+const scroll = (picto: readonly string[]) => draw(SCROLL, [PAPYRUS, ROD], picto.map((r) => r.replaceAll("a", "i")), 1);
 
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
   // A hill of stone with a vein of flint.
@@ -265,6 +293,39 @@ export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
     "..a.a..a.a",
     "..a.a..a.a",
     "aaaaaaaaaa",
+  ]),
+  // A cliff face with blocks cut out of it.
+  "plan:marblecliffs": scroll([
+    "..aaaaaa..",
+    ".a......a.",
+    "a..aa.aa.a",
+    "a..aa.aa.a",
+    "a........a",
+    "a.aa.aa..a",
+    "a.aa.aa..a",
+    "aaaaaaaaaa",
+  ]),
+  // Vines in steps up a hill.
+  "plan:terraces": scroll([
+    "......a.a.",
+    "......aaaa",
+    "...a.a....",
+    "...aaaa...",
+    "a.a.......",
+    "aaaa......",
+    "..........",
+    "aaaaaaaaaa",
+  ]),
+  // A shaft with a ladder, a silver coin above it.
+  "plan:silvermine": scroll([
+    "....aa....",
+    "...a..a...",
+    "....aa....",
+    "aaaaaaaaaa",
+    "...a.a.a..",
+    "...aaa.a..",
+    "...a.a.a..",
+    "...aaaaa..",
   ]),
   // A pick over a shaft with ore in it.
   "plan:ironmine": slate([

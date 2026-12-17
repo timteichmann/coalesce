@@ -291,25 +291,4 @@ export const IRON_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     hhhhhhhhhhhhhhhh
     `,
   ),
-  // A stone arch, timber centring still under it, a crane with a steel hook.
-  bridgeworks: tall(
-    [LIMESTONE, PINE, STEEL],
-    `
-    .......@@@@@@@@.
-    .......@......@.
-    .......@......@.
-    .......@.....@@@
-    .......@........
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%%%
-    %%%%%......%%%%%
-    %%%%........%%%%
-    %%%..&....&..%%%
-    %%%..&&..&&..%%%
-    %%%..&.&&.&..%%%
-    %%%..&&..&&..%%%
-    %%%..&&&&&&..%%%
-    `,
-  ),
 };

@@ -51,3 +51,12 @@ export const RIND: Material = { tones: "wxxyz" };
 export const MILK: Material = { tones: "456**", rim: "*" };
 export const AMBER: Material = { tones: "jkyzA", rim: "B", glint: "*" };
 export const SLATE: Material = { tones: "01234", rim: "5" };
+
+// Classical.
+export const MARBLE: Material = { tones: "3456g", rim: "6", glint: "*" };
+export const GRAPE: Material = { tones: "XYZ78", rim: "9", glint: "#" };
+export const WINE: Material = { tones: "opqrs", glint: "*" };
+export const LEAD: Material = { tones: "12234", rim: "S" };
+export const GALENA: Material = { tones: "01234", rim: "R", glint: "5" };
+export const GLASS: Material = { tones: "LMNOP", rim: "W", glint: "*" };
+export const WICKER: Material = { tones: "wxyzA" };

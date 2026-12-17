@@ -286,11 +286,10 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "info")
 /**
  * The Iron Age under way: its spawners, a Bloomery fed by belts from the
  * Ore pit, a Smithy and a Forge made for setts on stone paving around a
- * camp, and the Bridge works part way to the First Bridge with a Mason's
- * lodge beside it; optionally a panel, the build drawer, or belt or paving
- * laying.
+ * camp, and a Mason's lodge between two camps; optionally a panel, the
+ * build drawer, or belt or paving laying.
  */
-function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "bridgeworks" | "guide" | "guide-hammer" | "guide-drawer"): () => Scene {
+function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "guide" | "guide-hammer" | "guide-drawer"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(12));
@@ -316,13 +315,10 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
     machine("forge", 1, 2);
     world.setItem(mid + 2, mid + 2, cat.itemId("cutstone:2")!);
     drag(world, { x: mid + 2, y: mid + 2 }, { x: mid + 1, y: mid + 2 });
-    // One camp powers the Bloomery, the Smithy and the Forge, two more the Bridge works and the Mason's lodge.
+    // One camp powers the Bloomery, the Smithy and the Forge, two more the Mason's lodge.
     world.machines[machine("camp", 0, 2)]!.energy = 22;
     world.machines[machine("camp", 1, -2)]!.energy = 9;
     world.machines[machine("camp", 2, -2)]!.energy = 14;
-    const works = world.machines[machine("bridgeworks", 1, -3)]!;
-    works.buffer = [1, 1, 0];
-    works.streak = 7;
     machine("mason", 2, -3);
     // Belts from the ore pit to the bloomery.
     const belt = (x: number, y: number, dir: number, load?: string, progress = 0) => {
@@ -342,7 +338,6 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
     const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean }; laying: string | null };
     if (open === "belt") inner.selected = { x: mid - 1, y: mid + 1 };
     if (open === "warehouse") inner.selected = { x: mid - 4, y: mid - 4 };
-    if (open === "bridgeworks") inner.selected = { x: mid + 1, y: mid - 3 };
     if (open === "drawer") inner.drawer.open = true;
     if (open === "laying") inner.laying = "belt";
     if (open === "paving") inner.laying = "foundation";
@@ -356,7 +351,72 @@ function iron(open?: "belt" | "drawer" | "laying" | "paving" | "warehouse" | "br
   };
 }
 
+/**
+ * The Classical Age under way: its spawners, a Hopper fed by belts from
+ * two spawners through a divider, a Forge and the Toolsmith beside it on
+ * paving, every new item lying about; optionally a panel or the build
+ * drawer.
+ */
+function classical(open?: "hopper" | "divider" | "drawer" | "items" | "info"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(14));
+    skipAllLessons(world);
+    world.era = cat.eras.findIndex((e) => e.id === "classical");
+    world.currencies[world.era] = 120;
+    for (const k of ["marble:3", "wine:3", "lead:3", "gears:3", "glass:3", "automaton:3", "steel:2", "timber:2"]) world.discover(cat.itemId(k)!);
+    const mid = MAP / 2;
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    spawner("marblequarry", -3, -3);
+    spawner("vineyard", -1, -3);
+    spawner("leadmine", 1, -3);
+    spawner("terraces", 3, -3);
+    const machine = (key: string, x: number, y: number) => world.addMachine(cat.machineId(key)!, mid + x, mid + y);
+    for (let y = 0; y <= 2; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    const belt = (key: string, x: number, y: number, dir: number, load?: string) => {
+      const m = world.machines[machine(key, x, y)]!;
+      m.dir = dir;
+      if (load) {
+        m.load = cat.itemId(load)!;
+        m.progress = 3;
+      }
+    };
+    // Lead and marble down to a divider, which splits them into the hopper and a belt beside it.
+    belt("belt", -3, -2, 0, "marble:0");
+    belt("belt", -3, -1, 1);
+    belt("belt", -2, -1, 1, "lead:0");
+    belt("divider", -1, -1, 1);
+    belt("belt", -1, 0, 0, "marble:0");
+    const hopper = world.addContainer(cat.containerId("hopper")!, mid, mid - 1);
+    world.containers[hopper]!.held = [
+      { item: cat.itemId("marble:0")!, count: 9 },
+      { item: cat.itemId("lead:0")!, count: 4 },
+      { item: cat.itemId("steel:0")!, count: 12 },
+    ];
+    world.machines[machine("toolsmith", 1, 0)]!.buffer = [1, 0];
+    world.machines[machine("camp", 2, 0)]!.energy = 30;
+    machine("doubleforge", 3, 0);
+    machine("millwright", 2, 1);
+    const items = ["marble", "wine", "lead", "gears", "glass", "automaton"];
+    const levels = open === "items" ? [0, 1, 2, 3, 4, 5, 6] : [0, 3, 6];
+    items.forEach((k, i) => levels.forEach((l, j) => world.setItem(mid - 4 + j, mid + 1 + i, cat.itemId(`${k}:${l}`)!)));
+    const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean }; info: { show(s: { type: "container"; kind: number }): void } };
+    if (open === "hopper") inner.selected = { x: mid, y: mid - 1 };
+    if (open === "divider") inner.selected = { x: mid - 1, y: mid - 1 };
+    if (open === "drawer") inner.drawer.open = true;
+    if (open === "info") inner.info.show({ type: "container", kind: cat.containerId("hopper")! });
+    return scene;
+  };
+}
+
 export const SCENES: Record<string, () => Scene> = {
+  classical: classical(),
+  "classical-items": classical("items"),
+  "classical-hopper": classical("hopper"),
+  "classical-divider": classical("divider"),
+  "classical-drawer": classical("drawer"),
+  "classical-info": classical("info"),
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
   "bronze-workbench": bronze("workbench"),
@@ -365,7 +425,6 @@ export const SCENES: Record<string, () => Scene> = {
   "bronze-info": bronze("info"),
   iron: iron(),
   "iron-belt": iron("belt"),
-  "iron-bridgeworks": iron("bridgeworks"),
   "iron-drawer": iron("drawer"),
   "iron-laying": iron("laying"),
   "iron-paving": iron("paving"),

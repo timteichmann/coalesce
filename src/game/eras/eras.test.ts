@@ -77,8 +77,8 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: machines for Iron's recipe chains in the Medieval age.
-    expect(none).toEqual(["ironware", "rollers"]);
+    // To do: machines for Classical's recipe chains in the Medieval age.
+    expect(none).toEqual(["gears", "glass", "automaton"]);
   });
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
@@ -128,6 +128,12 @@ describe("eras", () => {
     expect(drop("arms:5")).toMatchObject({ kind: "assembled", key: "machine:forge", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("iron");
     expect(w.groundAt(c.x, c.y)).toBe(w.era);
+    // Iron: a capstan on a warehouse makes the Hopper, which opens Classical.
+    const box = { x: c.x - 3, y: c.y };
+    w.addContainer(cat.containerId("warehouse")!, box.x, box.y);
+    w.setItem(box.x + 1, box.y, cat.itemId("rollers:5")!);
+    expect(drag(w, { x: box.x + 1, y: box.y }, box)).toMatchObject({ kind: "assembled", key: "container:hopper", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("classical");
   });
 
   it("hint every era's goal with that era's recipes", () => {

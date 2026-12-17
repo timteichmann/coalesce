@@ -7,6 +7,7 @@
 // OVERHANG taller, standing on the tile's bottom edge.
 
 import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts";
+import { CLASSICAL_CONTAINER_ART, CLASSICAL_MACHINE_ART } from "./classical-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
 import { tall } from "./mask.ts";
 import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, TIN_ORE, WATER, WOOD } from "./materials.ts";
@@ -168,6 +169,7 @@ export const FIRE_CLAY_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
 export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_CONTAINER_ART,
   ...IRON_CONTAINER_ART,
+  ...CLASSICAL_CONTAINER_ART,
   jar: tall(
     [POTTERY, WOOD, STRAW],
     `
@@ -193,6 +195,7 @@ export const CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
 export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
   ...BRONZE_MACHINE_ART,
   ...IRON_MACHINE_ART,
+  ...CLASSICAL_MACHINE_ART,
   // A hide tent and a fire in a stone ring: where the workers eat.
   camp: tall(
     [HIDE, WOOD, STONE],
