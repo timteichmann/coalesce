@@ -64,6 +64,18 @@ export function betterSteps(level: number): number {
   return Math.floor(level / 2);
 }
 
+/** How many items a container holds, all kinds together. */
+export function boxCount(c: Container): number {
+  let n = 0;
+  for (const h of c.held) n += h.count;
+  return n;
+}
+
+/** How many of `item` a container holds. */
+export function boxHas(c: Container, item: number): number {
+  return c.held.find((h) => h.item === item)?.count ?? 0;
+}
+
 /** How saves name a structure kind: "type:key", e.g. "spawner:scree". */
 export function structureKey(cat: Catalog, ref: StructureRef): string {
   return `${ref.type}:${cat.structure(ref).key}`;
@@ -125,13 +137,18 @@ export interface Machine {
   locked: boolean;
 }
 
+/** One kind of item in a container and how many of it. */
+export interface Slot {
+  item: number;
+  count: number;
+}
+
 export interface Container {
   kind: number;
   x: number;
   y: number;
-  /** The item id held, or -1 while empty. */
-  item: number;
-  count: number;
+  /** What it holds, one slot per kind (at most its kinds, see ContainerKind), none empty; no slots while empty. */
+  held: Slot[];
   /** Its level (see LEVEL_SPEED), raised by merging two equal ones; each doubles what it holds. */
   level: number;
   /** Locked in place by the player: it can't be moved or sold. */
@@ -280,10 +297,11 @@ export class World {
       const box = w.containers[index]!;
       box.level = Math.min(c.level, LEVELS - 1);
       box.locked = c.locked === true;
-      const item = c.item ? cat.itemId(c.item) : undefined;
-      if (item !== undefined && c.count > 0) {
-        box.item = item;
-        box.count = Math.min(c.count, w.capacity(index));
+      const kinds = cat.containers[kind]!.kinds;
+      for (const [key, n] of [[c.item, c.count] as [string, number], ...(c.more ?? [])]) {
+        const item = key ? cat.itemId(key) : undefined;
+        if (item === undefined || n <= 0 || box.held.length >= kinds || box.held.some((h) => h.item === item)) continue;
+        box.held.push({ item, count: Math.min(n, w.capacity(index)) });
         w.discovered[item] = 1;
       }
     }
@@ -349,8 +367,9 @@ export class World {
         kind: this.cat.containers[c.kind]!.key,
         x: c.x,
         y: c.y,
-        item: c.item < 0 ? "" : this.cat.key[c.item]!,
-        count: c.count,
+        item: c.held.length > 0 ? this.cat.key[c.held[0]!.item]! : "",
+        count: c.held[0]?.count ?? 0,
+        ...(c.held.length > 1 ? { more: c.held.slice(1).map((h): [string, number] => [this.cat.key[h.item]!, h.count]) } : {}),
         level: c.level,
         ...locked(c),
       })),
@@ -480,7 +499,7 @@ export class World {
     return this.structureAt(x, y)?.locked === true;
   }
 
-  /** How many items a container holds when full, with its level. */
+  /** How many items of a kind a container holds when full, with its level. */
   capacity(index: number): number {
     const c = this.containers[index]!;
     return Math.round(this.cat.containers[c.kind]!.capacity * 2 ** c.level);
@@ -511,7 +530,7 @@ export class World {
   /** Places an empty container. */
   addContainer(kind: number, x: number, y: number): number {
     const index = this.containers.length;
-    this.containers.push({ kind, x, y, item: -1, count: 0, level: 0, locked: false });
+    this.containers.push({ kind, x, y, held: [], level: 0, locked: false });
     this.coverBox(index, -CONTAINER_BASE - index - 1);
     return index;
   }

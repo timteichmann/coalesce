@@ -7,7 +7,7 @@ import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
 import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
-import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, plotRing, speedSteps, structureKey } from "./world.ts";
+import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
 const cat = compile(TEST_ERAS);
@@ -73,7 +73,7 @@ describe("structures made by merging", () => {
     const w = withItems([[0, 0, "tool:1"], [1, 0, "wood:3"]]);
     expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "assembled", type: "container", key: "container:basket" });
     expect(w.containerAt(mid + 1, mid)).toBe(0);
-    expect(w.containers[0]).toMatchObject({ item: -1, count: 0 });
+    expect(w.containers[0]).toMatchObject({ held: [] });
   });
 
   it("swaps two items whose structure belongs to an era not open yet, saying which", () => {
@@ -215,13 +215,12 @@ describe("structures made from other structures", () => {
     const w = withItems([[0, 0, "tool:1"], [1, 0, "wood:3"]]);
     drag(w, at(0, 0), at(1, 0));
     const basket = w.containers[0]!;
-    basket.item = id("rock:0");
-    basket.count = 3;
+    basket.held = [{ item: id("rock:0"), count: 3 }];
     w.era = 1;
     w.setItem(mid, mid, id("clay:3"));
     const e = drag(w, at(0, 0), at(1, 0));
     expect(e).toMatchObject({ kind: "assembled", key: "container:chest", spilled: [], lost: 0 });
-    expect(w.containers[0]).toMatchObject({ kind: cat.containerId("chest")!, item: id("rock:0"), count: 3 });
+    expect(w.containers[0]).toMatchObject({ kind: cat.containerId("chest")!, held: [{ item: id("rock:0"), count: 3 }] });
   });
 
   it("puts out what a machine held when it grows into a structure that holds none of it", () => {
@@ -451,12 +450,11 @@ describe("taking apart", () => {
     const box = addBox(w, cat.containerId("box")!, at(2, 0));
     const c = w.containers[box]!;
     c.level = 2;
-    c.item = id("rock:0");
-    c.count = 7; // a level-1 box holds 4
+    c.held = [{ item: id("rock:0"), count: 7 }]; // a level-1 box holds 4
     const e = takeApart(w, at(2, 0));
     if (e.kind !== "parted") throw new Error(e.kind);
     expect(e.spilled).toEqual([]);
-    expect(w.containers.map((x) => [x.level, x.item, x.count])).toEqual([
+    expect(w.containers.map((x) => [x.level, x.held[0]?.item, x.held[0]?.count])).toEqual([
       [1, id("rock:0"), 4],
       [1, id("rock:0"), 3],
     ]);
@@ -492,8 +490,7 @@ describe("taking apart", () => {
   it("gives one made of two items back as those, and what it held", () => {
     const w = withItems([[0, 0, "tool:1"], [1, 0, "wood:3"]]);
     drag(w, at(0, 0), at(1, 0));
-    w.containers[0]!.item = id("rock:0");
-    w.containers[0]!.count = 2;
+    w.containers[0]!.held = [{ item: id("rock:0"), count: 2 }];
     const e = takeApart(w, at(1, 0));
     if (e.kind !== "parted") throw new Error(e.kind);
     expect(w.containers).toHaveLength(0);
@@ -657,8 +654,7 @@ describe("drag", () => {
     const t = at(6, 0);
     // A container moved onto the lone tile, its spawner swapped out of the way.
     const box = addBox(w, cat.containerId("box")!, at(-3, 3));
-    w.containers[box]!.item = id("rock:0");
-    w.containers[box]!.count = 1;
+    w.containers[box]!.held = [{ item: id("rock:0"), count: 1 }];
     w.removeSpawner(w.spawnerAt(t.x, t.y));
     w.moveContainer(box, t.x, t.y);
     expect(tap(w, t)).toMatchObject({ kind: "refused", reason: { why: "alone" } });
@@ -1005,11 +1001,10 @@ describe("declutter", () => {
     const w = cluttered();
     w.currencies[0] = 100;
     addBox(w, 0, at(-2, 0));
-    w.containers[0]!.item = id("wood:0");
-    w.containers[0]!.count = 2;
+    w.containers[0]!.held = [{ item: id("wood:0"), count: 2 }];
     declutter(w, 99, false);
     expect(w.itemAt(mid + 7, mid)).toBe(id("tool:6"));
-    expect(w.containers[0]!.count).toBe(2);
+    expect(boxCount(w.containers[0]!)).toBe(2);
     expect(DECLUTTER_MAX).toBe(5);
   });
 
@@ -1285,8 +1280,7 @@ describe("machines made for one item", () => {
     for (const [x, y] of [[-3, 2], [-2, 2], [-3, -3]]) expect(w.free(mid + x!, mid + y!) && w.owned(mid + x!, mid + y!)).toBe(true);
     const empty = w.addContainer(0, mid - 3, mid + 2);
     const wood = w.addContainer(0, mid - 2, mid + 2);
-    w.containers[wood]!.item = id("wood:0");
-    w.containers[wood]!.count = 1;
+    w.containers[wood]!.held = [{ item: id("wood:0"), count: 1 }];
     const where = (k: string) => takers(w, id(k)).map((s) => `${s.type}:${s.index}`);
     expect(where("rock:0")).toEqual(["machine:0", `container:${empty}`]);
     expect(where("wood:0")).toEqual([`container:${empty}`, `container:${wood}`]);
@@ -1655,8 +1649,7 @@ describe("item costs", () => {
     w.discover(id("wood:0"));
     build(w, eater, at(1, 1));
     addBox(w, cat.containerId("box")!, at(-3, 3));
-    w.containers[0]!.item = id("rock:1");
-    w.containers[0]!.count = 1;
+    w.containers[0]!.held = [{ item: id("rock:1"), count: 1 }];
     w.setItem(mid - 4, mid - 4, id("rock:1"));
     w.setItem(mid + 3, mid + 3, id("rock:1"));
     expect(itemsHeld(w, id("rock:1"))).toBe(3);
@@ -1664,7 +1657,7 @@ describe("item costs", () => {
     const price = machinePrice(w, eater);
     expect(build(w, eater, at(2, 2)).kind).toBe("built");
     expect(w.currencies[0]).toBe(before - price);
-    expect(w.containers[0]).toMatchObject({ count: 0, item: -1 });
+    expect(w.containers[0]).toMatchObject({ held: [] });
     expect(w.itemAt(mid - 4, mid - 4)).toBe(-1); // first in reading order
     expect(w.itemAt(mid + 3, mid + 3)).toBe(id("rock:1"));
   });
@@ -1698,10 +1691,10 @@ describe("containers", () => {
     expect(dropKind(w, at(3, 0), at(0, 0))).toBe("none"); // another kind
     drag(w, at(2, 0), at(0, 0));
     expect(dropKind(w, at(1, 1), at(0, 0))).toBe("none"); // full
-    expect(w.containers[0]).toMatchObject({ item: id("rock:0"), count: 2 });
+    expect(w.containers[0]).toMatchObject({ held: [{ item: id("rock:0"), count: 2 }] });
     expect(tap(w, at(0, 0))).toMatchObject({ kind: "taken", item: id("rock:0") });
     tap(w, at(0, 0));
-    expect(w.containers[0]).toMatchObject({ item: -1, count: 0 });
+    expect(w.containers[0]).toMatchObject({ held: [] });
     expect(tap(w, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "empty", refills: false } });
     // Empty, it takes any kind again.
     expect(drag(w, at(3, 0), at(0, 0)).kind).toBe("stored");
@@ -1718,7 +1711,7 @@ describe("containers", () => {
     for (const [dx, dy] of [[1, 1], [-1, -1], [1, -1]] as const) w.setItem(mid + dx, mid + dy, id("wood:3"));
     // All 8 taken: nothing comes out, though there is free land further away.
     expect(tap(w, at(0, 0))).toMatchObject({ kind: "refused", reason: { why: "full" } });
-    expect(w.containers[0]!.count).toBe(1);
+    expect(boxCount(w.containers[0]!)).toBe(1);
   });
 
   it("move with what they hold", () => {
@@ -1728,7 +1721,7 @@ describe("containers", () => {
     drag(w, at(1, 0), at(0, 0));
     expect(drag(w, at(0, 0), at(2, 2)).kind).toBe("move");
     expect(w.containerAt(mid + 2, mid + 2)).toBe(0);
-    expect(w.containers[0]!.count).toBe(1);
+    expect(boxCount(w.containers[0]!)).toBe(1);
     expect(w.cell(mid, mid)).toBe(0);
   });
 
@@ -1739,7 +1732,7 @@ describe("containers", () => {
     drag(w, at(2, 0), at(0, 0));
     expect(sellContainer(w, 0)).toMatchObject({ kind: "sold", count: 2, amount: 2 * cat.price[id("rock:2")]! });
     expect(w.currencies[0]).toBe(2 * cat.price[id("rock:2")]!);
-    expect(w.containers[0]!.count).toBe(0);
+    expect(boxCount(w.containers[0]!)).toBe(0);
     expect(sellContainer(w, 0).kind).toBe("none");
   });
 
@@ -1757,7 +1750,7 @@ describe("containers", () => {
     const made = run(w, 3 * TICKS_PER_SECOND).filter((e) => e.kind === "made");
     expect(made).toHaveLength(2);
     expect(made[0]).toMatchObject({ container: 0, to: at(-3, 2) });
-    expect(w.containers[0]).toMatchObject({ item: id("rock:0"), count: 2 });
+    expect(w.containers[0]).toMatchObject({ held: [{ item: id("rock:0"), count: 2 }] });
     expect(w.itemAt(mid - 4, mid + 3)).toBe(-1); // nothing spilled onto the ground
     expect(machineStatus(w, 0)).toBe("blocked");
     tap(w, at(-3, 2));
@@ -1815,7 +1808,7 @@ describe("containers", () => {
     drag(w, { x: mid, y: mid + 3 }, at(-2, 0));
     run(w, PULL_TICKS * 2);
     expect(w.machines[0]!.buffer[0]).toBe(1);
-    expect(w.containers[0]!.count).toBe(0);
+    expect(boxCount(w.containers[0]!)).toBe(0);
   });
 
   it("survive a save", () => {
@@ -1824,8 +1817,65 @@ describe("containers", () => {
     run(w, 2 * TICKS_PER_SECOND);
     const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
     expect(again.toSave()).toEqual(w.toSave());
-    expect(again.containers[0]).toMatchObject({ level: 1, count: 2, item: id("rock:0") });
+    expect(again.containers[0]).toMatchObject({ level: 1, held: [{ item: id("rock:0"), count: 2 }] });
     expect(again.containerAt(mid - 3, mid + 2)).toBe(0);
+  });
+});
+
+describe("containers holding several kinds (hoppers)", () => {
+  const bin = cat.containerId("bin")!;
+  const press = cat.machineId("press")!;
+
+  it("take each kind up to their capacity, a new kind while one is free, and give them out in turn", () => {
+    const w = withItems([[1, 0, "rock:0"], [2, 0, "rock:0"], [3, 0, "wood:0"], [1, 1, "tool:0"], [2, 1, "rock:0"]]);
+    addBox(w, bin, at(0, 0));
+    drag(w, at(1, 0), at(0, 0));
+    drag(w, at(2, 0), at(0, 0));
+    expect(dropKind(w, at(2, 1), at(0, 0))).toBe("none"); // rock is full
+    expect(drag(w, at(3, 0), at(0, 0)).kind).toBe("stored");
+    expect(dropKind(w, at(1, 1), at(0, 0))).toBe("none"); // both kinds taken
+    expect(w.containers[0]!.held).toEqual([
+      { item: id("rock:0"), count: 2 },
+      { item: id("wood:0"), count: 1 },
+    ]);
+    const taps = [tap(w, at(0, 0)), tap(w, at(0, 0)), tap(w, at(0, 0))].map((e) => (e.kind === "taken" ? cat.key[e.item] : e.kind));
+    expect(taps).toEqual(["rock:0", "wood:0", "rock:0"]);
+    expect(w.containers[0]!.held).toEqual([]);
+  });
+
+  it("feed a machine touching it every input it needs", () => {
+    const w = world();
+    w.currencies[0] = 1000;
+    w.discover(id("tool:1"));
+    build(w, press, at(-3, 0));
+    addBox(w, bin, at(-2, 0));
+    w.containers[0]!.held = [
+      { item: id("rock:1"), count: 2 },
+      { item: id("wood:1"), count: 1 },
+    ];
+    const made = [];
+    for (let i = 0; i < 4 * TICKS_PER_SECOND; i++) made.push(...step(w).filter((e) => e.kind === "made"));
+    expect(made).toContainEqual(expect.objectContaining({ item: id("tool:0") }));
+    expect(w.containers[0]!.held).toEqual([]);
+  });
+
+  it("add up when two merge, keeping kinds apart, and survive a save", () => {
+    const w = world();
+    addBox(w, bin, at(0, 0));
+    addBox(w, bin, at(1, 0));
+    w.containers[0]!.held = [{ item: id("rock:0"), count: 2 }];
+    w.containers[1]!.held = [
+      { item: id("wood:0"), count: 1 },
+      { item: id("rock:0"), count: 1 },
+    ];
+    w.era = 1;
+    expect(drag(w, at(0, 0), at(1, 0))).toMatchObject({ kind: "leveled", level: 1 });
+    expect(w.containers[0]!.held).toEqual([
+      { item: id("wood:0"), count: 1 },
+      { item: id("rock:0"), count: 3 },
+    ]);
+    const again = World.fromSave(cat, JSON.parse(JSON.stringify(w.toSave())));
+    expect(again.containers[0]!.held).toEqual(w.containers[0]!.held);
   });
 });
 
@@ -2056,8 +2106,7 @@ describe("belts", () => {
     const w = World.fromSave(big, newState(1));
     w.currencies[0] = 1000;
     addBox(w, box, at(0, -3));
-    w.containers[0]!.item = rock(0);
-    w.containers[0]!.count = 2;
+    w.containers[0]!.held = [{ item: rock(0), count: 2 }];
     lay(w, 0, at(0, -2), at(0, -1), at(0, 0));
     if (end) addBox(w, box, at(0, 1));
     return w;
@@ -2073,8 +2122,8 @@ describe("belts", () => {
     expect(later).toContainEqual(expect.objectContaining({ kind: "conveyed", from: at(0, -2), to: at(0, -1) }));
     expect(later).toContainEqual(expect.objectContaining({ kind: "made", item: rock(0), container: 1, to: at(0, 1) }));
     run(w, 60);
-    expect(w.containers[1]).toMatchObject({ item: rock(0), count: 2 });
-    expect(w.containers[0]!.count).toBe(0);
+    expect(w.containers[1]).toMatchObject({ held: [{ item: rock(0), count: 2 }] });
+    expect(boxCount(w.containers[0]!)).toBe(0);
     expect(w.machines.every((m) => m.load < 0)).toBe(true);
     expect(machineStatus(w, 0)).toBe("waiting");
   });

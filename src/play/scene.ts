@@ -99,7 +99,7 @@ import {
   type GameEvent,
   type MachineStatus,
 } from "../game/rules.ts";
-import { BUFFER_RUNS, MAP, PLOT, PLOTS, START, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
+import { BUFFER_RUNS, MAP, PLOT, PLOTS, START, boxCount, type Container, type Machine, type Spawner, type Structure, type World } from "../game/world.ts";
 import { experiments } from "../engine/experiments.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { WorldLayer } from "../engine/layer.ts";
@@ -2413,9 +2413,9 @@ export class GameScene implements Scene {
     const y = ty * TILE;
     const sprite = containerSprite(w.cat, c.kind);
     p.sprite(sprite, x, y - rise(sprite, span), "normal", 1, scale);
-    // What it holds peeks out of its top.
-    if (c.count > 0) this.drawIcon(p, c.item, x, y - 10, scale * 0.6);
-    const fill = c.count / w.capacity(index);
+    // What it holds peeks out of its top: the kind it holds first.
+    if (c.held.length > 0) this.drawIcon(p, c.held[0]!.item, x, y - 10, scale * 0.6);
+    const fill = boxCount(c) / (w.capacity(index) * w.cat.containers[c.kind]!.kinds);
     this.drawBar(p, x + 2, y + span - 1, span - 4, (span - 4) * fill, gauge(fill, "stuck"));
     if (c.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, c.level, tx, ty);
@@ -2940,11 +2940,18 @@ export class GameScene implements Scene {
     const kind = cat.containers[c.kind]!;
     const cap = w.capacity(index);
     // Selling what it holds reads like selling every copy of an item, so it isn't taken for selling the container.
-    const contents: Action[] = c.count > 0 ? [{ label: t("Sell all {n}", { n: c.count }), run: () => this.apply(sellContainer(w, index)) }] : [];
+    const total = boxCount(c);
+    const contents: Action[] = total > 0 ? [{ label: t("Sell all {n}", { n: total }), run: () => this.apply(sellContainer(w, index)) }] : [];
+    // One row per kind it can hold, a free one empty.
+    const body: Block[] = Array.from({ length: kind.kinds }, (_, i) => {
+      const h = c.held[i];
+      const n = h?.count ?? 0;
+      return { kind: "row", parts: [slotPart(gfx, style, h ? itemSprite(cat, h.item) : null), gaugePart(gfx, style, `${n}/${cap}`, n / cap, gauge(n / cap, "stuck"))] };
+    });
     return {
       picture: containerSprite(cat, c.kind),
       title: tr(kind.name),
-      body: [{ kind: "row", parts: [slotPart(gfx, style, c.count > 0 ? itemSprite(cat, c.item) : null), gaugePart(gfx, style, `${c.count}/${cap}`, c.count / cap, gauge(c.count / cap, "stuck"))] }],
+      body,
       actions: contents,
     };
   }

@@ -53,6 +53,8 @@ export const TEST_ERAS: readonly EraDef[] = [
     containers: [
       { id: "box", name: msg("Box"), capacity: 2, made: { a: "rock:4", b: "wood:4" } },
       { id: "basket", name: msg("Basket"), capacity: 3, made: { a: "wood:3", b: "tool:1" } },
+      // Holds two kinds at once, like a hopper; grows out of a box.
+      { id: "bin", name: msg("Bin"), capacity: 2, kinds: 2, made: { a: "container:box", b: "tool:4" } },
     ],
     start: ["pile"],
     goal: "tool:2",

@@ -230,7 +230,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     return { title: tr(k.name), lines };
   }
   const k = cat.containers[s.kind]!;
-  lines.push(t("Holds: {n} of one item", { n: Math.round(k.capacity * 2 ** (s.level ?? 0)) }));
+  const holds = Math.round(k.capacity * 2 ** (s.level ?? 0));
+  lines.push(k.kinds > 1 ? t("Holds: {n} each of {kinds} items", { n: holds, kinds: k.kinds }) : t("Holds: {n} of one item", { n: holds }));
   lines.push(t("Filled and emptied by machines next to it"));
   levels(w, { type: "container", kind: s.kind }, s.level, lines);
   madeFrom(w, { type: "container", kind: s.kind }, lines);

@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type BuildInfo, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { BUFFER_RUNS, LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, plotRing, structureKey, type Container, type Machine, type Spawner, type Structure, type World } from "./world.ts";
+import { BUFFER_RUNS, LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, boxHas, plotRing, structureKey, type Container, type Machine, type Slot, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -284,19 +284,22 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
   } else if (s.type === "machine" && into.type === "machine") {
     held.push(...heldBy(w, s.index));
     (keep as Machine).energy += s.thing.energy;
-  } else if (s.type === "container" && s.thing.count > 0) {
+  } else if (s.type === "container") {
     const c = keep as Container;
-    if (c.count === 0 || c.item === s.thing.item) {
-      c.item = s.thing.item;
-      c.count += s.thing.count;
-    } else for (let n = 0; n < s.thing.count; n++) held.push(s.thing.item);
+    const kinds = w.cat.containers[c.kind]!.kinds;
+    for (const h of s.thing.held) {
+      const same = c.held.find((x) => x.item === h.item);
+      if (same) same.count += h.count;
+      else if (c.held.length < kinds) c.held.push({ ...h });
+      else for (let n = 0; n < h.count; n++) held.push(h.item);
+    }
   }
   w.removeStructure(s);
   keep.level++;
   if (into.type === "container") {
     const c = keep as Container;
     const cap = w.capacity(w.containers.indexOf(c));
-    for (; c.count > cap; c.count--) held.push(c.item);
+    for (const h of c.held) for (; h.count > cap; h.count--) held.push(h.item);
   }
   const at = { x: into.x, y: into.y };
   const out = spill(w, at, held);
@@ -386,18 +389,18 @@ export function takeApart(w: World, at: At): GameEvent {
       const i = w.addContainer(c.kind, beside.x, beside.y);
       const twin = w.containers[i]!;
       twin.level = c.level;
-      const over = Math.max(0, c.count - w.capacity(s.index));
-      if (over > 0) {
-        twin.item = c.item;
-        twin.count = over;
-        c.count -= over;
+      const cap = w.capacity(s.index);
+      for (const h of c.held) {
+        if (h.count <= cap) continue;
+        twin.held.push({ item: h.item, count: h.count - cap });
+        h.count = cap;
       }
     }
     copy = beside;
   } else {
     // What it held comes out; the part on its tile starts empty.
     if (s.type === "machine") held.push(...heldBy(w, s.index));
-    else if (s.type === "container") for (let n = 0; n < s.thing.count; n++) held.push(s.thing.item);
+    else if (s.type === "container") held.push(...slotItems(s.thing.held));
     const stock = s.type === "spawner" ? s.thing.stock : 0;
     const given = s.type === "spawner" && s.thing.given;
     const untapped = s.type === "spawner" && s.thing.untapped;
@@ -542,11 +545,11 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
   w.setItem(from.x, from.y, -1);
   const held: number[] = [];
   let energy = 0;
-  let box: { item: number; count: number } | null = null;
+  let box: Slot[] = [];
   if (s.type === "machine") {
     held.push(...heldBy(w, s.index));
     energy = s.thing.energy;
-  } else if (s.type === "container" && s.thing.item >= 0) box = { item: s.thing.item, count: s.thing.count };
+  } else if (s.type === "container") box = s.thing.held;
   const locked = s.thing.locked;
   w.removeStructure(s);
   const { type, kind } = u.out;
@@ -556,23 +559,25 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
     w.spawners[index]!.locked = locked;
     w.spawners[index]!.given = s.type === "spawner" && s.thing.given;
     w.spawners[index]!.untapped = true;
+    held.push(...slotItems(box));
   } else if (type === "machine") {
     index = w.addMachine(kind, at.x, at.y);
     const m = w.machines[index]!;
     if (w.cat.machines[kind]!.store > 0) m.energy = energy;
     m.locked = locked;
+    held.push(...slotItems(box));
   } else {
     index = w.addContainer(kind, at.x, at.y);
     const c = w.containers[index]!;
     c.locked = locked;
-    if (box) {
-      const keep = Math.min(box.count, w.capacity(index));
-      c.item = box.item;
-      c.count = keep;
-      for (let n = keep; n < box.count; n++) held.push(box.item);
+    const cap = w.capacity(index);
+    const kinds = w.cat.containers[kind]!.kinds;
+    for (const h of box) {
+      const keep = c.held.length < kinds ? Math.min(h.count, cap) : 0;
+      if (keep > 0) c.held.push({ item: h.item, count: keep });
+      for (let n = keep; n < h.count; n++) held.push(h.item);
     }
   }
-  if (box && type !== "container") for (let n = 0; n < box.count; n++) held.push(box.item);
   const out = spill(w, at, held);
   const e = made(w, from, at, u.out, index, out.spilled, out.lost);
   return s.type === "spawner" && e.kind === "assembled" ? { ...e, stopped: stoppedDrops(w, s.thing.kind) } : e;
@@ -701,25 +706,43 @@ function energyStore(w: World, index: number, energy: number): number {
   return -1;
 }
 
-/** Whether a container has room for an item: it is empty, or holds that item and isn't full. */
+/** Whether a container has room for an item: it holds that item and isn't full of it, or it has a kind free. */
 export function accepts(w: World, index: number, item: number): boolean {
   const c = w.containers[index]!;
-  return c.count === 0 || (c.item === item && c.count < w.capacity(index));
+  const h = c.held.find((x) => x.item === item);
+  return h ? h.count < w.capacity(index) : c.held.length < w.cat.containers[c.kind]!.kinds;
 }
 
 /** Puts an item into a container that accepts it. */
 function store(w: World, index: number, item: number): void {
   const c = w.containers[index]!;
-  c.item = item;
-  c.count++;
+  const h = c.held.find((x) => x.item === item);
+  if (h) h.count++;
+  else c.held.push({ item, count: 1 });
 }
 
-/** Takes one item out of a non-empty container; it frees up when empty. */
-function unstore(w: World, index: number): number {
+/**
+ * Takes one item out of a non-empty container: `item`, or else one of the
+ * kind it holds first, whose slot then goes last, so taking in turn gives
+ * every kind a turn. A kind's slot frees up when its last item is out.
+ */
+function unstore(w: World, index: number, item = -1): number {
   const c = w.containers[index]!;
-  const item = c.item;
-  if (--c.count === 0) c.item = -1;
-  return item;
+  const i = item < 0 ? 0 : c.held.findIndex((x) => x.item === item);
+  const h = c.held[i]!;
+  c.held.splice(i, 1);
+  if (--h.count > 0) c.held.push(h);
+  return h.item;
+}
+
+/** Whether a container takes the output of the machines touching it: one holding a single kind does, a hopper doesn't (see outputTarget). */
+function catches(w: World, index: number): boolean {
+  return w.cat.containers[w.containers[index]!.kind]!.kinds === 1;
+}
+
+/** Every item in a container's slots, one entry each. */
+function slotItems(held: readonly Slot[]): number[] {
+  return held.flatMap((h) => Array.from({ length: h.count }, () => h.item));
 }
 
 /** The player drags whatever is on `from` onto `to` (see dropKind). */
@@ -891,7 +914,7 @@ export function tap(w: World, at: At): GameEvent {
   const box = w.containerAt(at.x, at.y);
   if (box >= 0) {
     const c = w.containers[box]!;
-    if (c.count <= 0) return refused(at, { why: "empty", refills: false });
+    if (c.held.length === 0) return refused(at, { why: "empty", refills: false });
     const to = outlet(w, at);
     if (!to) return noOutlet(w, at);
     const item = unstore(w, box);
@@ -956,13 +979,18 @@ export function sell(w: World, at: At): GameEvent {
 /** The player sells everything in a container, each item for its era's currency. */
 export function sellContainer(w: World, index: number): GameEvent {
   const c = w.containers[index];
-  if (!c || c.count <= 0) return NONE;
-  const item = c.item;
-  const count = c.count;
-  const amount = salePrice(w, item) * count;
-  w.currencies[w.cat.era[item]!]! += amount;
-  c.count = 0;
-  c.item = -1;
+  if (!c || c.held.length === 0) return NONE;
+  // One holding several kinds is shown as its first kind; the amount is everything's.
+  const item = c.held[0]!.item;
+  let count = 0;
+  let amount = 0;
+  for (const h of c.held) {
+    const paid = salePrice(w, h.item) * h.count;
+    w.currencies[w.cat.era[h.item]!]! += paid;
+    amount += paid;
+    count += h.count;
+  }
+  c.held = [];
   return { kind: "sold", at: { x: c.x, y: c.y }, item, amount, count };
 }
 
@@ -1156,7 +1184,7 @@ export function setLocked(w: World, at: At, locked: boolean): GameEvent {
 /** How many of an item the player has: lying on their land and in containers. */
 export function itemsHeld(w: World, item: number): number {
   let n = 0;
-  for (const c of w.containers) if (c.item === item) n += c.count;
+  for (const c of w.containers) n += boxHas(c, item);
   const cell = item + 1;
   for (let i = 0; i < w.cells.length; i++) if (w.cells[i] === cell) n++;
   return n;
@@ -1174,11 +1202,12 @@ function payItems(w: World, cost: readonly ItemCost[]): void {
     let left = c.count;
     for (let i = 0; i < w.containers.length && left > 0; i++) {
       const box = w.containers[i]!;
-      if (box.item !== c.item) continue;
-      const take = Math.min(left, box.count);
+      const h = box.held.find((x) => x.item === c.item);
+      if (!h) continue;
+      const take = Math.min(left, h.count);
       left -= take;
-      box.count -= take;
-      if (box.count === 0) box.item = -1;
+      h.count -= take;
+      if (h.count === 0) box.held.splice(box.held.indexOf(h), 1);
     }
     const cell = c.item + 1;
     for (let i = 0; i < w.cells.length && left > 0; i++) {
@@ -1671,7 +1700,7 @@ function beltSource(w: World, index: number): { readonly from: "item" | "contain
   if (!w.inMap(t.x, t.y)) return null;
   if (w.itemAt(t.x, t.y) >= 0) return { from: "item", at: t, index: -1 };
   const box = w.containerAt(t.x, t.y);
-  if (box >= 0) return w.containers[box]!.count > 0 ? { from: "container", at: t, index: box } : null;
+  if (box >= 0) return w.containers[box]!.held.length > 0 ? { from: "container", at: t, index: box } : null;
   const s = w.spawnerAt(t.x, t.y);
   return s >= 0 && w.spawners[s]!.stock > 0 ? { from: "spawner", at: t, index: s } : null;
 }
@@ -1802,6 +1831,8 @@ function edgeTile(m: At, i: number): At {
  * container claims the output: when all of them are full the machine
  * waits rather than drop it on the ground. With no such container, onto
  * the first free tile. `slot` is the edge tile used (see Machine.last).
+ * A container holding several kinds (a hopper) feeds the machines touching
+ * it and takes nothing from them: belts and the player fill it.
  */
 function outputTarget(w: World, index: number): { at: At; into: number; container: number; slot: number } | null {
   const m = w.machines[index]!;
@@ -1816,15 +1847,16 @@ function outputTarget(w: World, index: number): { at: At; into: number; containe
   if (m.last >= 0) {
     const t = edgeTile(m, m.last);
     const box = w.containerAt(t.x, t.y);
-    if (box >= 0 && accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: m.last };
+    if (box >= 0 && catches(w, box) && accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: m.last };
   }
   let claimed = false;
   for (let i = 0; i < 4; i++) {
     const t = edgeTile(m, i);
     const box = w.containerAt(t.x, t.y);
-    if (box < 0) continue;
+    if (box < 0 || !catches(w, box)) continue;
     const c = w.containers[box]!;
-    if (c.count > 0 && c.item !== m.output) continue;
+    // One that holds its output, or could take it as a new kind, claims it.
+    if (boxHas(c, m.output) === 0 && c.held.length >= w.cat.containers[c.kind]!.kinds) continue;
     claimed = true;
     if (accepts(w, box, m.output)) return { at: t, into: -1, container: box, slot: i };
   }
@@ -1860,7 +1892,7 @@ function pull(w: World, index: number): GameEvent | null {
     return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
   }
   if (src.from === "container") {
-    const item = unstore(w, src.index);
+    const item = unstore(w, src.index, w.containers[src.index]!.held.find((h) => room(w, index, h.item) >= 0)!.item);
     put(w, index, room(w, index, item), item);
     return { kind: "pulled", from: t, to: into, item, machine: index, found: false };
   }
@@ -1890,7 +1922,7 @@ function pullSource(w: World, index: number): { readonly from: "item" | "contain
   for (let i = 0; i < 4; i++) {
     const t = edgeTile(m, i);
     const box = w.containerAt(t.x, t.y);
-    if (box >= 0 && w.containers[box]!.count > 0 && room(w, index, w.containers[box]!.item) >= 0) return { from: "container", at: t, index: box };
+    if (box >= 0 && w.containers[box]!.held.some((h) => room(w, index, h.item) >= 0)) return { from: "container", at: t, index: box };
   }
   for (let i = 0; i < 4; i++) {
     const t = edgeTile(m, i);

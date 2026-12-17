@@ -108,8 +108,10 @@ export interface ContainerKind {
   readonly key: string;
   readonly name: Msg;
   readonly era: number;
-  /** Items held at level 0. */
+  /** Items of a kind held at level 0. */
   readonly capacity: number;
+  /** Kinds it holds at once (see ContainerDef.kinds). */
+  readonly kinds: number;
 }
 
 export interface RecipeInfo {
@@ -409,12 +411,15 @@ export function compile(eras: readonly EraDef[]): Catalog {
       const where = `container "${c.id}"`;
       if (containerIds.has(c.id) || machineIds.has(c.id)) throw new Error(`${where} defined twice`);
       if (!Number.isInteger(c.capacity) || c.capacity < 1) throw new Error(`${where}: capacity must be ≥ 1`);
+      const kinds = c.kinds ?? 1;
+      if (!Number.isInteger(kinds) || kinds < 1) throw new Error(`${where}: kinds must be ≥ 1`);
       containerIds.set(c.id, containers.length);
       containers.push({
         key: c.id,
         name: c.name,
         era: ei,
         capacity: c.capacity,
+        kinds,
       });
     }
   });

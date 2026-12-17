@@ -9,7 +9,7 @@ import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
 import { drag, freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
-import { MAP, World } from "../game/world.ts";
+import { MAP, World, boxCount } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import { SIM_BEAT, GameScene } from "./scene.ts";
 import { BUTTON_H } from "./widgets.ts";
@@ -104,13 +104,12 @@ describe("the build drawer", () => {
   it("takes one item out of a tapped container, without selecting it, like a spawner", () => {
     const { scene, world, draw, tile } = setup();
     const jar = world.addContainer(0, 30, 28);
-    world.containers[jar]!.item = world.cat.itemId("clay:2")!;
-    world.containers[jar]!.count = 3;
+    world.containers[jar]!.held = [{ item: world.cat.itemId("clay:2")!, count: 3 }];
     draw();
     const p = tile(30, 28);
     scene.pointerDown(p);
     scene.pointerUp(p);
-    expect(world.containers[jar]!.count).toBe(2);
+    expect(boxCount(world.containers[jar]!)).toBe(2);
     expect((scene as unknown as { selected: unknown }).selected).toBeNull();
   });
 });
@@ -447,11 +446,10 @@ describe("a long press on a jar or machine", () => {
     let jar = -1;
     const s = longPress((s) => {
       jar = s.world.addContainer(0, 30, 28);
-      s.world.containers[jar]!.item = s.world.cat.itemId("clay:2")!;
-      s.world.containers[jar]!.count = 3;
+      s.world.containers[jar]!.held = [{ item: s.world.cat.itemId("clay:2")!, count: 3 }];
     });
     s.press();
-    expect(s.world.containers[jar]!.count).toBe(3);
+    expect(boxCount(s.world.containers[jar]!)).toBe(3);
     expect(selected(s.scene)).toEqual({ x: 30, y: 28 });
   });
 
@@ -890,7 +888,7 @@ describe("an item dropped into something", () => {
     s.scene.pointerDown(s.tile(26, 32));
     s.scene.pointerMove(s.tile(30, 28));
     s.scene.pointerUp(s.tile(30, 28));
-    expect(w.containers[0]!.count).toBe(1);
+    expect(boxCount(w.containers[0]!)).toBe(1);
     const f = (s.scene as unknown as Flights).fx.flights;
     expect(f).toHaveLength(1);
     expect(Math.abs(f[0]!.fx - 30 * 16)).toBeLessThan(2);

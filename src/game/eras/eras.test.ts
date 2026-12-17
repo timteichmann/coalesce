@@ -226,6 +226,6 @@ describe("eras", () => {
     for (let t = 0; t < 5 * 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("steel:0")) steel++;
     // One pit feeds about eight runs a minute, and the steel goes into the warehouse.
     expect(steel).toBeGreaterThanOrEqual(30);
-    expect(w.containers[box]!.count).toBe(steel);
+    expect(w.containers[box]!.held[0]?.count ?? 0).toBe(steel);
   });
 });

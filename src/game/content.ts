@@ -174,14 +174,16 @@ export interface FuelDef {
 
 /**
  * A container, made by merging (see MadeDef): holds up to `capacity` items
- * of one kind, taking the kind of the first item put in and freeing up when
- * empty. Each level doubles what it holds.
+ * of each of up to `kinds` kinds, a kind taken by the first item of it put
+ * in and freed when its last comes out. Each level doubles what it holds.
  */
 export interface ContainerDef {
   readonly id: string;
   readonly name: Msg;
-  /** Items held at level 0. */
+  /** Items of a kind held at level 0. */
   readonly capacity: number;
+  /** Kinds it holds at once; 1 by default. A hopper holds several, so the machines touching it find all their inputs there. */
+  readonly kinds?: number;
   /** The merge that makes it (see MadeDef). */
   readonly made: MadeDef;
 }

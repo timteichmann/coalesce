@@ -60,7 +60,7 @@ export function lessonText(w: World, l: Lesson): InfoText {
     case "structure": {
       if (l.ref.type === "container") {
         const k = cat.containers[l.ref.kind]!;
-        return { title: tr(k.name), lines: [t("Holds: {n} of one item", { n: k.capacity }), t("Fill: drop items on it"), t("Filled and emptied by machines next to it")] };
+        return { title: tr(k.name), lines: [k.kinds > 1 ? t("Holds: {n} each of {kinds} items", { n: k.capacity, kinds: k.kinds }) : t("Holds: {n} of one item", { n: k.capacity }), t("Fill: drop items on it"), t("Filled and emptied by machines next to it")] };
       }
       const k = cat.machines[l.ref.kind]!;
       const lines: string[] = [];

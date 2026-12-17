@@ -188,8 +188,7 @@ function fireClay(open?: "jar" | "item" | "top" | "camp" | "sell" | "spawner" | 
   // A storage jar at level 1, half full of clay.
   const jar = world.addContainer(cat.containerId("jar")!, mid + 3, mid + 3);
   world.containers[jar]!.level = 1;
-  world.containers[jar]!.item = cat.itemId("clay:2")!;
-  world.containers[jar]!.count = 9;
+  world.containers[jar]!.held = [{ item: cat.itemId("clay:2")!, count: 9 }];
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
   const inner = scene as unknown as { selected: { x: number; y: number } | null; drawer: { open: boolean }; info: { show(s: { type: "spawner"; kind: number }): void } };
   if (open === "jar") inner.selected = { x: mid + 3, y: mid + 3 };
@@ -270,8 +269,7 @@ function bronze(open?: "furnace" | "workbench" | "camp" | "storehouse" | "info")
     world.machines[machine("camp", 0, 1)]!.energy = 12;
     // A storehouse of malachite.
     const box = world.addContainer(cat.containerId("storehouse")!, mid - 4, mid + 1);
-    world.containers[box]!.item = cat.itemId("ore:0")!;
-    world.containers[box]!.count = 12;
+    world.containers[box]!.held = [{ item: cat.itemId("ore:0")!, count: 12 }];
     const items = ["ore:2", "tin:1", "oak:3", "bronze:1", "arms:1", "arms:2", "cutstone:1", "wheel:0", "pottery:2", "ash:0"];
     items.forEach((k, i) => world.setItem(mid - 4 + (i % 4) * 2, mid - 4 + Math.floor(i / 4), cat.itemId(k)!));
     const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);

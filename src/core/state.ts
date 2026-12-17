@@ -59,9 +59,11 @@ export interface SavedContainer {
   kind: string;
   x: number;
   y: number;
-  /** Key of the item held, or "" when empty. */
+  /** Key of the (first) item held, or "" when empty. */
   item: string;
   count: number;
+  /** Further kinds held, for one holding several (a hopper): [item key, count]. Left out when none. */
+  more?: [string, number][];
   /** Its level (see game/world.ts). */
   level: number;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
@@ -174,7 +176,8 @@ export function parseState(raw: unknown): GameState | null {
   for (const c of list(raw["containers"])) {
     if (!isRecord(c) || typeof c["kind"] !== "string") continue;
     const item = typeof c["item"] === "string" ? c["item"] : "";
-    containers.push({ kind: c["kind"], x: count(c["x"]), y: count(c["y"]), item, count: item ? count(c["count"]) : 0, level: count(c["level"]), ...locked(c) });
+    const more = list(c["more"]).flatMap((e): [string, number][] => (Array.isArray(e) && typeof e[0] === "string" && e[0] && count(e[1]) > 0 ? [[e[0], count(e[1])]] : []));
+    containers.push({ kind: c["kind"], x: count(c["x"]), y: count(c["y"]), item, count: item ? count(c["count"]) : 0, ...(more.length > 0 ? { more } : {}), level: count(c["level"]), ...locked(c) });
   }
   return {
     version: STATE_VERSION,
