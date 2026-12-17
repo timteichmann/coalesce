@@ -29,7 +29,7 @@ import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soun
 import { openStorage } from "./engine/storage.ts";
 import { ScreenAwake, browserWakeLockHost } from "./engine/wakelock.ts";
 import { gameCatalog } from "./game/eras/index.ts";
-import { World } from "./game/world.ts";
+import { loadWorld } from "./game/legacy.ts";
 import { SOURCE_URL } from "./menu/menu.ts";
 import { BootScene } from "./menu/boot.ts";
 import { AMBIENT_FPS, AMBIENT_ONLY, GameScene } from "./play/scene.ts";
@@ -309,7 +309,7 @@ if (stressParam === null) {
   powerLog = await PowerLog.open(storage);
   for (const p of powerPending) powerLog.add(p.row, p.at);
   powerPending = [];
-  const world = World.fromSave(gameCatalog(), state);
+  const world = loadWorld(gameCatalog(), state);
   // Once an import or reset starts, the old game must not save over it before the reload.
   let importing = false;
   const game = new GameScene(

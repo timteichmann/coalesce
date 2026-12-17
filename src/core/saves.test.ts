@@ -61,7 +61,10 @@ describe("SaveManager", () => {
 
 describe("parseState", () => {
   it("repairs damage and drops unknown fields", () => {
-    expect(parseState({ version: STATE_VERSION, rng: "x", junk: 1 })).toEqual(newState(1));
+    // No guide list: a save from before the guide (see game/legacy.ts).
+    const { guide: _, ...unguided } = newState(1);
+    expect(parseState({ version: STATE_VERSION, rng: "x", junk: 1 })).toEqual(unguided);
+    expect(parseState({ version: STATE_VERSION, guide: ["era:one", 3, "era:one"] })?.guide).toEqual(["era:one"]);
     expect(
       parseState({
         version: STATE_VERSION,
@@ -73,6 +76,7 @@ describe("parseState", () => {
       }),
     ).toEqual({
       ...newState(5),
+      guide: undefined,
       land: [3],
       items: [[7, "rock:1"]],
       spawners: [{ kind: "pile", x: 2, y: 0, stock: 3, timer: 0 }],

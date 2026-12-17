@@ -97,10 +97,12 @@ export interface GameState {
   hints: string[];
   /** Structures the player has made by merging, as "type:key" (e.g. "spawner:scree"), for the journal. */
   built: string[];
+  /** Guide lessons shown (see game/guide.ts lessonKey). Missing in a save from before the guide: then every lesson open on loading counts as shown. */
+  guide?: string[];
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], gifts: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [] };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], gifts: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [], guide: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -191,6 +193,7 @@ export function parseState(raw: unknown): GameState | null {
     recipes: strings(raw["recipes"]),
     hints: strings(raw["hints"]),
     built: strings(raw["built"]),
+    ...(Array.isArray(raw["guide"]) ? { guide: strings(raw["guide"]) } : {}),
   };
 }
 

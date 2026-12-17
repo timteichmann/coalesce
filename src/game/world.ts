@@ -189,6 +189,8 @@ export class World {
   readonly hints: Set<string>;
   /** Structures the player has made by merging, as "type:key" (see structureKey). */
   readonly built: Set<string>;
+  /** Guide lessons shown, by key (see guide.ts lessonKey). */
+  readonly guide: Set<string>;
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -214,6 +216,7 @@ export class World {
     this.hints = new Set(s.hints.filter((r) => hintable.has(r)));
     const buildable = new Set(cat.builds.map((b) => structureKey(cat, b.out)));
     this.built = new Set(s.built.filter((k) => buildable.has(k)));
+    this.guide = new Set(s.guide ?? []);
   }
 
   static fromSave(cat: Catalog, s: GameState): World {
@@ -355,6 +358,7 @@ export class World {
       recipes: [...this.recipes].sort(),
       hints: [...this.hints].sort(),
       built: [...this.built].sort(),
+      guide: [...this.guide].sort(),
     };
   }
 

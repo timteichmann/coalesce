@@ -50,13 +50,13 @@ function seen(w: World, item: number): string {
 }
 
 /** What goes in and comes out, as "2 × a + b → out". */
-function recipeLine(w: World, inputs: readonly number[], counts: readonly number[], output: number): string {
+export function recipeLine(w: World, inputs: readonly number[], counts: readonly number[], output: number): string {
   const ins = inputs.map((item, i) => (counts[i]! > 1 ? `${counts[i]!} × ${seen(w, item)}` : seen(w, item))).join(" + ");
   return `${ins} → ${seen(w, output)}`;
 }
 
 /** Everything a machine needs to work, as one "Needs:" line: `first` (what goes in, for a machine set by an item), energy, its foundation. */
-function needs(w: World, kind: number, first: readonly string[] = []): string {
+export function needs(w: World, kind: number, first: readonly string[] = []): string {
   const k = w.cat.machines[kind]!;
   const what = [...first];
   if (k.energy > 0) what.push(t("{n} energy a run", { n: k.energy }));

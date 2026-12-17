@@ -15,7 +15,8 @@
     "browse": "node tools/browse.ts",
     "bench:stress": "node tools/bench-stress.ts",
     "costs": "node tools/costs.ts",
-    "eras": "node tools/eras.ts"
+    "eras": "node tools/eras.ts",
+    "guide": "node tools/guide.ts"
   },
   "engines": {
     "node": ">=22"
