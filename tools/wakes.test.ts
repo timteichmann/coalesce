@@ -12,7 +12,9 @@
 // (WAKES=new runs a new game instead, to try the tool; WAKES=factory:N a
 // made-up factory: N furnaces kept running on staggered phases, never
 // finishing, and N/2 spawners emptied whenever full, for their bars' and refills'
-// wakes without the inputs and energy a real one needs.)
+// wakes without the inputs and energy a real one needs; WAKES=full a board
+// full of loose items, every free tile around the middle holding one of
+// mixed levels, with all land open.)
 // Optional: WAKES_ZOOM (default 6), WAKES_SECONDS (default 60), and
 // WAKES_MERGE=1, which changes an item near the middle once a second
 // (as merging does), and WAKES_CHECK=1, which also repaints every frame whole on a second canvas
@@ -26,6 +28,7 @@ import { Recorder } from "../src/engine/recorder.ts";
 import { importSave } from "../src/core/saves.ts";
 import { newState } from "../src/core/state.ts";
 import { AMBIENT_FPS, AMBIENT_ONLY, GameScene } from "../src/play/scene.ts";
+import { LEVELS } from "../src/game/content.ts";
 import { MAP, PLOT, PLOTS, World } from "../src/game/world.ts";
 import { gameCatalog } from "../src/game/eras/index.ts";
 import { FakeCanvas, installFakeCanvas } from "./fakeCanvas.ts";
@@ -72,8 +75,9 @@ function tee(a: Recorder, b: Recorder): Draw2D {
 function measure(path: string, zoom: number, seconds: number, touchEvery: number, check: boolean): Record<string, number | string> {
   let now = 1;
   const factory = /^factory:(\d+)$/.exec(path);
-  const world = World.fromSave(gameCatalog(), path === "new" || factory ? newState(1) : importSave(readFileSync(path, "utf8")));
+  const world = World.fromSave(gameCatalog(), path === "new" || path === "full" || factory ? newState(1) : importSave(readFileSync(path, "utf8")));
   let keep = () => {};
+  if (path === "full") fullBoard(world);
   if (factory) keep = madeUpFactory(world, Number(factory[1]));
   if (process.env["WAKES_MERGE"] === "1") keep = merging(world, keep, () => now);
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} }, () => now);
@@ -180,6 +184,16 @@ function merging(world: World, then: () => void, clock: () => number): () => voi
     k++;
     if (world.cell(x, y) > 0) world.setItem(x, y, ids[k % 3]!);
   };
+}
+
+/** Fills every free tile around the middle, past the edges of the screen, with clay of mixed levels (see the head of this file). */
+function fullBoard(world: World): void {
+  const cat = world.cat;
+  const mid = MAP / 2;
+  for (let py = 0; py < PLOTS; py++) for (let px = 0; px < PLOTS; px++) world.plots[py * PLOTS + px] = 1;
+  const ids: number[] = [];
+  for (let l = 0; l < LEVELS; l++) ids.push(cat.itemId(`clay:${l}`)!);
+  for (let y = mid - 30; y < mid + 30; y++) for (let x = mid - 16; x < mid + 16; x++) if (world.fits(x, y) && world.cell(x, y) === 0) world.setItem(x, y, ids[(x * 7 + y * 13) % LEVELS]!);
 }
 
 /** Places the made-up factory (see the head of this file); returns what keeps it going, to run after each update. */
