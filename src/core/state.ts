@@ -24,7 +24,7 @@ export interface SavedSpawner {
   given?: boolean;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
   locked?: boolean;
-  /** Not tapped yet (see Spawner.untapped in game/world.ts); left out once tapped. */
+  /** Glowing (see Spawner.untapped in game/world.ts); left out otherwise. */
   untapped?: boolean;
 }
 
@@ -98,10 +98,12 @@ export interface GameState {
   built: string[];
   /** Guide lessons shown (see game/guide.ts lessonKey). Missing in a save from before the guide: then every lesson open on loading counts as shown. */
   guide?: string[];
+  /** Spawner kinds the player has tapped at least once: a new spawner of one of these doesn't glow. */
+  tapped: string[];
 }
 
 export function newState(seed: number): GameState {
-  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], gifts: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [], guide: [] };
+  return { version: STATE_VERSION, rng: seed >>> 0, tick: 0, era: 0, currencies: {}, land: [], gifts: [], ground: {}, items: [], spawners: [], machines: [], containers: [], discovered: [], recipes: [], hints: [], built: [], guide: [], tapped: [] };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -190,6 +192,7 @@ export function parseState(raw: unknown): GameState | null {
     hints: strings(raw["hints"]),
     built: strings(raw["built"]),
     ...(Array.isArray(raw["guide"]) ? { guide: strings(raw["guide"]) } : {}),
+    tapped: strings(raw["tapped"]),
   };
 }
 

@@ -694,20 +694,35 @@ describe("drag", () => {
     expect(back.spawners.find((s) => s.x === mid + 6 && s.y === mid)).toMatchObject({ untapped: true });
   });
 
-  it("makes every spawner glow until its first item; a level-up glows on only if both did", () => {
+  it("makes the spawners of a kind glow until one of them is first tapped; a level-up glows on only if both did", () => {
     expect(world().spawners.every((s) => s.untapped)).toBe(true);
-    const w = withItems([[0, 0, "rock:6"], [1, 1, "rock:6"], [0, 2, "rock:6"], [1, 3, "rock:6"], [3, 0, "rock:6"], [3, 1, "rock:6"], [-3, 1, "rock:6"], [-3, 2, "rock:6"]]);
-    for (const [a, b] of [[at(0, 0), at(1, 1)], [at(0, 2), at(1, 3)], [at(3, 0), at(3, 1)], [at(-3, 1), at(-3, 2)]] as const) drag(w, a, b);
+    const w = withItems([[0, 0, "rock:6"], [1, 1, "rock:6"], [0, 2, "rock:6"], [1, 3, "rock:6"], [3, 0, "rock:6"], [3, 1, "rock:6"]]);
+    for (const [a, b] of [[at(0, 0), at(1, 1)], [at(0, 2), at(1, 3)]] as const) drag(w, a, b);
     const heap = (t: At) => w.spawners[w.spawnerAt(t.x, t.y)]!;
-    expect([at(1, 1), at(1, 3), at(3, 1), at(-3, 2)].map((t) => heap(t).untapped)).toEqual([true, true, true, true]);
-    expect(tap(w, at(3, 1))).toMatchObject({ kind: "spawn" });
-    expect(heap(at(3, 1)).untapped).toBe(false);
+    expect([at(1, 1), at(1, 3)].map((t) => heap(t).untapped)).toEqual([true, true]);
     // Level 1 opens an era after the heap's.
     w.era = 1;
     expect(drag(w, at(1, 1), at(1, 3))).toMatchObject({ kind: "leveled" });
     expect(heap(at(1, 3))).toMatchObject({ level: 1, untapped: true });
-    expect(drag(w, at(-3, 2), at(3, 1))).toMatchObject({ kind: "leveled" });
-    expect(heap(at(3, 1))).toMatchObject({ level: 1, untapped: false });
+    // One tap and the kind is known: none of it glows, not even one made later.
+    expect(tap(w, at(1, 3))).toMatchObject({ kind: "spawn" });
+    expect(heap(at(1, 3)).untapped).toBe(false);
+    drag(w, at(3, 0), at(3, 1));
+    expect(heap(at(3, 1)).untapped).toBe(false);
+    // Other kinds still glow until tapped themselves.
+    expect(w.spawners.filter((s) => s.kind !== heap(at(3, 1)).kind).every((s) => s.untapped)).toBe(true);
+  });
+
+  it("stops every spawner of a kind glowing at its first tap, and remembers the kind in a save", () => {
+    const w = world();
+    const first = w.spawners[0]!;
+    const twin = w.spawners[w.addSpawner(first.kind, mid + 4, mid + 4, 4, 0)]!;
+    twin.untapped = true;
+    expect(tap(w, { x: first.x, y: first.y })).toMatchObject({ kind: "spawn" });
+    expect([first.untapped, twin.untapped]).toEqual([false, false]);
+    const back = World.fromSave(cat, parseState(JSON.parse(JSON.stringify(w.toSave())))!);
+    expect(back.tapped[first.kind]).toBe(1);
+    expect(back.spawners.filter((s) => s.kind === first.kind).every((s) => !s.untapped)).toBe(true);
   });
 });
 

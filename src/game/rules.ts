@@ -475,7 +475,7 @@ function assemble(w: World, from: At, to: At, b: BuildInfo): GameEvent {
   w.setItem(to.x, to.y, -1);
   const { type, kind } = b.out;
   const index = type === "spawner" ? w.addSpawner(kind, to.x, to.y, w.cat.spawners[kind]!.stock, 0) : type === "machine" ? w.addMachine(kind, to.x, to.y) : w.addContainer(kind, to.x, to.y);
-  if (type === "spawner") w.spawners[index]!.untapped = true;
+  if (type === "spawner") w.spawners[index]!.untapped = !w.tapped[kind];
   return made(w, from, to, b.out, index, NO_SPILLS, 0);
 }
 
@@ -557,7 +557,7 @@ function upgrade(w: World, from: At, to: At, u: UpgradeInfo): GameEvent {
     index = w.addSpawner(kind, at.x, at.y, w.cat.spawners[kind]!.stock, 0);
     w.spawners[index]!.locked = locked;
     w.spawners[index]!.given = s.type === "spawner" && s.thing.given;
-    w.spawners[index]!.untapped = true;
+    w.spawners[index]!.untapped = !w.tapped[kind];
     held.push(...slotItems(box));
   } else if (type === "machine") {
     index = w.addMachine(kind, at.x, at.y);
@@ -849,7 +849,7 @@ function openEra(w: World, at: At, onTile = true): At[] {
   const add = (kind: number, t: At) => {
     const s = w.spawners[w.addSpawner(kind, t.x, t.y, w.cat.spawners[kind]!.stock, 0)]!;
     s.given = true;
-    s.untapped = true;
+    s.untapped = !w.tapped[kind];
     placed.push(t);
   };
   const hearth = w.cat.fromGoal[w.era]!;
@@ -926,7 +926,11 @@ export function tap(w: World, at: At): GameEvent {
   if (s.stock <= 0) return refused(at, { why: "empty", refills: true });
   const to = outlet(w, at);
   if (!to) return noOutlet(w, at);
-  s.untapped = false;
+  // The first tap of a kind stops every spawner of it glowing: the player knows it now.
+  if (!w.tapped[s.kind]) {
+    w.tapped[s.kind] = 1;
+    for (const o of w.spawners) if (o.kind === s.kind) o.untapped = false;
+  }
   const item = takeFromSpawner(w, index);
   const found = w.discover(item);
   w.setItem(to.x, to.y, item);

@@ -98,7 +98,11 @@ export interface Spawner {
   given: boolean;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
-  /** Not tapped for an item yet: it glows to show the player where to start. */
+  /**
+   * The first of its kind and not tapped for an item yet: it glows to show
+   * the player where to start (see World.tapped). Later spawners of a kind
+   * once tapped don't.
+   */
   untapped: boolean;
 }
 
@@ -205,6 +209,8 @@ export class World {
   readonly built: Set<string>;
   /** Guide lessons shown, by key (see guide.ts lessonKey). */
   readonly guide: Set<string>;
+  /** Spawner kinds tapped at least once (see Spawner.untapped). */
+  readonly tapped: Uint8Array;
 
   private constructor(cat: Catalog, s: GameState) {
     this.cat = cat;
@@ -232,6 +238,11 @@ export class World {
     const buildable = new Set([...cat.builds, ...cat.upgrades].map((b) => structureKey(cat, b.out)));
     this.built = new Set(s.built.filter((k) => buildable.has(k)));
     this.guide = new Set(s.guide ?? []);
+    this.tapped = new Uint8Array(cat.spawners.length);
+    for (const k of s.tapped) {
+      const id = cat.spawnerId(k);
+      if (id !== undefined) this.tapped[id] = 1;
+    }
   }
 
   static fromSave(cat: Catalog, s: GameState): World {
@@ -256,7 +267,7 @@ export class World {
       spawner.given = sp.given === true;
       spawner.timer = Math.min(sp.timer, w.refill(spawner) - 1);
       spawner.locked = sp.locked === true;
-      spawner.untapped = sp.untapped === true;
+      spawner.untapped = sp.untapped === true && !w.tapped[kind];
     }
     for (const m of s.machines) {
       const kind = cat.machineId(m.kind);
@@ -371,6 +382,7 @@ export class World {
       hints: [...this.hints].sort(),
       built: [...this.built].sort(),
       guide: [...this.guide].sort(),
+      tapped: this.cat.spawners.filter((_, i) => this.tapped[i] === 1).map((k) => k.key).sort(),
     };
   }
 
@@ -382,7 +394,7 @@ export class World {
       const x = mid - 1 + i - Math.floor((this.cat.start.length - 1) / 2);
       const s = this.spawners[this.addSpawner(kind, x, mid - 1, this.cat.spawners[kind]!.stock, 0)]!;
       s.given = true;
-      s.untapped = true;
+      s.untapped = !this.tapped[kind];
     });
   }
 
