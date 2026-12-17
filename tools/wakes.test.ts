@@ -13,7 +13,10 @@
 // made-up factory: N furnaces kept running on staggered phases, never
 // finishing, and N/2 spawners emptied whenever full, for their bars' and refills'
 // wakes without the inputs and energy a real one needs.)
-// Optional: WAKES_ZOOM (default 6), WAKES_SECONDS (default 60).
+// Optional: WAKES_ZOOM (default 6), WAKES_SECONDS (default 60), and
+// WAKES_MERGE=1, which changes an item near the middle once a second
+// (as merging does), and WAKES_CHECK=1, which also repaints every frame whole on a second canvas
+// and fails on the first frame whose partial repaint differs (slow).
 
 import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";
@@ -34,12 +37,45 @@ interface Inner {
   ambient: { touch(now: number): void };
 }
 
-function measure(path: string, zoom: number, seconds: number, touchEvery: number): Record<string, number | string> {
+/** Sends every call to two recorders. */
+function tee(a: Recorder, b: Recorder): Draw2D {
+  return {
+    set fillStyle(v: Draw2D["fillStyle"]) {
+      a.fillStyle = b.fillStyle = v;
+    },
+    get fillStyle() {
+      return a.fillStyle;
+    },
+    set globalAlpha(v: number) {
+      a.globalAlpha = b.globalAlpha = v;
+    },
+    get globalAlpha() {
+      return a.globalAlpha;
+    },
+    set imageSmoothingEnabled(v: boolean) {
+      a.imageSmoothingEnabled = b.imageSmoothingEnabled = v;
+    },
+    get imageSmoothingEnabled() {
+      return a.imageSmoothingEnabled;
+    },
+    fillRect: (...v: Parameters<Recorder["fillRect"]>) => (a.fillRect(...v), b.fillRect(...v)),
+    drawImage: ((...v: [never, number, number, number, number]) => (a.drawImage(...v), b.drawImage(...v))) as Draw2D["drawImage"],
+    setTransform: (...v: Parameters<Recorder["setTransform"]>) => (a.setTransform(...v), b.setTransform(...v)),
+    save: () => (a.save(), b.save()),
+    restore: () => (a.restore(), b.restore()),
+    beginPath: () => (a.beginPath(), b.beginPath()),
+    rect: (...v: Parameters<Recorder["rect"]>) => (a.rect(...v), b.rect(...v)),
+    clip: () => (a.clip(), b.clip()),
+  } as Draw2D;
+}
+
+function measure(path: string, zoom: number, seconds: number, touchEvery: number, check: boolean): Record<string, number | string> {
   let now = 1;
   const factory = /^factory:(\d+)$/.exec(path);
   const world = World.fromSave(gameCatalog(), path === "new" || factory ? newState(1) : importSave(readFileSync(path, "utf8")));
   let keep = () => {};
   if (factory) keep = madeUpFactory(world, Number(factory[1]));
+  if (process.env["WAKES_MERGE"] === "1") keep = merging(world, keep, () => now);
   const scene = new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} }, () => now);
   // The phone the power logs came from.
   const f = fit(448, 998, 2.25);
@@ -49,11 +85,26 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
   const canvas = new FakeCanvas(f.deviceW, f.deviceH);
   const rec = new Recorder(canvas.getContext("2d") as unknown as Draw2D);
   rec.setSize(f.deviceW, f.deviceH);
-  const gfx = new Gfx(rec as unknown as Draw2D);
+  // With WAKES_CHECK, a second recorder repainting every frame whole gets the same calls.
+  const whole = check ? new FakeCanvas(f.deviceW, f.deviceH) : null;
+  const ref = whole ? new Recorder(whole.getContext("2d") as unknown as Draw2D) : null;
+  if (ref) ref.skipUnchanged = false;
+  const target = ref ? tee(rec, ref) : (rec as unknown as Draw2D);
+  const gfx = new Gfx(target);
+  let replayMs = 0;
+  let frames = 0;
   const draw = () => {
     rec.begin();
-    scene.draw({ ctx: rec as unknown as Draw2D, gfx, fit: f });
+    ref?.begin();
+    scene.draw({ ctx: target, gfx, fit: f });
+    const t = performance.now();
     rec.end();
+    replayMs += performance.now() - t;
+    frames++;
+    if (ref) {
+      ref.end();
+      if (!canvas.data.every((v, i) => v === whole!.data[i])) throw new Error(`frame ${frames} at ${now.toFixed(3)} s differs from a whole repaint`);
+    }
   };
   const run = (until: number, count: boolean, wakes: Map<string, number>, awake: Map<string, number>) => {
     let nextTouch = touchEvery > 0 ? now : Infinity;
@@ -91,7 +142,7 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
   const wakes = new Map<string, number>();
   const awake = new Map<string, number>();
   run(now + seconds, true, wakes, awake);
-  const frames = rec.stats.presented + rec.stats.unchanged - frames0;
+  const counted = rec.stats.presented + rec.stats.unchanged - frames0;
   const presented = rec.stats.presented - presented0;
   const painted = rec.stats.painted - painted0;
   const per = (n: number) => +(n / seconds).toFixed(2);
@@ -100,14 +151,35 @@ function measure(path: string, zoom: number, seconds: number, touchEvery: number
     machines: world.machines.length,
     belts: world.machines.filter((m) => world.cat.machines[m.kind]!.belt).length,
     spawners: world.spawners.length,
-    frames_per_s: per(frames),
+    frames_per_s: per(counted),
     presented_per_s: per(presented),
     canvases_repainted_per_s: per(painted),
     wakes_per_s: per([...wakes.values()].reduce((a, b) => a + b, 0)),
+    // Our side of the recorder per frame (comparing and replaying to the software canvas; mostly the latter).
+    recorder_end_ms: +(replayMs / Math.max(1, frames)).toFixed(3),
   };
   for (const [k, v] of [...wakes].sort((a, b) => b[1] - a[1])) out[`wakes_${k}_per_s`] = per(v);
   for (const [k, v] of [...awake].sort((a, b) => b[1] - a[1])) out[`awake_${k}_share`] = +(v / seconds).toFixed(3);
   return out;
+}
+
+/** Fills a few tiles in the middle with items and returns what, run after each update, changes one of them a second (and runs `then`). */
+function merging(world: World, then: () => void, clock: () => number): () => void {
+  const cat = world.cat;
+  const ids = ["clay:0", "clay:1", "clay:2"].map((k) => cat.itemId(k)!);
+  const mid = MAP / 2;
+  for (let y = mid - 2; y <= mid + 2; y++) for (let x = mid - 2; x <= mid + 2; x++) if (world.cell(x, y) === 0) world.setItem(x, y, ids[(x + y) % 3]!);
+  let last = clock();
+  let k = 0;
+  return () => {
+    then();
+    if (clock() - last < 1) return;
+    last = clock();
+    const x = mid - 2 + (k % 5);
+    const y = mid - 2 + (Math.floor(k / 5) % 5);
+    k++;
+    if (world.cell(x, y) > 0) world.setItem(x, y, ids[k % 3]!);
+  };
 }
 
 /** Places the made-up factory (see the head of this file); returns what keeps it going, to run after each update. */
@@ -144,10 +216,11 @@ describe.runIf(process.env["WAKES"])("wakes", () => {
   const path = process.env["WAKES"]!;
   const zoom = Number(process.env["WAKES_ZOOM"] ?? 6);
   const seconds = Number(process.env["WAKES_SECONDS"] ?? 60);
+  const check = process.env["WAKES_CHECK"] === "1";
   it("measures a minute without touches", () => {
-    console.log("IDLE    ", JSON.stringify(measure(path, zoom, seconds, 0)));
+    console.log("IDLE    ", JSON.stringify(measure(path, zoom, seconds, 0, check)));
   });
   it("measures a minute with a touch every 5 s", () => {
-    console.log("TOUCHED ", JSON.stringify(measure(path, zoom, seconds, 5)));
+    console.log("TOUCHED ", JSON.stringify(measure(path, zoom, seconds, 5, check)));
   });
 });
