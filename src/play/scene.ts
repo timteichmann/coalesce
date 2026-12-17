@@ -250,6 +250,16 @@ const GAIN_TIME = 1.1;
 const TICK = 1 / TICKS_PER_SECOND;
 /** Most ticks one frame steps through one by one when catching up; the rest wait for the next frame. */
 const CATCH_UP = 200;
+/**
+ * Seconds between the moments a sleeping game wakes for what the world
+ * does (a bar growing, a machine done, a pull, a refill): on the clock's
+ * whole beats, so a factory's machines share their wakes, at most this
+ * many a second however many there are. What they did since shows at
+ * once. A machine's panel and a belt's load still move every tick.
+ */
+export const SIM_BEAT = 0.25;
+/** What the world waits for that keeps moving every tick, not on the beat (see simWake). */
+const SMOOTH: ReadonlySet<string> = new Set(["panel_bar", "belt_load", "belt"]);
 
 /** What the game asks of its host: the menu's actions, and where to report play stats. */
 export type GameActions = Omit<MenuActions, "click" | "say"> & { record?(input: StatInput): void };
@@ -710,10 +720,12 @@ export class GameScene implements Scene {
 
   /** Seconds until something moves on its own again, so a sleeping loop can wake for it. */
   wakeIn(): number {
-    const sim = Math.max(0, this.simWake() * TICK - this.acc);
-    this.wakeFor = this.simWhy.source;
-    if (this.modal()) return sim;
     const now = this.clock();
+    let sim = Math.max(0, this.simWake() * TICK - this.acc);
+    this.wakeFor = this.simWhy.source;
+    // Onto the next whole beat, a hair late so its ticks are due (see SIM_BEAT).
+    if (Number.isFinite(sim) && !SMOOTH.has(this.wakeFor)) sim = Math.ceil((now + sim) / SIM_BEAT - 1e-6) * SIM_BEAT - now + 0.001;
+    if (this.modal()) return sim;
     let next = sim;
     const sooner = (s: number, what: string) => {
       if (s < next) {

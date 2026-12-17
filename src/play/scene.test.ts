@@ -11,7 +11,7 @@ import { gameCatalog } from "../game/eras/index.ts";
 import { drag, freeSpot, looseCount, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
-import { GameScene } from "./scene.ts";
+import { SIM_BEAT, GameScene } from "./scene.ts";
 import { BUTTON_H } from "./widgets.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 
@@ -1028,8 +1028,8 @@ describe("the world while the loop sleeps", () => {
   beforeAll(() => installFakeCanvas());
 
   /** A game with a Bronze furnace in the middle of a run (it needs no camp or inputs to finish it), and an empty start spawner. */
-  function running(): { scene: GameScene; world: World } {
-    const { scene, world } = setup();
+  function running(clock?: () => number): { scene: GameScene; world: World } {
+    const { scene, world } = setup(clock);
     world.addMachine(world.cat.machineId("furnace")!, MAP / 2 + 2, MAP / 2 + 2);
     world.machines[0]!.progress = 0;
     for (const sp of world.spawners) sp.stock = 0;
@@ -1056,6 +1056,21 @@ describe("the world while the loop sleeps", () => {
     expect(scene.paintKind()).toBe("pan");
     draw();
     expect(scene.paintKind()).toBe("other");
+  });
+
+  it("wakes for the world's changes on the clock's whole beats, so machines share their wakes", () => {
+    for (const later of [100, 100.03, 100.2, 107.77]) {
+      let now = 0;
+      const { scene, world } = running(() => now);
+      // Long after the last touch, with no spawner glowing: nothing but the world wakes the loop.
+      for (const sp of world.spawners) sp.untapped = false;
+      now = later;
+      scene.update(1 / 60);
+      const at = now + scene.wakeIn();
+      expect(scene.wakeSource()).toBe("bar");
+      expect(at).toBeGreaterThan(now);
+      expect((at / SIM_BEAT) % 1).toBeLessThan(0.01);
+    }
   });
 
   it("says what its wake timer is for", () => {
