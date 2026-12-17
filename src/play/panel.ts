@@ -99,8 +99,10 @@ function rowLines(parts: readonly Part[], width: number): { part: Part; w: numbe
 /**
  * The panel as a bar `width` wide whose bottom is at `bottom`: the picture
  * on the left, the actions stacked on the right, the title and body
- * between them; rows that don't fit across go on over more lines. As tall
- * as it takes, at least PANEL_H. Returns where the bar's top is.
+ * between them. A row that doesn't fit across there goes under all of
+ * them, across the whole bar, and so does everything after it; rows that
+ * don't fit even so go on over more lines. As tall as it takes, at least
+ * PANEL_H. Returns where the bar's top is.
  */
 export function panelBar(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], width: number, bottom: number): number {
   // Measure first: the actions' room on the right, then the body in what is left.
@@ -109,44 +111,62 @@ export function panelBar(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], 
   const left = right - Math.max(0, ...spec.actions.map((a) => actionWidth(g, a)));
   const tx = 4 + PICTURE + 5;
   const tw = (n > 0 ? left - 4 : right) - tx;
+  // The room under the picture and the actions: the whole bar.
+  const ux = 4;
+  const uw = right - ux;
+  let below = false;
   const blocks = spec.body.map((b) => {
     if (b.kind === "text") {
-      const lines = wrap(g, b.text, tw, REGULAR, b.lines ?? 1);
-      return { text: lines, rows: [], h: lines.length * LINE };
+      const lines = wrap(g, b.text, below ? uw : tw, REGULAR, b.lines ?? 1);
+      return { text: lines, rows: [], below, h: lines.length * LINE };
     }
-    const rows = rowLines(b.parts, tw);
-    return { text: [], rows, h: rows.reduce((sum, line) => sum + 4 + Math.max(...line.map((p) => p.part.h)), 0) };
+    let rows = below ? rowLines(b.parts, uw) : rowLines(b.parts, tw);
+    if (!below && rows.length > 1) {
+      below = true;
+      rows = rowLines(b.parts, uw);
+    }
+    return { text: [], rows, below, h: rows.reduce((sum, line) => sum + 4 + Math.max(...line.map((p) => p.part.h)), 0) };
   });
-  const content = LINE + blocks.reduce((sum, b) => sum + b.h, 0);
+  // The title on one line, or with the "i" after it on up to two.
+  const title = spec.info ? wrap(g, spec.title, tw - INFO_GAP - INFO_SIZE, REGULAR, 2) : [clip(g, spec.title, tw)];
+  const content = title.length * LINE + blocks.reduce((sum, b) => sum + (b.below ? 0 : b.h), 0);
+  const under = blocks.reduce((sum, b) => sum + (b.below ? b.h : 0), 0);
   const actionsH = n * BUTTON_H + (n - 1) * BUTTON_GAP;
-  const h = Math.max(PANEL_H, actionsH + 10, content + 8, PICTURE + 12);
+  // The top part, with the picture, the actions, the title and the body beside them; then what goes under.
+  const th = Math.max(actionsH + 10, content + 8, PICTURE + 12);
+  const h = Math.max(PANEL_H, th + (under > 0 ? under + 6 : 0));
+  const top = under > 0 ? th : h;
   const py = bottom - h;
   framePanel(g, style, -1, py, width + 1, h + 1);
   picture(g, style, spec, hits, 4, py + 6);
-  // Actions, stacked down the right in their order, centred on the bar; what each costs or pays left of it.
-  let by = py + Math.floor((h - actionsH) / 2);
+  // Actions, stacked down the right in their order, centred on the top part; what each costs or pays left of it.
+  let by = py + Math.floor((top - actionsH) / 2);
   for (const a of spec.actions) {
     const l = action(g, style, a, hits, right, by);
     if (a.extra) a.extra.draw(l - GAP - a.extra.w, by + Math.floor((BUTTON_H - a.extra.h) / 2), a.extra.w);
     by += BUTTON_H + BUTTON_GAP;
   }
-  // Title and body, centred on the bar.
-  let y = py + Math.max(4, Math.floor((h - content) / 2));
-  const title = clip(g, spec.title, spec.info ? tw - INFO_GAP - INFO_SIZE : tw);
-  g.text(title, tx, y, { key: style.text, shadow: style.shadow });
-  if (spec.info) {
-    g.sprite(INFO, tx + g.measureText(title) + INFO_GAP, y - 2);
-    // All between the picture and the actions, top to bottom.
-    hits.push({ x: tx - 2, y: py, w: tw + 4, h, run: spec.info });
+  // Title and body, centred on the top part.
+  let y = py + Math.max(4, Math.floor((top - content) / 2));
+  for (const line of title) {
+    g.text(line, tx, y, { key: style.text, shadow: style.shadow });
+    y += LINE;
   }
-  y += LINE;
+  if (spec.info) {
+    g.sprite(INFO, tx + g.measureText(title.at(-1)!) + INFO_GAP, y - LINE - 2);
+    // All between the picture and the actions, top to bottom, and all under them.
+    hits.push({ x: tx - 2, y: py, w: tw + 4, h: top, run: spec.info });
+    if (under > 0) hits.push({ x: 0, y: py + top, w: width, h: h - top, run: spec.info });
+  }
   for (const b of blocks) {
+    if (b.below && y < py + top) y = py + top;
+    const x0 = b.below ? ux : tx;
     for (const line of b.text) {
-      g.text(line, tx, y + 1, { key: style.accent, shadow: style.shadow, width: tw });
+      g.text(line, x0, y + 1, { key: style.accent, shadow: style.shadow, width: b.below ? uw : tw });
       y += LINE;
     }
     for (const line of b.rows) {
-      let x = tx;
+      let x = x0;
       for (const { part, w } of line) {
         part.draw(x, y + 4, w);
         x += w + GAP;
