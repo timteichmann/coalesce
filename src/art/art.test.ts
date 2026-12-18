@@ -165,6 +165,20 @@ describe("belt art", () => {
     }
   });
 
+  const plain = cat.machines.filter((k) => k.belt && !k.split);
+  /** The first and last drawn rows of a mask. */
+  const band = (rows: readonly string[]) => {
+    const drawn = rows.map((r) => /[^.]/.test(r));
+    return [drawn.indexOf(true), drawn.lastIndexOf(true)] as const;
+  };
+
+  it("lies across the middle of its tile, so what it carries runs down its middle every way", () => {
+    for (const m of plain) {
+      const [lo, hi] = band(MACHINE_ART[m.key]!.rows);
+      expect(lo, m.key).toBe(15 - hi);
+    }
+  });
+
   it("is the turned art where nothing joins", () => {
     const rows = MACHINE_ART["belt"]!.rows;
     for (let dir = 0; dir < 4; dir++) expect(beltRows(rows, dir, 0)).toEqual(turned(rows, dir));

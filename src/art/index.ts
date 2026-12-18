@@ -63,6 +63,39 @@ export function itemFoot(cat: Catalog, id: number): number {
 
 const items = new Map<number, Sprite>();
 const feet = new Map<number, number>();
+const boxes = new Map<number, ItemBox>();
+
+/** The bounds of an item sprite's drawn pixels: columns x0 to x1 and rows y0 to y1, each end exclusive. */
+export interface ItemBox {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/** Where an item's sprite draws (see ItemBox), to centre it on something. */
+export function itemBox(cat: Catalog, id: number): ItemBox {
+  let b = boxes.get(id);
+  if (!b) {
+    const rows = centred(ITEM_ART[cat.key[id]!]!.rows);
+    let x0 = rows.length;
+    let y0 = rows.length;
+    let x1 = 0;
+    let y1 = 0;
+    rows.forEach((r, y) =>
+      [...r].forEach((c, x) => {
+        if (c === ".") return;
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x + 1);
+        y1 = Math.max(y1, y + 1);
+      }),
+    );
+    b = { x0, y0, x1, y1 };
+    boxes.set(id, b);
+  }
+  return b;
+}
 const spawners = new Map<number, Sprite | null>();
 const machines = new Map<number, Sprite | null>();
 const containers = new Map<number, Sprite>();

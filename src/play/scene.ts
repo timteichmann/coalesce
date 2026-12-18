@@ -29,7 +29,7 @@
 
 import { BOOK, BROOM, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
-import { beltSprite, containerSprite, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { beltSprite, containerSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -352,6 +352,9 @@ const OVERHANG = 0.25;
 
 /** Width of the bar under a machine on the map, in world pixels. */
 const MACHINE_BAR = TILE - 4;
+
+/** What a belt carries is drawn this much smaller than an item lying on the ground. */
+const BELT_LOAD_SCALE = 0.75;
 
 export class GameScene implements Scene {
   private readonly world: World;
@@ -2456,23 +2459,46 @@ export class GameScene implements Scene {
 
   /**
    * What belts carry, a little smaller than an item lying on the ground,
-   * moving from the edge of the belt's tile it came in by to the middle,
-   * then on to its front edge in its work time, so it goes on straight
-   * over the next belt and turns on a bend.
+   * its drawn pixels centred on the middle line of the belt's band: from
+   * the middle of the edge of the belt's tile it came in by to the middle
+   * of its front edge in its work time, straight on, or on a quarter
+   * circle about their corner where it came in from a side (a bend, a
+   * join), as the band bends.
    */
   private drawBeltLoads(p: WorldPainter, isLifted: (x: number, y: number) => boolean): void {
     const w = this.world;
-    const size = 12;
+    const scale = BELT_LOAD_SCALE;
+    const r = TILE / 2;
     for (let i = 0; i < w.machines.length; i++) {
       const m = w.machines[i]!;
       if (m.load < 0 || !w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
       const done = Math.min(1, Math.max(0, m.progress) / w.work(m));
-      const d = Math.round((done - 0.5) * TILE);
-      const dir = d < 0 ? this.beltEntry(i) : m.dir;
-      const x = m.x * TILE + (TILE - size) / 2 + DIR_DX[dir]! * d;
-      const y = m.y * TILE + (TILE - size) / 2 + DIR_DY[dir]! * d;
-      p.shadow(SHADOW, x + 1, y + size - 3, size - 2, 4, 0.25);
-      this.drawIcon(p, m.load, x, y - (TILE - size) / 2, size / TILE);
+      const entry = this.beltEntry(i);
+      // From the tile's middle: where it came in (s), where it leaves (e).
+      const sx = -DIR_DX[entry]! * r;
+      const sy = -DIR_DY[entry]! * r;
+      const ex = DIR_DX[m.dir]! * r;
+      const ey = DIR_DY[m.dir]! * r;
+      let cx = m.x * TILE + r;
+      let cy = m.y * TILE + r;
+      if (entry === m.dir) {
+        cx += sx + (ex - sx) * done;
+        cy += sy + (ey - sy) * done;
+      } else {
+        // The corner both edges meet at: s and e are each a radius from it, at right angles.
+        const kx = sx + ex;
+        const ky = sy + ey;
+        const a = (done * Math.PI) / 2;
+        cx += kx + (sx - kx) * Math.cos(a) + (ex - kx) * Math.sin(a);
+        cy += ky + (sy - ky) * Math.cos(a) + (ey - ky) * Math.sin(a);
+      }
+      const box = itemBox(w.cat, m.load);
+      const left = Math.round(cx - ((box.x0 + box.x1) / 2) * scale);
+      const top = Math.round(cy - ((box.y0 + box.y1) / 2) * scale);
+      const wide = Math.max(4, Math.round((box.x1 - box.x0) * scale));
+      p.shadow(SHADOW, left + Math.round(box.x0 * scale), top + Math.round(box.y1 * scale) - 2, wide, 3, 0.25);
+      // The painter shrinks a sprite about its bottom middle: give it the unshrunk sprite's top left.
+      p.sprite(itemSprite(w.cat, m.load), left - (TILE - TILE * scale) / 2, top - (TILE - TILE * scale), "normal", 1, scale);
     }
   }
 

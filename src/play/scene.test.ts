@@ -16,6 +16,8 @@ import { AMBIENT_ONLY, SIM_BEAT, GameScene } from "./scene.ts";
 import { BUTTON_H } from "./widgets.ts";
 import { animationSetting, pinchZoomSetting } from "../engine/setting.ts";
 import { skipAllLessons } from "../game/guide.ts";
+import { itemBox } from "../art/index.ts";
+import type { Sprite } from "../engine/sprites.ts";
 
 const actions = { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => null, exportStats: () => {} };
 
@@ -118,6 +120,47 @@ describe("the build drawer", () => {
     // Never straight back against it: then as if unknown.
     e.onBelt({ x: o.x + 1, y: o.y - 1 }, { x: o.x + 1, y: o.y });
     expect(e.beltEntry(bend)).toBe(1);
+  });
+
+  it("draws what a belt carries centred on its band, every way, and round a bend on a quarter circle", () => {
+    const { scene, world: w } = ironSetup();
+    const o = { x: MAP / 2 + 4, y: MAP / 2 + 4 };
+    const belt = w.cat.machineId("belt")!;
+    const load = w.cat.itemId("ore:0")!;
+    const box = itemBox(w.cat, load);
+    /** The middle of the item's drawn pixels, as the painter puts a sprite shrunk about its bottom middle. */
+    const centres: { x: number; y: number }[] = [];
+    const painter = {
+      shadow() {},
+      sprite(s: Sprite, x: number, y: number, _v: string, _a: number, scale: number) {
+        centres.push({ x: x + (s.width - s.width * scale) / 2 + ((box.x0 + box.x1) / 2) * scale, y: y + s.height * (1 - scale) + ((box.y0 + box.y1) / 2) * scale });
+      },
+    };
+    const g = scene as unknown as { drawBeltLoads(p: unknown, isLifted: () => boolean): void; onBelt(from: { x: number; y: number }, to: { x: number; y: number }): void };
+    const at = (done: number) => {
+      const m = w.machines[0]!;
+      m.load = load;
+      m.progress = Math.round(done * w.work(m));
+      centres.length = 0;
+      g.drawBeltLoads(painter, () => false);
+      return { x: centres[0]!.x - (o.x * 16 + 8), y: centres[0]!.y - (o.y * 16 + 8) };
+    };
+    w.addMachine(belt, o.x, o.y);
+    for (let dir = 0; dir < 4; dir++) {
+      w.machines[0]!.dir = dir;
+      // Halfway, in the tile's middle; at the start, the middle of the edge it came in by. Whole pixels, so within one.
+      const mid = at(0.5);
+      expect(Math.abs(mid.x), `${dir}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(mid.y), `${dir}`).toBeLessThanOrEqual(1);
+    }
+    // Came in from below (heading up) on a belt heading right: round the corner at the tile's bottom right.
+    w.machines[0]!.dir = 1;
+    g.onBelt({ x: o.x, y: o.y + 1 }, o);
+    for (const done of [0, 0.25, 0.5, 0.75, 1]) {
+      const p = at(done);
+      expect(Math.hypot(p.x - 8, p.y - 8), `${done}`).toBeGreaterThan(6.5);
+      expect(Math.hypot(p.x - 8, p.y - 8), `${done}`).toBeLessThan(9.5);
+    }
   });
 
   it("bends a line of belts where the player taps beside the last one laid", () => {

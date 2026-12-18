@@ -268,8 +268,9 @@ export const IRON_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
   // A leather band over wooden rollers between two rails, flat on the ground, a chevron
-  // showing the way; drawn facing right, turned for the other headings (hand-placed colours,
-  // so tiles join without outlines between them).
+  // showing the way; ten pixels across the middle of its tile, so what it carries runs
+  // down its middle every way. Drawn facing right, turned for the other headings
+  // (hand-placed colours, so tiles join without outlines between them).
   belt: art(
     [],
     `
@@ -278,17 +279,17 @@ export const IRON_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     ................
     hhhhhhhhhhhhhhhh
     llllllllllllllll
-    jjjjjjjjjjjjjjjj
     1111111111111111
-    kkkakkkkkkkakkkk
-    jjjajjmjjjjajjjj
+    kkkakkmkkkkakkkk
     jjjajjjmjjjajjjj
     jjjajjjmjjjajjjj
     iiiaiimiiiiaiiii
     1111111111111111
-    kkkkkkkkkkkkkkkk
     iiiiiiiiiiiiiiii
     hhhhhhhhhhhhhhhh
+    ................
+    ................
+    ................
     `,
   ),
 };
