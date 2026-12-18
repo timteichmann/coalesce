@@ -8,7 +8,7 @@ import { gameCatalog } from "../game/eras/index.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { OVERHANG, type ItemArt } from "./mask.ts";
 import { SPAWNER_ART } from "./spawners.ts";
-import { ITEM_ART, UNDER_REACH, beltRows, centred, dividerRows, itemFoot, itemSprite, turned, underRows } from "./index.ts";
+import { ITEM_ART, UNDER_REACH, beltArt, beltRows, centred, dividerRows, facing, itemFoot, itemSprite, underRows } from "./index.ts";
 import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
 import "./icons.ts";
 
@@ -152,12 +152,12 @@ describe("belt art", () => {
 
   it("meets straight belts on both ends of every bend and on every join", () => {
     for (const m of cat.machines.filter((k) => k.belt && !k.split)) {
-      const rows = MACHINE_ART[m.key]!.rows;
+      const rows = beltArt(m.key);
       for (let dir = 0; dir < 4; dir++) {
         for (const [bit, side] of [[JOIN_LEFT, LEFT_OF[dir]!], [JOIN_RIGHT, RIGHT_OF[dir]!]] as const) {
-          const from = turned(rows, BACK[side]!);
+          const from = facing(rows, BACK[side]!);
           for (const joined of [beltRows(rows, dir, bit | JOIN_BEND), beltRows(rows, dir, bit)]) {
-            expect(meets(edge(joined, dir), edge(turned(rows, dir), dir)), `${m.key} ${dir} ${bit} ahead`).toBe(true);
+            expect(meets(edge(joined, dir), edge(facing(rows, dir), dir)), `${m.key} ${dir} ${bit} ahead`).toBe(true);
             expect(meets(edge(joined, side), edge(from, side)), `${m.key} ${dir} ${bit} side`).toBe(true);
           }
         }
@@ -181,11 +181,11 @@ describe("belt art", () => {
 
   it("closes an end nothing joins inside its band: an outline across, its corners rounded off", () => {
     for (const m of plain) {
-      const rows = MACHINE_ART[m.key]!.rows;
+      const rows = beltArt(m.key);
       for (let dir = 0; dir < 4; dir++) {
         for (const [bit, side] of [[END_FRONT, dir], [END_BACK, BACK[dir]!]] as const) {
           const end = edge(beltRows(rows, dir, 0, bit), side);
-          const open = edge(turned(rows, dir), side);
+          const open = edge(facing(rows, dir), side);
           expect(end.every((c, i) => c === "." || (c === "h" && open[i] !== ".")), `${m.key} ${dir} ${bit}`).toBe(true);
           expect(end.filter((c) => c === ".").length, `${m.key} ${dir} ${bit}`).toBe(open.filter((c) => c === ".").length + 2);
         }
@@ -194,13 +194,13 @@ describe("belt art", () => {
   });
 
   it("runs on under a structure only a few pixels from the edge it shares with it", () => {
-    const rows = MACHINE_ART["belt"]!.rows;
+    const rows = beltArt("belt");
     for (let dir = 0; dir < 4; dir++) {
       for (const ahead of [true, false]) {
         const piece = underRows(rows, dir, ahead);
         // The edge shared with the belt: the back of the tile ahead, or the front of the tile behind.
         const shared = ahead ? BACK[dir]! : dir;
-        expect(meets(edge(piece, shared), edge(turned(rows, dir), shared)), `${dir} ${ahead}`).toBe(true);
+        expect(meets(edge(piece, shared), edge(facing(rows, dir), shared)), `${dir} ${ahead}`).toBe(true);
         piece.forEach((r, y) =>
           [...r].forEach((c, x) => {
             if (c === ".") return;
@@ -213,23 +213,35 @@ describe("belt art", () => {
   });
 
   it("gives a divider arms as wide as the belts it hands to, only on the sides it hands to", () => {
-    const rows = MACHINE_ART["belt"]!.rows;
+    const rows = beltArt("belt");
     const disc = MACHINE_ART["divider"]!.rows;
     for (let dir = 0; dir < 4; dir++) {
       const both = dividerRows(rows, disc, dir, ARM_LEFT | ARM_RIGHT);
       const none = dividerRows(rows, disc, dir, 0);
       for (const side of [LEFT_OF[dir]!, RIGHT_OF[dir]!]) {
-        expect(meets(edge(both, side), edge(turned(rows, side), side)), `${dir} ${side}`).toBe(true);
+        expect(meets(edge(both, side), edge(facing(rows, side), side)), `${dir} ${side}`).toBe(true);
         expect(edge(none, side).every((c) => c === "."), `${dir} ${side}`).toBe(true);
       }
       // Ahead and behind, the belt straight through it meets the belts there.
-      expect(meets(edge(both, dir), edge(turned(rows, dir), dir)), `${dir}`).toBe(true);
-      expect(meets(edge(both, BACK[dir]!), edge(turned(rows, dir), BACK[dir]!)), `${dir}`).toBe(true);
+      expect(meets(edge(both, dir), edge(facing(rows, dir), dir)), `${dir}`).toBe(true);
+      expect(meets(edge(both, BACK[dir]!), edge(facing(rows, dir), BACK[dir]!)), `${dir}`).toBe(true);
     }
   });
 
-  it("is the turned art where nothing joins", () => {
-    const rows = MACHINE_ART["belt"]!.rows;
-    for (let dir = 0; dir < 4; dir++) expect(beltRows(rows, dir, 0)).toEqual(turned(rows, dir));
+  it("is its art for the heading where nothing joins", () => {
+    const rows = beltArt("belt");
+    for (let dir = 0; dir < 4; dir++) expect(beltRows(rows, dir, 0)).toEqual(facing(rows, dir));
+  });
+
+  it("has its own art running up and down, its band in the columns its band across takes as rows", () => {
+    for (const m of plain) {
+      const art = beltArt(m.key);
+      const [lo, hi] = band(art.right);
+      // Columns drawn facing down: the same span across as the rows drawn facing right.
+      const columns = Array.from({ length: 16 }, (_, x) => art.down.map((r) => r[x]!).join(""));
+      expect(band(columns), m.key).toEqual([lo, hi]);
+      // Down its whole length, every row is drawn across the band, so it joins on above and below.
+      for (const r of art.down) expect([...r].every((c, x) => (x >= lo && x <= hi) === (c !== ".")), m.key).toBe(true);
+    }
   });
 });
