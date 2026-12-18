@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, beltJoins, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2313,6 +2313,54 @@ describe("belts", () => {
     expect(beltJoins(d, 1)).toBe(JOIN_BEND | JOIN_RIGHT);
     expect(beltJoins(d, 2)).toBe(JOIN_BEND | JOIN_LEFT);
     expect(beltJoins(d, 0)).toBe(0);
+  });
+
+  it("tell drawing which ends meet something: closed where nothing does, run on under a structure", () => {
+    const w = World.fromSave(big, newState(1));
+    const ends = (i: number) => beltEnds(w, i);
+    // Alone, both ends are closed.
+    lay(w, 1, at(0, 0));
+    expect(ends(0)).toBe(END_BACK | END_FRONT);
+    // A belt on behind and ahead joins both ends; one facing straight back joins neither.
+    lay(w, 1, at(-1, 0), at(1, 0));
+    expect(ends(0)).toBe(0);
+    w.machines[2]!.dir = 2;
+    expect(ends(0) & END_FRONT).toBe(END_FRONT);
+    // A spawner behind feeds it and a machine ahead takes from it: it runs on under both.
+    const v = World.fromSave(big, newState(1));
+    v.addSpawner(big.spawnerId("quarry")!, mid - 1, mid, 6, 0);
+    const machine = big.machines.findIndex((k) => !k.belt);
+    v.addMachine(machine, mid + 1, mid);
+    lay(v, 1, at(0, 0));
+    expect(beltEnds(v, 1)).toBe(UNDER_BACK | UNDER_FRONT);
+    // Turned to face the spawner, which takes nothing, it is closed there; the machine is behind it now.
+    v.machines[1]!.dir = 2;
+    expect(beltEnds(v, 1)).toBe(UNDER_BACK | END_FRONT);
+    // A bend has no back end to close.
+    const b = World.fromSave(big, newState(1));
+    lay(b, 1, at(0, 0));
+    lay(b, 3, at(1, 0));
+    expect(beltJoins(b, 1) & JOIN_BEND).toBe(JOIN_BEND);
+    expect(beltEnds(b, 1)).toBe(END_FRONT);
+    // A divider draws an arm only to the sides it hands to: a belt not facing back, a machine or a container.
+    const d = World.fromSave(big, newState(1));
+    d.addMachine(big.machineId("divider")!, mid, mid);
+    d.machines[0]!.dir = 1;
+    lay(d, 1, at(-1, 0), at(1, 0));
+    expect(beltEnds(d, 0)).toBe(0);
+    lay(d, 3, at(0, -1));
+    expect(beltEnds(d, 0)).toBe(ARM_LEFT);
+    d.machines[3]!.dir = 0;
+    expect(beltEnds(d, 0)).toBe(0);
+    d.addContainer(0, mid, mid + 1);
+    expect(beltEnds(d, 0)).toBe(ARM_RIGHT | UNDER_RIGHT);
+    // A spawner at a side takes nothing: no arm there.
+    const e = World.fromSave(big, newState(1));
+    e.addMachine(big.machineId("divider")!, mid, mid);
+    e.machines[0]!.dir = 1;
+    e.addMachine(machine, mid, mid - 1);
+    e.addSpawner(big.spawnerId("quarry")!, mid, mid + 1, 6, 0);
+    expect(beltEnds(e, 0)).toBe(END_BACK | END_FRONT | ARM_LEFT | UNDER_LEFT);
   });
 
   it("skip quiet ticks to the same world as stepping, and survive a save mid-way", () => {

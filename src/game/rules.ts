@@ -1771,6 +1771,70 @@ export function beltJoins(w: World, index: number): number {
   return w.cell(bx, by) < 0 ? joins : joins | JOIN_BEND;
 }
 
+/** A belt end (see beltEnds): nothing joins it behind, so it is drawn closed there. */
+export const END_BACK = 1;
+/** A belt end (see beltEnds): nothing joins it ahead, so it is drawn closed there. */
+export const END_FRONT = 2;
+/** A divider's side (see beltEnds): it hands to its left, so its arm there is drawn. */
+export const ARM_LEFT = 4;
+/** A divider's side (see beltEnds): it hands to its right, so its arm there is drawn. */
+export const ARM_RIGHT = 8;
+/** A belt runs on under a structure (see beltEnds): behind it, ahead of it, or to a divider's left or right. */
+export const UNDER_BACK = 16;
+export const UNDER_FRONT = 32;
+export const UNDER_LEFT = 64;
+export const UNDER_RIGHT = 128;
+
+/** Whether the tile (x, y) holds a spawner, container or machine other than a belt. */
+function standsOn(w: World, x: number, y: number): boolean {
+  if (w.cell(x, y) >= 0) return false;
+  const n = w.machineAt(x, y);
+  return n < 0 || !w.cat.machines[w.machines[n]!.kind]!.belt;
+}
+
+/** Whether a belt on (x, y), ahead of the belt `m` or at a divider's side, takes from it: it does not face straight back at it. */
+function takesFrom(w: World, m: Machine, x: number, y: number): boolean {
+  const n = w.machineAt(x, y);
+  if (n < 0 || !w.cat.machines[w.machines[n]!.kind]!.belt) return false;
+  const o = w.machines[n]!;
+  return o.x + DIR_DX[o.dir]! !== m.x || o.y + DIR_DY[o.dir]! !== m.y;
+}
+
+/**
+ * How a belt's ends meet what is around it, for drawing (beside its joins,
+ * see beltJoins). END_BACK where nothing feeds it from behind: no belt
+ * handing onto it, nor a spawner, container or machine; END_FRONT where
+ * nothing takes from it ahead: no belt (but one facing straight back), nor
+ * a machine or container (a spawner takes nothing). A bend has no back
+ * end. UNDER_BACK and UNDER_FRONT where that end meets a structure, so the
+ * belt runs on under it. A divider also has ARM_LEFT and ARM_RIGHT for the
+ * sides it hands to, with UNDER_LEFT and UNDER_RIGHT where that is a
+ * machine or container. `joins` is beltJoins's, when already known.
+ * Allocates nothing: it runs for every belt drawn.
+ */
+export function beltEnds(w: World, index: number, joins = beltJoins(w, index)): number {
+  const m = w.machines[index]!;
+  const dx = DIR_DX[m.dir]!;
+  const dy = DIR_DY[m.dir]!;
+  let ends = 0;
+  const bx = m.x - dx;
+  const by = m.y - dy;
+  if (standsOn(w, bx, by)) ends |= UNDER_BACK;
+  else if (!(joins & JOIN_BEND) && !sideFeeds(w, m, bx, by)) ends |= END_BACK;
+  const ax = m.x + dx;
+  const ay = m.y + dy;
+  if (standsOn(w, ax, ay) && w.spawnerAt(ax, ay) < 0) ends |= UNDER_FRONT;
+  else if (!takesFrom(w, m, ax, ay)) ends |= END_FRONT;
+  if (w.cat.machines[m.kind]!.split) ends |= armTo(w, m, m.x + dy, m.y - dx, ARM_LEFT, UNDER_LEFT) | armTo(w, m, m.x - dy, m.y + dx, ARM_RIGHT, UNDER_RIGHT);
+  return ends;
+}
+
+/** A divider's arm to its side on (x, y) (see beltEnds): `arm` where it hands there, with `under` where that is a machine or container. */
+function armTo(w: World, m: Machine, x: number, y: number, arm: number, under: number): number {
+  if (standsOn(w, x, y)) return w.spawnerAt(x, y) < 0 ? arm | under : 0;
+  return takesFrom(w, m, x, y) ? arm : 0;
+}
+
 /**
  * Where a belt hands its item over, on the tile ahead: into a belt (not
  * one facing straight back), a machine that takes it or an energy store

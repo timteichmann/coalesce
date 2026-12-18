@@ -29,7 +29,7 @@
 
 import { BOOK, BROOM, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
-import { beltSprite, containerSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite } from "../art/index.ts";
+import { beltSprite, containerSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite, underSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -93,6 +93,11 @@ import {
   tappable,
   turnBelt,
   beltJoins,
+  beltEnds,
+  UNDER_BACK,
+  UNDER_FRONT,
+  UNDER_LEFT,
+  UNDER_RIGHT,
   JOIN_BEND,
   JOIN_LEFT,
   build,
@@ -355,6 +360,11 @@ const MACHINE_BAR = TILE - 4;
 
 /** What a belt carries is drawn this much smaller than an item lying on the ground. */
 const BELT_LOAD_SCALE = 0.75;
+
+/** The heading (see DIR_DX) of a step (dx, dy) to a neighbouring tile. */
+function headingOf(dx: number, dy: number): number {
+  return dy > 0 ? 0 : dx > 0 ? 1 : dx < 0 ? 2 : 3;
+}
 
 export class GameScene implements Scene {
   private readonly world: World;
@@ -1996,6 +2006,14 @@ export class GameScene implements Scene {
       );
     if (!layered && scaleFor(this.cam.zoom) <= MAX_CHUNK_SCALE) this.itemsLayer.clear();
     const inLayer = (x: number, y: number, c: number) => layered && c > 0 && !this.drawnLive(x, y);
+    // Belts lie flat under everything standing, so one runs on under a structure it meets (see drawBelt).
+    for (let y = y0 - 1; y <= y1 + 1; y++) {
+      for (let x = x0 - 1; x <= x1 + 1; x++) {
+        const m = w.machineAt(x, y);
+        if (m < 0 || !w.cat.machines[w.machines[m]!.kind]!.belt || isLifted(x, y) || this.fx.hides(x, y) || this.eraHides(x, y)) continue;
+        this.drawBelt(p, m, this.fx.lookAt(x, y).sx);
+      }
+    }
     // Shadows first, so no shadow falls over a neighbour.
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -2401,8 +2419,7 @@ export class GameScene implements Scene {
     const x = tx * TILE;
     const y = ty * TILE;
     if (kind.belt) {
-      // What it carries is drawn over the map's structures (see drawBeltLoads).
-      p.sprite(beltSprite(w.cat, m.kind, m.dir, beltJoins(w, index)), x, y, "normal", 1, scale);
+      // The belt itself lies under the map's structures (see drawBelt), what it carries over them (see drawBeltLoads).
       if (m.locked) this.drawPadlock(p, tx, ty);
       this.drawLevel(p, m.level, tx, ty);
       return;
@@ -2425,6 +2442,27 @@ export class GameScene implements Scene {
     this.drawEnergyMark(p, index, tx, ty);
     if (m.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, m.level, tx, ty);
+  }
+
+  /**
+   * A belt, flat on its tile, and where it meets a structure the piece of
+   * it running on under that (see beltEnds, underSprite): drawn before
+   * anything standing, which covers those pieces.
+   */
+  private drawBelt(p: WorldPainter, index: number, scale: number): void {
+    const w = this.world;
+    const m = w.machines[index]!;
+    const joins = beltJoins(w, index);
+    const ends = beltEnds(w, index, joins);
+    p.sprite(beltSprite(w.cat, m.kind, m.dir, joins, ends), m.x * TILE, m.y * TILE, "normal", 1, scale);
+    if (!(ends & (UNDER_BACK | UNDER_FRONT | UNDER_LEFT | UNDER_RIGHT))) return;
+    const dx = DIR_DX[m.dir]!;
+    const dy = DIR_DY[m.dir]!;
+    if (ends & UNDER_BACK) p.sprite(underSprite(w.cat, m.kind, m.dir, false), (m.x - dx) * TILE, (m.y - dy) * TILE);
+    if (ends & UNDER_FRONT) p.sprite(underSprite(w.cat, m.kind, m.dir, true), (m.x + dx) * TILE, (m.y + dy) * TILE);
+    // A divider's sides: its left heads the way the belt's left is (see beltOuts).
+    if (ends & UNDER_LEFT) p.sprite(underSprite(w.cat, m.kind, headingOf(dy, -dx), true), (m.x + dy) * TILE, (m.y - dx) * TILE);
+    if (ends & UNDER_RIGHT) p.sprite(underSprite(w.cat, m.kind, headingOf(-dy, dx), true), (m.x - dy) * TILE, (m.y + dx) * TILE);
   }
 
   /** An item went from `from` onto the belt on `to`: it comes in from that side (see beltIn). */

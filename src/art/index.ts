@@ -6,7 +6,7 @@
 import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
-import { JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
+import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
 import { BRONZE_ART } from "./bronze.ts";
 import { CLASSICAL_ART } from "./classical.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
@@ -129,8 +129,13 @@ export function spawnerSprite(cat: Catalog, kind: number): Sprite | null {
   return spawners.get(kind)!;
 }
 
-/** A machine's own sprite, or null when it has none yet. */
+/**
+ * A machine's own sprite, or null when it has none yet. A belt's is a
+ * piece of it facing right, closed at both ends; a divider's has both arms.
+ */
 export function machineSprite(cat: Catalog, kind: number): Sprite | null {
+  const k = cat.machines[kind]!;
+  if (k.belt) return beltSprite(cat, kind, 1, 0, END_BACK | END_FRONT | (k.split ? ARM_LEFT | ARM_RIGHT : 0));
   if (!machines.has(kind)) {
     const key = cat.machines[kind]!.key;
     const art = MACHINE_ART[key];
@@ -184,13 +189,14 @@ function bandRows(rows: readonly string[]): readonly [number, number] {
 /**
  * A belt's mask joined from its `side` (a heading, see DIR_DX): the end of
  * the belt on that side, pointing in, drawn over this belt's gap and rail
- * there, so its band runs on into this one.
+ * there, so its band runs on into this one. A divider's arm out to a side
+ * is drawn the same, pointing out (`heading` is then `side`).
  */
-function joined(rows: readonly string[], dir: number, side: number): string[] {
+function joined(rows: readonly string[], dir: number, side: number, heading = OPPOSITE[side]!): string[] {
   const n = rows.length;
   const [lo, hi] = bandRows(rows);
   const base = turned(rows, dir).map((r) => [...r]);
-  const feeder = turned(rows, OPPOSITE[side]!);
+  const feeder = turned(rows, heading);
   const from = side === 3 || side === 2 ? 0 : hi;
   const to = side === 3 || side === 2 ? lo : n - 1;
   for (let y = 0; y < n; y++) {
@@ -272,15 +278,74 @@ function bent(rows: readonly string[], dir: number, side: number): string[] {
   return out;
 }
 
-/** A belt's mask for its heading and joins (see turned, beltJoins), from its art facing right. */
-export function beltRows(rows: readonly string[], dir: number, joins: number): string[] {
+/**
+ * Where a pixel of a belt's art facing right (column `ax` along it, row
+ * `ay` across it) lies once turned to `dir` (see turned).
+ */
+function turnedAt(n: number, dir: number, ax: number, ay: number): readonly [number, number] {
+  return dir === 1 ? [ax, ay] : dir === 2 ? [n - 1 - ax, ay] : dir === 0 ? [ay, ax] : [ay, n - 1 - ax];
+}
+
+/**
+ * A belt's mask closed across its band at column `ax` of its art facing
+ * right, turned to `dir`: an outline across, its corners rounded off.
+ */
+function closed(mask: readonly string[], rows: readonly string[], dir: number, ax: number): string[] {
+  const out = mask.map((r) => [...r]);
+  const [lo, hi] = bandRows(rows);
+  for (let ay = lo; ay <= hi; ay++) {
+    const [x, y] = turnedAt(mask.length, dir, ax, ay);
+    if (out[y]![x] !== ".") out[y]![x] = ay === lo || ay === hi ? "." : "h";
+  }
+  return out.map((r) => r.join(""));
+}
+
+/** How far a belt runs on under a structure it meets, in pixels. */
+export const UNDER_REACH = 4;
+
+/**
+ * A belt's mask for its heading, joins and ends (see turned, beltJoins,
+ * beltEnds), from its art facing right: an end nothing joins is closed.
+ */
+export function beltRows(rows: readonly string[], dir: number, joins: number, ends = 0): string[] {
   const left = (joins & JOIN_LEFT) !== 0;
   const right = (joins & JOIN_RIGHT) !== 0;
-  if (joins & JOIN_BEND) return bent(rows, dir, left ? LEFT_OF[dir]! : RIGHT_OF[dir]!);
-  let out = turned(rows, dir);
-  if (left) out = overlay(out, joined(rows, dir, LEFT_OF[dir]!));
-  if (right) out = overlay(out, joined(rows, dir, RIGHT_OF[dir]!));
+  const n = rows.length;
+  let out: string[];
+  if (joins & JOIN_BEND) out = bent(rows, dir, left ? LEFT_OF[dir]! : RIGHT_OF[dir]!);
+  else {
+    out = turned(rows, dir);
+    if (left) out = overlay(out, joined(rows, dir, LEFT_OF[dir]!));
+    if (right) out = overlay(out, joined(rows, dir, RIGHT_OF[dir]!));
+    if (ends & END_BACK) out = closed(out, rows, dir, 0);
+  }
+  if (ends & END_FRONT) out = closed(out, rows, dir, n - 1);
   return out;
+}
+
+/**
+ * A divider's mask: a belt straight through (see beltRows, closed at an end
+ * nothing joins), its arms out to the sides it hands to (see beltEnds), and
+ * its turntable (`disc`, the divider's own art) over the middle.
+ */
+export function dividerRows(rows: readonly string[], disc: readonly string[], dir: number, ends: number): string[] {
+  let out = beltRows(rows, dir, 0, ends);
+  if (ends & ARM_LEFT) out = overlay(out, joined(rows, dir, LEFT_OF[dir]!, LEFT_OF[dir]!));
+  if (ends & ARM_RIGHT) out = overlay(out, joined(rows, dir, RIGHT_OF[dir]!, RIGHT_OF[dir]!));
+  return overlay(out, disc);
+}
+
+/**
+ * The piece of a belt heading `dir` that runs on under a structure on the
+ * tile beside it, drawn on that tile: UNDER_REACH pixels from the edge it
+ * shares with the belt, closed at their far end. `ahead`: the structure is
+ * ahead of the belt (or at a divider's side, `dir` then heading there);
+ * else behind it.
+ */
+export function underRows(rows: readonly string[], dir: number, ahead: boolean): string[] {
+  const n = rows.length;
+  const piece = rows.map((r) => [...r].map((c, ax) => (ahead ? ax < UNDER_REACH : ax >= n - UNDER_REACH) ? c : ".").join(""));
+  return closed(turned(piece, dir), rows, dir, ahead ? UNDER_REACH - 1 : n - UNDER_REACH);
 }
 
 /** `over`'s drawn pixels on `under`. */
@@ -288,16 +353,47 @@ function overlay(under: readonly string[], over: readonly string[]): string[] {
   return under.map((r, y) => [...r].map((c, x) => (over[y]![x] !== "." ? over[y]![x]! : c)).join(""));
 }
 
-/** A belt's sprite for its heading and how it joins its neighbours (see beltRows); its art faces right. */
-export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0): Sprite {
-  const id = (kind * 4 + dir) * 8 + joins;
+/** The art of the belt a divider's band is drawn from: the first plain belt's. */
+function bandArt(cat: Catalog, kind: number): readonly string[] {
+  const k = cat.machines[kind]!;
+  const key = k.split ? cat.machines.find((m) => m.belt && !m.split)!.key : k.key;
+  const art = MACHINE_ART[key];
+  if (!art) throw new Error(`no art for belt "${key}"`);
+  return art.rows;
+}
+
+/**
+ * A belt's sprite for its heading and how it joins its neighbours (see
+ * beltRows), or a divider's (see dividerRows); its art faces right.
+ */
+export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0, ends = 0): Sprite {
+  // Only the ends drawn on the belt's own tile tell sprites apart (see beltEnds).
+  const own = ends & (END_BACK | END_FRONT | ARM_LEFT | ARM_RIGHT);
+  const id = ((kind * 4 + dir) * 8 + joins) * 16 + own;
   let s = belts.get(id);
   if (!s) {
     const key = cat.machines[kind]!.key;
     const art = MACHINE_ART[key];
     if (!art) throw new Error(`no art for belt "${key}"`);
-    s = make(`belt:${key}:${dir}${joins ? `:${joins}` : ""}`, { mats: art.mats, rows: beltRows(art.rows, dir, joins) });
+    const band = bandArt(cat, kind);
+    const rows = cat.machines[kind]!.split ? dividerRows(band, art.rows, dir, own) : beltRows(band, dir, joins, own);
+    s = make(`belt:${key}:${dir}:${joins}:${own}`, { mats: art.mats, rows });
     belts.set(id, s);
+  }
+  return s;
+}
+
+const unders = new Map<number, Sprite>();
+
+/** The piece of a belt running on under a structure beside it (see underRows), drawn on that structure's tile. */
+export function underSprite(cat: Catalog, kind: number, dir: number, ahead: boolean): Sprite {
+  const id = (kind * 4 + dir) * 2 + (ahead ? 1 : 0);
+  let s = unders.get(id);
+  if (!s) {
+    const key = cat.machines[kind]!.key;
+    const art = MACHINE_ART[key]!;
+    s = make(`belt-under:${key}:${dir}:${ahead ? 1 : 0}`, { mats: art.mats, rows: underRows(bandArt(cat, kind), dir, ahead) });
+    unders.set(id, s);
   }
   return s;
 }
