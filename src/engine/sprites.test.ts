@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { setCanvasFactory } from "./bake.ts";
-import { PALETTE } from "./palette.ts";
+import { PALETTE, fill, glowKey } from "./palette.ts";
 import { Sprite, parseRows } from "./sprites.ts";
 
 function recorder(log: string[]) {
@@ -51,5 +51,17 @@ describe("Sprite", () => {
     log.length = 0;
     s.image("ink", 1);
     expect(log).toEqual([`${PALETTE["0"]} 0,0,3,1`, `${PALETTE["0"]} 1,1,1,1`]);
+  });
+
+  it("paints glow see-through, and leaves it out of flashes and shadows", () => {
+    const log: string[] = [];
+    setCanvasFactory(recorder(log));
+    const g = glowKey("a", 0);
+    const s = new Sprite("glow", [`${g}a${g}`]);
+    s.image("normal", 1);
+    expect(log).toEqual([`${fill(g)} 0,0,1,1`, `${PALETTE["a"]} 1,0,1,1`, `${fill(g)} 2,0,1,1`]);
+    log.length = 0;
+    s.image("white", 1);
+    expect(log).toEqual([`${PALETTE["*"]} 1,0,1,1`]);
   });
 });

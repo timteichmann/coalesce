@@ -10,7 +10,7 @@
 
 import { bake, type Baked, type Paint2D } from "./bake.ts";
 import { place, type Part, type Slot } from "./sheet.ts";
-import { CLEAR, INK, PALETTE, WHITE, colour } from "./palette.ts";
+import { CLEAR, INK, PALETTE, WHITE, colour, fill as fillOf, isGlow } from "./palette.ts";
 
 /** normal: as drawn; white: a flash silhouette; ink: a silhouette for cast shadows. */
 export type Variant = "normal" | "white" | "ink";
@@ -34,7 +34,7 @@ export function parseRows(name: string, rows: readonly string[]): Parsed {
     }
     for (let x = 0; x < row.length; x++) {
       const k = row[x]!;
-      if (k !== CLEAR && PALETTE[k] === undefined) {
+      if (k !== CLEAR && PALETTE[k] === undefined && !isGlow(k)) {
         throw new Error(`sprite "${name}" row ${y} column ${x}: unknown palette key "${k}"`);
       }
       keys.push(k);
@@ -49,16 +49,17 @@ export function paintParsed(ctx: Paint2D, p: Parsed, variant: Variant, k: number
     let x = 0;
     while (x < p.width) {
       const key = p.keys[y * p.width + x]!;
-      if (key === CLEAR) {
+      // Glow is light, not a body: flashes and cast shadows leave it out.
+      if (key === CLEAR || (variant !== "normal" && isGlow(key))) {
         x++;
         continue;
       }
-      const fill = variant === "normal" ? colour(key) : variant === "white" ? colour(WHITE) : colour(INK);
+      const fill = variant === "normal" ? fillOf(key) : variant === "white" ? colour(WHITE) : colour(INK);
       let end = x + 1;
       while (end < p.width) {
         const next = p.keys[y * p.width + end]!;
         if (next === CLEAR) break;
-        if (variant === "normal" && next !== key) break;
+        if (variant === "normal" ? next !== key : isGlow(next)) break;
         end++;
       }
       ctx.fillStyle = fill;

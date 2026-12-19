@@ -18,9 +18,22 @@
 // lightest tones, with the lightest along their front lip, while the
 // front faces of that material keep to the middle three, so the two read
 // as planes.
+// Everything else in the silhouette is lit the same way, so hand-drawn
+// parts don't look pasted on:
+// - hand-placed keys step one tone lighter or darker with the light (not
+//   ink details, glints or glowing keys), and a hand-drawn ink outline
+//   facing the light turns into a dark tone of what it borders;
+// - contact shade: where one material sits on another, the lower one is
+//   a tone darker just under it;
+// - finishes: "metal" bands sharply (highlight, a dark reflection, a lit
+//   lower part), "matte" keeps to soft middle tones and never shines;
+// - glow: keys or materials that give light get a soft halo of their own
+//   colour around them, two pixels deep, and a sprite may ask for a faint
+//   aura around its whole outline (top items). Glow is baked into the
+//   sprite as see-through palette colours, so it costs nothing to draw.
 // The result is ordinary sprite rows, so everything downstream is the same.
 
-import { CLEAR, INK } from "./palette.ts";
+import { CLEAR, INK, WHITE, darker, glowKey, isGlow, lighter } from "./palette.ts";
 
 export interface Material {
   /** Five palette keys, darkest to lightest. */
@@ -29,14 +42,28 @@ export interface Material {
   readonly rim?: string;
   /** The brightest single pixel, if the material shines. */
   readonly glint?: string;
+  /** How the surface takes light (default: smooth shading). */
+  readonly finish?: "metal" | "matte";
+  /** Gives light: gets a glow around it. */
+  readonly emit?: boolean;
 }
+
+export interface ShadeOptions {
+  /** Hand-placed keys that give light: kept as drawn, with a glow around them. */
+  readonly emit?: string;
+  /** A faint glow of this colour around the whole outline (top items). */
+  readonly aura?: string;
+}
+
+/** Keys kept exactly as drawn: outlines, deep shadow lines, pure white. */
+const FIXED = new Set(["0", "1", WHITE]);
 
 /** Mask symbols that stand for materials, in order: first, second, third. */
 export const MATERIAL_SYMBOLS = "%&@";
 /** Mask symbols for the top faces of those materials, in the same order. */
 export const TOP_SYMBOLS = "^!?";
 
-export function shadeMask(rows: readonly string[], materials: readonly Material[]): string[] {
+export function shadeMask(rows: readonly string[], materials: readonly Material[], opts: ShadeOptions = {}): string[] {
   const h = rows.length;
   const w = rows[0]?.length ?? 0;
   const at = (x: number, y: number): string => (y >= 0 && y < h && x >= 0 && x < w ? rows[y]![x]! : CLEAR);
@@ -94,7 +121,11 @@ export function shadeMask(rows: readonly string[], materials: readonly Material[
       const ny = (height(x, y - 1) - height(x, y + 1)) / 2;
       const len = Math.hypot(nx, ny, 1);
       const v = (nx * L[0]! + ny * L[1]! + L[2]!) / len; // 0 (dark) .. 1 (lit)
-      let tone = v > 0.86 ? 4 : v > 0.7 ? 3 : v > 0.5 ? 2 : v > 0.3 ? 1 : 0;
+      let tone =
+        material.finish === "metal"
+          ? v > 0.88 ? 4 : v > 0.74 ? 3 : v > 0.6 ? 1 : v > 0.38 ? 2 : 0
+          : v > 0.86 ? 4 : v > 0.7 ? 3 : v > 0.5 ? 2 : v > 0.3 ? 1 : 0;
+      if (material.finish === "matte") tone = Math.max(1, Math.min(3, tone));
       if (isTop(x, y)) {
         // Facing up: lit, lightest along the front lip where it turns down into the front face.
         const lip = inside(x, y + 1) && !isTop(x, y + 1);
@@ -102,11 +133,14 @@ export function shadeMask(rows: readonly string[], materials: readonly Material[
       } else if (hasTop.has(m)) {
         tone = Math.max(1, Math.min(3, tone));
       }
+      // Contact shade: just under another material, this one is in its shadow.
+      const above = mat(at(x, y - 1));
+      if (above >= 0 && above !== m && !isTop(x, y)) tone = Math.max(0, tone - 1);
       // Rim light: along a straight run of the right edge, on the dark side.
       const rimRight = !inside(x + 2, y) && inside(x + 1, y - 1) && inside(x + 1, y + 1);
       if (material.rim && rimRight && tone <= 1) out[y]![x] = material.rim;
       else out[y]![x] = tones[tone]!;
-      if (material.glint && (!hasTop.has(m) || isTop(x, y))) {
+      if (material.glint && material.finish !== "matte" && (!hasTop.has(m) || isTop(x, y))) {
         // A top face catches the light anyway: its most lit pixel always shines.
         const shine = isTop(x, y) ? v + 0.5 : v;
         const g = glintAt.get(m);
@@ -117,5 +151,61 @@ export function shadeMask(rows: readonly string[], materials: readonly Material[
   for (const [m, g] of glintAt) {
     if (g.v > 0.8) out[g.y]![g.x] = materials[m]!.glint!;
   }
+
+  // Hand-placed keys: lit like the rest, outlines like the materials'.
+  const emit = new Set(opts.emit ?? "");
+  const hand = (ch: string) => ch !== CLEAR && mat(ch) < 0 && !emit.has(ch) && !isGlow(ch);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ch = at(x, y);
+      if (!hand(ch)) continue;
+      const outL = !inside(x - 1, y), outR = !inside(x + 1, y), outU = !inside(x, y - 1), outD = !inside(x, y + 1);
+      if (outL || outR || outU || outD) {
+        if (ch !== INK || !(outU || outL) || outR || outD) continue;
+        // An ink outline facing the light: a dark tone of what it borders.
+        const inner = inside(x + 1, y) ? out[y]![x + 1]! : out[y + 1]![x]!;
+        if (!FIXED.has(inner) && !emit.has(inner) && !isGlow(inner) && /[^0-6]/.test(inner)) out[y]![x] = darker(inner, 3);
+        continue;
+      }
+      if (FIXED.has(ch)) continue;
+      const nx = (height(x - 1, y) - height(x + 1, y)) / 2;
+      const ny = (height(x, y - 1) - height(x, y + 1)) / 2;
+      const v = (nx * L[0]! + ny * L[1]! + L[2]!) / Math.hypot(nx, ny, 1);
+      // Steps where the material around would sit in its upper or lower tones.
+      if (v > 0.7) out[y]![x] = lighter(ch);
+      else if (v < 0.5) out[y]![x] = darker(ch);
+    }
+  }
+
+  // Glow: a halo two pixels deep around what gives light, then the aura.
+  const lit = (x: number, y: number): string | null => {
+    const ch = at(x, y);
+    if (ch === CLEAR) return null;
+    if (emit.has(ch)) return out[y]![x]!;
+    const m = mat(ch);
+    return m >= 0 && materials[m]!.emit ? materials[m]!.tones[4]! : null;
+  };
+  const halo: (string | null)[] = new Array(w * h).fill(null);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (inside(x, y)) continue;
+      let best: { key: string; d: number } | null = null;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const key = lit(x + dx, y + dy);
+          if (key === null) continue;
+          const d = Math.max(Math.abs(dx), Math.abs(dy));
+          if (!best || d < best.d) best = { key, d };
+        }
+      }
+      if (best) halo[y * w + x] = glowKey(best.key, best.d - 1);
+      else if (opts.aura && (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1))) {
+        halo[y * w + x] = glowKey(opts.aura, 1);
+      }
+    }
+  }
+  halo.forEach((g, i) => {
+    if (g !== null) out[Math.floor(i / w)]![i % w] = g;
+  });
   return out.map((r) => r.join(""));
 }

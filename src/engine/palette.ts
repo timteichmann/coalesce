@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Tim Teichmann
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// The palette: ten ramps of seven tones, dark to light, plus pure white.
+// The palette: twelve ramps of seven tones, dark to light, plus pure white.
 // Ramps shift hue along their length (cool, saturated shadows; warm, softer
 // highlights), which is what makes shading look painted rather than tinted.
 // Every colour has a one-character key so sprites can be written as text;
@@ -29,6 +29,12 @@ const RAMP_DEFS: readonly (readonly [string, string, readonly string[]])[] = [
   // shade to sunlit yellow-green, so the land looks lit by a warm sun and
   // the saturated "green" ramp stays free for items to stand out.
   ["moss", ",;:-=+~", ["#0e241d", "#173a29", "#215231", "#336b35", "#4f8639", "#79a244", "#a9bf5c"]],
+  // Two more greys, so grey materials don't all share "ink": a cold blue
+  // for worked steel and bright metal, and a warm, dull grey for matte
+  // things (lead, ash, pewter). Their keys are Greek letters: they live
+  // in materials, hand-drawn art rarely needs them.
+  ["steel", "αβγδεζη", ["#121a26", "#243246", "#3a4b62", "#586b83", "#7e90a6", "#aebccb", "#e3eaf1"]],
+  ["pewter", "κλμνξοπ", ["#1d1b16", "#35322a", "#504c41", "#6d685b", "#8b8677", "#aca697", "#d0cbbd"]],
 ];
 
 export const RAMPS: readonly Ramp[] = RAMP_DEFS.map(([name, keys, colours]) => ({ name, keys, colours }));
@@ -83,6 +89,43 @@ export function rgba(key: string, alpha: number): string {
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);
   return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/**
+ * Glow: a palette colour at partial opacity, for the soft light the
+ * shader bakes around glowing things (see engine/shade.ts). Each colour
+ * has GLOW_LEVELS strengths, strongest first; their keys are made here,
+ * from Unicode's private use area, and never typed by hand.
+ */
+export const GLOW_ALPHA: readonly number[] = [0.5, 0.22];
+const glowKeys = new Map<string, string>();
+const glowFill = new Map<string, string>();
+{
+  let next = 0xe000;
+  for (const key of [WHITE, ...RAMPS.flatMap((r) => [...r.keys])]) {
+    GLOW_ALPHA.forEach((a, level) => {
+      const g = String.fromCharCode(next++);
+      glowKeys.set(`${key}${level}`, g);
+      glowFill.set(g, rgba(key, a));
+    });
+  }
+}
+
+/** The glow key for a colour at a strength (0 strongest). */
+export function glowKey(key: string, level: number): string {
+  const g = glowKeys.get(`${key}${level}`);
+  if (g === undefined) throw new Error(`no glow for "${key}" at level ${level}`);
+  return g;
+}
+
+/** Whether a key is a glow key. */
+export function isGlow(key: string): boolean {
+  return glowFill.has(key);
+}
+
+/** The fill for any key: a palette colour or a glow's rgba(). */
+export function fill(key: string): string {
+  return glowFill.get(key) ?? colour(key);
 }
 
 /** Ink used for outlines and cast shadows. */

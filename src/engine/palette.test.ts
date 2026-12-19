@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
-import { CLEAR, PALETTE, RAMPS, WHITE, colour, darker, lighter, rgba } from "./palette.ts";
+import { CLEAR, PALETTE, RAMPS, WHITE, colour, darker, fill, glowKey, isGlow, lighter, rgba } from "./palette.ts";
 
 describe("palette", () => {
-  it("has 71 unique colours with unique one-character keys", () => {
+  it("has 85 unique colours with unique one-character keys", () => {
     const keys = Object.keys(PALETTE);
-    expect(keys).toHaveLength(71);
-    expect(new Set(keys).size).toBe(71);
+    expect(keys).toHaveLength(85);
+    expect(new Set(keys).size).toBe(85);
     for (const k of keys) {
       expect(k).toHaveLength(1);
       expect(k).not.toBe(CLEAR);
       expect(PALETTE[k]).toMatch(/^#[0-9a-f]{6}$/);
     }
-    expect(new Set(Object.values(PALETTE)).size).toBe(71);
+    expect(new Set(Object.values(PALETTE)).size).toBe(85);
   });
 
   it("runs every ramp from dark to light", () => {
@@ -41,6 +41,16 @@ describe("palette", () => {
   it("rejects unknown keys", () => {
     expect(() => colour("!")).toThrow(/unknown palette key/);
     expect(() => lighter("!")).toThrow(/unknown palette key/);
+  });
+
+  it("makes a glow key per colour and strength", () => {
+    const g = glowKey("z", 0);
+    expect(isGlow(g)).toBe(true);
+    expect(isGlow("z")).toBe(false);
+    expect(glowKey("z", 1)).not.toBe(g);
+    expect(fill(g)).toBe(rgba("z", 0.5));
+    expect(fill("z")).toBe(colour("z"));
+    expect(() => glowKey("z", 9)).toThrow(/no glow/);
   });
 
   it("formats rgba", () => {

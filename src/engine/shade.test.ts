@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
+import { glowKey, isGlow } from "./palette.ts";
 import { shadeMask } from "./shade.ts";
 
 const STONE = { tones: "12345", rim: "U", glint: "6" };
@@ -33,7 +34,7 @@ describe("shadeMask", () => {
     expect(out.join("").split("6").length - 1).toBe(1);
   });
 
-  it("keeps hand-placed palette keys and empty pixels", () => {
+  it("keeps hand-placed palette keys where the light is even, and empty pixels", () => {
     const rows = blob.map((r, y) => (y === 4 ? r.slice(0, 4) + "G" + r.slice(5) : r));
     const out = shadeMask(rows, [STONE]);
     expect(out[4]![4]).toBe("G");
@@ -61,6 +62,54 @@ describe("shadeMask", () => {
     const glints = out.flatMap((r, y) => [...r].flatMap((c, x) => (c === "6" ? [{ x, y }] : [])));
     expect(glints.length).toBe(1);
     expect(glints[0]!.y).toBeLessThanOrEqual(3);
+  });
+
+  it("lights hand-placed keys like the material around them", () => {
+    // Where the stone takes its lightest and darkest inner tones, a hand key steps the same way.
+    const plain = shadeMask(blob, [STONE]);
+    const find = (tones: string) => {
+      for (let y = 1; y < blob.length - 1; y++) for (let x = 1; x < 9; x++) if (tones.includes(plain[y]![x]!) && blob[y - 1]![x] !== "." && blob[y + 1]![x] !== "." && blob[y]![x - 1] !== "." && blob[y]![x + 1] !== ".") return { x, y };
+      throw new Error(`no inner ${tones}`);
+    };
+    const lit = find("45"), dark = find("12");
+    const rows = blob.map((r, y) => [...r].map((c, x) => ((x === lit.x && y === lit.y) || (x === dark.x && y === dark.y) ? "G" : c)).join(""));
+    const out = shadeMask(rows, [STONE]);
+    expect(out[lit.y]![lit.x]).toBe("H");
+    expect(out[dark.y]![dark.x]).toBe("F");
+  });
+
+  it("turns a hand-drawn ink outline facing the light into a dark tone", () => {
+    const rows = ["....", ".0G.", ".0G.", ".0G.", "...."].map((r, y) => (y === 2 ? ".0GG" : r));
+    const out = shadeMask(rows, []);
+    expect(out[2]![1]).toBe("D"); // three tones darker than G
+  });
+
+  it("darkens a material just under another one", () => {
+    const rows = ["......", ".&&&&.", ".&&&&.", ".%%%%.", ".%%%%.", ".%%%%.", "......"];
+    const plain = shadeMask(rows.map((r) => r.replace(/&/g, "%")), [STONE]);
+    const out = shadeMask(rows, [STONE, { tones: "hijkl" }]);
+    expect("12345".indexOf(out[3]![2]!)).toBe(Math.max(0, "12345".indexOf(plain[3]![2]!) - 1));
+  });
+
+  it("keeps matte materials soft and without a glint", () => {
+    const out = shadeMask(blob, [{ ...STONE, finish: "matte" }]);
+    expect(out.join("")).not.toContain("6");
+    for (const r of out.slice(3, 6)) for (const ch of r.slice(3, 7)) expect("234").toContain(ch);
+  });
+
+  it("bakes a glow around what gives light, two pixels deep", () => {
+    const rows = [".....", ".....", "..B..", ".....", "....."];
+    const out = shadeMask(rows, [], { emit: "B" });
+    expect(out[2]![2]).toBe("B");
+    expect(out[2]![1]).toBe(glowKey("B", 0));
+    expect(out[0]![0]).toBe(glowKey("B", 1));
+  });
+
+  it("puts a faint aura around the whole outline when asked", () => {
+    const out = shadeMask(blob, [STONE], { aura: "z" });
+    expect(out[4]![0]).toBe(glowKey("z", 1));
+    expect(out[0]![0]).toBe(".");
+    expect(out.join("").split("").filter(isGlow).length).toBeGreaterThan(10);
   });
 
   it("complains about a missing material", () => {
