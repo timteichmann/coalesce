@@ -24,46 +24,46 @@ export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
     .%%%..
     `,
   ),
-  // A marble slab, a grey vein across its top.
+  // A marble slab: flat, grey veins running through it.
   "marble:1": art(
     [MARBLE],
     `
-    .^^^^^^^.
-    ^^3^^^^^^
-    ^^^33^^^^
-    ^^^^^3^^^
-    %%%%%%%%%
-    .%%%%%%%.
-    `,
-  ),
-  // A marble block, squared, veined.
-  "marble:2": art(
-    [MARBLE],
-    `
     .^^^^^^^^.
+    ^^^3^^^^3^
     ^^^^^3^^^^
-    ^^^^3^^^^^
-    %%%%%%%%%%
-    %%3%%%%%%%
-    %%%3%%%%%%
     %%%%%%%%%%
     .%%%%%%%%.
     `,
   ),
-  // A column drum: a short round section, its top a flat ellipse.
+  // A marble block: squared, veined all through.
+  "marble:2": art(
+    [MARBLE],
+    `
+    .^^^^^^^^.
+    ^^^^3^^^^^
+    ^^3^^^^^^^
+    %%%%%%%%%%
+    %%3%%%%%%%
+    %%%3%%%%%%
+    %%%%3%%%3%
+    %%%%%%%%%%
+    .%%%%%%%%.
+    `,
+  ),
+  // A column drum: a round section of a column, the dowel hole in its top.
   "marble:3": art(
     [MARBLE],
     `
-    ...^^^^^^...
-    .^^^^^^^^^^.
-    ^^^^^^^^^^^^
-    .^^^^^^^^^^.
-    %%%%%%%%%%%%
-    %%4%%4%%4%%%
-    %%4%%4%%4%%%
-    %%4%%4%%4%%%
-    .%%%%%%%%%%.
-    ...%%%%%%...
+    ...^^^^^...
+    .^^^^^^^^^.
+    ^^^^^0^^^^^
+    ^^^^^^^^^^^
+    %^^^^^^^^^%
+    %%%3%%%%%%%
+    %%%%3%%%%%%
+    %%%%%%%3%%%
+    .%%%%%%%%%.
+    ...%%%%%...
     `,
   ),
   // A fluted column, standing.

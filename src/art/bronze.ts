@@ -9,7 +9,7 @@
 // limestone cut ever squarer, oak wheels with bronze tyres, and rust-red
 // bog ore roasted and hammered into iron.
 
-import { BRONZE, WROUGHT, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
+import { BRONZE, CHARCOAL, CLOTH, WROUGHT, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
 import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
@@ -461,30 +461,32 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%.
     `,
   ),
+  // A rough block: hewn from the quarry face, chisel marks still on it.
   "cutstone:1": art(
     [LIMESTONE],
     `
-    ..^^^^..
-    .^^^^^^.
-    ^^^^^^^^
-    ^^^^^^^^
-    ^^^^^^^^
-    %%%%%%%%
-    .%%%%%%.
+    ..^^^^^..
+    .^^^^^^^.
+    ^^^^^^^^%
+    %%%%1%%%%
+    %%%%%%%1%
+    %1%%%%%%%
+    .%%%%%%%.
     `,
   ),
-  // A sett: a small square-cut paving stone.
+  // Setts: small square paving stones, one resting on two.
   "cutstone:2": art(
     [LIMESTONE],
     `
-    .^^^^^^^.
-    ^^^^^^^^^
-    ^^^^^^^^^
-    ^^^^^^^^^
-    %%%%%%%%%
-    %%%%%%%%%
-    %%%%%%%%%
-    .%%%%%%%.
+    ...^^^^^...
+    ...^^^^^...
+    ...%%%%%...
+    ...%%%%%...
+    ^^^^^.^^^^^
+    ^^^^^.^^^^^
+    %%%%%.%%%%%
+    %%%%%.%%%%%
+    %%%%%.%%%%%
     `,
   ),
   // A cut block, the chisel marks still on it.
@@ -502,65 +504,60 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%%.
     `,
   ),
-  // An ashlar: a dressed block with a drafted margin.
+  // Ashlar: two dressed blocks laid one on the other, a drafted margin round their top.
   "cutstone:4": art(
     [LIMESTONE],
     `
-    .^^^^^^^^^^^.
-    ^^^^^^^^^^^^^
-    ^^eeeeeeeee^^
-    ^^e^^^^^^^e^^
-    ^^e^^^^^^^e^^
-    ^^eeeeeeeee^^
-    %%%%%%%%%%%%%
-    %eeeeeeeeeee%
-    %e%%%%%%%%%e%
-    %eeeeeeeeeee%
-    .%%%%%%%%%%%.
+    .^^^^^^^^^^.
+    ^^cccccccc^^
+    ^^c^^^^^^c^^
+    ^^cccccccc^^
+    %%%%%%%%%%%%
+    %%%%%%%%%%%%
+    000000000000
+    %%%%%%%%%%%%
+    %%%%%%%%%%%%
+    %%%%%%%%%%%%
+    .%%%%%%%%%%.
     `,
   ),
-  // The First Column: a fluted shaft under a wide capital, on a stepped base.
+  // The First Column: a tall red shaft, narrowing a little towards its foot, under a dark cushion capital.
   "cutstone:6": art(
-    [LIMESTONE],
+    [CLOTH, LIMESTONE, CHARCOAL],
     `
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    .^^^^^^^^^^^^^^.
-    ..%%%%%%%%%%%%..
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ...%e%e%e%e%e...
-    ..^^^^^^^^^^^^..
-    .^^^^^^^^^^^^^^.
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
+    ..!!!!!!!!!!!!..
+    ..&&&&&&&&&&&&..
+    ...@@@@@@@@@@...
+    ..@@@@@@@@@@@@..
+    ...@@@@@@@@@@...
+    .....%%%%%%.....
+    .....%%%%%%.....
+    .....%%%%%%.....
+    .....%%%%%%.....
+    .....%%%%%%.....
+    ......%%%%%.....
+    ......%%%%%.....
+    ......%%%%%.....
+    ...!!!!!!!!!!...
+    ..!!!!!!!!!!!!..
+    ..&&&&&&&&&&&&..
     `,
   ),
-  // A statue: a robed figure on a plinth.
+  // A sphinx: a lion of limestone lying on its plinth, head raised.
   "cutstone:5": art(
-    [LIMESTONE],
+    [LIMESTONE, LIMESTONE],
     `
-    ......^^^^......
-    .....^^^^^^.....
-    .....%%%%%%.....
-    ......%%%%......
-    ....^^^^^^^^....
-    ...^^^^^^^^^^...
-    ...%%%%%%%%%%...
-    ...%%e%%%%e%%...
-    ....%%e%%e%%....
-    ....%%e%%e%%....
-    ....%e%%%%e%....
-    ...%%e%%%%e%%...
-    .^^^^^^^^^^^^^^.
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    .%%%%%%%%%%%%%%.
+    ..^^^...........
+    .^^^^%..........
+    .%1^%%..........
+    .%%%%%^^^^^^^...
+    ..%%%^^^^^^^^^^.
+    ..%%%%%%%%%%%%%^
+    .%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%.
+    !!!!!!!!!!!!!!!!
+    &&&&&&&&&&&&&&&&
+    &&&&&&&&&&&&&&&&
     `,
   ),
 
