@@ -40,6 +40,8 @@ export const BRONZE: Material = { tones: "ijyzA", rim: "M", glint: "B", finish: 
 export const TABLET: Material = { tones: "bcdef" };
 export const RUST: Material = { tones: "hipqk", rim: "r" };
 export const IRON: Material = { tones: "01234", rim: "r", glint: "5", finish: "metal" };
+// Wrought iron after the fire: near black, warm, a rusty rim.
+export const WROUGHT: Material = { tones: "0κ1λ2", rim: "r", glint: "4", finish: "metal" };
 
 // Iron.
 export const STEEL: Material = { tones: "αβγδε", rim: "V", glint: "η", finish: "metal" };

@@ -8,8 +8,8 @@
 // mortar in wooden tubs, lead cames holding coloured glass, brass and steel
 // clockwork, and dark riveted iron plate.
 
-import { BRONZE, CLOTH, DYED, FLEECE, LEAD, LIME, PEAT, PLATE, SACK, STEEL, WICKER, WIN_GLASS, WOOD } from "./materials.ts";
-import { art, type ItemArt } from "./mask.ts";
+import { BRONZE, CLOTH, DYED, FIRE, FLEECE, LEAD, LIME, PEAT, PLATE, SACK, STEEL, WICKER, WIN_GLASS, WOOD } from "./materials.ts";
+import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Wool: tufts to fleece and yarn, then cloth and a tapestry. ----
@@ -564,7 +564,7 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
   ),
 
   // ---- Plate: a rivet to strips and plates, a drum, a kettle and a cauldron. ----
-  // A rivet.
+  // A rivet: a domed head on a short shank.
   "plate:0": art(
     [PLATE],
     `
@@ -573,100 +573,104 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     %%%%%
     .%%%.
     ..%..
+    ..%..
     `,
   ),
-  // An iron strip, punched for rivets.
+  // An iron strip: a long thin band, gently bent.
   "plate:1": art(
     [PLATE],
     `
-    .^^^^^^^^
-    ^^^^^^^^%
-    ^0^^0^^0%
-    %%%%%%%%%
-    %%%%%%%%.
-    .%%%%%%..
+    ...........^^^
+    .......^^^^^^%
+    ...^^^^^^^%%%.
+    ^^^^^^%%%%%...
+    %%%%%%%.......
     `,
   ),
-  // An iron plate, holes at its corners.
+  // An iron plate: a square sheet lying flat, seen from above.
   "plate:2": art(
     [PLATE],
     `
-    ..^^^^^^^^
-    .^^^^^^^^%
-    ^^^^^^^^%%
-    ^0^^^^0^%%
-    %%%%%%%%%%
-    %%%%%%%%%.
-    %0%%%%0%..
-    %%%%%%%...
+    ....^^^^^^^^^..
+    ...^^^^^^^^^^^.
+    ..^^^^^^^^^^^^^
+    .^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^..
+    %%%%%%%%%%%%%..
+    .%%%%%%%%%%%...
     `,
   ),
-  // A riveted plate: two plates lapped and riveted along the seam.
+  // Riveted plates: two sheets overlapping, a row of bright rivets down the seam.
   "plate:3": art(
     [PLATE],
     `
-    ..^^^^^^^^^
-    .^^^^^^^^^%
-    ^^^^^^^^^%%
-    ^0^0^0^0^%%
-    ^^^^^^^^^%%
-    %%%%%%%%%%%
-    %0%0%0%0%%.
-    %%%%%%%%%..
-    %%%%%%%%...
+    ....^^^^^^^^^^.
+    ...^^^^^4^^^^^^
+    ..^^^^^^^^^^^^^
+    .^^^^^^4^^^^^^.
+    ^^^^^^^^^^^^^^.
+    %%%%%%4%%%%%%..
+    ^^^^^^^^^^^^^..
+    %%%%%%%%%%%%%..
+    .%%%%%%%%%%%...
     `,
   ),
-  // An iron drum, its plates riveted round.
+  // An iron drum: a riveted barrel of plate, two hoops round it.
   "plate:4": art(
     [PLATE],
     `
-    ..^^^^^^^^..
-    .^^^^^^^^^^.
-    ^^^^^^^^^^^^
-    .^^^^^^^^^^.
-    %%%%%%%%%%%%
-    %0%%%%%%%%0%
-    %%%%%%%%%%%%
-    %0%%%%%%%%0%
-    %%%%%%%%%%%%
-    .%%%%%%%%%%.
-    ..%%%%%%%%..
+    ..^^^^^^^^^^^..
+    .^^^^^^^^^^^^^.
+    ^^^000000000^^^
+    %^^^^^^^^^^^^^%
+    %%%%%%%%%%%%%%%
+    %4%%%%%%%%%%4%%
+    222222222222222
+    %%%%%%%%%%%%%%%
+    %4%%%%%%%%%%4%%
+    222222222222222
+    .%%%%%%%%%%%%%.
     `,
   ),
-  // A kettle: riveted iron, a lid and a spout.
+  // A kettle: a round-bellied pot with a lid, a spout and a handle.
   "plate:5": art(
     [PLATE],
     `
-    ......^^.......
-    .....%%%%......
-    ..^^^^^^^^^^...
-    .^^^^^^^^^^^^.%
-    %%%%%%%%%%%%%%%
-    %0%%%%%%%%%0%%.
-    %%%%%%%%%%%%%%.
-    %0%%%%%%%%%0%%.
-    %%%%%%%%%%%%%%.
-    .%%%%%%%%%%%%..
-    ..%%%%%%%%%%...
+    .......^^.......
+    ......%%%%......
+    ....%......%....
+    ...^^^^^^^^^^...
+    ..^^^^^^^^^^^^.%
+    .%%%%%%%%%%%%%%.
+    %%%%%%%%%%%%%%%.
+    %4%%%%%%%%%%4%%.
+    %%%%%%%%%%%%%%%.
+    %4%%%%%%%%%%4%%.
+    %%%%%%%%%%%%%%%.
+    .%%%%%%%%%%%%%..
+    ..%%%%%%%%%%%...
     `,
   ),
-  // A cauldron on three legs, a handle arching over it.
-  "plate:6": art(
-    [PLATE],
-    `
-    ...%%%%%%%%%%...
-    ..%..........%..
-    .%^^^^^^^^^^^^%.
-    ^^^^^^^^^^^^^^^^
-    ^^^0000000000^^^
-    %%%%%%%%%%%%%%%%
-    %0%%%%%%%%%%%%0%
-    %%%%%%%%%%%%%%%%
-    %0%%%%%%%%%%%%0%
-    .%%%%%%%%%%%%%%.
-    ..%%%%%%%%%%%%..
-    ..%%.......%%...
-    ..%.........%...
-    `,
+  // A cauldron on three legs, a handle arching over it, simmering over a fire.
+  "plate:6": glowing(
+    art(
+      [PLATE, FIRE],
+      `
+      ...%%%%%%%%%%...
+      ..%..........%..
+      .%^^^^^^^^^^^^%.
+      ^^^^^^^^^^^^^^^^
+      ^^^GGFGGGFGGG^^^
+      %%%%%%%%%%%%%%%%
+      %4%%%%%%%%%%%%4%
+      %%%%%%%%%%%%%%%%
+      %4%%%%%%%%%%%%4%
+      .%%%%%%%%%%%%%%.
+      ..%%%%%%%%%%%%..
+      ..%%..s&&s.%%...
+      ..%..s&&&&s.%...
+      `,
+    ),
+    "sz",
   ),
 };

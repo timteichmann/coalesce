@@ -9,91 +9,87 @@
 // limestone cut ever squarer, oak wheels with bronze tyres, and rust-red
 // bog ore roasted and hammered into iron.
 
-import { BRONZE, IRON, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
-import { art, type ItemArt } from "./mask.ts";
+import { BRONZE, WROUGHT, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
+import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Tin: dark ore that turns into pale blue-grey metal. ----
+  // Tin sand: a little heap of dark grains, a few glinting.
   "tin:0": art(
     [TIN_ORE],
     `
-    ..^^^..
-    .^^^^^.
-    ^^^^^^^
-    %%%%%%%
-    .%%%%%.
+    ...^^...
+    ..^^4^^.
+    .^^^^^^^
+    ^4^^^^4^
+    %%%%%%%%
     `,
   ),
+  // A tin pebble: a dark, heavy stone with silver flecks.
   "tin:1": art(
     [TIN_ORE],
     `
-    ..^^^^..
-    .^^^^^^.
-    ^^^^^^^^
-    ^^^^^^^^
-    ^^^^^^^^
-    %%%%%%%%
-    .%%%%%%.
-    `,
-  ),
-  // Cassiterite: dark crystals in a cluster.
-  "tin:2": art(
-    [TIN_ORE],
-    `
-    ...^.^...
-    ..^^^^^..
-    .^^4^^^^.
-    ^^^^^4^^^
-    ^4^^^^^^^
-    %%%%%%%%%
+    ..^^^^...
+    .^^^^^^^.
+    ^^^ε^^^^^
+    ^^^^^^ε^^
     %%%%%%%%%
     .%%%%%%%.
     `,
   ),
+  // Cassiterite: a cluster of dark crystals, their points bright.
+  "tin:2": art(
+    [TIN_ORE],
+    `
+    ...^......^...
+    ..^^^..^.^^^..
+    .^^^%..^^^^%..
+    .^^^%%^^^%%%%.
+    ^^^%%%^^^%%%%%
+    %%%%%%%%%%%%%%
+    .%%%%%%%%%%%%.
+    `,
+  ),
+  // A tin lump: freshly smelted, soft and bright, poured into a round puddle.
   "tin:3": art(
     [TIN],
     `
-    ...^^^^...
-    .^^^^^^^^.
-    ^^^^^^^^^^
-    ^^^^^^^^^^
-    ^^^^^^^^^^
-    %%^^^^^^%%
-    %%%%%%%%%%
-    %%%%%%%%%%
-    .%%%%%%%%.
+    .....^^^^^.....
+    ...^^^^^^^^^...
+    .^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^
+    .%%%%%%%%%%%%%.
+    ..%%%%%%%%%%%..
     `,
   ),
-  // A bar with rounded ends.
+  // A tin bar: a bright bar with rounded ends, the mould's lines on its top.
   "tin:4": art(
     [TIN],
     `
-    ..^^^^^^^^^..
-    .^^^^^^^^^^^.
-    ^^^^^^^^^^^^^
-    ^^^^^^^^^^^^^
-    ^^^^^^^^^^^^^
-    %%%%%%%%%%%%%
-    %%%%%%%%%%%%%
-    .%%%%%%%%%%%.
+    ..^^^^^^^^^^^..
+    .^^^^^^^^^^^^^.
+    ^^^δδδδδδδδδ^^^
+    ^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%.
     `,
   ),
-  // Bars stacked crosswise.
+  // Tin ingots: three bars stacked crosswise.
   "tin:5": art(
     [TIN],
     `
-    ...^^^^^^^^^^.
-    ..^^^^^^^^^^^^
-    ..%%%%%%%%%%%%
-    .^^^^^^^^^^^^.
-    ^^^^^^^^^^^^^.
-    ^^^^^^^^^^^^^.
-    %%%%%%%%%%%%%.
-    ..^^^^^^^^^^^^
-    .^^^^^^^^^^^^^
-    .^^^^^^^^^^^^^
-    .%%%%%%%%%%%%%
-    .%%%%%%%%%%%%.
+    ....^^^^^^^....
+    ...^^^^^^^^^...
+    ...%%%%%%%%%...
+    ...%%%%%%%%%...
+    ^^^^^^^0^^^^^^^
+    ^^^^^^^0^^^^^^^
+    %%%%%%%0%%%%%%%
+    %%%%%%%0%%%%%%%
+    %%%%%%%0%%%%%%%
+    .%%%%%%0%%%%%%.
     `,
   ),
   // A trove: an open slatted crate full of tin bars.
@@ -710,93 +706,107 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%.
     `,
   ),
+  // Rust lumps: three nodules of bog ore, pitted.
   "iron:1": art(
     [RUST],
     `
-    ..^^^^..
-    .^^^^^^.
-    ^^^q^^^^
-    ^^^^^^q^
-    ^^q^^^^^
-    %%%%%%%%
-    .%%%%%%.
+    ....^^^.....
+    ..^^^^^^.^^.
+    .^^q^^^%^^^^
+    ^^^^^%%^^q^%
+    %%q%%%%%%%%%
+    .%%%%%.%%%%.
     `,
   ),
-  // Roasted ore: darker, still glowing in its cracks.
-  "iron:2": art(
-    [IRON],
-    `
-    ..^^^^^..
-    .^^^^^^^.
-    ^^^r^^^^^
-    ^^^^^^r^^
-    ^^^^^^^^^
-    %%%%%%%%%
-    %%r%%%%%%
-    .%%%%%%%.
-    `,
+  // Roasted ore: dark lumps, embers glowing in their cracks.
+  "iron:2": glowing(
+    art(
+      [WROUGHT],
+      `
+      .....^^^.....
+      ..^^^^^^^^^..
+      .^^^^%sz%^^^.
+      ^^s^^%^^%^^^^
+      ^^z%%%^^^%s^^
+      %%%%%%%%%%%%%
+      .%%s%%%%%z%%.
+      ..%%%..%%%%..
+      `,
+    ),
+    "sz",
   ),
-  // An ore cake: roasted ore pressed flat.
+  // An ore cake: roasted ore pressed into a flat round cake, rust in its crust.
   "iron:3": art(
-    [IRON],
+    [WROUGHT, RUST],
     `
-    ..^^^^^^^..
-    .^^^r^^^^^.
-    ^^^^^^^^r^^
-    ^^r^^^^^^^^
-    ^^^^^^r^^^^
-    ^^^^^^^^^^^
-    %%%%%%%%%%%
-    .%%%%%%%%%.
+    ....^^^^^^^....
+    ..^^^^!^^^^^^..
+    .^^^^^^^^^!^^^.
+    ^^!^^^^^^^^^^^^
+    .^^^^^!^^^^^!^.
+    %%^^^^^^^^^^^%%
+    %%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%.
     `,
   ),
-  // A bloom: spongy iron, slag glowing in its pores.
-  "iron:4": art(
-    [IRON],
-    `
-    ...^^^^^^...
-    .^^^^r^^^^^.
-    ^^r^^^^^^r^^
-    ^^^^^^r^^^^^
-    ^r^^^^^^^^r^
-    %%%%%%%%%%%%
-    %%%r%%%%r%%%
-    %%%%%%%%%%%%
-    .%%%%%%%%%%.
-    `,
+  // A bloom: a spongy ball of fresh iron, still glowing through its pores.
+  "iron:4": glowing(
+    art(
+      [WROUGHT],
+      `
+      .....^^^^^.....
+      ...^^^^s^^^^...
+      ..^^s^^^^zs^^..
+      .^^^^^zA^^^^^^.
+      .^zs^^^^^^s^^^.
+      ^^^^^szAs^^^^^^
+      %%%%%%%%%%%s%%%
+      %%%s%%%zA%%%%%%
+      %z%%%%%%%%%%s%%
+      .%%%%s%%%%%%%%.
+      ..%%%%%%%%%%%..
+      ....%%%%%%%....
+      `,
+    ),
+    "szAB",
   ),
-  // A wrought bloom: hammered square and clean.
+  // A wrought bloom: hammered square, dented by the hammer, cooled.
   "iron:5": art(
-    [IRON],
+    [WROUGHT],
     `
-    .^^^^^^^^^^^^.
-    ^^^^^^^^^^^^^^
-    ^^^^^^^^^^^^^^
-    ^^^^^^^^^^^^^^
-    ^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%
-    .%%%%%%%%%%%%.
+    ..^^^^^^^^^^^..
+    .^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%
+    %%2%%%%%%%%2%%%
+    %%%%%%%3%%%%%%%
+    %%%%%2%%%%%%%%%
+    %%%%%%%%%%%%%2%
+    %%3%%%%%%%%%%%%
+    .%%%%%%%%%%%%%.
     `,
   ),
-  // An iron hoard: a bundle of iron bars tied with rope, a ring on top.
+  // An iron hoard: flat currency bars fanned out in a bundle, bound twice with rope.
   "iron:6": art(
-    [IRON, LINEN],
+    [WROUGHT, LINEN],
     `
-    ......^^^^......
-    .....^^..^^.....
-    ......^^^^......
-    .^^^^^^!^^^^^^^.
-    ^^^^^^^!^^^^^^^^
-    %%%%%%%&%%%%%%%%
-    ^^^^^^^!^^^^^^^^
-    ^^^^^^^!^^^^^^^^
-    %%%%%%%&%%%%%%%%
-    ^^^^^^^!^^^^^^^^
-    ^^^^^^^!^^^^^^^^
-    %%%%%%%&%%%%%%%%
-    %%%%%%%&%%%%%%%%
+    ^^^.^^^..^^^.^^^
+    .^^^.^^^^^^.^^^.
+    .%%%.%%%%%%.%%%.
+    ..%%%1%%%%1%%%..
+    ..%%%1%%%%1%%%..
+    ..&&&&&&&&&&&&..
+    ..%%%1%%%%1%%%..
+    ...%%1%%q%1%%...
+    ...%%1%%%%1%%...
+    ...&&&&&&&&&&...
+    ...%%1%%%%1%%...
+    ...%%1%q%%1%%...
+    ...%%1%%%%1%%...
+    ...%%1%%%%1%%...
+    ....%%%..%%%....
     `,
   ),
 };

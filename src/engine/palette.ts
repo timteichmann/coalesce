@@ -34,7 +34,7 @@ const RAMP_DEFS: readonly (readonly [string, string, readonly string[]])[] = [
   // things (lead, ash, pewter). Their keys are Greek letters: they live
   // in materials, hand-drawn art rarely needs them.
   ["steel", "αβγδεζη", ["#121a26", "#243246", "#3a4b62", "#586b83", "#7e90a6", "#aebccb", "#e3eaf1"]],
-  ["pewter", "κλμνξοπ", ["#1d1b16", "#35322a", "#504c41", "#6d685b", "#8b8677", "#aca697", "#d0cbbd"]],
+  ["pewter", "κλμνξοπ", ["#1e1c1a", "#36322f", "#4f4a46", "#6a645f", "#87807a", "#a69f98", "#cac4bc"]],
 ];
 
 export const RAMPS: readonly Ramp[] = RAMP_DEFS.map(([name, keys, colours]) => ({ name, keys, colours }));
