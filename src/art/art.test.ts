@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { describe, expect, it } from "vitest";
+import { RAMPS } from "../engine/palette.ts";
 import { shadeMask } from "../engine/shade.ts";
 import { allSprites, parseRows } from "../engine/sprites.ts";
 import { gameCatalog } from "../game/eras/index.ts";
@@ -86,6 +87,58 @@ describe("item art", () => {
     expect(problems).toEqual([]);
   });
 
+  // Two items must not look alike: not a level and the next one or two of
+  // its chain, nor items of the same or about the same level in chains of
+  // the same or a neighbouring era. Items are laid over each other as drawn
+  // and centred (no stretching, so a bigger upgrade differs by its size);
+  // shape is the share of pixels both draw, colour the share of pixels in
+  // the same colour ramp. A chain may keep its colours if its shape
+  // changes, and two chains may share a shape in different colours.
+  it("never draws two items alike", () => {
+    const rampOf = new Map<string, number>();
+    RAMPS.forEach((r, i) => [...r.keys].forEach((k) => rampOf.set(k, i)));
+    const look = (key: string) => {
+      const art = ITEM_ART[key]!;
+      const rows = centred(art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);
+      const drawn = new Set<number>();
+      const ramps = new Array<number>(RAMPS.length + 1).fill(0);
+      rows.forEach((r, y) =>
+        [...r].forEach((c, x) => {
+          if (c === ".") return;
+          drawn.add(y * 16 + x);
+          ramps[rampOf.get(c) ?? RAMPS.length]!++;
+        }),
+      );
+      return { drawn, ramps: ramps.map((n) => n / drawn.size) };
+    };
+    const looks = new Map(cat.key.map((k) => [k, look(k)]));
+    const alike = (a: string, b: string, maxShape: number, maxColour: number) => {
+      const la = looks.get(a)!, lb = looks.get(b)!;
+      let both = 0;
+      for (const p of la.drawn) if (lb.drawn.has(p)) both++;
+      const shape = both / (la.drawn.size + lb.drawn.size - both);
+      const colour = la.ramps.reduce((s, v, i) => s + Math.min(v, lb.ramps[i]!), 0);
+      return shape >= maxShape && colour >= maxColour ? [`${a} ~ ${b}: shape ${shape.toFixed(2)}, colour ${colour.toFixed(2)}`] : [];
+    };
+    const problems: string[] = [];
+    for (const ch of cat.chains) {
+      for (let l = 0; l < 7; l++) {
+        for (const d of [1, 2]) if (l + d < 7) problems.push(...alike(cat.key[ch.first + l]!, cat.key[ch.first + l + d]!, 0.9, 0.8));
+      }
+    }
+    cat.chains.forEach((a, i) =>
+      cat.chains.forEach((b, j) => {
+        if (j <= i || Math.abs(a.era - b.era) > 1) return;
+        for (let l = 0; l < 7; l++) {
+          for (let m = Math.max(0, l - 1); m <= Math.min(6, l + 1); m++) {
+            problems.push(...alike(cat.key[a.first + l]!, cat.key[b.first + m]!, 0.88, 0.85));
+          }
+        }
+      }),
+    );
+    expect(problems).toEqual([]);
+  });
+
   it("shades into valid 16 × 16 sprites", () => {
     for (const [key, art] of Object.entries(ITEM_ART)) {
       const rows = art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows;
@@ -98,11 +151,13 @@ describe("item art", () => {
 describe("plan art", () => {
   const cat = gameCatalog();
 
-  it("draws each plan on its era's surface, each one different", () => {
+  it("draws every plan on the same sheet, each one different", () => {
     const plans = cat.key.flatMap((_, id) => (cat.blueprint[id] ? [id] : []));
     expect(plans.length).toBe(cat.upgrades.filter((u) => u.out.type === "spawner" && cat.blueprint[u.item]).length);
-    const looks = new Set(plans.map((id) => (itemSprite(cat, id) as unknown as { rows: string[] }).rows.join("")));
-    expect(looks.size).toBe(plans.length);
+    const rows = plans.map((id) => (itemSprite(cat, id) as unknown as { rows: string[] }).rows);
+    expect(new Set(rows.map((r) => r.join(""))).size).toBe(plans.length);
+    const outline = (r: string[]) => r.map((row) => row.replace(/[^.]/g, "#")).join("");
+    expect(new Set(rows.map(outline)).size).toBe(1);
   });
 });
 
