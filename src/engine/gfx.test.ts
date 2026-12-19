@@ -42,13 +42,22 @@ describe("Gfx", () => {
     for (const [x, y] of [[0, 0], [13, 0], [0, 10], [13, 10]] as const) expect(canvas.pixel(x, y)).toEqual(rgb("r"));
   });
 
-  it("draws panels with an ink outline, cut corners and shading", () => {
+  it("draws panels with an ink outline, cut corners and light from the top left", () => {
     const { canvas, g } = setup(10, 10, 1);
     g.panel(0, 0, 10, 10, "c", "raised");
     expect(canvas.pixel(0, 0)[3]).toBe(0);
     expect(canvas.pixel(1, 0)).toEqual(rgb("0"));
-    expect(canvas.pixel(2, 1)).toEqual(rgb("d"));
-    expect(canvas.pixel(8, 8)).toEqual(rgb("b"));
+    // Lit from the top left: a bright rim, a shaded foot, the middle as it is.
+    const bright = (p: readonly number[]) => p[0]! + p[1]! + p[2]!;
+    const face = bright(rgb("c"));
+    expect(canvas.pixel(4, 4)).toEqual(rgb("c"));
+    expect(bright(canvas.pixel(5, 1))).toBeGreaterThan(face);
+    expect(bright(canvas.pixel(5, 8))).toBeLessThan(face);
+    expect(bright(canvas.pixel(8, 5))).toBeLessThan(face);
+    // Sunk in: shadow under the top edge, light along the foot.
+    g.panel(0, 0, 10, 10, "c", "inset");
+    expect(bright(canvas.pixel(5, 1))).toBeLessThan(face);
+    expect(bright(canvas.pixel(5, 8))).toBeGreaterThan(face);
     expect(canvas.pixel(4, 4)).toEqual(rgb("c"));
   });
 

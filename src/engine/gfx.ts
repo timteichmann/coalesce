@@ -262,7 +262,65 @@ function bakePanel(w: number, h: number, key: string, style: PanelStyle, deco?: 
       deco.paint(ctx, w, h, key);
       ctx.restore();
     }
+    ctx.save();
+    lightPanel(ctx, w, h, key, style);
+    ctx.restore();
   });
+}
+
+/**
+ * The panel's light, laid over it and its decoration like the shader lays
+ * light over items: light from the top left, so a raised panel has a lit
+ * rim with a soft falloff, a glint in its top-left corner, a shaded lip
+ * along its foot and, on a tall card, a slow dusk towards the foot; an
+ * inset one has its shadow inside under the top edge. It only ever
+ * darkens the middle, where text sits, so text keeps its contrast.
+ */
+function lightPanel(ctx: Paint2D, w: number, h: number, key: string, style: PanelStyle): void {
+  if (style === "plain" || w < 5 || h < 5) return;
+  const iw = w - 2;
+  const band = (y: number, k: string, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colour(k);
+    ctx.fillRect(1, y, iw, 1);
+  };
+  const column = (x: number, k: string, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colour(k);
+    ctx.fillRect(x, 2, 1, h - 4);
+  };
+  const lit = lighter(key);
+  const shade = darker(key);
+  if (style === "inset") {
+    band(1, darker(key, 2), 0.55);
+    if (h > 6) band(2, shade, 0.35);
+    column(1, shade, 0.35);
+    band(h - 2, lit, 0.35);
+    return;
+  }
+  band(1, lighter(key, 2), 0.35);
+  if (h > 8) band(2, lit, 0.2);
+  column(1, lit, 0.2);
+  // A tall card darkens slowly towards its foot, in a few even bands.
+  if (h > 30) {
+    const from = Math.floor(h * 0.45);
+    const steps = 6;
+    for (let i = 0; i < steps; i++) {
+      const y0 = from + Math.floor(((h - 4 - from) * i) / steps);
+      const y1 = from + Math.floor(((h - 4 - from) * (i + 1)) / steps);
+      ctx.globalAlpha = 0.05 * (i + 1);
+      ctx.fillStyle = colour(shade);
+      ctx.fillRect(1, y0, iw, y1 - y0);
+    }
+  }
+  if (h > 8) band(h - 3, shade, 0.3);
+  band(h - 2, darker(key, 2), 0.45);
+  column(w - 2, shade, 0.3);
+  // The glint: a short bright stroke where the rim catches the light.
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = colour(lighter(key, 3));
+  ctx.fillRect(2, 1, Math.min(3, w - 4), 1);
+  ctx.fillRect(1, 2, 1, Math.min(2, h - 4));
 }
 
 function paintPanel(ctx: Paint2D, w: number, h: number, key: string, style: PanelStyle): void {
