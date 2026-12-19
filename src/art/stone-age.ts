@@ -8,7 +8,7 @@
 // one family; every level is bigger or finer than the one before, and each
 // is something that could lie on one tile.
 
-import { BERRY, FIBRE, FLINT, HIDE, OBSIDIAN, STONE, STRAW, WOOD } from "./materials.ts";
+import { BERRY, FIBRE, FLINT, HIDE, LIMESTONE, OBSIDIAN, STONE, STRAW, WOOD } from "./materials.ts";
 import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
@@ -23,43 +23,46 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%.
     `,
   ),
+  // A stone: flat and angular, broken from a bigger one.
   "stone:1": art(
     [STONE],
     `
-    ..^^^^..
-    .^^^^^^.
-    ^^^^^^^^
-    ^^^^^^^^
-    %%^^^^%%
-    %%%%%%%%
-    .%%%%%%.
-    `,
-  ),
-  "stone:2": art(
-    [STONE],
-    `
     ..^^^^^^..
-    .^^^^^^^^.
-    ^^^^^^^^^^
-    ^^^^^^^^^^
-    %^^^^^^^^%
+    .^^^^^^^^^
+    ^^^^^^^^^%
     %%%%%%%%%%
-    %%%%1%%%%%
     .%%%%%%%%.
     `,
   ),
+  // Cobbles: three round stones, one resting on two.
+  "stone:2": art(
+    [STONE],
+    `
+    ....^^^^....
+    ...^^^^^^...
+    ...%%%%%%%..
+    .^^^^%%%^^^.
+    ^^^^^^0^^^^^
+    %%%%%%0%%%%%
+    %%%%%%0%%%%%
+    .%%%%%.%%%%.
+    `,
+  ),
+  // A rock: tall and angular, cracked, a little lichen on its top.
   "stone:3": art(
     [STONE],
     `
-    ...^^^^^...
-    ..^^^^^^^^.
-    .^^^^^^^^^^
-    ^^^^^^^^^^^
-    %%^^^^^^^%%
-    %%%%%%1%%%%
-    %%%%%1%%%%%
-    %%%%%%%%%%%
-    .%%%%%%%%%.
+    .....^^^....
+    ....^^^^^...
+    ...^^^H^^%..
+    ..^^^^G^^%%.
+    .^^^^^^^%%%%
+    ^^^^^^^%%%%%
+    ^^^^^^%%1%%%
+    %%%^^%%%1%%%
+    %%%%%%%1%%%%
+    %%%%%%%%%%%%
+    .%%%%%%%%%%.
     `,
   ),
   "stone:4": art(
@@ -252,33 +255,32 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%..
     `,
   ),
-  // A nodule: chalky crust, broken open on the dark flint.
+  // A flint nodule: knobbly white chalk crust, broken open on the front to the dark flint inside.
   "flint:2": art(
-    [FLINT, STONE],
+    [FLINT, LIMESTONE],
     `
     ..!!!!!..
-    .!!!!!!!.
+    .!!!!!!!!
     !!!!!!!!!
-    &&^^^^^&&
-    &^V^^^^^&
-    &%%%%%%%&
-    .&%%%%%&.
+    &&&^^^^&&
+    &&^V^^^^&
+    &&%%%%%%&
+    .&&%%%&&.
     ..&&&&&..
     `,
   ),
+  // A flint core: a squat dark lump, flake scars struck all over it.
   "flint:3": art(
     [FLINT],
     `
-    ....^^....
-    ...^^^^...
-    ..^V^^^^..
-    ..^^V^^^%.
-    .^^^^V%%%.
-    .%%%%%1%%%
-    %%%%%1%%%%
-    %%%%1%%%%%
-    .%%%%%%%%.
-    ..%%%%%%..
+    ...^^^^^....
+    .^^^V^^^^^..
+    ^^^^^V^^V^^.
+    ^^V^^^^^^^^^
+    %%%%%V%%%%%%
+    %%%%%%%%1%%%
+    .%%%1%%%%%%.
+    ..%%%%%%%%..
     `,
   ),
   // A blade core: a prism with long blade scars down its sides.

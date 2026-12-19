@@ -10,43 +10,45 @@
 // glowing copper.
 
 import { CHARCOAL, CLAY, COPPER, DOUGH, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, WATER, WOOD, WOOL, ASH } from "./materials.ts";
-import { art, type ItemArt } from "./mask.ts";
+import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Clay: soft wet earth, worked into coils and slabs. ----
+  // Mud: a wet splat on the ground.
   "clay:0": art(
     [CLAY],
     `
-    .^^^^^.
-    ^^^^^^^
-    ^^^^^^^
-    %%%%%%%
-    .%%%%%.
+    ..^^.....
+    .^^^^.^^.
+    ^^^^^^^^^
+    %%%%%%%%%
+    .%%%.%%%.
     `,
   ),
+  // A clay lump: rough, pressed by fingers.
   "clay:1": art(
     [CLAY],
     `
-    ..^^^^..
-    .^^^^^^.
-    ^^^c^^^^
-    ^^^^^^^^
-    %^^^^^^%
-    %%%%%%%%
-    .%%%%%%.
+    ..^^^^...
+    .^^^^^^^.
+    ^^^a^^^^^
+    ^^^^^^a^^
+    %%%%%%%%%
+    .%%%%%%%.
     `,
   ),
+  // A clay ball: rolled smooth and round.
   "clay:2": art(
     [CLAY],
     `
-    ...^^^...
-    .^^^^^^^.
-    ^^^^^^^^^
-    %^^^^^^^%
-    %%%%%%%%%
-    %%%%%%%%%
-    .%%%%%%%.
-    ..%%%%%..
+    ...%%%%...
+    ..%%%%%%..
+    .%%%%%%%%.
+    %%%%%%%%%%
+    %%%%%%%%%%
+    %%%%%%%%%%
+    .%%%%%%%%.
+    ..%%%%%%..
     `,
   ),
   // A coil, seen from above: a groove spirals in.
@@ -65,35 +67,34 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%.
     `,
   ),
-  // A slab with a stamped mark.
+  // A clay slab: rolled flat into a wide tile, a maker's mark pressed in its top.
   "clay:4": art(
     [CLAY],
     `
-    .^^^^^^^^^^.
-    ^^^^^^^^^^^^
-    ^^^^aaa^^^^^
-    ^^^^a^a^^^^^
-    ^^^^aaa^^^^^
-    ^^^^^^^^^^^^
-    %%%%%%%%%%%%
-    %%%%%%%%%%%%
-    %%%%%%%%%%%%
+    ...^^^^^^^^^^^
+    ..^^^^^^^^^^^^
+    .^^^^^aaa^^^^^
+    ^^^^^^a^a^^^^.
+    ^^^^^^aaa^^^^.
+    ^^^^^^^^^^^^..
+    %%%%%%%%%%%%..
+    .%%%%%%%%%%...
     `,
   ),
-  // A heap, cut with a spade.
+  // A clay heap: dug clay piled high, a wooden paddle stuck in it.
   "clay:5": art(
-    [CLAY],
+    [CLAY, WOOD],
     `
-    .....^^^^.....
-    ...^^^^^^^^...
-    ..^^^^^^^^^^..
-    .^^^aa^^^^^^^.
-    ^^^^^aa^^^^^^^
-    ^^^^^^^^^aa^^^
-    %%^^^^^^^^aa%%
+    ......&.......
+    .....&&.......
+    ...^^&^^..^^..
+    ..^^^&^^^^^^^.
+    .^^^^&^^^^^^^^
+    ^^^^^^^^a^^^^^
+    ^^a^^^^^^^^^^^
     %%%%%%%%%%%%%%
+    %%%%%%%a%%%%%%
     %%%%%%%%%%%%%%
-    %%%c%%%%%%%%%%
     .%%%%%%%%%%%%.
     `,
   ),
@@ -234,17 +235,21 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%.
     `,
   ),
-  "ash:1": art(
-    [CHARCOAL],
-    `
-    ..^^^^..
-    .^^^^^^^
-    ^^^r^^^^
-    ^^^^^^^^
-    %%%%%%%%
-    %%%r%%%%
-    .%%%%%%.
-    `,
+  // A cinder: a porous black lump still glowing inside.
+  "ash:1": glowing(
+    art(
+      [CHARCOAL],
+      `
+      ..^^^^..
+      .^^s^^^^
+      ^^^^^z^^
+      ^s^^^^^^
+      %%%%%s%%
+      %%z%%%%%
+      .%%%%%%.
+      `,
+    ),
+    "sz",
   ),
   // A stick of charcoal, its cracked end to the front.
   "ash:2": art(
@@ -258,36 +263,37 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     .0220%%%%%.
     `,
   ),
+  // A charcoal heap: broken black chunks piled up, glinting.
   "ash:3": art(
     [CHARCOAL],
     `
-    ....^^^....
-    ...^^^^^^..
-    ..^^^^r^^^.
-    .^^^^^^^^^^
-    ^^^r^^^^^^^
-    %%%%%%%%%%%
-    %%%%%%r%%%%
-    %%%%%%%%%%%
-    .%%%%%%%%%.
+    ......^^......
+    ...^^.^^^.^^..
+    ..^^^^^0^^^^^.
+    .^^0^^^^^^0^^^
+    ^^^^^^0^^^^^^^
+    %%%%0%%%%%%0%%
+    %0%%%%%0%%%%%%
+    %%%%%%%%%%%%%%
+    .%%%%%%%%%%%%.
     `,
   ),
-  // A dark burlap sack, open, charcoal on top.
+  // A charcoal sack: a full leather sack, black lumps heaped at its open top.
   "ash:4": art(
     [CHARCOAL, HIDE],
     `
-    ...^^^^^^...
-    ..^^r^^^^^..
-    ..!!!!!!!!..
-    .!!!!!!!!!!.
-    .&&&&&&&&&&.
-    &&&&&&&&&&&&
-    &&a&&&&a&&&&
-    &&&&&&&&&&&&
-    &&&&&a&&&&a&
-    &&&&&&&&&&&&
-    .&&&&&&&&&&.
-    ..&&&&&&&&..
+    ....^^^^^^^...
+    ...^^^r^^^^^..
+    ...!!!!!!!!!..
+    ..!!!!!!!!!!!.
+    ..&&&&&&&&&&&.
+    .&&&&&&&&&&&&&
+    .&&a&&&&&a&&&&
+    &&&&&&&&&&&&&&
+    &&&&&&a&&&&&a&
+    &&&&&&&&&&&&&&
+    .&&&&&&&&&&&&.
+    ..&&&&&&&&&&..
     `,
   ),
   // A woven basket heaped with charcoal, embers glowing.

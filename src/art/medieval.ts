@@ -119,28 +119,28 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
   ),
 
   // ---- Peat: crumbs to cut sods and bricks, a stack, a basket and a barrow. ----
-  // A peat crumb.
+  // Peat crumbs: a few dark bits.
   "peat:0": art(
     [PEAT],
     `
-    .^^^.
-    ^^^^%
-    ^^%%%
-    %%%%%
-    .%%%.
+    .^^..
+    ^^%.^
+    %%.^^
+    ..^%%
+    .^%%.
     `,
   ),
-  // A peat clod, fibres in it.
+  // A peat clod: a dark lump, roots showing.
   "peat:1": art(
     [PEAT],
     `
     ..^^^^..
-    .^^^^^^.
-    ^^^^^^^%
-    ^^j^^^%%
-    %%%%%%%%
-    %%%%j%%%
-    .%%%%%%.
+    .^^^^^^^
+    ^^^^^^^^
+    %%%j%%%%
+    %j%%%%j%
+    .%%%%%%%
+    ..%%%%..
     `,
   ),
   // A sod of peat, cut with its grass still on top.
@@ -156,52 +156,57 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%.
     `,
   ),
-  // A peat brick, cut square and dried.
+  // A peat brick: cut square with a spade and dried, standing on end.
   "peat:3": art(
     [PEAT],
     `
-    ..^^^^^^^^
-    .^^^^^^^^%
-    ^^^^^^^^%%
-    %%%%%%%%%%
-    %%%j%%%%%%
-    %%%%%%%%%%
-    %%%%%%j%%%
-    %%%%%%%%%.
-    %%%%%%%%..
+    .^^^^^^^.
+    ^^^^^^^^^
+    %%%%%%%%%
+    %j%%%%%%%
+    %%%%%j%%%
+    %%%%%%%%%
+    %%j%%%%%%
+    %%%%%%%%%
+    %%%%%%j%%
+    %%%%%%%%%
+    .%%%%%%%.
     `,
   ),
-  // A peat stack: bricks laid crosswise to dry.
+  // A peat stack: bricks standing side by side, more laid across them to dry.
   "peat:4": art(
     [PEAT],
     `
-    ...^^^^^^...
-    ...%%%%%%...
-    .^^^^^^^^^^.
-    .%%%%a%%%%%.
-    .%%%%a%%%%%.
-    ^^^^^^^^^^^^
-    %%%a%%%%a%%%
-    %%%a%%%%a%%%
-    %%%%%%%%%%%%
-    .%%%%%%%%%%.
+    ...^^^^^^^^...
+    ..^^^^^^^^^^..
+    ..%%%%%%%%%%..
+    .^^^^0^^^0^^^.
+    ^^^^^0^^^0^^^^
+    %%%%%0%%%0%%%%
+    %%j%%0%%j0%%%%
+    %%%%%0%%%0%j%%
+    %%%%%0%%%0%%%%
+    %j%%%0%%%0%%%%
+    %%%%%0%j%0%%%%
+    .%%%%0%%%0%%%.
     `,
   ),
-  // A wicker basket heaped with peat bricks.
+  // A peat basket: a deep wicker basket heaped with bricks of peat.
   "peat:5": art(
     [PEAT, WICKER],
     `
-    ...^^^.^^^...
-    ..^^^^^^^^^..
-    .^^^%^^^^%^^.
-    !!!!!!!!!!!!!
-    &&&&&&&&&&&&&
-    &x&&x&&x&&x&&
-    &&&&&&&&&&&&&
-    &x&&x&&x&&x&&
-    &&&&&&&&&&&&&
-    .&&&&&&&&&&&.
-    ..&&&&&&&&&..
+    ...^^^^.^^^^...
+    ..^^^^^^^^^^^..
+    .^^^%^^^^^%^^^.
+    .^^^%^^^^^%^^^.
+    !!!!!!!!!!!!!!!
+    &&&&&&&&&&&&&&&
+    &x&&x&&x&&x&&x&
+    &&&&&&&&&&&&&&&
+    &x&&x&&x&&x&&x&
+    &&&&&&&&&&&&&&&
+    .&&&&&&&&&&&&&.
+    ..&&&&&&&&&&&..
     `,
   ),
   // A peat sledge: a wooden sledge stacked high with bricks.
