@@ -10,7 +10,7 @@ import { BRONZE_CONTAINER_ART, BRONZE_MACHINE_ART } from "./bronze-structures.ts
 import { CLASSICAL_CONTAINER_ART, CLASSICAL_MACHINE_ART } from "./classical-structures.ts";
 import { MEDIEVAL_MACHINE_ART } from "./medieval-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
-import { tall } from "./mask.ts";
+import { glowing, tall } from "./mask.ts";
 import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, TIN_ORE, WATER, WOOD } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
 
@@ -198,24 +198,27 @@ export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
   ...IRON_MACHINE_ART,
   ...CLASSICAL_MACHINE_ART,
   ...MEDIEVAL_MACHINE_ART,
-  // A hide tent and a fire in a stone ring: where the workers eat.
-  camp: tall(
-    [HIDE, WOOD, STONE],
-    `
-    ....&...&.......
-    .....&.&........
-    ......^.........
-    .....^^%........
-    ....^^%%%.......
-    ...^^%0%%%......
-    ..^^%%0%%%%..B..
-    .^^%%000%%%%BAB.
-    ^^%%%000%%%zABAz
-    ^%%%00000%%szAzs
-    %%%%00000%%r??r.
-    ..........?@@@?.
-    ..........@@@@@.
-    `,
+  // A camp: a hide tent beside a fire ringed with stones.
+  "camp": glowing(
+    tall(
+      [HIDE, WOOD, STONE],
+      `
+      ....&...&.......
+      .....&.&........
+      ......^.........
+      .....^^%........
+      ....^^%%%.......
+      ...^^%0%%%......
+      ..^^%%0%%%%..B..
+      .^^%%000%%%%BAB.
+      ^^%%%000%%%zABAz
+      ^%%%00000%%szAzs
+      %%%%00000%%r??r.
+      ..........?@@@?.
+      ..........@@@@@.
+      `,
+    ),
+    "rszAB",
   ),
   workbench: tall(
     [WOOD, STONE],

@@ -3,6 +3,7 @@
 
 // Sprites for items, spawners and machines, shaded from their masks on first use.
 
+import { isGlow } from "../engine/palette.ts";
 import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
@@ -15,7 +16,7 @@ import { MEDIEVAL_ART } from "./medieval.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { BELT_DOWN_ART } from "./iron-structures.ts";
-import { PLATFORM, SPAWNER_ART } from "./spawners.ts";
+import { PLATFORM, SPAWNER_ART, SPAWNER_BASE } from "./spawners.ts";
 import type { ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
@@ -25,6 +26,26 @@ export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, .
 function make(name: string, art: ItemArt, aura?: string): Sprite {
   return new Sprite(name, shadeMask(art.rows, art.mats, { emit: art.emit, aura }));
 }
+
+/**
+ * One art set into another, each shaded with its own materials: the
+ * upper one's pixels win, the lower one shows around them, except the
+ * lower one's front rows (`front` from the bottom), which stay in front,
+ * so the upper art sits inside it. Both stand on the bottom edge.
+ */
+function layered(name: string, under: ItemArt, over: ItemArt, front = 0): Sprite {
+  const a = shadeMask(under.rows, under.mats, { emit: under.emit });
+  const b = shadeMask(over.rows, over.mats, { emit: over.emit });
+  const h = Math.max(a.length, b.length);
+  const pad = (rows: string[]) => [...Array.from({ length: h - rows.length }, () => ".".repeat(rows[0]!.length)), ...rows];
+  const lo = pad(a);
+  const hi = pad(b);
+  const keepLow = (y: number, x: number) => lo[y]![x] !== "." && !isGlow(lo[y]![x]!) && y >= h - front;
+  return new Sprite(name, hi.map((r, y) => [...r].map((c, x) => (c === "." || keepLow(y, x) || (isGlow(c) && lo[y]![x] !== ".") ? lo[y]![x]! : c)).join("")));
+}
+
+/** Rows of the spawner plot's front rim drawn in front of the spawner. */
+const BASE_FRONT = 2;
 
 /** The level whose items are a chain's top: they get a faint aura. */
 const TOP = 6;
@@ -134,7 +155,7 @@ export function spawnerSprite(cat: Catalog, kind: number): Sprite | null {
   if (!spawners.has(kind)) {
     const key = cat.spawners[kind]!.key;
     const art = SPAWNER_ART[key];
-    spawners.set(kind, art ? make(`spawner:${key}`, art) : null);
+    spawners.set(kind, art ? layered(`spawner:${key}`, SPAWNER_BASE, art, BASE_FRONT) : null);
   }
   return spawners.get(kind)!;
 }

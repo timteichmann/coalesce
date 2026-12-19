@@ -9,10 +9,10 @@ import {
   BRONZE,
   CLAY,
   FIRE,
+  HIDE,
   LEAF,
   OAK,
   STONE,
-  WOOD,
 } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
 
@@ -123,21 +123,21 @@ export const BRONZE_CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
 };
 
 export const BRONZE_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
-  // A squat clay furnace glowing at its mouth, bellows at its side.
-  furnace: tall(
-    [CLAY, FIRE, WOOD],
+  // The bronze furnace: a low clay dome, a fire in its mouth, leather bellows blowing into its side.
+  "furnace": tall(
+    [CLAY, FIRE, HIDE],
     `
     ......^^^^......
     ....^^^^^^^^....
     ...^^%%%%%%^^...
     ..^%%%%%%%%%%^..
-    ..%%%%%&&%%%%%..
-    .%%%%%&&&&%%%%%.
-    .%%%%%&&&&%%%%%.
-    ??%%%%&&&&%%%%%.
-    @@?%%%%%%%%%%%%.
-    @@@?%%%%%%%%%%%%
-    .@@.%%%%%%%%%%%.
+    ..%%%%%%%%%%%%..
+    ..%%%%%&&%%%%%%.
+    ??.%%%&&&&%%%%%.
+    @@?0%%&&&&%%%%%.
+    @@@0%%&&&&%%%%%%
+    @@?.%%%%%%%%%%%%
+    ??..%%%%%%%%%%%.
     `,
   ),
   // A domed clay kiln on a stone footing, fire in its mouth.

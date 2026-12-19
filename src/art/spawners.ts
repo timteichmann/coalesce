@@ -4,8 +4,11 @@
 // Spawner art, drawn like items (masks in 3/4 view, shaded per material,
 // top faces lit, plus hand-placed pixels), each showing the place it yields
 // from: a patch of ground filling its tile, things rising from it, the
-// tallest reaching up to OVERHANG pixels into the tile behind. Spawners without their own art use
-// PLATFORM with the item they spawn drawn on top (see art/index.ts).
+// tallest reaching up to OVERHANG pixels into the tile behind. Every
+// spawner stands on SPAWNER_BASE, a plot of dug earth in a ring of stones,
+// so all sources read as one family of things set on your land, never as
+// the wild around it. Spawners without their own art use PLATFORM with
+// the item they spawn drawn on top (see art/index.ts).
 
 import { BRONZE_SPAWNER_ART } from "./bronze-structures.ts";
 import { FIRE_CLAY_SPAWNER_ART } from "./fire-clay-structures.ts";
@@ -13,7 +16,7 @@ import { CLASSICAL_SPAWNER_ART } from "./classical-structures.ts";
 import { IRON_SPAWNER_ART } from "./iron-structures.ts";
 import { MEDIEVAL_SPAWNER_ART } from "./medieval-structures.ts";
 import { tall, type ItemArt } from "./mask.ts";
-import { BERRY, FIBRE, STONE, WOOD } from "./materials.ts";
+import { BERRY, FIBRE, SOIL, STONE, WOOD } from "./materials.ts";
 
 export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   ...FIRE_CLAY_SPAWNER_ART,
@@ -140,6 +143,18 @@ export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
 };
+
+/** The plot every spawner stands on, drawn under its own art. */
+export const SPAWNER_BASE: ItemArt = tall(
+  [SOIL, STONE],
+  `
+  ...^^^^^^^^^^...
+  .^^^^^^^^^^^^^^.
+  ^^^^^^^^^^^^^^^^
+  &^^^^^^^^^^^^^^&
+  .&&1&&1&&1&&1&&.
+  `,
+);
 
 /** The stand for a spawner or machine without its own art; what it yields is drawn on top. */
 export const PLATFORM: ItemArt = tall(

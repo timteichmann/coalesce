@@ -169,25 +169,25 @@ export const CLASSICAL_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     .%%..&&&&&&..%%.
     `,
   ),
-  // A big wooden cogwheel on an oak frame, a pile of pegs below.
-  millwright: tall(
-    [WOOD, OAK, BRONZE],
+  // A millwright's mill: two round millstones, the upper one turned by a wooden crank.
+  "millwright": tall(
+    [STONE, OAK, BRONZE],
     `
-    ...%.%..%.%.....
-    ..%%%%%%%%%%....
-    .%%%%.%%.%%%%...
-    %%%.%.%%.%.%%%..
-    .%%..%%%%..%%...
-    %%%%%%??%%%%%%..
-    .%%..%%%%..%%...
-    %%%.%.%%.%.%%%..
-    .%%%%.%%.%%%%...
-    ..%%%%%%%%%%....
-    ...%.%..%.%.....
+    .......@@.......
+    .......@@..&&&..
+    .......@@&&&....
+    ...^^^^^^^^^^...
+    .^^^^^^00^^^^^^.
+    .^^^^^^^^^^^^^^.
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+    0000000000000000
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+    .%%%%%%%%%%%%%%.
     !!!!!!!!!!!!!!!!
     &&&&&&&&&&&&&&&&
-    &&..........&&&&
-    &&.........?&&&&
+    &&............&&
     `,
   ),
   // A divider: a round bronze turntable over the middle of a belt, as wide as its band,

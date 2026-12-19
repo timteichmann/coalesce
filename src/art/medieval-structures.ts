@@ -187,23 +187,25 @@ export const MEDIEVAL_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     .............@@.
     `,
   ),
-  // A workbench under an oak roof, brass wheels and pins laid out on it.
-  mechanic: tall(
+  // A mechanic's shop: a bench with a big gear set up on it and a vise at its end.
+  "mechanic": tall(
     [OAK, BRONZE, WOOD],
     `
-    .^^^^^^^^^^^^^^.
+    .....!!!........
+    ...!!!!!!!......
+    ...!!!!!!!......
+    ..!!!&&&!!!.....
+    ..!!!&0&!!!..@@.
+    ..!!!&&&!!!.@@@.
+    ...!!!!!!!..@.@.
+    ...!!!!!!!..@@@.
+    .....!!!.....@..
+    ^^^^^^^^^^^^^^^^
     ^^^^^^^^^^^^^^^^
     %%%%%%%%%%%%%%%%
     .%%..........%%.
-    .%%.!.!..!.!.%%.
-    .%%.&&&..&&&.%%.
-    .%%.&0&..&0&.%%.
-    .%%.&&&..&&&.%%.
     .%%..........%%.
-    ????????????????
-    @@@@@@@@@@@@@@@@
-    @@............@@
-    @@............@@
+    .%%..........%%.
     `,
   ),
   // A riveted iron boiler lying on a brick firebox, its chimney at the back.
