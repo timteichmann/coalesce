@@ -154,46 +154,52 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     ....jjj....
     `,
   ),
-  // A plank, grain on its face.
+  // An oak plank: a long flat board, its grain running along it.
   "oak:3": art(
     [OAK],
     `
-    .^^^^^^^^^^^
-    ^^^^i^^^^i^^
-    ^^i^^^^i^^^^
-    ^^^^^i^^^^i^
-    ^^^i^^^^i^^^
-    %%%%%%%%%%%%
-    .%%%%%%%%%%%
+    ...^^^^^^^^^^^
+    ..^^i^^^^^i^^^
+    .^^^^^^i^^^^^.
+    ^^^i^^^^^^^i^.
+    ^^^^^^^^^^^^..
+    %%%%%%%%%%%%..
+    .%%%%%%%%%%...
     `,
   ),
-  // A beam, its square end to the front.
+  // An oak beam: heavy and square, lying across, its end grain towards you.
   "oak:4": art(
-    [OAK],
+    [OAK, OAK],
     `
-    0000^^^^^^^^^^
-    0jk0^^^^^^^^^^
-    0kj0^^^^^^^^^^
-    0jk0%%%%%%%%%%
-    0kj0%%%%%i%%%%
-    0jk0%%%%%%%%%%
-    0000%%%%%%%%%%
+    ........^^^^^^^
+    .......^^^^^^^%
+    ......^^^^^^^%%
+    .....^^^^^^^%%%
+    !!!!!^^^^^^%%%.
+    !jjj!^^^^^%%%..
+    !j!j!^^^^%%%...
+    !jjj!^^^%%%....
+    !!!!!^^%%%.....
+    !!!!!%%%.......
+    .!!!.%%........
     `,
   ),
-  // Three beams stacked, ends to the front.
+  // An oak beam stack: three beams piled, their end grain towards you.
   "oak:5": art(
-    [OAK],
+    [OAK, OAK],
     `
-    ....0000^^^^^^^
-    ....0jk0^^^^^^^
-    ....0kj0%%%%%%%
-    ....0000%%%i%%%
-    0000^^^^0000^^^
-    0jk0^^^^0jk0^^^
-    0kj0^^^^0kj0^^^
-    0jk0%%%%0jk0%%%
-    0kj0%%%%0kj0%%%
-    0000%%%%0000%%%
+    ......^^^^^^^..
+    .....!!!!!!^^^.
+    .....!jjjj!^^^.
+    .....!j!!j!%%%.
+    .....!jjjj!%%..
+    .^^^^!!!!!!^^^^
+    !!!!!!^!!!!!!^^
+    !jjjj!^!jjjj!%%
+    !j!!j!%!j!!j!%%
+    !jjjj!%!jjjj!%.
+    !!!!!!%!!!!!!%.
+    .%%%%%.%%%%%%..
     `,
   ),
   // An oak chest with bronze bands and a lock.

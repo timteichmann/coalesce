@@ -47,30 +47,36 @@ export const IRON_ART: Readonly<Record<string, ItemArt>> = {
     ..0zz0&&&&&.
     `,
   ),
-  // A squared log: hewn flat on top, bark left on the sides.
+  // A squared log: hewn flat on four sides and stood on end, bark left on its corners.
   "timber:3": art(
     [PINE, BARK],
     `
-    0000^^^^^^^^
-    0zA0^^^^^^^^
-    0Az0^^^k^^^^
-    0zA0^^^^^^^^
-    0Az0%%%%%%%%
-    0000&&&&&&&&
-    ....&&&&&&&.
+    .^^^^^^^.
+    ^^lllll^^
+    ^^l^^^l^^
+    ^^lllll^^
+    &%%%%%%%&
+    &%%k%%%%&
+    &%%%%%k%&
+    &%%%%%%%&
+    &%k%%%%%&
+    &%%%%%%%&
+    &%%%%k%%&
+    .%%%%%%%.
     `,
   ),
-  // A timber beam: squared all round, clean and pale.
+  // A timber beam: long and clean, a mortise cut in its top for a joint.
   "timber:4": art(
     [PINE],
     `
-    0000^^^^^^^^^^
-    0zA0^^^^^^^^^^
-    0Az0^^^^^k^^^^
-    0zA0%%%%%%%%%%
-    0Az0%%k%%%%%%%
-    0zA0%%%%%%%%%%
-    0000%%%%%%%%%%
+    ..^^^^^^^^^^^^.
+    .^^^^00^^^^^^^^
+    ^^^^^00^^^^^^^^
+    ^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%
+    %%%%%k%%%%%%k%%
+    %%k%%%%%%%%%%%%
+    .%%%%%%%%%%%%%.
     `,
   ),
   // A timber beam stack: beams stacked crosswise, an iron band round them.

@@ -165,21 +165,18 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%.......
     `,
   ),
+  // A pole: a long straight shaft, forked at one end, its other end cut to a point.
   "wood:3": art(
     [WOOD],
     `
-    .........^^^
-    ........^^^%
-    .......^^^%%
-    ......^^^%%.
-    .....^^^i%..
-    ....^^^%%...
-    ...^^^i%....
-    ..^^^%%.....
-    .^^^%%......
-    ^^^i%.......
-    ^^%%........
-    .%%.........
+    ^^............
+    ^^^...........
+    .^^^^^^^^^^^^.
+    ..^^^^j^^^^^^^
+    ..%%%%%%%%j%%.
+    .%%%%%%%%%%%..
+    %%%...........
+    %%............
     `,
   ),
   "wood:4": art(
@@ -213,22 +210,26 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     0mmm0%%%%%%%%%%
     `,
   ),
-  // A heartwood log: a thick log with a golden core and a fresh sprig.
+  // A heartwood log: a great round of trunk standing on end, rings round its dark heart.
   "wood:6": art(
     [WOOD],
     `
-    ............GH..
-    ...00000^^^^HG^.
-    ..0nmmmn0^^^^^^^
-    .0nmlllmn0^^^^^^
-    0nmlkkklmn%%%%%%
-    0mlkzAzklm%%%i%%
-    0mlkABAklm%%%%%%
-    0mlkzAzklm%i%%%%
-    0nmlkkklmn%%%%%%
-    .0nmlllmn0%%%%i%
-    ..0nmmmn0%%%%%%%
-    ...00000%%%%%%%.
+    .....^^^^^.....
+    ...^^^^^^^^^...
+    ..^^^jjjjj^^^..
+    .^^jj^^^^^jj^^.
+    .^^j^^hhh^^j^^.
+    ^^^j^^hhh^^j^^^
+    %^^jj^^^^^jj^^%
+    %%^^^jjjjj^^^%%
+    %%%%^^^^^^^%%%%
+    %%%%%%%%%%%%%%%
+    %%%%%i%%%%%%i%%
+    %i%%%%%%%i%%%%%
+    %%%%%%i%%%%%%%%
+    %%%%%%%%%%%%i%%
+    .%%%%%%%%%%%%%.
+    ...%%%%%%%%%...
     `,
   ),
 
