@@ -14,7 +14,7 @@ import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soundSetting, uiSizeSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
-import { buttonPanel, framePanel, labelText, type EraStyle } from "../play/style.ts";
+import { buttonPanel, cardPanel, labelText, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
 import { ButtonPress } from "../play/widgets.ts";
 
@@ -180,7 +180,7 @@ export class Menu implements Overlay {
     const w = Math.min(g.width - 4, Math.max(BUTTON_W, rowW, lineW) + 20);
     const x = Math.floor((g.width - w) / 2);
     let y = Math.floor((g.height - h) / 2);
-    framePanel(g, style, x, y, w, h);
+    cardPanel(g, style, x, y, w, h);
     const text = { key: style.text, shadow: style.shadow, align: "center" as const };
     g.text(this.title(), x + w / 2, y + 7, { ...text, width: w - 12 });
     style.skin.divider(g, x + w / 2, y + 16, Math.min(w - 24, 90));

@@ -27,7 +27,7 @@ import { structureKey, type World } from "../game/world.ts";
 import { infoSprite, type InfoSubject } from "../play/info.ts";
 import { lessonText } from "../play/lesson.ts";
 import { lessonKey, lessons } from "../game/guide.ts";
-import { buttonPanel, framePanel, labelText, type EraStyle } from "../play/style.ts";
+import { buttonPanel, cardPanel, labelText, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
 import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, pointFrame, tabs, wrap, LINE, type Hit } from "../play/widgets.ts";
 
@@ -202,7 +202,7 @@ export class Journal implements Overlay {
     const py = 16;
     const pw = g.width - 6;
     const ph = g.height - py - 3;
-    framePanel(g, style, px, py, pw, ph);
+    cardPanel(g, style, px, py, pw, ph);
     g.text(t("Journal"), px + 8, py + 7, { ...text, width: pw / 2 - Math.min(pw - 90, 70) / 2 - 12 });
     style.skin.divider(g, px + pw / 2, py + 8, Math.min(pw - 90, 70));
     // Close button.

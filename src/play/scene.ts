@@ -126,7 +126,7 @@ import { lessonKey, lessonPointer, lessonUsed, nextLesson, type Lesson, type Poi
 import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
-import { buttonPanel, eraStyle, framePanel, labelText, type EraStyle } from "./style.ts";
+import { buttonPanel, eraStyle, cardPanel, framePanel, labelText, type EraStyle } from "./style.ts";
 import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, pointFrame, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
 import { COLUMN_W, PANEL_H, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
@@ -2807,7 +2807,7 @@ export class GameScene implements Scene {
       const th = 7 + lines.length * LINE;
       const ty = (this.modal() ? H : bottom) - th - 5;
       gfx.layer(0, (1 - r.amount()) * 8, r.alpha, () => {
-        framePanel(gfx, style, left + Math.floor((room - tw) / 2), ty, tw, th);
+        cardPanel(gfx, style, left + Math.floor((room - tw) / 2), ty, tw, th);
         lines.forEach((line, i) => gfx.text(line, left + Math.floor(room / 2), ty + 5 + i * LINE, { ...text, align: "center" }));
       });
     }
@@ -2944,7 +2944,7 @@ export class GameScene implements Scene {
       const tw = Math.max(gfx.measureText(name), gfx.measureText(t("A new era begins"))) + 24;
       const x = Math.floor((gfx.width - tw) / 2);
       const y = Math.floor(gfx.height * 0.3);
-      framePanel(gfx, style, x, y, tw, 32, a);
+      cardPanel(gfx, style, x, y, tw, 32, a);
       gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.note, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
       gfx.text(name, gfx.width / 2, y + 18, { key: style.text, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
     }

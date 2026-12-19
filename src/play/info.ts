@@ -20,7 +20,7 @@ import { LEVELS } from "../game/content.ts";
 import { BOOST, maxLevel, salePrice, spawnerUnlocked, machineUnlocked } from "../game/rules.ts";
 import { LEVEL_DOUBLE, LEVEL_SPEED, LEVEL_UPGRADE, betterSteps, speedSteps, structureKey, type World } from "../game/world.ts";
 import type { Overlay } from "./overlay.ts";
-import { framePanel, type EraStyle } from "./style.ts";
+import { cardPanel, type EraStyle } from "./style.ts";
 import { closeButton, hitAt, inside, slot, fitSprite, wrap, type Hit } from "./widgets.ts";
 
 /** What a card is about: an item, or a kind of structure. */
@@ -346,7 +346,7 @@ export class InfoCard implements Overlay {
     const y = Math.max(20, Math.floor((g.height - ch) / 2));
     this.box = { x, y, w: cw, h: ch };
     g.cover(style.shadow, 0.35);
-    framePanel(g, style, x, y, cw, ch);
+    cardPanel(g, style, x, y, cw, ch);
     slot(g, style, x + PAD, y + PAD, PICTURE, PICTURE);
     fitSprite(g, infoSprite(w, s), x + PAD + 2, y + PAD + 2, PICTURE - 4, PICTURE - 4, 2);
     const title = wrap(g, info.title, cw - PAD * 2 - PICTURE - 30, undefined, 2);

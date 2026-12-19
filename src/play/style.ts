@@ -65,3 +65,8 @@ export function labelText(style: EraStyle): { key: string; shadow: string } {
   return { key: style.label, shadow: style.labelShadow };
 }
 
+/** A card that floats over the world (menu, info, lesson): a panel with a soft shadow cast down and to the right. */
+export function cardPanel(g: Gfx, style: EraStyle, x: number, y: number, w: number, h: number, alpha = 1): void {
+  g.rect(x + 2, y + 3, w, h, "0", 0.35 * alpha);
+  framePanel(g, style, x, y, w, h, alpha);
+}

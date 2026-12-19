@@ -20,7 +20,7 @@ import type { World } from "../game/world.ts";
 import { floorTiles } from "./ground.ts";
 import { needs, planUse, recipeLine, type InfoText } from "./info.ts";
 import type { Overlay } from "./overlay.ts";
-import { framePanel, type EraStyle } from "./style.ts";
+import { cardPanel, type EraStyle } from "./style.ts";
 import { BUTTON_H, ButtonPress, fitSprite, inside, labelButton, labelWidth, slot, wrap, type Hit } from "./widgets.ts";
 
 /** A cost as "4 bars" or "4 bars + 1 × timber beam". */
@@ -221,7 +221,7 @@ export class LessonCard implements Overlay {
     const y = Math.max(20, Math.floor((g.height - ch) / 2));
     this.box = { x, y, w: cw, h: ch };
     g.cover(style.shadow, 0.35);
-    framePanel(g, style, x, y, cw, ch);
+    cardPanel(g, style, x, y, cw, ch);
     let tx = x + PAD;
     if (pic) {
       slot(g, style, x + PAD, y + PAD, PICTURE, PICTURE);
