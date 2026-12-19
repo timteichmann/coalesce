@@ -14,7 +14,7 @@ import type { PointerAt } from "../engine/input.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { animationSetting, musicSetting, pinchZoomSetting, powerLogSetting, soundSetting, uiSizeSetting } from "../engine/setting.ts";
 import { Reveal } from "../engine/reveal.ts";
-import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
+import { buttonPanel, framePanel, labelText, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
 import { ButtonPress } from "../play/widgets.ts";
 
@@ -186,7 +186,7 @@ export class Menu implements Overlay {
     style.skin.divider(g, x + w / 2, y + 16, Math.min(w - 24, 90));
     y += 24;
     for (const line of lines) {
-      g.text(line, x + w / 2, y, { ...text, key: style.accent, width: w - 8 });
+      g.text(line, x + w / 2, y, { ...text, key: style.note, width: w - 8 });
       y += 10;
     }
     for (const [label, value, coin] of rows) {
@@ -197,14 +197,14 @@ export class Menu implements Overlay {
       }
       const vw = g.measureText(value);
       g.text(label, lx, y, { ...text, align: "left", width: x + w - 10 - vw - 6 - lx });
-      g.text(value, x + w - 10, y, { ...text, key: style.accent, align: "right", width: w - 20 });
+      g.text(value, x + w - 10, y, { ...text, key: style.note, align: "right", width: w - 20 });
       y += 10;
     }
     if (texts > 0) y += 4;
     for (const it of items) {
       const bx = x + Math.floor((w - BUTTON_W) / 2);
       buttonPanel(g, style, bx, y, BUTTON_W, BUTTON_H);
-      g.text(it.label, bx + BUTTON_W / 2, y + 6, { ...text, width: BUTTON_W - 8 });
+      g.text(it.label, bx + BUTTON_W / 2, y + 6, { ...text, ...labelText(style), width: BUTTON_W - 8 });
       this.buttons.push({ x: bx, y, w: BUTTON_W, h: BUTTON_H, run: it.run });
       y += BUTTON_H + GAP;
     }

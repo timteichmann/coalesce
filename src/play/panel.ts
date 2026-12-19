@@ -162,7 +162,7 @@ export function panelBar(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], 
     if (b.below && y < py + top) y = py + top;
     const x0 = b.below ? ux : tx;
     for (const line of b.text) {
-      g.text(line, x0, y + 1, { key: style.accent, shadow: style.shadow, width: b.below ? uw : tw });
+      g.text(line, x0, y + 1, { key: style.note, shadow: style.shadow, width: b.below ? uw : tw });
       y += LINE;
     }
     for (const line of b.rows) {
@@ -191,7 +191,7 @@ export function panelColumn(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[
   for (let i = spec.actions.length - 1; i >= 0; i--) {
     const a = spec.actions[i]!;
     if (a.run) s.button(a.label, a.run, { icon: a.icon, dim: a.dim });
-    else s.above(8, (y) => g.text(a.label, s.cx, y, { key: style.accent, shadow: style.shadow, align: "center", width: s.w }));
+    else s.above(8, (y) => g.text(a.label, s.cx, y, { key: style.note, shadow: style.shadow, align: "center", width: s.w }));
     const extra = a.extra;
     if (extra) s.above(extra.h, (y) => extra.draw(s.cx - Math.floor(Math.min(extra.w, s.w) / 2), y, Math.min(extra.w, s.w)));
   }
@@ -233,7 +233,7 @@ function picture(g: Gfx, style: EraStyle, spec: PanelSpec, hits: Hit[], x: numbe
 /** An action right-aligned at `right`: a button, or its note. Returns its left edge. */
 function action(g: Gfx, style: EraStyle, a: Action, hits: Hit[], right: number, y: number): number {
   if (a.run) return labelButton(g, style, a.label, right, y, hits, a.run, { icon: a.icon, dim: a.dim });
-  g.text(a.label, right - 3, y + 4, { key: style.accent, shadow: style.shadow, align: "right" });
+  g.text(a.label, right - 3, y + 4, { key: style.note, shadow: style.shadow, align: "right" });
   return right - g.measureText(a.label) - 6;
 }
 
@@ -266,7 +266,7 @@ export function gaugePart(g: Gfx, style: EraStyle, label: string, fill: number, 
     h: 18,
     min: 30,
     draw: (x, y, width) => {
-      g.text(clip(g, label, width), x, y + 2, { key: accent ? style.accent : style.text, shadow: style.shadow });
+      g.text(clip(g, label, width), x, y + 2, { key: accent ? style.note : style.text, shadow: style.shadow });
       meter(g, x, y + 13, width, 5, fill, key);
     },
   };

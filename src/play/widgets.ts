@@ -12,7 +12,7 @@ import type { Gfx, TextOpts } from "../engine/gfx.ts";
 import { darker } from "../engine/palette.ts";
 import type { Sprite } from "../engine/sprites.ts";
 import { CLOSE, INFO } from "../art/icons.ts";
-import { buttonPanel, type EraStyle } from "./style.ts";
+import { buttonPanel, labelText, type EraStyle } from "./style.ts";
 
 export interface Hit {
   x: number;
@@ -110,7 +110,7 @@ export function tabs(g: Gfx, style: EraStyle, labels: readonly string[], chosen:
     }
     if (i === chosen) buttonPanel(g, style, tx, ty, tw, TAB_H);
     else g.panel(tx, ty, tw, TAB_H, style.panel, "inset");
-    g.text(label, tx + tw / 2, ty + 3, { ...text, alpha: i === chosen ? 1 : 0.7 });
+    g.text(label, tx + tw / 2, ty + 3, i === chosen ? { ...text, ...labelText(style) } : { ...text, alpha: 0.7 });
     hits.push({ x: tx, y: ty, w: tw, h: TAB_H, run: () => pick(i) });
     tx += tw + 3;
   });
@@ -184,7 +184,7 @@ export function labelButton(g: Gfx, style: EraStyle, label: string, right: numbe
     g.sprite(opts.icon, tx, y + Math.floor((BUTTON_H - opts.icon.height) / 2), { alpha: opts.dim ? 0.6 : 1 });
     tx += opts.icon.width + 3;
   }
-  g.text(label, tx, y + 4, { key: opts.dim ? style.shadow : style.text, shadow: opts.dim ? undefined : style.shadow });
+  g.text(label, tx, y + 4, opts.dim ? { key: style.label, alpha: 0.5 } : labelText(style));
   hits.push({ x, y, w, h: BUTTON_H, run });
   return x;
 }
@@ -345,7 +345,7 @@ export class Stack {
   /** Centred text in the era's text colour (or its accent), wrapped to at most `max` lines that fit above the buttons. */
   text(str: string, accent = false, max = 1): void {
     const room = Math.max(1, Math.min(max, Math.floor((this.bottom - this.y + 3) / LINE)));
-    const opts = { key: accent ? this.style.accent : this.style.text, shadow: this.style.shadow, align: "center" as const };
+    const opts = { key: accent ? this.style.note : this.style.text, shadow: this.style.shadow, align: "center" as const };
     for (const line of wrap(this.g, str, this.w, REGULAR, room)) {
       this.g.text(line, this.cx, this.y, { ...opts, width: this.w });
       this.y += LINE;

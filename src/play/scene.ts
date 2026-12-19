@@ -126,7 +126,7 @@ import { lessonKey, lessonPointer, lessonUsed, nextLesson, type Lesson, type Poi
 import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
 import { eraTheme } from "./music.ts";
-import { buttonPanel, eraStyle, framePanel, type EraStyle } from "./style.ts";
+import { buttonPanel, eraStyle, framePanel, labelText, type EraStyle } from "./style.ts";
 import { BUTTON_H, LINE, barPixels, clip, gauge, ButtonPress, iconButton, inside, itemCost, itemCostWidth, labelButton, nextBarStep, pointFrame, price, slot, textLines, wrap, type Hit } from "./widgets.ts";
 import { COLUMN_W, PANEL_H, arrowPart, gaugePart, panelBar, panelColumn, pricePart, slotPart, type Action, type Block, type Part, type PanelSpec } from "./panel.ts";
 
@@ -2677,7 +2677,7 @@ export class GameScene implements Scene {
     // The coin hops as coins land in it.
     const hop = this.counterFlash > 0.22 ? 1 : 0;
     gfx.sprite(coin, 5, 3 + Math.floor((14 - coin.height) / 2) - hop);
-    gfx.text(amount, 5 + coin.width + 3, 6, { ...text, key: this.counterFlash > 0 ? style.accent : style.text });
+    gfx.text(amount, 5 + coin.width + 3, 6, { ...text, key: this.counterFlash > 0 ? style.note : style.text });
     this.counterAt = { x: 5 + coin.width / 2, y: 10 };
     // What was just paid, rising from under the counter and fading.
     for (const g of this.gains) {
@@ -2915,7 +2915,8 @@ export class GameScene implements Scene {
     const over = this.overSell(held.at);
     if (over && ok) buttonPanel(gfx, style, x, y, sw, sh);
     else framePanel(gfx, style, x, y, sw, sh, ok ? 1 : 0.8);
-    gfx.text(label, x + Math.floor(sw / 2), y + 6, { key: ok ? style.text : style.shadow, shadow: ok ? style.shadow : undefined, align: "center" });
+    const on = over && ok ? labelText(style) : { key: style.text, shadow: style.shadow };
+    gfx.text(label, x + Math.floor(sw / 2), y + 6, ok ? { ...on, align: "center" } : { key: style.shadow, align: "center" });
     if (!r) return;
     let cx = x + Math.floor((sw - moneyW) / 2);
     for (const c of chips) cx += price(gfx, style, c.coin, c.amount, cx, y + 18, true) + 4;
@@ -2944,7 +2945,7 @@ export class GameScene implements Scene {
       const x = Math.floor((gfx.width - tw) / 2);
       const y = Math.floor(gfx.height * 0.3);
       framePanel(gfx, style, x, y, tw, 32, a);
-      gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.accent, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
+      gfx.text(t("A new era begins"), gfx.width / 2, y + 5, { key: style.note, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
       gfx.text(name, gfx.width / 2, y + 18, { key: style.text, shadow: style.shadow, align: "center", alpha: a, width: gfx.width - 12 });
     }
   }

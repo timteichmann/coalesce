@@ -15,27 +15,36 @@ export interface EraStyle {
   readonly shadow: string;
   /** Accent for highlights and buttons. */
   readonly accent: string;
+  /** Body text: the accent's hue, light enough to read on the panel. */
+  readonly note: string;
+  /** Button faces (the accent unless it can't carry a readable label). */
+  readonly face: string;
+  /** Button labels and their shadow: dark and engraved on light faces, light on dark ones. */
+  readonly label: string;
+  readonly labelShadow: string;
   /** Colour of the mist over the wild beyond the land (a palette key). */
   readonly fog: string;
   /** Details that dress panels, buttons and dividers in the era's materials. */
   readonly skin: Skin;
 }
 
+// Text reads at least 4.5 : 1 against what it sits on (style.test.ts checks).
 const STYLES: Readonly<Record<string, EraStyle>> = {
-  stone: { panel: "c", text: "g", shadow: "a", accent: "l", fog: "5", skin: STONE_SKIN },
+  // Hide and stone, light wooden buttons with dark burnt-in labels.
+  stone: { panel: "c", text: "g", shadow: "a", accent: "l", note: "m", face: "l", label: "a", labelShadow: "m", fog: "5", skin: STONE_SKIN },
   // Fired clay and brick; a warm grey wood smoke over the wild.
-  fire: { panel: "j", text: "n", shadow: "h", accent: "z", fog: "4", skin: CLAY_SKIN },
+  fire: { panel: "j", text: "n", shadow: "h", accent: "z", note: "A", face: "z", label: "h", labelShadow: "A", fog: "4", skin: CLAY_SKIN },
   // Oak boards bound in bronze, a patina-green accent; a warm haze from the furnaces over the wild.
-  bronze: { panel: "i", text: "B", shadow: "h", accent: "M", fog: "e", skin: BRONZE_SKIN },
+  bronze: { panel: "i", text: "B", shadow: "h", accent: "M", note: "O", face: "N", label: "0", labelShadow: "O", fog: "e", skin: BRONZE_SKIN },
   // Hammered iron bound in straps, a cold steel-blue accent; grey forge smoke over the wild.
-  iron: { panel: "2", text: "6", shadow: "0", accent: "U", fog: "3", skin: IRON_SKIN },
+  iron: { panel: "2", text: "6", shadow: "0", accent: "U", note: "V", face: "U", label: "0", labelShadow: "V", fog: "3", skin: IRON_SKIN },
   // Purple cloth edged in gold, a gold accent; a warm dusty haze over the wild.
-  classical: { panel: "Y", text: "B", shadow: "X", accent: "y", fog: "e", skin: CLASSICAL_SKIN },
+  classical: { panel: "Y", text: "B", shadow: "X", accent: "y", note: "A", face: "y", label: "*", labelShadow: "w", fog: "e", skin: CLASSICAL_SKIN },
   // Heraldic blue cloth hemmed with stitches, gold fleurs, red buttons; grey peat smoke over the wild.
-  medieval: { panel: "R", text: "B", shadow: "Q", accent: "q", fog: "4", skin: MEDIEVAL_SKIN },
+  medieval: { panel: "R", text: "B", shadow: "Q", accent: "q", note: "t", face: "q", label: "B", labelShadow: "o", fog: "4", skin: MEDIEVAL_SKIN },
 };
 
-const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", fog: "5", skin: PLAIN_SKIN };
+const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", note: "5", face: "4", label: "0", labelShadow: "5", fog: "5", skin: PLAIN_SKIN };
 
 export function eraStyle(eraId: string): EraStyle {
   return STYLES[eraId] ?? FALLBACK;
@@ -48,5 +57,11 @@ export function framePanel(g: Gfx, style: EraStyle, x: number, y: number, w: num
 
 /** A button's face in the era's look. */
 export function buttonPanel(g: Gfx, style: EraStyle, x: number, y: number, w: number, h: number): void {
-  g.panel(x, y, w, h, style.accent, "raised", 1, style.skin.button);
+  g.panel(x, y, w, h, style.face, "raised", 1, style.skin.button);
 }
+
+/** Text options for a label on a button face. */
+export function labelText(style: EraStyle): { key: string; shadow: string } {
+  return { key: style.label, shadow: style.labelShadow };
+}
+

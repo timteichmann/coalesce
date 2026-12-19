@@ -357,7 +357,7 @@ export class InfoCard implements Overlay {
     this.scroller.setRange(lines.length * LINE, viewH);
     const scroll = Math.round(this.scroller.pos);
     g.clip(x + 2, top, cw - 4, viewH, () => {
-      lines.forEach((l, i) => g.text(l, x + PAD, top + i * LINE - scroll, { key: style.accent, shadow: style.shadow, width: textW }));
+      lines.forEach((l, i) => g.text(l, x + PAD, top + i * LINE - scroll, { key: style.note, shadow: style.shadow, width: textW }));
     });
   }
 }

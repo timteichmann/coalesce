@@ -27,7 +27,7 @@ import { structureKey, type World } from "../game/world.ts";
 import { infoSprite, type InfoSubject } from "../play/info.ts";
 import { lessonText } from "../play/lesson.ts";
 import { lessonKey, lessons } from "../game/guide.ts";
-import { buttonPanel, framePanel, type EraStyle } from "../play/style.ts";
+import { buttonPanel, framePanel, labelText, type EraStyle } from "../play/style.ts";
 import type { Overlay } from "../play/overlay.ts";
 import { ButtonPress, INFO_SIZE, TAB_H, infoButton, clip, closeButton, hitAt, pointFrame, tabs, wrap, LINE, type Hit } from "../play/widgets.ts";
 
@@ -236,7 +236,7 @@ export class Journal implements Overlay {
     const fy = py + ph - FOOTER;
     g.rect(px + 5, fy - 1, pw - 10, 1, style.shadow, 0.5);
     const badge = this.subject ? INFO_SIZE + 4 : 0;
-    g.text(clip(g, this.label ?? (this.tab === "guide" ? "" : t("Tap an entry to read it")), pw - 12 - 2 * badge), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.accent });
+    g.text(clip(g, this.label ?? (this.tab === "guide" ? "" : t("Tap an entry to read it")), pw - 12 - 2 * badge), px + pw / 2, fy + 3, { ...text, align: "center", key: this.label ? style.text : style.note });
     const subject = this.subject;
     if (subject) infoButton(g, style, px + pw - 6 - INFO_SIZE, fy + 1, this.head, () => this.info(subject));
   }
@@ -257,7 +257,7 @@ export class Journal implements Overlay {
       const h = 2 + (title.length + lines.length) * LINE + 4;
       const sy = top + y - this.scroll;
       if (sy + h > top && sy < top + viewH) {
-        title.forEach((x, i) => g.text(x, left + 2, sy + 2 + i * LINE, { ...text, key: style.accent, width: innerW - 4 }));
+        title.forEach((x, i) => g.text(x, left + 2, sy + 2 + i * LINE, { ...text, key: style.note, width: innerW - 4 }));
         lines.forEach((x, i) => g.text(x, left + 8, sy + 2 + (title.length + i) * LINE, { ...text, width: innerW - 10 }));
       }
       y += h;
@@ -289,8 +289,8 @@ export class Journal implements Overlay {
       // Era header with progress.
       const sy = top + y - this.scroll;
       const progress = `${found}/${chains.length * LEVELS}`;
-      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent, width: innerW - 10 - g.measureText(progress) });
-      g.text(progress, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.note, width: innerW - 10 - g.measureText(progress) });
+      g.text(progress, left + innerW - 2, sy + 2, { ...text, key: style.note, align: "right" });
       y += 13;
 
       // Chains: seven levels per row.
@@ -321,7 +321,7 @@ export class Journal implements Overlay {
       const coin = coinIcon(cat.eras[era]!.id);
       const hintLabel = hint ? t("Hint {n}", { n: hintPrice(world, era) }) : "";
       const hintW = hint ? coin.width + 3 + g.measureText(hintLabel) + 12 : 0;
-      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length + madeGrown.length, m: recipes.length + allBuilds.length + allGrown.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 - (hint ? hintW + 6 : 0) });
+      g.text(t("Recipes {n}/{m}", { n: made.length + builds.length + madeGrown.length, m: recipes.length + allBuilds.length + allGrown.length }), left + 2, top + y - this.scroll, { ...text, key: style.note, width: innerW - 4 - (hint ? hintW + 6 : 0) });
       if (hint) {
         // A hint button at the right of the heading, with its price.
         const label = hintLabel;
@@ -332,7 +332,7 @@ export class Journal implements Overlay {
         if (by > top - 14 && by < top + viewH) {
           buttonPanel(g, style, bx, by, bw, 13);
           g.sprite(coin, bx + 6, by + Math.floor((13 - coin.height) / 2), { alpha: afford ? 1 : 0.6 });
-          g.text(label, bx + 6 + coin.width + 3, by + 3, { ...text, alpha: afford ? 1 : 0.6 });
+          g.text(label, bx + 6 + coin.width + 3, by + 3, { ...text, ...labelText(style), alpha: afford ? 1 : 0.6 });
           if (by >= top && by + 13 <= top + viewH) this.hintBoxes.push({ x: bx, y: by, w: bw, h: 13, era });
           if (this.pointHint && afford) pointFrame(g, bx, by, bw, 13, this.pulse);
         }
@@ -356,7 +356,7 @@ export class Journal implements Overlay {
     if (known) g.sprite(s, x + 1, y + 1);
     else {
       g.sprite(s, x + 1, y + 1, { variant: "ink", alpha: 0.45 });
-      g.text("?", x + CELL / 2, y + 6, { key: style.accent, align: "center" });
+      g.text("?", x + CELL / 2, y + 6, { key: style.note, align: "center" });
     }
   }
 
@@ -392,7 +392,7 @@ export class Journal implements Overlay {
     if (m.known) this.small(g, m.out, x + 55, y + 1);
     else {
       g.rect(x + 55, y + 1, 16, 16, style.shadow, 0.25);
-      g.text("?", x + 63, y + 5, { key: style.accent, align: "center" });
+      g.text("?", x + 63, y + 5, { key: style.note, align: "center" });
     }
   }
 
@@ -448,8 +448,8 @@ export class Journal implements Overlay {
       const known = kinds.filter((r) => knownKind(world, r));
       const sy = top + y - this.scroll;
       const progress = `${known.length}/${kinds.length}`;
-      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.accent, width: innerW - 10 - g.measureText(progress) });
-      g.text(progress, left + innerW - 2, sy + 2, { ...text, key: style.accent, align: "right" });
+      g.text(tr(cat.eras[era]!.name), left + 2, sy + 2, { ...text, key: style.note, width: innerW - 10 - g.measureText(progress) });
+      g.text(progress, left + innerW - 2, sy + 2, { ...text, key: style.note, align: "right" });
       y += 13;
       const pipsW = LEVELS * PIP;
       for (const r of kinds) {
@@ -464,7 +464,7 @@ export class Journal implements Overlay {
           if (seen) this.small(g, pic, left + 1, ry + 1);
           else {
             g.sprite(pic, left + 1, ry + 1, { variant: "ink", alpha: 0.45, scale: Math.min(1, 16 / Math.max(pic.width, pic.height)) });
-            g.text("?", left + CELL / 2, ry + 6, { key: style.accent, align: "center" });
+            g.text("?", left + CELL / 2, ry + 6, { key: style.note, align: "center" });
           }
           g.text(seen ? tr(cat.structure(r).name) : "?", left + CELL + 4, ry + 6, { ...text, width: innerW - CELL - 10 - pipsW });
           // Its levels: reached on your land filled, open now framed, opening later faint.
@@ -489,7 +489,7 @@ export class Journal implements Overlay {
       if (grown.length > 0) {
         y += 4;
         const done = grown.filter((u) => world.built.has(structureKey(cat, u.out)));
-        g.text(t("Grown from another {n}/{m}", { n: done.length, m: grown.length }), left + 2, top + y - this.scroll, { ...text, key: style.accent, width: innerW - 4 });
+        g.text(t("Grown from another {n}/{m}", { n: done.length, m: grown.length }), left + 2, top + y - this.scroll, { ...text, key: style.note, width: innerW - 4 });
         y += 12;
         const shown: Shown[] = done.map((u) => this.grown(world, u, true));
         y = this.drawMerges(g, style, shown, left, top + y, innerW, viewH, top) - top;

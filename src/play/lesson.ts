@@ -233,7 +233,7 @@ export class LessonCard implements Overlay {
     const title = wrap(g, text.title, titleW, undefined, 2);
     const ty = y + PAD + Math.max(0, Math.floor((Math.max(pic, 2 * LINE) - title.length * LINE) / 2));
     title.forEach((line, i) => g.text(line, tx, ty + i * LINE, { key: style.text, shadow: style.shadow, width: titleW }));
-    lines.forEach((line, i) => g.text(line, x + PAD, y + head + i * LINE, { key: style.accent, shadow: style.shadow, width: textW }));
+    lines.forEach((line, i) => g.text(line, x + PAD, y + head + i * LINE, { key: style.note, shadow: style.shadow, width: textW }));
     const by = y + ch - PAD - BUTTON_H;
     const ok = t("OK");
     const right = x + cw - PAD;

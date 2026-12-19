@@ -6,6 +6,7 @@ import { FakeCanvas, installFakeCanvas } from "../../tools/fakeCanvas.ts";
 import { PLAIN_SKIN } from "../art/ui.ts";
 import { setCanvasFactory } from "../engine/bake.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
+import { colour } from "../engine/palette.ts";
 import { gameCatalog } from "../game/eras/index.ts";
 import { buttonPanel, eraStyle, framePanel } from "./style.ts";
 
@@ -34,5 +35,27 @@ describe("era styles", () => {
         }
       }
     }
+  });
+
+  // WCAG contrast of two palette colours, 1 (none) to 21 (black on white).
+  const contrast = (a: string, b: string) => {
+    const lum = (k: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour(k).slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+
+  it("keep all text readable, at least 4.5 : 1 against what it sits on", () => {
+    const low: string[] = [];
+    for (const era of gameCatalog().eras) {
+      const s = eraStyle(era.id);
+      for (const [what, fg, bg] of [["text on panel", s.text, s.panel], ["note on panel", s.note, s.panel], ["label on button", s.label, s.face]] as const) {
+        const c = contrast(fg, bg);
+        if (c < 4.5) low.push(`${era.id}: ${what} ${c.toFixed(2)}`);
+      }
+    }
+    expect(low).toEqual([]);
   });
 });
