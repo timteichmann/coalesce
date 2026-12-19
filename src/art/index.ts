@@ -22,8 +22,17 @@ import { STONE_AGE_ART } from "./stone-age.ts";
 /** Item art of every era. */
 export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...PLAN_ART };
 
-function make(name: string, art: ItemArt): Sprite {
-  return new Sprite(name, art.mats.length > 0 ? shadeMask(art.rows, art.mats) : art.rows);
+function make(name: string, art: ItemArt, aura?: string): Sprite {
+  return new Sprite(name, shadeMask(art.rows, art.mats, { emit: art.emit, aura }));
+}
+
+/** The level whose items are a chain's top: they get a faint aura. */
+const TOP = 6;
+
+/** A top item's aura: the light of its first material, else gold. */
+function auraOf(art: ItemArt): string {
+  const m = art.mats[0];
+  return m ? (m.glint && m.glint !== "*" ? m.glint : m.tones[4]!) : "B";
 }
 
 /**
@@ -113,7 +122,7 @@ export function itemSprite(cat: Catalog, id: number): Sprite {
     const rows = centred(art.rows);
     let foot = rows.length;
     while (foot > 0 && !/[^.]/.test(rows[foot - 1]!)) foot--;
-    s = make(key, { mats: art.mats, rows });
+    s = make(key, { ...art, rows }, cat.level[id] === TOP ? auraOf(art) : undefined);
     items.set(id, s);
     feet.set(id, foot);
   }

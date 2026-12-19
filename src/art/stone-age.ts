@@ -9,7 +9,7 @@
 // is something that could lie on one tile.
 
 import { BERRY, FIBRE, FLINT, HIDE, OBSIDIAN, STONE, STRAW, WOOD } from "./materials.ts";
-import { art, type ItemArt } from "./mask.ts";
+import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
   // ---- Stone: grey and rounded, mossy when big, carved at the top. ----
@@ -676,3 +676,8 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     `,
   ),
 };
+
+// Flames and embers give light.
+for (const key of Object.keys(STONE_AGE_ART)) {
+  if (key.startsWith("fire:")) (STONE_AGE_ART as Record<string, ItemArt>)[key] = glowing(STONE_AGE_ART[key]!, "rszAB*");
+}

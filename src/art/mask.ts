@@ -9,6 +9,13 @@ import type { Material } from "../engine/shade.ts";
 export interface ItemArt {
   readonly mats: readonly Material[];
   readonly rows: readonly string[];
+  /** Hand-placed keys that give light (flames, embers): they glow. */
+  readonly emit?: string;
+}
+
+/** The same art with these hand-placed keys giving light. */
+export function glowing(a: ItemArt, emit: string): ItemArt {
+  return { ...a, emit };
 }
 
 /**
