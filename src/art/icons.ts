@@ -3,9 +3,14 @@
 
 // Interface icons, hand-pixelled in palette keys: the buttons of the top
 // bar and the build drawer, arrows for recipes and upgrades, and a small
-// coin per era for prices. Light falls from the top left, as on the items.
+// coin per era for prices. Light falls from the top left, and the item
+// shader lights them too, as on the items.
 
-import { sprite, type Sprite } from "../engine/sprites.ts";
+import { shadeMask } from "../engine/shade.ts";
+import { sprite as declare, type Sprite } from "../engine/sprites.ts";
+
+/** An icon, lit by the same shader as the items, so its outline catches the light like theirs. */
+const sprite = (name: string, rows: readonly string[]): Sprite => declare(name, shadeMask(rows, []));
 
 /** The journal: a red leather book with a gold emblem and pale pages. */
 export const BOOK = sprite("icon:book", [
