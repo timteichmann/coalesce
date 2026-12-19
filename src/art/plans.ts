@@ -2,132 +2,61 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // Plans: blueprints a recipe makes, dropped onto a structure to make a
-// better one. Each era draws its plans on its own writing surface, so
-// plans read as one family: the Stone Age paints on a pegged-out hide in
-// charcoal and ochre, Fire & Clay presses marks into a clay tablet. On it
-// is a hand-drawn pictogram of what the plan builds.
+// better one. Every era draws them on the same sheet, tinted in its own
+// paper, ink and seal colours, so plans read as one family; on it is a
+// hand-drawn pictogram of what the plan builds.
 
+import { darker, lighter } from "../engine/palette.ts";
 import type { Material } from "../engine/shade.ts";
 import type { ItemArt } from "./mask.ts";
 
-/** A pale scraped hide, light enough for charcoal to show. */
-const SCRAPED_HIDE: Material = { tones: "cdeff" };
-
-/** Soft, pale terracotta clay for a tablet, light enough for pressed marks to show. */
-const TABLET_CLAY: Material = { tones: "klmmn" };
-
-/** Dark wax for a writing board, so scratched marks show light. */
-const BOARD_WAX: Material = { tones: "vwwxx" };
-/** The oak frame around it. */
-const BOARD_OAK: Material = { tones: "hijkl" };
-
-/** Dark slate, so marks scratched with an iron point show light. */
-const SLATE_DARK: Material = { tones: "01122", rim: "3" };
-
-/** Pale papyrus, so ink shows dark. */
-const PAPYRUS: Material = { tones: "yzAAB" };
-/** The wooden rods it is rolled on. */
-const ROD: Material = { tones: "hijkl" };
-
-/** The hide, pegged out at its corners (wood). */
-const HIDE: readonly string[] = [
+/**
+ * The one plan sheet every era uses: a sheet with rolled top and bottom
+ * edges, its pictogram in the middle and a seal hanging off its foot.
+ * Eras only tint it (paper, ink, seal), so plans read as one family in
+ * every era.
+ */
+const SHEET: readonly string[] = [
   "................",
-  ".j............j.",
-  "..%%.%%%%%%.%%..",
-  "..%%%%%%%%%%%%%.",
-  "..%%%%%%%%%%%%..",
+  "................",
+  ".&&&&&&&&&&&&&&.",
   ".%%%%%%%%%%%%%%.",
   ".%%%%%%%%%%%%%%.",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
   ".%%%%%%%%%%%%%%.",
   ".%%%%%%%%%%%%%%.",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%%.",
-  "..%%.%%%%%%.%%..",
-  ".j............j.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".%%%%%%%%%%%%%%.",
+  ".&&&&&&&&&&&&&&.",
+  "................",
   "................",
 ];
 
-/** A clay tablet with rounded corners. */
-const TABLET: readonly string[] = [
-  "................",
-  "................",
-  "...%%%%%%%%%%...",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "...%%%%%%%%%%...",
-  "................",
-];
+/** An era's tint for the sheet: paper tones, ink key and seal colour key. */
+interface Tint {
+  readonly paper: string;
+  readonly ink: string;
+  readonly seal: string;
+}
 
-/** A writing board: wax in an oak frame, hinged at the top. */
-const BOARD: readonly string[] = [
-  "................",
-  "......&..&......",
-  ".&&&&&&&&&&&&&&.",
-  ".&&&&&&&&&&&&&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&%%%%%%%%%%&&.",
-  ".&&&&&&&&&&&&&&.",
-  ".&&&&&&&&&&&&&&.",
-  "................",
-];
-
-/** A slate: a flat, chipped-edged slab of dark stone. */
-const SLATE: readonly string[] = [
-  "................",
-  "................",
-  "..%%%%%%%%%%%%..",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%%",
-  ".%%%%%%%%%%%%%%%",
-  "%%%%%%%%%%%%%%%.",
-  "%%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%%",
-  ".%%%%%%%%%%%%%%.",
-  "..%%%%%%%%%%%%%.",
-  "...%%%%%%%%%%%..",
-  "................",
-];
-
-/** A papyrus sheet unrolled between two wooden rods. */
-const SCROLL: readonly string[] = [
-  "................",
-  "................",
-  ".&&&&&&&&&&&&&&.",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%..",
-  ".&&&&&&&&&&&&&&.",
-  "................",
-];
+/** A plan: the pictogram ("a" for ink) on the sheet in an era's tint. */
+function sheet(tint: Tint, picto: readonly string[]): ItemArt {
+  const paper: Material = { tones: tint.paper, finish: "matte" };
+  // The rolled edges: the same paper a little darker.
+  const roll: Material = { tones: tint.paper[0]! + tint.paper.slice(0, 4), finish: "matte" };
+  const art = draw(SHEET, [paper, roll], picto.map((r) => r.replaceAll("a", tint.ink)), 1);
+  // The seal hangs off the lower right corner.
+  const seal = [darker(tint.seal), tint.seal, lighter(tint.seal)];
+  const rows = art.rows.map((r) => [...r]);
+  const put = (x: number, y: number, k: string) => (rows[y]![x] = k);
+  put(12, 12, seal[1]!), put(13, 12, seal[1]!);
+  put(11, 13, seal[0]!), put(12, 13, seal[2]!), put(13, 13, seal[1]!), put(14, 13, seal[0]!);
+  put(12, 14, seal[0]!), put(13, 14, seal[0]!);
+  return { mats: art.mats, rows: rows.map((r) => r.join("")) };
+}
 
 /**
  * A pictogram (10 × 8, "." blank) put on a surface with its top-left at
@@ -158,45 +87,18 @@ function draw(surface: readonly string[], mats: readonly Material[], picto: read
   return { mats, rows: rows.map((r) => r.join("")) };
 }
 
-/** A Stone Age plan: charcoal (1) and ochre (r) on a hide. */
-const hide = (picto: readonly string[]) => draw(HIDE, [SCRAPED_HIDE], picto, 1);
-/** A Fire & Clay plan: marks (i) pressed into a clay tablet. */
-const tablet = (picto: readonly string[]) => draw(TABLET, [TABLET_CLAY], picto.map((r) => r.replaceAll("a", "i")), 2);
-
-/** A Bronze Age plan: marks (A) scratched into a wax writing board. */
-const board = (picto: readonly string[]) => draw(BOARD, [BOARD_WAX, BOARD_OAK], picto.map((r) => r.replaceAll("a", "A")), 1);
-
-/** An Iron Age plan: marks (5) scratched into a slate with an iron point. */
-const slate = (picto: readonly string[]) => draw(SLATE, [SLATE_DARK], picto.map((r) => r.replaceAll("a", "5")), 2);
-
-/** A Classical plan: ink (i) on papyrus rolled on two rods. */
-const scroll = (picto: readonly string[]) => draw(SCROLL, [PAPYRUS, ROD], picto.map((r) => r.replaceAll("a", "i")), 1);
-
-/** Cream parchment, so iron gall ink shows dark; a red wax seal in its corner. */
-const VELLUM: Material = { tones: "deffg" };
-
-/** A parchment sheet with a red wax seal at its lower right. */
-const PARCHMENT: readonly string[] = [
-  "................",
-  "................",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%qq%.",
-  ".%%%%%%%%%%qrsq.",
-  ".%%%%%%%%%%%qq..",
-  "................",
-];
-
-/** A Medieval plan: iron gall ink (1) on sealed parchment. */
-const parchment = (picto: readonly string[]) => draw(PARCHMENT, [VELLUM], picto.map((r) => r.replaceAll("a", "1")), 1);
+/** A Stone Age plan: charcoal (and ochre, r) on pale hide, an ochre seal. */
+const hide = (picto: readonly string[]) => sheet({ paper: "cdeff", ink: "1", seal: "r" }, picto);
+/** A Fire & Clay plan: terracotta, marks pressed in darker clay. */
+const tablet = (picto: readonly string[]) => sheet({ paper: "klmmn", ink: "i", seal: "j" }, picto);
+/** A Bronze Age plan: golden, dark marks, a bronze seal. */
+const board = (picto: readonly string[]) => sheet({ paper: "yzAAB", ink: "w", seal: "z" }, picto);
+/** An Iron Age plan: grey, iron-dark marks, a cold blue seal. */
+const slate = (picto: readonly string[]) => sheet({ paper: "34556", ink: "1", seal: "T" }, picto);
+/** A Classical plan: papyrus, red-brown ink, a sea-green seal. */
+const scroll = (picto: readonly string[]) => sheet({ paper: "zAABB", ink: "i", seal: "M" }, picto);
+/** A Medieval plan: cream parchment, iron gall ink, a red wax seal. */
+const parchment = (picto: readonly string[]) => sheet({ paper: "deffg", ink: "1", seal: "r" }, picto);
 
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
   // A sheep, its head to the left.
