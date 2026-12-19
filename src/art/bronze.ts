@@ -257,32 +257,35 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%%%
     `,
   ),
-  // A bun ingot.
+  // A bronze ingot: cast in the shape of a stretched ox hide, its corners drawn out to carry it by.
   "bronze:3": art(
     [BRONZE],
     `
-    ...^^^^^...
+    ^^.......^^
+    ^^^^^^^^^^^
+    .^^^^^^^^^.
+    ..^^^^^^^..
     .^^^^^^^^^.
     ^^^^^^^^^^^
-    ^^^^^^^^^^^
-    ^^^^^^^^^^^
-    %^^^^^^^^^%
     %%%%%%%%%%%
-    .%%%%%%%%%.
+    %%.......%%
     `,
   ),
-  // A hammered sheet, a spiral worked into it.
+  // A bronze sheet: a round disc hammered thin, tipped back, rings of hammer marks on it.
   "bronze:4": art(
     [BRONZE],
     `
-    .^^^^^^^^^^^^
-    ^^^^^^^^^^^^^
-    ^^^^jjjjj^^^^
-    ^^^j^^^^^j^^^
-    ^^^j^^jj^j^^^
-    ^^^^j^^^j^^^^
-    ^^^^^jjj^^^^^
-    %%%%%%%%%%%%%
+    ....^^^^^....
+    ..^^^^^^^^^..
+    .^^^jjjjj^^^.
+    .^^j^^^^^j^^.
+    ^^j^^jjj^^j^^
+    ^^j^j^^^j^j^^
+    ^^j^^jjj^^j^^
+    .^^j^^^^^j^^.
+    .%%%jjjjj%%%.
+    ..%%%%%%%%%..
+    ....%%%%%....
     `,
   ),
   // A bell, its loop on top and its mouth showing.

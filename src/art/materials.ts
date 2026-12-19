@@ -37,6 +37,8 @@ export const OAK: Material = { tones: "hijkl" };
 export const LEAF: Material = { tones: "CDEFG" };
 export const LINEN: Material = { tones: "def5g", rim: "4" };
 export const BRONZE: Material = { tones: "ijyzA", rim: "M", glint: "B", finish: "metal" };
+// Cast bronze, smoothly shaded: small toothed parts read better without the metal bands.
+export const CAST: Material = { tones: "ijyzA", rim: "M", glint: "B" };
 export const TABLET: Material = { tones: "bcdef" };
 export const RUST: Material = { tones: "hipqk", rim: "r" };
 export const IRON: Material = { tones: "01234", rim: "r", glint: "5", finish: "metal" };

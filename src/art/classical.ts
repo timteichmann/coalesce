@@ -8,7 +8,7 @@
 // dull blue-grey lead, warm bronze gears, sea-green glass, and automaton
 // parts of bronze on wood.
 
-import { BRONZE, GALENA, GLASS, GRAPE, LEAD, LEAF, MARBLE, POTTERY, WICKER, WINE, WOOD } from "./materials.ts";
+import { BRONZE, CAST, CHARCOAL, COPPER, GALENA, GLASS, GRAPE, LEAD, LEAF, MARBLE, POTTERY, WICKER, WINE, WOOD } from "./materials.ts";
 import { art, type ItemArt } from "./mask.ts";
 
 export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
@@ -200,24 +200,25 @@ export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
     ...%%%%%....
     `,
   ),
-  // An amphora: two handles, a tall body, a pointed foot.
+  // An amphora painted in black and terracotta, a frieze of figures round its belly.
   "wine:5": art(
-    [POTTERY],
+    [CHARCOAL, POTTERY],
     `
-    ....^^^^.....
-    ....%%%%.....
-    .%%.%%%%.%%..
-    %..%%%%%%..%.
-    %.%%%%%%%%.%.
-    .%%%%%%%%%%..
-    %%%%%%%%%%%%.
-    %%0000000%%%.
-    %%%%%%%%%%%%.
-    .%%%%%%%%%%..
-    ..%%%%%%%%...
-    ...%%%%%%....
-    ....%%%%.....
-    .....%%......
+    ....^^^^^....
+    .....%%%.....
+    ..%%.%%%.%%..
+    .%..%%%%%..%.
+    .%.%%%%%%%.%.
+    ..%%%%%%%%%..
+    .&&&&&&&&&&&.
+    .&0&&0&&&0&&.
+    .&00&00&000&.
+    .&&&&&&&&&&&.
+    ..%%%%%%%%%..
+    ...%%%%%%%...
+    ....%%%%%....
+    .....%%%.....
+    ....%%%%%....
     `,
   ),
   // An amphora rack: three amphorae leaning in a wooden frame.
@@ -344,94 +345,107 @@ export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
   ),
 
   // ---- Gears: bronze cogs to a gear train and a star clock. ----
-  // A cog: a small toothed wheel.
+  // A cog: a little toothed wheel.
   "gears:0": art(
-    [BRONZE],
+    [CAST],
     `
     .^.^.
     ^^^^^
-    ^^0^^
-    %%%%%
-    .%.%.
+    .^0^.
+    ^^^^^
+    .^.^.
     `,
   ),
-  // A gear: more teeth round a hub.
+  // A gear: a bronze wheel, eight teeth round an axle hole.
   "gears:1": art(
-    [BRONZE],
+    [CAST],
     `
-    ..^.^.^..
-    .^^^^^^^.
-    ^^^^^^^^^
-    .^^^0^^^.
-    ^^^000^^^
-    .%%%0%%%.
-    %%%%%%%%%
-    .%%%%%%%.
-    ..%.%.%..
+    ....^^^....
+    .^^.^^^.^^.
+    .^^^^^^^^^.
+    ..^^^^^^^..
+    ^^^^%%%^^^^
+    ^^^^%0%^^^^
+    ^^^^%%%^^^^
+    ..^^^^^^^..
+    .^^^^^^^^^.
+    .^^.^^^.^^.
+    ....^^^....
     `,
   ),
-  // A gear pair, meshed.
+  // A gear pair: a big bronze gear meshing with a small copper one.
   "gears:2": art(
-    [BRONZE],
+    [CAST, COPPER],
     `
-    .^.^.^......
-    ^^^^^^^.....
-    ^^^0^^^^.^..
-    ^^000^^^^^^.
-    %%%0%%^^^^^^
-    %%%%%%^^0^^.
-    .%.%.%%000%%
-    ......%%0%%.
-    ......%%%%%%
-    .......%.%..
+    ....^^^........
+    .^^.^^^.^^.....
+    .^^^^^^^^^.....
+    ..^^^^^^^......
+    ^^^^%%%^^^^!...
+    ^^^^%0%^^!!!!!.
+    ^^^^%%%^^!!&!!.
+    ..^^^^^^!!&0&!!
+    .^^^^^^^^!!&!!.
+    .^^.^^^.^!!!!!.
+    ....^^^....!...
     `,
   ),
-  // A gear set: three wheels on a bar.
+  // A gear set: three gears meshing, pinned on a wooden board.
   "gears:3": art(
-    [BRONZE, WOOD],
+    [CAST, COPPER, WOOD],
     `
-    .^.^......^.^
-    ^^^^^.^.^^^^^
-    ^^0^^^^^^^^0^
-    %%%%%^^0^%%%%
-    .%.%%%000%%.%
-    ....%%%0%%...
-    ....%%%%%%...
-    !!!!!!.%.!!!!
-    &&&&&&&&&&&&&
+    ...........!...
+    ...^^^...!!!!!.
+    .^^^^^^^.!!&!!.
+    .^^^^^^^!!&0&!!
+    ^^^%%%^^^!!&!!.
+    ^^^%0%^^^!!!!!.
+    ^^^%%%^^^..^...
+    .^^^^^^^.^^^^^.
+    .^^^^^^^.^^%^^.
+    ...^^^..^^%0%^^
+    .........^^%^^.
+    ???????????????
+    @@@@@@@@@@@@@@@
+    @@@@@@@@@@@@@@@
     `,
   ),
-  // A gearbox: wheels in a bronze-bound wooden case.
+  // A gearbox: a wooden case, its gears showing through an opening in the front.
   "gears:4": art(
-    [WOOD, BRONZE],
+    [WOOD, CAST],
     `
-    ^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%
-    %!.!.%%%!.!.%%
-    %&&&&%%&&&&&%%
-    %&0&&%%&&0&&%%
-    %&&&&%%&&&&&%%
-    %.&.&%%%&.&.%%
-    %%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%
-    .%%%%%%%%%%%%.
+    .^^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^^^^
+    ^^^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%%%
+    %%000000000000%%
+    %%0!!!0!0!!!!0%%
+    %%0!0!00!0!0!0%%
+    %%0!!!0!0!!!!0%%
+    %%000000000000%%
+    %%%%%%%%%%%%%%%%
+    %%%%%%%%%%%%%%%%
+    .%%..........%%.
     `,
   ),
-  // A gear train: a long row of meshed wheels, large to small.
+  // A gear train: gears turning one another in a row on a wooden stand.
   "gears:5": art(
-    [BRONZE],
+    [CAST, COPPER, WOOD],
     `
-    .^.^.^..........
-    ^^^^^^^.........
-    ^^^^^^^.^.^.....
-    ^^^0^^^^^^^.....
-    ^^000^^^^^^^^.^.
-    ^^^0^^^^0^^^^^^.
-    %%%%%%%000%%^0^^
-    %%%%%%%%0%%%000%
-    .%%%%%%%%%%%%0%%
-    .%.%.%%%%%%%%%%.
-    ........%.%..%..
+    ......^.^.......
+    .....^^^^^......
+    ...^^^^0^.!!!...
+    .^^^^^^^^^!!!!!.
+    .^^^^^^^^!!!!!!.
+    ^^^%%%^!!!&&&!!!
+    ^^^%0%^!!!&0&!!!
+    ^^^%%%^!!!&&&!!!
+    .^^^^^^^!!!!!!!.
+    .^^^@^^^!!!@!!!.
+    ...^@^....!@!...
+    ????????????????
+    @@@@@@@@@@@@@@@@
+    @@@@@@@@@@@@@@@@
     `,
   ),
   // A star clock: a geared bronze dial in a wooden case, its pointer on the stars.
@@ -481,34 +495,35 @@ export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%.
     `,
   ),
-  // A glass cup.
+  // A glass cup: wide and shallow on a short stem.
   "glass:2": art(
     [GLASS],
     `
-    ^^^^^^^^
-    ^LLLLLL^
-    %%%%%%%%
-    %%%%%%%%
-    %%%%%%%%
-    %%%%%%%%
-    .%%%%%%.
-    .%%%%%%.
-    ..%%%%..
-    `,
-  ),
-  // A beaker with a pouring lip.
-  "glass:3": art(
-    [GLASS],
-    `
-    ^^^^^^^^^.
-    ^LLLLLLL^^
-    .%%%%%%%%.
-    .%%%%%%%%.
-    .%%%%%%%%.
-    .%%%%%%%%.
+    ^^^^^^^^^^
+    ^LLLLLLLL^
+    %%%%%%%%%%
     .%%%%%%%%.
     .%%%%%%%%.
     ..%%%%%%..
+    ....%%....
+    ...%%%%...
+    `,
+  ),
+  // A beaker: tall and straight, a lip to pour from.
+  "glass:3": art(
+    [GLASS],
+    `
+    ^^^^^^^..
+    ^LLLLL^^^
+    .%%%%%%..
+    .%%%%%%..
+    .%%%%%%..
+    .%%%%%%..
+    .%%%%%%..
+    .%%%%%%..
+    .%%%%%%..
+    .%%%%%%..
+    ..%%%%...
     `,
   ),
   // A glass bottle, round-bellied, a long neck.

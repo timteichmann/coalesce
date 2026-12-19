@@ -384,20 +384,18 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%%..
     `,
   ),
-  // Cord coiled flat, seen from above.
+  // Cord: twisted fibre wound round a stick.
   "fibre:3": art(
-    [FIBRE],
+    [FIBRE, WOOD],
     `
-    ...^^^^^...
-    .^^^^^^^^^.
-    ^^^000^^^^^
-    ^^0^^^0^^^^
-    ^^0^^0^^0^^
-    ^^^0^^^0^^^
-    %^^^000^^^%
-    %%^^^^^^^%%
-    .%%%%%%%%%.
-    ..%%%%%%%..
+    ...^^^^^^^...
+    ..^^E^^E^^E..
+    ..^E^^E^^E^..
+    &^^^E^^E^^E^&
+    &%%E%%E%%E%%&
+    ..%E%%E%%E%..
+    ..%%E%%E%%%..
+    ...%%%%%%%...
     `,
   ),
   "fibre:4": art(
@@ -416,38 +414,41 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%%%%%%FG
     `,
   ),
-  // A folded net with wooden floats.
+  // A net: knotted cord heaped up, cork floats caught in it.
   "fibre:5": art(
-    [FIBRE, WOOD],
+    [FIBRE],
     `
-    ....^^^^^^^....
-    ..^^E^^E^^E^^..
-    .^^E^E^E^E^E^^.
-    ^^E^^^E^^^E^^E^
-    ^E^E^E^E^E^E^E^
-    ^^^E^^^E^^^E^^^
-    %E^E^E^E^E^E^E%
-    !!D%%%D%%%D%%!!
-    &&%%D%%%D%%%D&&
-    .&&%%%%%%%%%&&.
+    .....%%%k%%.....
+    ....%.%.%.%.....
+    ...%%%%%%%%%k...
+    ..%k%.%.%.%.%...
+    .%%%%%%%%%%%%%%.
+    ..%.%.%.%.%.%.%.
+    %%%%%%%%%%%%%%%%
+    %.%.%.%.%.%.%.%.
+    %%%%%%%%%%%%%%%%
+    %.%.%.%.%.%.%.%.
+    %%%%%%%%%%%%%%%%
     `,
   ),
+  // A great net: hung between two posts to dry, cork floats along its top, stones weighting its foot.
   "fibre:6": art(
     [FIBRE, WOOD],
     `
-    .!!...^^^^...!!.
-    .&&.^^E^^E^^.&&.
-    ..^^E^E^E^E^E^..
-    .^^E^^^E^^^E^^^.
-    ^^E^E^E^E^E^E^E^
-    ^E^^^E^^^E^^^E^^
-    ^^^E^E^E^E^E^E^^
-    ^E^^^E^^^E^^^E^^
-    %^^E^E^E^E^E^E^%
-    !!D%%%D%%%D%%%!!
-    &&%%D%%%D%%%D%&&
-    .&&%%%%%%%%%%&&.
-    ..12.......12...
+    !!!!!!!!!!!!!!!!
+    &&%k%%%k%%%k%%&&
+    &&%.%.%.%.%.%.&&
+    &&%%%%%%%%%%%%&&
+    &&%.%.%.%.%.%.&&
+    &&%%%%%%%%%%%%&&
+    &&%.%.%.%.%.%.&&
+    &&%%%%%%%%%%%%&&
+    &&%.%.%.%.%.%.&&
+    &&%%%%%%%%%%%%&&
+    &&%.%.%.%.%.%.&&
+    &&3%%%3%%%3%%3&&
+    &&............&&
+    &..............&
     `,
   ),
 
@@ -636,25 +637,29 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     .&&&&.&&&&.&&&.
     `,
   ),
-  "fire:5": art(
-    [WOOD, STONE],
-    `
-    .......B........
-    ......BA..B.....
-    .....zAB.BA.....
-    ....zAAzzAB..B..
-    ....zAAAAAz.BA..
-    ...zAABAAzAzAz..
-    ...szABAABAAzs..
-    ..rszAABBAszsr..
-    ..rsszAABAzsrs..
-    ..^rsszAAzssr^..
-    .^^%rsszsszr%^^.
-    ^^%%%%%%%%%%%%^^
-    !!!%%!!!!!!%%!!!
-    &&&!!&&&&&&!!&&&
-    .&&&&&&..&&&&&&.
-    `,
+  // A bonfire: logs leaned into a tall cone, flames roaring up out of it.
+  "fire:5": glowing(
+    art(
+      [WOOD, STONE],
+      `
+      .......B........
+      ......BAB.......
+      .....zAAAz......
+      .....zABAz..B...
+      ....zAABAAz.A...
+      ....zABBBAz.....
+      ...szAABAAzs....
+      ...s%AAAAA%s....
+      ..rs%%zAz%%sr...
+      ..r%%.%z%.%%r...
+      ..%%..%%%..%%...
+      .%%..%%.%%..%%..
+      %%..%%...%%..%%.
+      &&&&&&&&&&&&&&&.
+      .&&&&&&&&&&&&&..
+      `,
+    ),
+    "rszAB*",
   ),
   // The First Flame: a white-hot flame on a stone altar.
   "fire:6": art(

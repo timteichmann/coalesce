@@ -442,21 +442,21 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%...
     `,
   ),
-  // A jar with a painted band.
+  // A storage jar: squat and wide, a lid on top, black bands painted round it.
   "pottery:3": art(
     [POTTERY],
     `
-    ...^^^^...
-    ..^^hh^^..
-    ...%%%%...
-    ..%%%%%%..
-    .%%%%%%%%.
-    %%%%%%%%%%
-    %%0%%0%%0%
-    %%%%%%%%%%
-    %%%%%%%%%%
-    .%%%%%%%%.
-    ..%%%%%%..
+    ....^^^....
+    ...%%%%%...
+    .^^^^^^^^^.
+    ^^^^^^^^^^^
+    %%%%%%%%%%%
+    %000000000%
+    %%%%%%%%%%%
+    %%0%0%0%0%%
+    %%%%%%%%%%%
+    .%%%%%%%%%.
+    ..%%%%%%%..
     `,
   ),
   // An amphora: two handles, a pointed foot on a ring.

@@ -345,68 +345,73 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     ..%..
     `,
   ),
-  // A diamond pane: small diamonds in a lead lattice.
+  // A diamond pane: one diamond of blue glass in its lead.
   "window:1": art(
     [LEAD, WIN_GLASS],
     `
-    %%%%%%%
-    %&%&%&%
-    %&&%&&%
-    %&%&%&%
-    %%&&&%%
-    %&%&%&%
-    %&&%&&%
-    %%%%%%%
+    ....%....
+    ...%T%...
+    ..%TTT%..
+    .%TWUTT%.
+    %TTUUUTT%
+    .%TTUTT%.
+    ..%TTT%..
+    ...%T%...
+    ....%....
     `,
   ),
-  // A leaded pane, a red diamond in its middle.
+  // A leaded pane: diamonds of glass held in a square of lead.
   "window:2": art(
     [LEAD, WIN_GLASS],
     `
-    %%%%%%%%%
-    %&&&%&&&%
-    %&&%r%&&%
-    %&%rrr%&%
-    %%rrzrr%%
-    %&%rrr%&%
-    %&&%r%&&%
-    %&&&%&&&%
-    %%%%%%%%%
-    `,
-  ),
-  // A lattice window, arched at the top.
-  "window:3": art(
-    [LEAD, WIN_GLASS],
-    `
-    ...%%%%...
-    .%%&&&&%%.
+    %%%%%%%%%%
+    %%%&%%&%%%
+    %%%&%%&%%%
     %&&%&&%&&%
-    %&%&&&&%&%
-    %%&&%%&&%%
-    %&%&&&&%&%
+    %%%&%%&%%%
+    %%%&%%&%%%
     %&&%&&%&&%
-    %%&&%%&&%%
-    %&%&&&&%&%
-    %&&%&&%&&%
+    %%%&%%&%%%
+    %%%&%%&%%%
     %%%%%%%%%%
     `,
   ),
-  // A stained pane: red, gold, blue and green glass.
-  "window:4": art(
+  // A lattice window: a tall arched window of diamond panes.
+  "window:3": art(
     [LEAD, WIN_GLASS],
     `
     ...%%%%%...
-    ..%rrrrr%..
-    .%rr%z%rr%.
-    %rrr%z%rrr%
+    .%%&%%&%%%.
+    %%%&%%&%%&%
+    %&&%&&%&&%%
+    %%%&%%&%%&%
+    %%%&%%&%%&%
+    %&&%&&%&&%%
+    %%%&%%&%%&%
+    %%%&%%&%%&%
+    %&&%&&%&&%%
+    %%%&%%&%%&%
+    %%%&%%&%%&%
     %%%%%%%%%%%
-    %UU%GGG%UU%
-    %UU%GzG%UU%
-    %UU%GGG%UU%
-    %%%%%%%%%%%
-    %zz%rrr%zz%
-    %zz%rrr%zz%
-    %%%%%%%%%%%
+    `,
+  ),
+  // A stained pane: a saint in a red robe under a golden halo, on blue glass.
+  "window:4": art(
+    [LEAD, WIN_GLASS],
+    `
+    %%%%%%%%%%%%
+    %UUUUzzUUUU%
+    %UUUzBBzUUU%
+    %UUUzBBzUUU%
+    %UUUUzzUUUU%
+    %UUUrrrrUUU%
+    %UUrrrrrrUU%
+    %UUrrrrrrUU%
+    %UUrrrrrrUU%
+    %UUrrrrrrUU%
+    %GGGGGGGGGG%
+    %GGGGGGGGGG%
+    %%%%%%%%%%%%
     `,
   ),
   // A stained window, tall and arched.
@@ -491,21 +496,20 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     ....&.....
     `,
   ),
-  // A foliot: a weighted steel bar swinging over its brass wheel.
+  // A foliot: a swinging bar with a weight at each end on an upright spindle.
   "clockwork:3": art(
     [BRONZE, STEEL],
     `
-    .....&.....
-    !!!!!&!!!!!
-    &&&&&&&&&&&
-    &&...&...&&
-    &&...&...&&
-    ^^^^^^^^^^^
-    %%%%%%%%%%%
-    %..0...0..%
-    %%%%%%%%%%%
-    %.%%%%%%%.%
-    %.%.....%.%
+    %%%......%%%
+    %%%&&&&&&%%%
+    %%%&&&&&&%%%
+    .....&&.....
+    .....&&.....
+    .....&&.....
+    ...^^^^^^...
+    ..^^^^^^^^..
+    ..%%%%%%%%..
+    ...%%%%%%...
     `,
   ),
   // A clock dial: a gilded face in a brass ring, one hand.
@@ -544,7 +548,7 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     &...........&
     `,
   ),
-  // An astrolabe: a gilded brass disc, its star map cut through, hung from a ring.
+  // An astrolabe: a bronze disc, its star map cut through, hung from a ring.
   "clockwork:6": art(
     [BRONZE, STEEL],
     `
@@ -552,16 +556,16 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     .....&...&.....
     ......&&&......
     ....^^^^^^^....
-    ..^^BBBBBBB^^..
-    .^BBB0BBB0BBB^.
-    .^BB00BBBBB0B^.
-    ^BBBB0B0B0BBBB^
-    ^BBBBBB0BBBBBB^
-    %BBB0B0B0BBBBB%
-    %BBBBBBB0BBBBB%
-    .%BB0BBBBB0BB%.
-    .%BBB0BBB0BBB%.
-    ..%%BBBBBBB%%..
+    ..^^%%%%%%%^^..
+    .^%%%0%%%0%%%^.
+    .^%%00%%%%%0%^.
+    ^%%%%0%0%0%%%%^
+    ^%%%%%%0%%%%%%^
+    %%%%0%0%0%%%%%%
+    %%%%%%%%0%%%%%%
+    .%%%0%%%%%0%%%.
+    .%%%%0%%%0%%%%.
+    ..%%%%%%%%%%%..
     ....%%%%%%%....
     `,
   ),
