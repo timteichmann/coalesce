@@ -2761,6 +2761,7 @@ describe("the power grid", () => {
               { id: "generator", name: e.name, inputs: [], store: { capacity: 100, reach: 2, burns: ["rock"], grid: 5 }, price: 1 },
               { id: "battery", name: e.name, inputs: [], store: { capacity: 60, burns: [], grid: 5 }, price: 1 },
               { id: "pole", name: e.name, inputs: [], pole: { link: 5, reach: 2 }, price: 1 },
+              { id: "assembler", name: e.name, inputs: [], makes: "recipe", basic: true, time: 1, price: 1 },
             ],
           },
     ),
@@ -2828,5 +2829,21 @@ describe("the power grid", () => {
       if (left > 0) step(b), left--;
     }
     expect(b.toSave()).toEqual(a.toSave());
+  });
+
+  it("lets an assembler take a recipe's level 0 items", () => {
+    const w = fresh();
+    const m = put(w, "assembler", 0, 0);
+    const id = (k: string) => cat.itemId(k)!;
+    w.setItem(mid + 1, mid, id("tool:0"));
+    // Not before the player merged it by hand.
+    expect(dropKind(w, at(1, 0), at(0, 0))).toBe("none");
+    w.recipes.add("rock:1+wood:1");
+    expect(drag(w, at(1, 0), at(0, 0))).toMatchObject({ kind: "targeted" });
+    expect([m.inputs, m.counts, m.output]).toEqual([[id("rock:0"), id("wood:0")], [2, 2], id("tool:0")]);
+    m.buffer = [2, 2];
+    run(w, 25);
+    expect(m.buffer).toEqual([0, 0]);
+    expect(w.cells.includes(id("tool:0") + 1)).toBe(true);
   });
 });

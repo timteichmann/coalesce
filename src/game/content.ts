@@ -166,6 +166,8 @@ export interface MachineDef {
   readonly makes?: "level" | "recipe";
   /** For a "level" machine: levels it climbs in one run, taking 2^steps of the item that many levels below; 1 by default (a Double forge: 2). */
   readonly steps?: number;
+  /** For a "recipe" machine: it takes the level 0 items its recipe's two are merged up from, and merges them itself (an Assembler). */
+  readonly basic?: boolean;
 }
 
 /** An energy store (a camp, later e.g. a boiler): fed with fuel, giving energy to the machines touching it. */

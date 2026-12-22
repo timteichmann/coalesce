@@ -640,6 +640,16 @@ export class World {
     m.inputs = !out ? [] : a === b ? [a] : [a, b];
     m.counts = !out ? [] : a === b ? [2 ** (climb ? steps : 1)] : [1, 1];
     m.output = out && "item" in out ? (climb ? a + steps : out.item) : -1;
+    if (out && this.cat.machines[m.kind]!.basic) {
+      // An Assembler takes the level 0 items those two are merged up from.
+      const need = new Map<number, number>();
+      for (const id of [a, b]) {
+        const level = Math.max(0, this.cat.level[id]!);
+        need.set(id - level, (need.get(id - level) ?? 0) + 2 ** level);
+      }
+      m.inputs = [...need.keys()];
+      m.counts = [...need.values()];
+    }
     m.buffer = m.inputs.map(() => 0);
     m.progress = -1;
     m.extra = false;

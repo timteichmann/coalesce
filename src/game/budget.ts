@@ -250,7 +250,10 @@ export function eraBudget(cat: Catalog, era: number, scenario: Scenario, pace: P
         if (m.makes === "level" && level >= m.steps) machineRun(p, [id - m.steps], [2 ** m.steps]);
         if (m.makes === "recipe") {
           const r = cat.recipes.find((x) => x.out.item === id);
-          if (r) machineRun(p, r.a === r.b ? [r.a] : [r.a, r.b], r.a === r.b ? [2] : [1, 1]);
+          // An Assembler takes the level 0 items the two are merged up from (see World.setMerge).
+          const base = (x: number) => Math.max(0, cat.level[x]!);
+          if (r && m.basic) machineRun(p, [r.a - base(r.a), r.b - base(r.b)], [2 ** base(r.a), 2 ** base(r.b)]);
+          else if (r) machineRun(p, r.a === r.b ? [r.a] : [r.a, r.b], r.a === r.b ? [2] : [1, 1]);
         }
       }
       memo.set(id, best);
