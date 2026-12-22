@@ -68,7 +68,7 @@ import {
   knownPartners,
   levelPartners,
   takers,
-  edgeTiles,
+  reachTiles,
   machineStatus,
   boostStore,
   burns,
@@ -2316,8 +2316,8 @@ export class GameScene implements Scene {
   }
 
   /**
-   * Shows the tiles a structure works with (see edgeTiles), so the player
-   * sees what "touching" means: around a structure being dragged (where it
+   * Shows the tiles a structure works with (see reachTiles), so the player
+   * sees what "touching" means, or how far energy goes: around a structure being dragged (where it
    * would land, if it can), else around the selected one.
    */
   private drawReaches(p: WorldPainter, held: ReturnType<GameScene["lifted"]>): void {
@@ -2326,15 +2326,15 @@ export class GameScene implements Scene {
       // A structure being dragged: around where it would land, nothing while it can't.
       const to = this.dropAt(held.at);
       const kind = this.overSell(held.at) ? "none" : dropKind(w, held.from, to);
-      if (kind === "move" || kind === "swap") this.drawReach(p, to);
+      if (kind === "move" || kind === "swap") this.drawReach(p, held.from, to);
       return;
     }
-    if (this.selected && w.structure(this.selected.x, this.selected.y)) this.drawReach(p, this.selected);
+    if (this.selected && w.structure(this.selected.x, this.selected.y)) this.drawReach(p, this.selected, this.selected);
   }
 
-  /** A light tint over the tiles around a structure's tile, framed on every side that faces neither another of them nor the structure. */
-  private drawReach(p: WorldPainter, at: At): void {
-    const tiles = edgeTiles(at);
+  /** A light tint over the tiles the structure on `from` works with standing on `at`, framed on every side that faces neither another of them nor the structure. */
+  private drawReach(p: WorldPainter, from: At, at: At): void {
+    const tiles = reachTiles(this.world, from, at);
     const ring = new Set(tiles.map((t) => t.y * MAP + t.x));
     const inside = (x: number, y: number) => x === at.x && y === at.y;
     const open = (x: number, y: number) => !ring.has(y * MAP + x) && !inside(x, y);

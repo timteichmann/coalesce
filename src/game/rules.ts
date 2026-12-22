@@ -2076,6 +2076,16 @@ export function edgeTiles(at: At): At[] {
   return out;
 }
 
+/** The tiles an energy store with a reach, or a pole, gives energy to (see storeFor): the square round `at`, where the machine on `from` stands or would stand; for any other structure those next to it (see edgeTiles). */
+export function reachTiles(w: World, from: At, at: At = from): At[] {
+  const index = w.machineAt(from.x, from.y);
+  const far = index >= 0 ? w.cat.machines[w.machines[index]!.kind]!.reach : 0;
+  if (far === 0) return edgeTiles(at);
+  const out: At[] = [];
+  for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) if ((dx || dy) && w.inMap(at.x + dx, at.y + dy)) out.push({ x: at.x + dx, y: at.y + dy });
+  return out;
+}
+
 /** The tiles the structure on `at` works with (see edgeTiles); empty for items and free tiles. */
 export function reach(w: World, at: At): At[] {
   if (!w.structure(at.x, at.y)) return [];
@@ -2086,14 +2096,7 @@ export function reach(w: World, at: At): At[] {
     if (m.cross) return edgeTiles(at);
     return [aheadTile(m, -1), ...beltOuts(w, m)].filter((t) => w.inMap(t.x, t.y));
   }
-  // An energy store with a reach powers a square around it (see storeFor).
-  const far = index >= 0 ? w.cat.machines[w.machines[index]!.kind]!.reach : 0;
-  if (far > 0) {
-    const out: At[] = [];
-    for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) if ((dx || dy) && w.inMap(at.x + dx, at.y + dy)) out.push({ x: at.x + dx, y: at.y + dy });
-    return out;
-  }
-  return edgeTiles(at);
+  return reachTiles(w, at);
 }
 
 /**
