@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, bridgeOver, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2301,6 +2301,24 @@ describe("belts", () => {
     run(w, 40);
     expect(w.machines[0]!.load).toBe(rock(0));
     expect(w.machines[4]!.load).toBe(-1);
+  });
+
+  it("lay a bridge over a belt already there, which keeps what it carried going", () => {
+    const w = World.fromSave(big, newState(1));
+    const bridge = big.machineId("bridge")!;
+    w.discover(big.itemId("rock:1")!);
+    lay(w, 0, at(0, -1), at(0, 0), at(0, 1));
+    carry(w, 1, rock(0));
+    // Not without the money, nor over a divider or another bridge.
+    expect(bridgeOver(w, bridge, at(0, 0)).kind).toBe("refused");
+    expect(w.machines).toHaveLength(3);
+    w.currencies[0] = 10;
+    expect(bridgeOver(w, bridge, at(0, 0))).toMatchObject({ kind: "built", cost: 2 });
+    // Two for the bridge, half the belt's two back.
+    expect(w.currencies[0]).toBe(9);
+    expect(bridgeOver(w, bridge, at(0, 0))).toEqual({ kind: "none" });
+    run(w, 60);
+    expect(w.itemAt(mid, mid + 2)).toBe(rock(0));
   });
 
   it("run over two bridges in a row, join as if straight on, and end where nothing crosses", () => {

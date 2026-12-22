@@ -1508,6 +1508,32 @@ export function build(w: World, kind: number, at: At): GameEvent {
   return { kind: "built", at, machine, cost: cost.money[w.cat.machines[kind]!.era]! };
 }
 
+/**
+ * The player lays a bridge of `kind` over the plain belt on `at`, where a
+ * second belt is to cross: it takes the belt's place for a bridge's cost,
+ * the belt pays back what selling it would, and what it carried goes on
+ * over the bridge.
+ */
+export function bridgeOver(w: World, kind: number, at: At): GameEvent {
+  const s = w.structure(at.x, at.y);
+  if (!s || s.type !== "machine" || !w.cat.machines[kind]!.cross || !machineUnlocked(w, kind)) return NONE;
+  const m = s.thing;
+  const under = w.cat.machines[m.kind]!;
+  if (!under.belt || under.split || under.cross || m.level > 0) return NONE;
+  if (m.locked) return refused(at, { why: "locked", apart: false });
+  const cost = machineCost(w, kind);
+  const no = unpaid(w, cost, at);
+  if (no) return no;
+  pay(w, cost);
+  const { load, dir, progress } = m;
+  m.load = -1;
+  refund(w, at)!.money.forEach((n, e) => (w.currencies[e]! += n));
+  w.removeStructure(s);
+  const machine = w.addMachine(kind, at.x, at.y);
+  if (load >= 0) Object.assign(laneOf(w.machines[machine]!, dir), { dir, load, progress });
+  return { kind: "built", at, machine, cost: cost.money[w.cat.machines[kind]!.era]! };
+}
+
 const NO_IDS: readonly number[] = [];
 
 /** What a machine is doing: unset (a machine made for one item, or an energy store), waiting for inputs, noEnergy (inputs there, no energy store reaching it with enough), working, or done with no free tile for its output. */
