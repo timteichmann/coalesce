@@ -195,7 +195,10 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     const k = cat.machines[s.kind]!;
     const me = { kind: s.kind, level: s.level ?? 0 };
     if (k.belt) {
-      if (k.split) {
+      if (k.cross) {
+        lines.push(t("Crosses: 2 belts without mixing, {s} s an item", { s: secs(w.work(me)) }));
+        lines.push(t("From: belts pointing at it"), t("To: what is straight across"));
+      } else if (k.split) {
         lines.push(t("Splits: ahead, left, right in turn, {s} s an item", { s: secs(w.work(me)) }));
         lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers"));
       } else {

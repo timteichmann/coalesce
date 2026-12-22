@@ -96,7 +96,8 @@ export function lessonText(w: World, l: Lesson): InfoText {
     case "buy": {
       const k = cat.machines[l.kind]!;
       const lines = [t("Buy: build menu, {cost}", { cost: costText(w, machineCost(w, l.kind)) })];
-      if (k.split) lines.push(t("Splits: ahead, left, right in turn"), t("Turn: tap it, then Turn"));
+      if (k.cross) lines.push(t("Crosses: 2 belts without mixing"), t("Place it: where 2 belts meet"));
+      else if (k.split) lines.push(t("Splits: ahead, left, right in turn"), t("Turn: tap it, then Turn"));
       else if (k.belt) lines.push(t("Carries: 1 item to the tile ahead"), t("Turn: tap it, then Turn"));
       lines.push(needs(w, l.kind));
       return { title: tr(k.name), lines };

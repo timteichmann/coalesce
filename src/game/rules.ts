@@ -10,7 +10,7 @@
 import { random } from "../engine/rng.ts";
 import { recipeKey, type BuildInfo, type Catalog, type ItemCost, type RecipeInfo, type StructureRef, type StructureType, type UpgradeInfo } from "./catalog.ts";
 import { LEVELS } from "./content.ts";
-import { BUFFER_RUNS, LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, boxHas, plotRing, structureKey, type Container, type Machine, type Slot, type Spawner, type Structure, type World } from "./world.ts";
+import { BUFFER_RUNS, LEVEL_DOUBLE, LEVEL_UPGRADE, MAP, PLOT, PLOTS, START, betterSteps, boxHas, plotRing, structureKey, type Container, type Lane, type Machine, type Slot, type Spawner, type Structure, type World } from "./world.ts";
 
 export interface At {
   readonly x: number;
@@ -375,6 +375,7 @@ export function takeApart(w: World, at: At): GameEvent {
       m.progress = -1;
       m.extra = false;
       m.load = -1;
+      if (m.cross) m.cross.load = m.cross.progress = -1;
       const i = w.addMachine(m.kind, beside.x, beside.y);
       const twin = w.machines[i]!;
       twin.level = m.level;
@@ -515,6 +516,7 @@ function heldBy(w: World, index: number): number[] {
     });
   }
   if (m.load >= 0) held.push(m.load);
+  if (m.cross && m.cross.load >= 0) held.push(m.cross.load);
   return held;
 }
 
@@ -648,6 +650,8 @@ export function shoves(w: World, s: Structure, o: At): Shove[] | null {
 /** The input slot of a machine that takes an item and has room for it, or -1. */
 function room(w: World, index: number, item: number): number {
   const m = w.machines[index]!;
+  // A bridge takes only what a belt hands onto it (see bridgeRoom).
+  if (m.cross) return -1;
   // A belt takes anything while it carries nothing.
   if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? 0 : -1;
   // An energy store takes any fuel while it isn't full.
@@ -1150,6 +1154,7 @@ export function refund(w: World, at: At): Refund | null {
   // A finished run waiting for room.
   if (m.output >= 0 && m.progress >= w.work(m)) held(m.output, m.extra ? 2 : 1);
   held(m.load, 1);
+  if (m.cross) held(m.cross.load, 1);
   money[k.era]! += Math.floor(k.price * SELL_BACK);
   // Its items, if it cost any: only the first of a kind is free of them.
   const items: ItemCost[] = [];
@@ -1510,7 +1515,11 @@ export type MachineStatus = "unset" | "waiting" | "noEnergy" | "working" | "bloc
 
 export function machineStatus(w: World, index: number): MachineStatus {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.belt) return m.load < 0 ? "waiting" : m.progress < w.work(m) ? "working" : "blocked";
+  if (w.cat.machines[m.kind]!.belt) {
+    const lanes = m.cross ? [m, m.cross] : [m];
+    const on = lanes.filter((l) => l.load >= 0);
+    return on.length === 0 ? "waiting" : on.some((l) => l.progress < w.work(m)) ? "working" : "blocked";
+  }
   if (m.output < 0) return "unset";
   if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "noEnergy" : "waiting";
   return m.progress >= w.work(m) ? "blocked" : "working";
@@ -1559,8 +1568,11 @@ export function step(w: World): readonly GameEvent[] {
   let events: GameEvent[] | null = null;
   for (let i = 0; i < w.machines.length; i++) {
     if (w.cat.machines[w.machines[i]!.kind]!.belt) {
-      const e = convey(w, i);
+      const m = w.machines[i]!;
+      const e = convey(w, i, m);
       if (e) (events ??= []).push(e);
+      const over = m.cross ? convey(w, i, m.cross) : null;
+      if (over) (events ??= []).push(over);
       continue;
     }
     // Machines take turns reaching, so their pulls spread over the ticks.
@@ -1594,7 +1606,8 @@ export function quietTicks(w: World, why?: { source: string }): number {
   for (let i = 0; i < w.machines.length && next > 1; i++) {
     const m = w.machines[i]!;
     if (w.cat.machines[m.kind]!.belt) {
-      sooner(beltQuiet(w, i), "belt");
+      sooner(beltQuiet(w, i, m), "belt");
+      if (m.cross) sooner(beltQuiet(w, i, m.cross), "belt");
       continue;
     }
     // Machine i reaches on the steps where (tick + i) is a multiple of PULL_TICKS.
@@ -1621,6 +1634,7 @@ export function skip(w: World, n: number): void {
   for (const m of w.machines) {
     if (w.cat.machines[m.kind]!.belt) {
       if (m.load >= 0 && m.progress < w.work(m)) m.progress += n;
+      if (m.cross && m.cross.load >= 0 && m.cross.progress < w.work(m)) m.cross.progress += n;
     } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.work(m)) m.progress += n;
   }
 }
@@ -1684,10 +1698,16 @@ export function aheadTile(m: Machine, n: number): At {
   return { x: m.x + DIR_DX[m.dir]! * n, y: m.y + DIR_DY[m.dir]! * n };
 }
 
+/** The heading of the step from one tile to the one beside it. */
+function headingTo(from: At, to: At): number {
+  return to.y !== from.y ? (to.y > from.y ? 0 : 3) : to.x > from.x ? 1 : 2;
+}
+
 /** The player turns a belt (with what it carries) a quarter turn clockwise. */
 export function turnBelt(w: World, at: At): GameEvent {
   const index = w.machineAt(at.x, at.y);
-  if (index < 0 || !w.cat.machines[w.machines[index]!.kind]!.belt) return NONE;
+  // A bridge has no heading of its own.
+  if (index < 0 || !w.cat.machines[w.machines[index]!.kind]!.belt || w.machines[index]!.cross) return NONE;
   const m = w.machines[index]!;
   m.dir = TURN[m.dir]!;
   return { kind: "turned", at: { x: m.x, y: m.y }, dir: m.dir };
@@ -1699,10 +1719,29 @@ function beltBehindIn(belt: Machine, at: At): boolean {
   return b.x === at.x && b.y === at.y;
 }
 
+/** The way over the bridge `m` for what goes `dir`: left and right its own fields, up and down its cross. */
+function laneOf(m: Machine, dir: number): Lane {
+  return DIR_DX[dir] === 0 ? m.cross! : m;
+}
+
+/**
+ * Whether the bridge `m` takes an item going `dir`: nothing is on that way
+ * over, and no belt across from there faces straight back at it (which
+ * would leave the item stuck, and the way with it).
+ */
+function bridgeRoom(w: World, m: Machine, dir: number): boolean {
+  if (laneOf(m, dir).load >= 0) return false;
+  const n = w.machineAt(m.x + DIR_DX[dir]!, m.y + DIR_DY[dir]!);
+  if (n < 0 || !w.cat.machines[w.machines[n]!.kind]!.belt || w.machines[n]!.cross) return true;
+  const o = w.machines[n]!;
+  return o.x + DIR_DX[o.dir]! !== m.x || o.y + DIR_DY[o.dir]! !== m.y;
+}
+
 /** What a belt carrying nothing takes from the tile behind it: an item lying there, else a container's item, else a spawner's drop; null if nothing. */
 function beltSource(w: World, index: number): { readonly from: "item" | "container" | "spawner"; readonly at: At; readonly index: number } | null {
   const m = w.machines[index]!;
-  if (m.load >= 0) return null;
+  // A bridge takes nothing itself: belts hand onto it.
+  if (m.load >= 0 || m.cross) return null;
   const t = aheadTile(m, -1);
   if (!w.inMap(t.x, t.y)) return null;
   if (w.itemAt(t.x, t.y) >= 0) return { from: "item", at: t, index: -1 };
@@ -1734,11 +1773,18 @@ export const JOIN_BEND = 4;
 /** Whether the belt `n` hands over onto the tile of the belt `m` (see beltOuts, beltTarget). */
 function feedsBelt(w: World, n: Machine, m: Machine): boolean {
   // A belt facing straight back takes nothing from it.
-  if (m.x + DIR_DX[m.dir]! === n.x && m.y + DIR_DY[m.dir]! === n.y) return false;
+  if (!m.cross && m.x + DIR_DX[m.dir]! === n.x && m.y + DIR_DY[m.dir]! === n.y) return false;
+  return handsOn(w, n, m.x - n.x, m.y - n.y);
+}
+
+/** Whether the belt `n` hands over a step (ox, oy) away; a bridge does when what is across from there hands onto it. */
+function handsOn(w: World, n: Machine, ox: number, oy: number): boolean {
+  if (n.cross) {
+    const b = w.machineAt(n.x - ox, n.y - oy);
+    return b >= 0 && w.cat.machines[w.machines[b]!.kind]!.belt && handsOn(w, w.machines[b]!, ox, oy);
+  }
   const dx = DIR_DX[n.dir]!;
   const dy = DIR_DY[n.dir]!;
-  const ox = m.x - n.x;
-  const oy = m.y - n.y;
   if (ox === dx && oy === dy) return true;
   return w.cat.machines[n.kind]!.split && ((ox === dy && oy === -dx) || (ox === -dy && oy === dx));
 }
@@ -1754,12 +1800,12 @@ function sideFeeds(w: World, m: Machine, x: number, y: number): boolean {
  * for the sides a belt (or a divider's side) hands onto it from, with
  * JOIN_BEND when that is one side only and nothing feeds it from behind
  * (a belt handing onto it, or a spawner, machine or container). 0 for a
- * divider, which keeps its own look. Allocates nothing: it runs for every
+ * divider and a bridge, which keep their own look. Allocates nothing: it runs for every
  * belt drawn.
  */
 export function beltJoins(w: World, index: number): number {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.split) return 0;
+  if (w.cat.machines[m.kind]!.split || m.cross) return 0;
   const dx = DIR_DX[m.dir]!;
   const dy = DIR_DY[m.dir]!;
   const joins = (sideFeeds(w, m, m.x + dy, m.y - dx) ? JOIN_LEFT : 0) | (sideFeeds(w, m, m.x - dy, m.y + dx) ? JOIN_RIGHT : 0);
@@ -1797,7 +1843,7 @@ function takesFrom(w: World, m: Machine, x: number, y: number): boolean {
   const n = w.machineAt(x, y);
   if (n < 0 || !w.cat.machines[w.machines[n]!.kind]!.belt) return false;
   const o = w.machines[n]!;
-  return o.x + DIR_DX[o.dir]! !== m.x || o.y + DIR_DY[o.dir]! !== m.y;
+  return o.cross !== null || o.x + DIR_DX[o.dir]! !== m.x || o.y + DIR_DY[o.dir]! !== m.y;
 }
 
 /**
@@ -1809,11 +1855,12 @@ function takesFrom(w: World, m: Machine, x: number, y: number): boolean {
  * end. UNDER_BACK and UNDER_FRONT where that end meets a structure, so the
  * belt runs on under it. A divider also has ARM_LEFT and ARM_RIGHT for the
  * sides it hands to, with UNDER_LEFT and UNDER_RIGHT where that is a
- * machine or container. `joins` is beltJoins's, when already known.
+ * machine or container. A bridge has none. `joins` is beltJoins's, when already known.
  * Allocates nothing: it runs for every belt drawn.
  */
 export function beltEnds(w: World, index: number, joins = beltJoins(w, index)): number {
   const m = w.machines[index]!;
+  if (m.cross) return 0;
   const dx = DIR_DX[m.dir]!;
   const dy = DIR_DY[m.dir]!;
   let ends = 0;
@@ -1842,12 +1889,14 @@ function armTo(w: World, m: Machine, x: number, y: number, arm: number, under: n
  * tile if it is free; null while none of those can take it. Spawners
  * ahead take nothing. A divider tries its sides in turn (see beltOuts),
  * from the one after the side it last handed to (`side`), and never drops
- * onto the ground.
+ * onto the ground. A bridge ahead takes it when that way over is free (see
+ * bridgeRoom). `lane` is the belt's own, or the way over a bridge.
  */
-function beltTarget(w: World, index: number, item: number): { readonly at: At; readonly into: number; readonly container: number; readonly side: number } | null {
+function beltTarget(w: World, index: number, lane: Lane): { readonly at: At; readonly into: number; readonly container: number; readonly side: number } | null {
   const m = w.machines[index]!;
-  const outs = beltOuts(w, m);
-  const split = outs.length > 1;
+  const item = lane.load;
+  const split = w.cat.machines[m.kind]!.split;
+  const outs = split ? beltOuts(w, m) : [{ x: m.x + DIR_DX[lane.dir]!, y: m.y + DIR_DY[lane.dir]! }];
   const first = split ? (m.last + 1) % outs.length : 0;
   for (let i = 0; i < outs.length; i++) {
     const side = (first + i) % outs.length;
@@ -1857,6 +1906,10 @@ function beltTarget(w: World, index: number, item: number): { readonly at: At; r
     if (next >= 0) {
       const n = w.machines[next]!;
       const k = w.cat.machines[n.kind]!;
+      if (n.cross) {
+        if (bridgeRoom(w, n, headingTo(m, t))) return { at: t, into: next, container: -1, side };
+        continue;
+      }
       if (room(w, next, item) < 0) continue;
       if (k.belt && n.x + DIR_DX[n.dir]! === m.x && n.y + DIR_DY[n.dir]! === m.y) continue;
       return { at: t, into: next, container: -1, side };
@@ -1876,12 +1929,13 @@ function beltTarget(w: World, index: number, item: number): { readonly at: At; r
  * pull), it takes what is behind it (see beltSource); a machine or belt
  * may also put an item on it (see room). It carries the item over
  * its tile in its work time, then hands it over ahead (see beltTarget), or
- * waits until it can.
+ * waits until it can. `lane` is the belt itself, or a bridge's way up and
+ * down (see Machine.cross): each goes on its own.
  */
-function convey(w: World, index: number): GameEvent | null {
+function convey(w: World, index: number, lane: Lane): GameEvent | null {
   const m = w.machines[index]!;
   const here = { x: m.x, y: m.y };
-  if (m.load < 0) {
+  if (lane.load < 0) {
     if ((w.tick + index) % PULL_TICKS !== 0) return null;
     const src = beltSource(w, index);
     if (!src) return null;
@@ -1899,16 +1953,20 @@ function convey(w: World, index: number): GameEvent | null {
     return found ? { kind: "pulled", from: src.at, to: here, item, machine: index, found } : { kind: "conveyed", from: src.at, to: here, item, belt: index };
   }
   const ticks = w.work(m);
-  if (m.progress < ticks && ++m.progress < ticks) return null;
-  const out = beltTarget(w, index, m.load);
+  if (lane.progress < ticks && ++lane.progress < ticks) return null;
+  const out = beltTarget(w, index, lane);
   if (!out) return null;
-  const item = m.load;
-  m.load = -1;
-  m.progress = -1;
+  const item = lane.load;
+  lane.load = -1;
+  lane.progress = -1;
   // A divider's next item goes to the side after this one.
   if (w.cat.machines[m.kind]!.split) m.last = out.side;
   if (out.into >= 0) {
-    put(w, out.into, room(w, out.into, item), item);
+    const next = w.machines[out.into]!;
+    if (next.cross) {
+      const dir = headingTo(m, out.at);
+      Object.assign(laneOf(next, dir), { dir, load: item, progress: 0 });
+    } else put(w, out.into, room(w, out.into, item), item);
     if (w.cat.machines[w.machines[out.into]!.kind]!.belt) return { kind: "conveyed", from: here, to: out.at, item, belt: out.into };
   } else if (out.container >= 0) store(w, out.container, item);
   else w.setItem(out.at.x, out.at.y, item);
@@ -1916,12 +1974,12 @@ function convey(w: World, index: number): GameEvent | null {
 }
 
 /** Ticks until a belt's step may do more than count (see quietTicks). */
-function beltQuiet(w: World, index: number): number {
+function beltQuiet(w: World, index: number, lane: Lane): number {
   const m = w.machines[index]!;
-  if (m.load < 0) return beltSource(w, index) ? PULL_TICKS - ((w.tick + index) % PULL_TICKS) : Infinity;
+  if (lane.load < 0) return beltSource(w, index) ? PULL_TICKS - ((w.tick + index) % PULL_TICKS) : Infinity;
   const ticks = w.work(m);
-  if (m.progress < ticks) return ticks - m.progress;
-  return beltTarget(w, index, m.load) ? 1 : Infinity;
+  if (lane.progress < ticks) return ticks - lane.progress;
+  return beltTarget(w, index, lane) ? 1 : Infinity;
 }
 
 /**
@@ -1945,6 +2003,7 @@ export function reach(w: World, at: At): At[] {
   // A belt works only the tiles behind and ahead of it (a divider: and its sides).
   if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
     const m = w.machines[index]!;
+    if (m.cross) return edgeTiles(at);
     return [aheadTile(m, -1), ...beltOuts(w, m)].filter((t) => w.inMap(t.x, t.y));
   }
   // An energy store with a reach powers a square around it (see storeFor).

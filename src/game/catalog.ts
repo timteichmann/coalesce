@@ -95,6 +95,8 @@ export interface MachineKind {
   readonly belt: boolean;
   /** A divider, a belt that hands its items to three sides in turn (see MachineDef.split). */
   readonly split: boolean;
+  /** A bridge, a belt two others cross on (see MachineDef.cross). */
+  readonly cross: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
   /** For an energy store: energy a spawner touching it uses per item it refills, refilling BOOST times as fast; 0 for none. */
@@ -360,6 +362,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (belt && (m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (m.split && !belt) throw new Error(`${where}: only a belt can be a divider`);
+      if (m.cross && (!belt || m.split)) throw new Error(`${where}: only a plain belt can be a bridge`);
       const steps = m.steps ?? 1;
       if (!Number.isInteger(steps) || steps < 1 || steps >= LEVELS || (steps > 1 && m.makes !== "level")) throw new Error(`${where}: steps must be 1 to ${LEVELS - 1}, above 1 only for a level machine`);
       if (m.made ? m.price !== undefined || m.unlock !== undefined || m.items !== undefined : !(m.price !== undefined && m.price >= 0))
@@ -408,6 +411,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         store,
         belt,
         split: m.split === true,
+        cross: m.cross === true,
         items: costs(m.items, where),
         boost,
         reach,

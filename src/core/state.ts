@@ -44,6 +44,8 @@ export interface SavedMachine {
   dir?: number;
   /** The item key a belt carries; left out when it carries nothing. */
   load?: string;
+  /** What crosses a bridge up or down: its heading, item key and ticks gone; left out when nothing does. */
+  cross?: { dir: number; load: string; progress: number };
   /** The edge tile of the container it last put its output into (see Machine.last); left out when none. */
   last?: number;
   /** Its level (see game/world.ts); left out when 0. */
@@ -164,6 +166,8 @@ export function parseState(raw: unknown): GameState | null {
     const optional: Partial<SavedMachine> = {};
     if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) optional.dir = m["dir"];
     if (typeof m["load"] === "string" && m["load"]) optional.load = m["load"];
+    const over = m["cross"];
+    if (isRecord(over) && typeof over["load"] === "string" && over["load"]) optional.cross = { dir: over["dir"] === 3 ? 3 : 0, load: over["load"], progress: count(over["progress"]) };
     if (typeof m["last"] === "number" && Number.isInteger(m["last"]) && m["last"] >= 0) optional.last = m["last"];
     machines.push({ kind: m["kind"], x: count(m["x"]), y: count(m["y"]), merge, buffer: list(m["buffer"]).map((b) => count(b)), progress, energy: count(m["energy"]), ...level(m), ...optional, ...locked(m) });
   }

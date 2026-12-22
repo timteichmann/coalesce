@@ -2121,7 +2121,7 @@ describe("belts", () => {
   // Era one with belts: 2 tiles a second (10 ticks a tile), 2 coins each.
   const big = compile(
     TEST_ERAS.map((e, i) =>
-      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }, { id: "divider", name: e.name, inputs: [], belt: true, split: true, time: 0.5, price: 2 }] },
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }, { id: "divider", name: e.name, inputs: [], belt: true, split: true, time: 0.5, price: 2 }, { id: "bridge", name: e.name, inputs: [], belt: true, cross: true, time: 0.5, price: 2 }] },
     ),
   );
   const belt = big.machineId("belt")!;
@@ -2242,6 +2242,102 @@ describe("belts", () => {
     run(w, 40);
     // Into the belt, which carried it on to the free tile ahead.
     expect(w.itemAt(mid, mid + 2)).toBe(rock(0));
+  });
+
+  /** Two lines crossing on a bridge at (0, 0): right from (-1, 0) to (1, 0) and down from (0, -1) to (0, 1). */
+  function crossing(): World {
+    const w = World.fromSave(big, newState(1));
+    lay(w, 1, at(-1, 0), at(1, 0));
+    lay(w, 0, at(0, -1), at(0, 1));
+    w.addMachine(big.machineId("bridge")!, mid, mid);
+    return w;
+  }
+  const carry = (w: World, i: number, item: number) => {
+    w.machines[i]!.load = item;
+    w.machines[i]!.progress = 0;
+  };
+
+  it("cross on a bridge without mixing", () => {
+    const w = crossing();
+    carry(w, 0, rock(0));
+    carry(w, 2, rock(1));
+    run(w, 60);
+    expect(w.itemAt(mid + 2, mid)).toBe(rock(0));
+    expect(w.itemAt(mid, mid + 2)).toBe(rock(1));
+    // Up and left as well: each goes on the way it was heading.
+    const v = crossing();
+    for (const [i, dir] of [[0, 2], [1, 2], [2, 3], [3, 3]] as const) v.machines[i]!.dir = dir;
+    carry(v, 1, rock(0));
+    carry(v, 3, rock(1));
+    run(v, 60);
+    expect(v.itemAt(mid - 2, mid)).toBe(rock(0));
+    expect(v.itemAt(mid, mid - 2)).toBe(rock(1));
+  });
+
+  it("keep one way over a bridge running while the other is stuck", () => {
+    const w = crossing();
+    // The way right ends on an item, so it backs up over the bridge.
+    w.setItem(mid + 2, mid, rock(3));
+    carry(w, 0, rock(0));
+    run(w, 40);
+    carry(w, 0, rock(0));
+    run(w, 40);
+    expect(w.machines[4]!.load).toBe(rock(0));
+    expect(machineStatus(w, 4)).toBe("blocked");
+    carry(w, 2, rock(1));
+    run(w, 60);
+    expect(w.itemAt(mid, mid + 2)).toBe(rock(1));
+  });
+
+  it("put nothing on a bridge but from a belt pointing at it, nor when a belt across faces back", () => {
+    const w = crossing();
+    // The player can't drop on it, it takes nothing lying beside it, and it can't be turned.
+    w.setItem(mid + 1, mid + 1, rock(0));
+    expect(dropKind(w, at(1, 1), at(0, 0))).toBe("none");
+    expect(turnBelt(w, at(0, 0))).toEqual({ kind: "none" });
+    expect(reach(w, at(0, 0))).toHaveLength(4);
+    w.machines[1]!.dir = 2;
+    carry(w, 0, rock(0));
+    run(w, 40);
+    expect(w.machines[0]!.load).toBe(rock(0));
+    expect(w.machines[4]!.load).toBe(-1);
+  });
+
+  it("run over two bridges in a row, join as if straight on, and end where nothing crosses", () => {
+    const w = World.fromSave(big, newState(1));
+    lay(w, 1, at(-1, 0));
+    for (const x of [0, 1]) w.addMachine(big.machineId("bridge")!, mid + x, mid);
+    lay(w, 1, at(2, 0));
+    expect([0, 1, 2, 3].map((i) => beltJoins(w, i))).toEqual([0, 0, 0, 0]);
+    expect(beltEnds(w, 0)).toBe(END_BACK);
+    expect(beltEnds(w, 3)).toBe(END_FRONT);
+    // Nothing comes over the bridge from below: the belt above it is closed at its back.
+    lay(w, 3, at(0, -1));
+    expect(beltEnds(w, 4)).toBe(END_BACK | END_FRONT);
+    carry(w, 0, rock(0));
+    run(w, 60);
+    expect(w.itemAt(mid + 3, mid)).toBe(rock(0));
+  });
+
+  it("keep both ways over a bridge in a save, skip quiet ticks alike, and give both items back when sold", () => {
+    const w = crossing();
+    carry(w, 0, rock(0));
+    carry(w, 2, rock(1));
+    run(w, 14);
+    expect([w.machines[4]!.load, w.machines[4]!.cross!.load]).toEqual([rock(0), rock(1)]);
+    const saved = w.toSave();
+    const a = World.fromSave(big, saved);
+    expect(a.toSave()).toEqual(saved);
+    const b = World.fromSave(big, saved);
+    for (let left = 60; left > 0; ) {
+      const quiet = Math.min(left, quietTicks(b) - 1);
+      if (quiet > 0) skip(b, quiet);
+      left -= quiet;
+      if (left > 0) step(b), left--;
+    }
+    run(a, 60);
+    expect(b.toSave()).toEqual(a.toSave());
+    expect(refund(w, at(0, 0))!.money[0]).toBe(Math.floor(2 * SELL_BACK) + salePrice(w, rock(0)) + salePrice(w, rock(1)));
   });
 
   it("pass nothing to a belt facing straight back", () => {

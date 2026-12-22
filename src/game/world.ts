@@ -106,6 +106,13 @@ export interface Spawner {
   untapped: boolean;
 }
 
+/** What goes over a belt: an item (-1: none), the ticks it has gone, and its heading (see DIR_DX). */
+export interface Lane {
+  dir: number;
+  load: number;
+  progress: number;
+}
+
 export interface Machine {
   kind: number;
   /** Its tile. */
@@ -130,6 +137,8 @@ export interface Machine {
   dir: number;
   /** The item a belt carries, or -1. */
   load: number;
+  /** A bridge's way up and down, its own dir, load and progress being its way left and right (see laneOf in rules); null for other machines. */
+  cross: Lane | null;
   /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1; for a divider, the side it last handed to (see beltOuts). */
   last: number;
   /** Its level (see LEVEL_SPEED). */
@@ -290,6 +299,10 @@ export class World {
         const load = m.load ? cat.itemId(m.load) : undefined;
         machine.load = load ?? -1;
         machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.work(machine))) : -1;
+        if (machine.cross && m.cross) {
+          const over = cat.itemId(m.cross.load) ?? -1;
+          machine.cross = { dir: m.cross.dir, load: over, progress: over >= 0 ? Math.max(0, Math.min(m.cross.progress, w.work(machine))) : -1 };
+        }
       }
       machine.last = m.last !== undefined && m.last < 4 ? m.last : -1;
       machine.locked = m.locked === true;
@@ -364,6 +377,7 @@ export class World {
         ...savedLevel(m),
         ...(m.dir ? { dir: m.dir } : {}),
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
+        ...(m.cross && m.cross.load >= 0 ? { cross: { dir: m.cross.dir, load: this.cat.key[m.cross.load]!, progress: m.cross.progress } } : {}),
         ...(m.last >= 0 ? { last: m.last } : {}),
         ...locked(m),
       })),
@@ -585,6 +599,7 @@ export class World {
       energy: 0,
       dir: 0,
       load: -1,
+      cross: k.cross ? { dir: 0, load: -1, progress: -1 } : null,
       last: -1,
       level: 0,
       locked: false,

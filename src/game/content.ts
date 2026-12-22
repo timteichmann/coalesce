@@ -128,6 +128,13 @@ export interface MachineDef {
    * machine, a store, a container), never onto the ground.
    */
   readonly split?: boolean;
+  /**
+   * Makes a belt a bridge: two belts cross on its tile without mixing. It
+   * takes items only from belts pointing at it and hands each on the way it
+   * was heading, to what is across from there, like a belt. One item at a
+   * time goes left or right and one up or down, neither waiting for the other.
+   */
+  readonly cross?: boolean;
   /** For one bought (not made): its price in its era's currency, the same for every one. */
   readonly price?: number;
   /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */
