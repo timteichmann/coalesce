@@ -58,25 +58,6 @@ export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     ..&&&&&&&&&&&&..
     `,
   ),
-  // A domed clay kiln on a stone footing, fire in its mouth.
-  kiln: tall(
-    [CLAY, FIRE, STONE],
-    `
-    .......^^.......
-    ......^%%^......
-    .....^%%%%^.....
-    ....^%%%%%%^....
-    ...^%%%%%%%%^...
-    ..^%%%%%%%%%%^..
-    ..%%%%%%%%%%%%..
-    .%%%%%%&&%%%%%%.
-    .%%%%%&&&&%%%%%.
-    .%%%%%&&&&%%%%%.
-    ????????????????
-    @@@@@@@@@@@@@@@@
-    .@@@@@@@@@@@@@@.
-    `,
-  ),
 };
 
 /** The storehouse: an oak barn on a stone footing, a bronze-bound door. */
@@ -99,25 +80,6 @@ export const BRONZE_CONTAINER_ART: Readonly<Record<string, ItemArt>> = {
     !!!!!!!!!!!!!!!!
     &&&&&&&&&&&&&&&&
     .&&&&&&&&&&&&&&.
-    `,
-  ),
-  // A domed clay kiln on a stone footing, fire in its mouth.
-  kiln: tall(
-    [CLAY, FIRE, STONE],
-    `
-    .......^^.......
-    ......^%%^......
-    .....^%%%%^.....
-    ....^%%%%%%^....
-    ...^%%%%%%%%^...
-    ..^%%%%%%%%%%^..
-    ..%%%%%%%%%%%%..
-    .%%%%%%&&%%%%%%.
-    .%%%%%&&&&%%%%%.
-    .%%%%%&&&&%%%%%.
-    ????????????????
-    @@@@@@@@@@@@@@@@
-    .@@@@@@@@@@@@@@.
     `,
   ),
 };
