@@ -42,11 +42,11 @@ describe("Gfx", () => {
     for (const [x, y] of [[0, 0], [13, 0], [0, 10], [13, 10]] as const) expect(canvas.pixel(x, y)).toEqual(rgb("r"));
   });
 
-  it("draws panels with an ink outline, cut corners and light from the top left", () => {
+  it("draws panels outlined in their deepest tone, with cut corners and light from the top left", () => {
     const { canvas, g } = setup(10, 10, 1);
     g.panel(0, 0, 10, 10, "c", "raised");
     expect(canvas.pixel(0, 0)[3]).toBe(0);
-    expect(canvas.pixel(1, 0)).toEqual(rgb("0"));
+    expect(canvas.pixel(1, 0)).toEqual(rgb("a"));
     // Lit from the top left: a bright rim, a shaded foot, the middle as it is.
     const bright = (p: readonly number[]) => p[0]! + p[1]! + p[2]!;
     const face = bright(rgb("c"));
@@ -59,6 +59,21 @@ describe("Gfx", () => {
     expect(bright(canvas.pixel(5, 1))).toBeLessThan(face);
     expect(bright(canvas.pixel(5, 8))).toBeGreaterThan(face);
     expect(canvas.pixel(4, 4)).toEqual(rgb("c"));
+  });
+
+  it("gives a button a front edge under its face, which keeps its colour", () => {
+    const { canvas, g } = setup(20, 16, 1);
+    g.panel(0, 0, 20, 16, "l", "button");
+    expect(canvas.pixel(10, 7)).toEqual(rgb("l"));
+    expect(canvas.pixel(10, 13)).toEqual(rgb("k"));
+  });
+
+  it("only ever darkens the middle of a card, so text keeps its contrast", () => {
+    const { canvas, g } = setup(80, 60, 1);
+    g.panel(0, 0, 80, 60, "c", "raised");
+    const face = rgb("c");
+    for (let y = 4; y < 56; y++) for (let x = 3; x < 77; x++) canvas.pixel(x, y).forEach((v, i) => expect(v).toBeLessThanOrEqual(face[i]!));
+    expect(canvas.pixel(35, 20)).toEqual(face);
   });
 
   it("paints a panel's decoration once into the baked panel", () => {

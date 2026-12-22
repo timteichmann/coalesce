@@ -57,7 +57,7 @@ export function framePanel(g: Gfx, style: EraStyle, x: number, y: number, w: num
 
 /** A button's face in the era's look. */
 export function buttonPanel(g: Gfx, style: EraStyle, x: number, y: number, w: number, h: number): void {
-  g.panel(x, y, w, h, style.face, "raised", 1, style.skin.button);
+  g.panel(x, y, w, h, style.face, "button", 1, style.skin.button);
 }
 
 /** Text options for a label on a button face. */

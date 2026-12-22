@@ -376,13 +376,11 @@ const CLAY_FRAME: PanelDeco = {
 const CLAY_BUTTON: PanelDeco = {
   id: "clay-button",
   paint(ctx, w, h, key) {
-    // A glaze: a soft highlight along the top, a pooled darker bottom.
+    // A glaze: a soft highlight along the top.
     const hi = lighter(key, 2);
     run(ctx, 3, 2, Math.floor((w - 6) * 0.6), 1, hi, 0.55);
     run(ctx, 3, 3, Math.floor((w - 6) * 0.3), 1, hi, 0.25);
     dot(ctx, 3, 2, "B", 0.9);
-    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.35);
-    for (let x = 2; x < w - 2; x++) if (hash2(x, h + w) < 0.18) dot(ctx, x, h - 4, darker(key), 0.3);
     // Clay studs at the ends.
     if (w >= 32) {
       const y = Math.floor(h / 2) - 1;
@@ -501,11 +499,10 @@ const BRONZE_FRAME: PanelDeco = {
 const BRONZE_BUTTON: PanelDeco = {
   id: "bronze-button",
   paint(ctx, w, h, key) {
-    // Polished: a bright streak along the top, a darker foot.
+    // Polished: a bright streak along the top.
     const hi = lighter(key, 2);
     run(ctx, 3, 2, Math.floor((w - 6) * 0.7), 1, hi, 0.5);
     dot(ctx, 3, 2, "B", 0.9);
-    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.4);
     // Small bronze studs at the ends, clear of the label.
     if (w >= 32) {
       const y = Math.floor(h / 2) - 1;
@@ -563,15 +560,25 @@ const BRACKET = parseRows("ui:bracket", [
   "31.....",
 ]);
 
-/** Hammer marks: soft dents, each lit on one side and dark on the other. */
+/** Hammer marks: small shallow dents all over, each in shade at its top left and catching the light at its bottom right. */
 function hammered(ctx: Paint2D, x0: number, y0: number, x1: number, y1: number, key: string): void {
   const dark = darker(key);
   const light = lighter(key);
-  for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++) {
-      const n = noise(x * 0.35, y * 0.35, 3, 67);
-      if (n > 0.74) dot(ctx, x, y, dark, 0.18);
-      else if (n > 0.68) dot(ctx, x, y, light, 0.14);
+  const inside = (x: number, y: number) => x >= x0 && y >= y0 && x < x1 && y < y1;
+  const put = (x: number, y: number, k: string, alpha: number) => {
+    if (inside(x, y)) dot(ctx, x, y, k, alpha);
+  };
+  // One dent to a cell, somewhere in it, some cells left smooth.
+  const CELL = 7;
+  for (let cy = 0; cy * CELL < y1; cy++) {
+    for (let cx = 0; cx * CELL < x1; cx++) {
+      const h = hash2(cx * 3 + 67, cy);
+      if (h < 0.3) continue;
+      const x = cx * CELL + Math.floor(hash2(cx, cy * 5 + 1) * 3);
+      const y = cy * CELL + Math.floor(hash2(cx * 7, cy + 2) * 3);
+      const deep = h > 0.75 ? 0.2 : 0.11;
+      for (const [dx, dy] of [[1, 0], [2, 0], [0, 1], [0, 2]] as const) put(x + dx, y + dy, dark, deep);
+      for (const [dx, dy] of [[3, 1], [3, 2], [1, 3], [2, 3]] as const) put(x + dx, y + dy, light, deep * 0.7);
     }
   }
 }
@@ -596,11 +603,10 @@ const IRON_FRAME: PanelDeco = {
 
 const IRON_BUTTON: PanelDeco = {
   id: "iron-button",
-  paint(ctx, w, h, key) {
-    // Cold steel: a blue-white edge along the top, a dark foot.
+  paint(ctx, w, h) {
+    // Cold steel: a blue-white edge along the top.
     run(ctx, 3, 2, Math.floor((w - 6) * 0.6), 1, "W", 0.45);
     dot(ctx, 3, 2, "*", 0.8);
-    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.45);
     // Nail heads at the ends, clear of the label.
     if (w >= 32) {
       const y = Math.floor(h / 2) - 1;
@@ -680,10 +686,9 @@ const CLASSICAL_FRAME: PanelDeco = {
 const CLASSICAL_BUTTON: PanelDeco = {
   id: "classical-button",
   paint(ctx, w, h, key) {
-    // Gilded: a bright streak along the top, a darker foot.
+    // Gilded: a bright streak along the top.
     run(ctx, 3, 2, Math.floor((w - 6) * 0.7), 1, lighter(key, 2), 0.5);
     dot(ctx, 3, 2, "B", 0.9);
-    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.4);
     // Small gold bosses at the ends, clear of the label.
     if (w >= 32) {
       const y = Math.floor(h / 2) - 1;
@@ -751,9 +756,8 @@ const MEDIEVAL_FRAME: PanelDeco = {
 const MEDIEVAL_BUTTON: PanelDeco = {
   id: "medieval-button",
   paint(ctx, w, h, key) {
-    // Dyed red cloth: a soft sheen along the top, a darker hem below.
+    // Dyed red cloth: a soft sheen along the top.
     run(ctx, 3, 2, Math.floor((w - 6) * 0.6), 1, lighter(key), 0.45);
-    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.45);
     // Iron studs at the ends, clear of the label.
     if (w >= 32) {
       const y = Math.floor(h / 2) - 1;

@@ -9,6 +9,7 @@
 import { bake, type Baked, type Paint2D } from "./bake.ts";
 import { REGULAR, type Font } from "./font.ts";
 import { INK, colour, darker, lighter } from "./palette.ts";
+import { hash2 } from "./rng.ts";
 import type { Sprite, Variant } from "./sprites.ts";
 
 /** The subset of CanvasRenderingContext2D the game draws with. */
@@ -58,7 +59,11 @@ export interface TextOpts {
 /** Text that didn't fit its box (see TextOpts.width), noted for tests; cleared by whoever reads it. */
 export const textOverflows: { text: string; width: number; needed: number }[] = [];
 
-export type PanelStyle = "plain" | "raised" | "inset";
+/**
+ * How a panel sits: "raised" lies on what is behind it, a "button" stands
+ * up from it with a front edge below its face, and an "inset" is sunk in.
+ */
+export type PanelStyle = "plain" | "raised" | "button" | "inset";
 
 /**
  * Extra detail painted into a panel when it is baked (texture, stitching,
@@ -199,8 +204,8 @@ export class Gfx {
   }
 
   /**
-   * A panel with an ink outline, cut corners and three-tone shading in the
-   * ramp of `key`, with an optional decoration on top. Baked per size,
+   * A panel outlined in the deepest tone of its ramp, with cut corners and
+   * lit from the top left, with an optional decoration on top. Baked per size,
    * colour, style and decoration.
    */
   panel(x: number, y: number, w: number, h: number, key = "2", style: PanelStyle = "raised", alpha = 1, deco?: PanelDeco): void {
@@ -268,81 +273,104 @@ function bakePanel(w: number, h: number, key: string, style: PanelStyle, deco?: 
   });
 }
 
+/** Height of a button's front edge, below its face. */
+export const BUTTON_EDGE = 2;
+
+/** Pixels over which a card falls into shade at its edges. */
+const CARD_SHADE = 9;
+
 /**
  * The panel's light, laid over it and its decoration like the shader lays
- * light over items: light from the top left, so a raised panel has a lit
- * rim with a soft falloff, a glint in its top-left corner, a shaded lip
- * along its foot and, on a tall card, a slow dusk towards the foot; an
- * inset one has its shadow inside under the top edge. It only ever
- * darkens the middle, where text sits, so text keeps its contrast.
+ * light over items: from the top left. A raised panel has a lit rim and a
+ * shaded foot; a large one (a card) also falls softly into shade towards
+ * its edges, most at the bottom right, in steps with frayed borders like
+ * the shade on the land. A button has a glint and, under its face, a front
+ * edge in shade. An inset has its shadow inside, under its top left edges.
+ * The middle, where text sits, keeps its colour or gets darker, never
+ * lighter, so text keeps its contrast.
  */
 function lightPanel(ctx: Paint2D, w: number, h: number, key: string, style: PanelStyle): void {
   if (style === "plain" || w < 5 || h < 5) return;
   const iw = w - 2;
-  const band = (y: number, k: string, alpha: number) => {
+  const fill = (x: number, y: number, fw: number, fh: number, k: string, alpha: number) => {
+    if (fw <= 0 || fh <= 0) return;
     ctx.globalAlpha = alpha;
     ctx.fillStyle = colour(k);
-    ctx.fillRect(1, y, iw, 1);
-  };
-  const column = (x: number, k: string, alpha: number) => {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = colour(k);
-    ctx.fillRect(x, 2, 1, h - 4);
+    ctx.fillRect(x, y, fw, fh);
   };
   const lit = lighter(key);
   const shade = darker(key);
+  const deep = darker(key, 2);
   if (style === "inset") {
-    band(1, darker(key, 2), 0.55);
-    if (h > 6) band(2, shade, 0.35);
-    column(1, shade, 0.35);
-    band(h - 2, lit, 0.35);
+    // The shadow of the edge, deepest in the top left corner; light on the far lip.
+    fill(1, 1, iw, 1, deep, 0.7);
+    fill(1, 2, 1, h - 3, deep, 0.45);
+    if (h > 6) fill(2, 2, iw - 1, 1, deep, 0.35);
+    if (w > 6) fill(2, 3, 1, h - 5, shade, 0.3);
+    fill(1, h - 2, iw, 1, lit, 0.35);
+    fill(w - 2, 2, 1, h - 4, lit, 0.2);
     return;
   }
-  band(1, lighter(key, 2), 0.35);
-  if (h > 8) band(2, lit, 0.2);
-  column(1, lit, 0.2);
-  // A tall card darkens slowly towards its foot, in a few even bands.
-  if (h > 30) {
-    const from = Math.floor(h * 0.45);
-    const steps = 6;
-    for (let i = 0; i < steps; i++) {
-      const y0 = from + Math.floor(((h - 4 - from) * i) / steps);
-      const y1 = from + Math.floor(((h - 4 - from) * (i + 1)) / steps);
-      ctx.globalAlpha = 0.05 * (i + 1);
-      ctx.fillStyle = colour(shade);
-      ctx.fillRect(1, y0, iw, y1 - y0);
+  fill(1, 1, iw, 1, lighter(key, 2), 0.35);
+  if (h > 8) fill(1, 2, iw, 1, lit, 0.2);
+  fill(1, 2, 1, h - 4, lit, 0.2);
+  fill(w - 2, 2, 1, h - 4, shade, 0.3);
+  if (style === "button") {
+    // The front edge: a dark band the face ends on with a lit lip.
+    const y = h - 1 - BUTTON_EDGE;
+    fill(1, y - 1, iw, 1, lit, 0.5);
+    fill(1, y, iw, BUTTON_EDGE, shade, 1);
+    fill(1, h - 2, iw, 1, deep, 0.8);
+    // The glint: a short bright stroke where the rim catches the light.
+    fill(2, 1, Math.min(4, w - 4), 1, lighter(key, 3), 0.85);
+    fill(1, 2, 1, Math.min(2, h - 4), lighter(key, 3), 0.85);
+    return;
+  }
+  if (w > 40 && h > 30) {
+    for (let y = 1; y < h - 1; y++) {
+      // Along a row the shade only changes near the two ends: runs of one strength, painted at once.
+      let from = 1;
+      let was = -1;
+      for (let x = 1; x <= w - 1; x++) {
+        const now = x < w - 1 ? cardShade(x, y, w, h) : -1;
+        if (now === was) continue;
+        if (was > 0) fill(from, y, x - from, 1, shade, was * 0.13);
+        from = x;
+        was = now;
+      }
     }
   }
-  if (h > 8) band(h - 3, shade, 0.3);
-  band(h - 2, darker(key, 2), 0.45);
-  column(w - 2, shade, 0.3);
-  // The glint: a short bright stroke where the rim catches the light.
-  ctx.globalAlpha = 0.8;
-  ctx.fillStyle = colour(lighter(key, 3));
-  ctx.fillRect(2, 1, Math.min(3, w - 4), 1);
-  ctx.fillRect(1, 2, 1, Math.min(2, h - 4));
+  if (h > 8) fill(1, h - 3, iw, 1, shade, 0.3);
+  fill(1, h - 2, iw, 1, deep, 0.45);
+}
+
+/** Steps of shade (0 to 4) on a card at (x, y), from how near its edges are. */
+function cardShade(x: number, y: number, w: number, h: number): number {
+  const near = (d: number, reach: number) => Math.max(0, 1 - d / reach);
+  // The far edges lie deeper in shade than the ones facing the light.
+  const side = Math.max(near(x, CARD_SHADE), near(w - 1 - x, CARD_SHADE * 1.8));
+  const end = Math.max(near(y, CARD_SHADE), near(h - 1 - y, CARD_SHADE * 2.6));
+  const v = Math.min(1, Math.hypot(side, end));
+  if (v === 0) return 0;
+  return Math.max(0, Math.min(4, Math.round(v * 4 + (hash2(x >> 1, y) - 0.5) * 0.7)));
 }
 
 function paintPanel(ctx: Paint2D, w: number, h: number, key: string, style: PanelStyle): void {
-  const fill = colour(key);
-  const light = colour(lighter(key));
-  const dark = colour(darker(key));
   // Outline with cut corners.
-  ctx.fillStyle = colour(INK);
+  ctx.fillStyle = colour(darker(key, 6));
   ctx.fillRect(1, 0, w - 2, 1);
   ctx.fillRect(1, h - 1, w - 2, 1);
   ctx.fillRect(0, 1, 1, h - 2);
   ctx.fillRect(w - 1, 1, 1, h - 2);
-  ctx.fillStyle = fill;
+  ctx.fillStyle = colour(key);
   ctx.fillRect(1, 1, w - 2, h - 2);
   if (style === "plain" || w < 5 || h < 5) return;
-  const top = style === "raised" ? light : dark;
-  const bottom = style === "raised" ? dark : light;
-  ctx.fillStyle = top;
+  const light = colour(lighter(key));
+  const dark = colour(darker(key));
+  ctx.fillStyle = style === "inset" ? dark : light;
   ctx.fillRect(1, 1, w - 2, 1);
   ctx.fillRect(1, 2, 1, h - 4);
-  ctx.fillStyle = bottom;
+  ctx.fillStyle = style === "inset" ? light : dark;
   ctx.fillRect(1, h - 2, w - 2, 1);
   ctx.fillRect(w - 2, 2, 1, h - 4);
 }
-
