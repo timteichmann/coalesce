@@ -2251,16 +2251,15 @@ export class GameScene implements Scene {
       x1,
       y1,
     );
-    // The mist keeps its pixel steps: no smoothing when stretching it.
+    // The air keeps its pixels: no smoothing when stretching it.
     const ctx = p.ctx;
     const smoothing = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
     for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) {
       for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) {
-        const fog = this.terrain.fogImage(cx, cy);
-        if (!fog) continue;
+        const air = this.terrain.airImage(cx, cy);
         const [fx, fy, fw, fh] = p.edges(cx * CHUNK * TILE, cy * CHUNK * TILE, CHUNK * TILE, CHUNK * TILE);
-        ctx.drawImage(fog, fx, fy, fw, fh);
+        ctx.drawImage(air, fx, fy, fw, fh);
       }
     }
     ctx.imageSmoothingEnabled = smoothing;

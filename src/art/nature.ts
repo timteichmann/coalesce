@@ -8,130 +8,119 @@
 
 import { shadeMask, type Material } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
-import { WOOD } from "./materials.ts";
+import { conifer, crown, overlay, type Clump } from "./foliage.ts";
 
-const LEAF: Material = { tones: ";:-=+", rim: "N" };
-const NEEDLE: Material = { tones: ",;:-=", rim: "M" };
-const BUSH: Material = { tones: ";:-=+", rim: "M" };
-const MOSSY: Material = { tones: "01223", rim: "L" };
-const BARK: Material = WOOD;
+/** Leaf tones, darkest to lightest: warm broadleaf, cool needles, low bushes. */
+const LEAVES = [",;:-=+", ",;:-==", ",;:--="];
+const NEEDLES = ",,;:-=";
+const BUSH_LEAVES = ",;:-=+";
+/** Bark, duller than the wood items so it stays behind them. */
+const BARK: Material = { tones: "abbcd" };
+const MOSSY: Material = { tones: "01223" };
 
-function shaded(name: string, mats: readonly Material[], rows: readonly string[]): Sprite {
-  return new Sprite(name, shadeMask(rows, mats));
+/** Trees are 24 × 30: they stand on their tile and reach 14 px into the one above and 4 px to each side. */
+export const TREE_W = 24;
+export const TREE_H = 30;
+
+const blank = (w: number, h: number): string[] => Array.from({ length: h }, () => ".".repeat(w));
+
+const TRUNK = shadeMask(
+  [
+    "..%%%%..",
+    "..%%%%..",
+    "..%%%%..",
+    "..%%%%..",
+    "..%%%%..",
+    "..%%%%..",
+    "..%%%%..",
+    ".%%%%%%.",
+    "%%%..%%%",
+  ],
+  [BARK],
+);
+
+function broadleaf(name: string, seed: number, clumps: readonly Clump[], tones: string): Sprite {
+  const trunk = overlay(blank(TREE_W, TREE_H), TRUNK, 8, TREE_H - TRUNK.length);
+  return new Sprite(name, overlay(trunk, crown({ width: TREE_W, height: TREE_H, clumps, tones, seed }), 0, 0));
 }
 
-/** A broadleaf tree, 16 × 24: stands on its tile and reaches 8 px into the one above. */
-export const OAK = shaded("oak", [LEAF, BARK], [
-  "................",
-  "......%%%.......",
-  "....%%%%%%%%....",
-  "...%%%%%%%%%%...",
-  "..%%%%%%%%%%%%..",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  "%%%%%%%%%%%%%%%%",
-  "%%%%;%%%%%%%%%%%",
-  "%%%;;%%%%%%%;%%%",
-  "%%%%%%%%%%%;;%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%;;%%%%..",
-  "..%%%%%;;%%%%%..",
-  "...%%%%%%%%%%...",
-  ".....%%&&%%.....",
-  "......&&&&......",
-  "......&&&&......",
-  "......&&&&......",
-  "......&&&&......",
-  ".....&&&&&&.....",
-  "....&&&..&&&....",
-  "................",
-  "................",
-]);
+/** Broadleaf trees: a wide crown, a tall one, and one leaning to the right. */
+export const OAKS: readonly Sprite[] = [
+  broadleaf("oak0", 3, [[12, 7, 6], [6, 11, 5.4], [18, 10.5, 5.4], [8, 17, 5.2], [16.5, 17, 5.6], [12, 13, 5.6]], LEAVES[0]!),
+  broadleaf("oak1", 8, [[12, 6, 5], [7.5, 11, 5], [16.5, 11, 5.2], [7.5, 18, 4.8], [16.5, 18, 4.8], [12, 15, 5.4]], LEAVES[1]!),
+  broadleaf("oak2", 14, [[9, 8, 5.4], [16, 7, 5.2], [5.6, 14, 4.8], [19, 13, 4.6], [11, 18.5, 4.6], [13.5, 13.5, 5.4]], LEAVES[2]!),
+];
 
-/** A pine, 16 × 24, like OAK. */
-export const PINE = shaded("pine", [NEEDLE, BARK], [
-  ".......%........",
-  "......%%%.......",
-  ".....%%%%%......",
-  "....%%%%%%%.....",
-  "......,,,,......",
-  ".....%%%%%%.....",
-  "....%%%%%%%%....",
-  "...%%%%%%%%%%...",
-  ".....,,,,,,,....",
-  "....%%%%%%%%%...",
-  "...%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%%.",
-  "....,,,,,,,,,...",
-  "...%%%%%%%%%%%..",
-  "..%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%%",
-  "%%%%%%%%%%%%%%%%",
-  "......&&&&......",
-  "......&&&&......",
-  "......&&&&......",
-  ".....&&&&&&.....",
-  "................",
-  "................",
-  "................",
-]);
+function pine(name: string, seed: number, width: number, height: number, skirts: number): Sprite {
+  const trunk = overlay(blank(TREE_W, TREE_H), TRUNK, 8, TREE_H - TRUNK.length);
+  return new Sprite(name, overlay(trunk, conifer(width, height, skirts, NEEDLES, seed), (TREE_W - width) / 2, TREE_H - 4 - height));
+}
 
-export const BUSH_PLAIN = shaded("bush", [BUSH], [
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  ".....%%%..%%....",
-  "...%%%%%%%%%%...",
-  "..%%%%%%%%%%%%..",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  ".%%%%%%%%%%%%%%.",
-  "..%%%%%%%%%%%%..",
-  "...%%%%%%%%%%...",
-  "................",
-  "................",
-]);
+/** Conifers: a broad one and a slim, shorter one. */
+export const PINES: readonly Sprite[] = [pine("pine0", 5, 20, 26, 4), pine("pine1", 11, 16, 23, 4)];
 
-export const BUSH_BERRY = shaded("bush-berry", [BUSH], [
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  ".....%%%..%%....",
-  "...%%%%%%%%%%...",
-  "..%%%t%%%%%%%%..",
-  ".%%%%%%%%%r%%%%.",
-  ".%%r%%%%%%%%%%%.",
-  ".%%%%%%%t%%%%%%.",
-  "..%%%%%%%%%%r%..",
-  "...%%%%%%%%%%...",
-  "................",
-  "................",
-]);
+/** Bushes, 18 × 14: like OAKS, low on the ground. */
+export const BUSH_W = 18;
+export const BUSH_H = 14;
 
-/** A mossy rock, darker than stone items so it never looks like one. */
-export const BOULDER = shaded("boulder", [MOSSY], [
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  "................",
-  ".....+==+.......",
-  "...+=%%%=+%.....",
-  "..=%%%%%%%%%....",
-  "..%%%%%%%%%%%%..",
-  ".%%%%%%%%%%%%%..",
-  ".%%%%%%%%%%%%%%.",
-  "..%%%%%%%%%%%%..",
-  "................",
+function bushRows(seed: number, clumps: readonly Clump[]): string[] {
+  return crown({ width: BUSH_W, height: BUSH_H, clumps, tones: BUSH_LEAVES, seed });
+}
+
+const BUSH_CLUMPS: readonly (readonly Clump[])[] = [
+  [[9, 5.5, 4.4], [5, 8.5, 4], [13, 8.5, 4]],
+  [[6.5, 7, 4.8], [13, 9, 3.8]],
+  [[12, 6.5, 4.6], [5.5, 9, 3.8], [10, 10, 3]],
+];
+
+export const BUSHES: readonly Sprite[] = BUSH_CLUMPS.map((c, i) => new Sprite(`bush${i}`, bushRows(21 + i * 4, c)));
+
+/** Bushes with a scatter of berries, each with its lit pixel. */
+export const BERRY_BUSHES: readonly Sprite[] = BUSH_CLUMPS.slice(0, 2).map(
+  (c, i) =>
+    new Sprite(
+      `bush-berry${i}`,
+      ([[5, 7], [9, 4], [12, 8], [8, 10]] as const).reduce((rows, [x, y]) => overlay(rows, ["sq", "qp"], x, y), bushRows(21 + i * 4, c)),
+    ),
+);
+
+function boulder(name: string, rows: readonly string[]): Sprite {
+  return new Sprite(name, shadeMask(rows, [MOSSY]));
+}
+
+/** Mossy rocks, darker than stone items so they never look like one. */
+export const BOULDERS: readonly Sprite[] = [
+  boulder("boulder0", [
+    ".....===+.......",
+    "...:=%%-==+.....",
+    "..=%%%%%%:-%....",
+    "..%%%%%%%%%%%...",
+    ".%%%%%%1%%%%%%..",
+    ".%%%%%1%%%%%%%%.",
+    ".%%%%%%%%%%%%%%.",
+    "..%%%%%%%%%%%%..",
+  ]),
+  boulder("boulder1", [
+    "...-==..........",
+    "..=%%-=+........",
+    ".%%%%%%%%.-=....",
+    ".%%%%%%%%%%%-+..",
+    "%%%%1%%%%%%%%%..",
+    "%%%%%%%%%1%%%%%.",
+    ".%%%%%%%%%%%%%..",
+  ]),
+];
+
+/** A fern: arching fronds, lit on their upper sides. */
+export const FERN = new Sprite("fern", [
+  ".....-..-....",
+  "..--.=-.=.--.",
+  ".-==-.=-=-==-",
+  "-=.-=-==-=-.=",
+  "-..:-=-=-=-..",
+  ".:--=-=-=--:.",
+  "::-.:-:-:.--:",
+  ":...;:;:;...:",
 ]);
 
 /** Small decorations that lie flat on the ground, each smaller than a tile. */
@@ -153,12 +142,13 @@ export const MUSHROOMS = new Sprite("mushrooms", [
 ]);
 
 export const TALL_GRASS = new Sprite("tall-grass", [
-  "..+....+..",
-  "..+.+..=.~",
-  ".+=.=.+=.+",
-  ".=-.=+=-.=",
-  "+=-+-=--=-",
-  "--;-;-;;-;",
+  ".....+....",
+  "..+..=..+.",
+  "+.=.+=..=.",
+  "=.-=.-=.-+",
+  "-=-=-=-=-=",
+  ":-:-:-:-:-",
+  ".;:;:;:;:.",
 ]);
 
 /** Flower clusters: one per colour family. */
