@@ -1712,7 +1712,7 @@ export function skip(w: World, n: number): void {
     if (w.cat.machines[m.kind]!.belt) {
       if (m.load >= 0 && m.progress < w.work(m)) m.progress += n;
       if (m.cross && m.cross.load >= 0 && m.cross.progress < w.work(m)) m.cross.progress += n;
-    } else if (m.output >= 0 && m.progress >= 0 && m.progress < w.work(m)) m.progress += n;
+    } else if ((m.output >= 0 || m.load >= 0) && m.progress >= 0 && m.progress < w.work(m)) m.progress += n;
   }
 }
 
@@ -1814,11 +1814,40 @@ function bridgeRoom(w: World, m: Machine, dir: number): boolean {
   return o.x + DIR_DX[o.dir]! !== m.x || o.y + DIR_DY[o.dir]! !== m.y;
 }
 
+/** The nearest air tube of a tube's kind facing its way, up to its length ahead (`way` 1) or behind it (-1); or -1. */
+function tubeNext(w: World, m: Machine, way: 1 | -1): number {
+  const far = w.cat.machines[m.kind]!.tube;
+  for (let n = 1; n <= far; n++) {
+    const i = w.machineAt(m.x + DIR_DX[m.dir]! * n * way, m.y + DIR_DY[m.dir]! * n * way);
+    if (i >= 0 && w.machines[i]!.kind === m.kind && w.machines[i]!.dir === m.dir) return i;
+  }
+  return -1;
+}
+
+/** Whether a tube is the far end of a pair: the one behind it isn't one itself, so tubes in a line pair up from its start. */
+export function tubeExit(w: World, m: Machine): boolean {
+  if (w.cat.machines[m.kind]!.tube === 0) return false;
+  let exit = false;
+  // Count back along the line: every second one is an exit.
+  for (let i = tubeNext(w, m, -1); i >= 0; i = tubeNext(w, w.machines[i]!, -1)) exit = !exit;
+  return exit;
+}
+
+/** The far end the tube `m` sends to, as a machine index; -1 when it has none, is one, or `m` is no tube. */
+export function tubeTo(w: World, m: Machine): number {
+  return w.cat.machines[m.kind]!.tube === 0 || tubeExit(w, m) ? -1 : tubeNext(w, m, 1);
+}
+
+/** Whether the tile (x, y) is right behind the far end of a tube, which takes nothing from there. */
+function tubeShut(w: World, m: Machine, x: number, y: number): boolean {
+  return x === m.x - DIR_DX[m.dir]! && y === m.y - DIR_DY[m.dir]! && tubeExit(w, m);
+}
+
 /** What a belt carrying nothing takes from the tile behind it: an item lying there, else a container's item, else a spawner's drop; null if nothing. */
 function beltSource(w: World, index: number): { readonly from: "item" | "container" | "spawner"; readonly at: At; readonly index: number } | null {
   const m = w.machines[index]!;
   // A bridge takes nothing itself: belts hand onto it.
-  if (m.load >= 0 || m.cross) return null;
+  if (m.load >= 0 || m.cross || tubeExit(w, m)) return null;
   const t = aheadTile(m, -1);
   if (!w.inMap(t.x, t.y)) return null;
   if (w.itemAt(t.x, t.y) >= 0) return { from: "item", at: t, index: -1 };
@@ -1851,7 +1880,7 @@ export const JOIN_BEND = 4;
 function feedsBelt(w: World, n: Machine, m: Machine): boolean {
   // A belt facing straight back takes nothing from it.
   if (!m.cross && m.x + DIR_DX[m.dir]! === n.x && m.y + DIR_DY[m.dir]! === n.y) return false;
-  return handsOn(w, n, m.x - n.x, m.y - n.y);
+  return !tubeShut(w, m, n.x, n.y) && handsOn(w, n, m.x - n.x, m.y - n.y);
 }
 
 /** Whether the belt `n` hands over a step (ox, oy) away; a bridge does when what is across from there hands onto it. */
@@ -1862,7 +1891,7 @@ function handsOn(w: World, n: Machine, ox: number, oy: number): boolean {
   }
   const dx = DIR_DX[n.dir]!;
   const dy = DIR_DY[n.dir]!;
-  if (ox === dx && oy === dy) return true;
+  if (ox === dx && oy === dy) return tubeTo(w, n) < 0;
   return w.cat.machines[n.kind]!.split && ((ox === dy && oy === -dx) || (ox === -dy && oy === dx));
 }
 
@@ -1877,12 +1906,12 @@ function sideFeeds(w: World, m: Machine, x: number, y: number): boolean {
  * for the sides a belt (or a divider's side) hands onto it from, with
  * JOIN_BEND when that is one side only and nothing feeds it from behind
  * (a belt handing onto it, or a spawner, machine or container). 0 for a
- * divider and a bridge, which keep their own look. Allocates nothing: it runs for every
+ * divider, a bridge and a tube, which keep their own look. Allocates nothing: it runs for every
  * belt drawn.
  */
 export function beltJoins(w: World, index: number): number {
   const m = w.machines[index]!;
-  if (w.cat.machines[m.kind]!.split || m.cross) return 0;
+  if (w.cat.machines[m.kind]!.split || m.cross || w.cat.machines[m.kind]!.tube > 0) return 0;
   const dx = DIR_DX[m.dir]!;
   const dy = DIR_DY[m.dir]!;
   const joins = (sideFeeds(w, m, m.x + dy, m.y - dx) ? JOIN_LEFT : 0) | (sideFeeds(w, m, m.x - dy, m.y + dx) ? JOIN_RIGHT : 0);
@@ -1932,7 +1961,8 @@ function takesFrom(w: World, m: Machine, x: number, y: number): boolean {
  * end. UNDER_BACK and UNDER_FRONT where that end meets a structure, so the
  * belt runs on under it. A divider also has ARM_LEFT and ARM_RIGHT for the
  * sides it hands to, with UNDER_LEFT and UNDER_RIGHT where that is a
- * machine or container. A bridge has none. `joins` is beltJoins's, when already known.
+ * machine or container. A bridge has none; a tube is closed on the side
+ * of its other end. `joins` is beltJoins's, when already known.
  * Allocates nothing: it runs for every belt drawn.
  */
 export function beltEnds(w: World, index: number, joins = beltJoins(w, index)): number {
@@ -1943,11 +1973,13 @@ export function beltEnds(w: World, index: number, joins = beltJoins(w, index)): 
   let ends = 0;
   const bx = m.x - dx;
   const by = m.y - dy;
-  if (standsOn(w, bx, by)) ends |= UNDER_BACK;
+  if (tubeExit(w, m)) ends |= END_BACK;
+  else if (standsOn(w, bx, by)) ends |= UNDER_BACK;
   else if (!(joins & JOIN_BEND) && !sideFeeds(w, m, bx, by)) ends |= END_BACK;
   const ax = m.x + dx;
   const ay = m.y + dy;
-  if (standsOn(w, ax, ay) && w.spawnerAt(ax, ay) < 0) ends |= UNDER_FRONT;
+  if (tubeTo(w, m) >= 0) ends |= END_FRONT;
+  else if (standsOn(w, ax, ay) && w.spawnerAt(ax, ay) < 0) ends |= UNDER_FRONT;
   else if (!takesFrom(w, m, ax, ay)) ends |= END_FRONT;
   if (w.cat.machines[m.kind]!.split) ends |= armTo(w, m, m.x + dy, m.y - dx, ARM_LEFT, UNDER_LEFT) | armTo(w, m, m.x - dy, m.y + dx, ARM_RIGHT, UNDER_RIGHT);
   return ends;
@@ -1968,12 +2000,15 @@ function armTo(w: World, m: Machine, x: number, y: number, arm: number, under: n
  * from the one after the side it last handed to (`side`), and never drops
  * onto the ground; a sorter only those its item goes to (see
  * MachineDef.sort). A bridge ahead takes it when that way over is free (see
- * bridgeRoom). `lane` is the belt's own, or the way over a bridge.
+ * bridgeRoom). A tube with another end hands only to that (see tubeTo).
+ * `lane` is the belt's own, or the way over a bridge.
  */
 function beltTarget(w: World, index: number, lane: Lane): { readonly at: At; readonly into: number; readonly container: number; readonly side: number } | null {
   const m = w.machines[index]!;
   const item = lane.load;
   const { split, sort } = w.cat.machines[m.kind]!;
+  const end = tubeTo(w, m);
+  if (end >= 0) return w.machines[end]!.load < 0 ? { at: { x: w.machines[end]!.x, y: w.machines[end]!.y }, into: end, container: -1, side: 0 } : null;
   const outs = split ? beltOuts(w, m) : [{ x: m.x + DIR_DX[lane.dir]!, y: m.y + DIR_DY[lane.dir]! }];
   const first = split ? (m.last + 1) % outs.length : 0;
   for (let i = 0; i < outs.length; i++) {
@@ -1992,6 +2027,7 @@ function beltTarget(w: World, index: number, lane: Lane): { readonly at: At; rea
       }
       if (room(w, next, item) < 0) continue;
       if (k.belt && n.x + DIR_DX[n.dir]! === m.x && n.y + DIR_DY[n.dir]! === m.y) continue;
+      if (k.belt && tubeShut(w, n, m.x, m.y)) continue;
       return { at: t, into: next, container: -1, side };
     }
     const box = w.containerAt(t.x, t.y);
@@ -2094,6 +2130,13 @@ export function reach(w: World, at: At): At[] {
   if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
     const m = w.machines[index]!;
     if (m.cross) return edgeTiles(at);
+    // A tube's end works its other end instead of the tile on that side.
+    const to = tubeTo(w, m);
+    if (to >= 0 || tubeExit(w, m)) {
+      const other = w.machines[to >= 0 ? to : tubeNext(w, m, -1)]!;
+      const open = aheadTile(m, to >= 0 ? -1 : 1);
+      return [{ x: other.x, y: other.y }, open].filter((t) => w.inMap(t.x, t.y));
+    }
     return [aheadTile(m, -1), ...beltOuts(w, m)].filter((t) => w.inMap(t.x, t.y));
   }
   return reachTiles(w, at);
@@ -2135,7 +2178,7 @@ function outputTarget(w: World, index: number): { at: At; into: number; containe
     const next = w.machineAt(t.x, t.y);
     if (next < 0 || next === index || room(w, next, m.output) < 0) continue;
     // A belt takes it only when it points away from the machine.
-    if (w.cat.machines[w.machines[next]!.kind]!.belt && !beltBehindIn(w.machines[next]!, m)) continue;
+    if (w.cat.machines[w.machines[next]!.kind]!.belt && (!beltBehindIn(w.machines[next]!, m) || tubeExit(w, w.machines[next]!))) continue;
     return { at: t, into: next, container: -1, slot: i };
   }
   if (m.last >= 0) {

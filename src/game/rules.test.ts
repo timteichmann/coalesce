@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, bridgeOver, gridEnergy, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, tubeTo, tubeExit, bridgeOver, gridEnergy, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2845,5 +2845,96 @@ describe("the power grid", () => {
     run(w, 25);
     expect(m.buffer).toEqual([0, 0]);
     expect(w.cells.includes(id("tool:0") + 1)).toBe(true);
+  });
+});
+
+/** Steps two copies of a world alike, one tick by tick and one skipping quiet ticks, and expects the same world. */
+function expectSkipsAlike(c: ReturnType<typeof compile>, w: World, ticks: number): World {
+  const a = World.fromSave(c, w.toSave());
+  const b = World.fromSave(c, w.toSave());
+  for (let i = 0; i < ticks; i++) step(a);
+  for (let left = ticks; left > 0; ) {
+    const quiet = Math.min(left, quietTicks(b) - 1);
+    if (quiet > 0) skip(b, quiet);
+    left -= quiet;
+    if (left > 0) step(b), left--;
+  }
+  expect(b.toSave()).toEqual(a.toSave());
+  return a;
+}
+
+describe("air tubes", () => {
+  const big = compile(
+    TEST_ERAS.map((e, i) =>
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2 }, { id: "tube", name: e.name, inputs: [], belt: true, tube: 4, time: 0.5, price: 2 }] },
+    ),
+  );
+  const rock = (l: number) => big.itemId(`rock:${l}`)!;
+  const add = (w: World, kind: string, dx: number, dy: number, dir = 1) => {
+    const i = w.addMachine(big.machineId(kind)!, mid + dx, mid + dy);
+    w.machines[i]!.dir = dir;
+    return i;
+  };
+  const fresh = () => {
+    const w = World.fromSave(big, newState(1));
+    w.plots.fill(1);
+    return w;
+  };
+  const load = (w: World, i: number, item: number) => Object.assign(w.machines[i]!, { load: item, progress: 0 });
+  const run = (w: World, n: number) => {
+    const out: GameEvent[] = [];
+    for (let i = 0; i < n; i++) out.push(...step(w));
+    return out;
+  };
+
+  it("send an item under whatever lies between the ends, up to the tube's length", () => {
+    const w = fresh();
+    const a = add(w, "tube", 0, 0);
+    const b = add(w, "tube", 4, 0);
+    add(w, "belt", 1, 0, 0);
+    w.setItem(mid + 2, mid, rock(2));
+    expect([tubeTo(w, w.machines[a]!), tubeTo(w, w.machines[b]!)]).toEqual([b, -1]);
+    expect([tubeExit(w, w.machines[a]!), tubeExit(w, w.machines[b]!)]).toEqual([false, true]);
+    expect(reach(w, at(0, 0))).toContainEqual(at(4, 0));
+    expect(reach(w, at(0, 0))).not.toContainEqual(at(1, 0));
+    load(w, a, rock(0));
+    expect(run(w, 60).filter((e) => e.kind === "conveyed" || e.kind === "made")).toMatchObject([{ from: at(0, 0), to: at(4, 0) }, { from: at(4, 0), to: at(5, 0) }]);
+    expect([w.itemAt(mid + 5, mid), w.itemAt(mid + 2, mid)]).toEqual([rock(0), rock(2)]);
+    expect(w.machines[2]!.load).toBe(-1);
+  });
+
+  it("don't pair past their length, facing another way, or with a plain belt, and then carry like one", () => {
+    for (const [dx, dir] of [[5, 1], [3, 2], [3, 0]] as const) {
+      const w = fresh();
+      const a = add(w, "tube", 0, 0);
+      add(w, "tube", dx, 0, dir);
+      expect(tubeTo(w, w.machines[a]!)).toBe(-1);
+      load(w, a, rock(0));
+      run(w, 15);
+      expect(w.itemAt(mid + 1, mid)).toBe(rock(0));
+    }
+  });
+
+  it("pair up in twos along a line, and an exit takes nothing from behind", () => {
+    const w = fresh();
+    const line = [0, 3, 4, 7].map((x) => add(w, "tube", x, 0));
+    expect(line.map((i) => tubeTo(w, w.machines[i]!))).toEqual([line[1], -1, line[3], -1]);
+    const behind = add(w, "belt", 2, 0);
+    load(w, behind, rock(1));
+    w.setItem(mid + 6, mid, rock(2));
+    load(w, line[0]!, rock(0));
+    expect(beltEnds(w, line[0]!) & END_FRONT).toBe(END_FRONT);
+    expect(beltEnds(w, line[1]!) & END_BACK).toBe(END_BACK);
+    expectSkipsAlike(big, w, 150);
+    run(w, 150);
+    expect(w.itemAt(mid + 8, mid)).toBe(rock(0));
+    expect([w.machines[behind]!.load, w.itemAt(mid + 6, mid)]).toEqual([rock(1), rock(2)]);
+  });
+
+  it("are refused as anything but a plain belt two or more tiles long", () => {
+    const bad = (m: object) => () => compile(TEST_ERAS.map((e, i) => (i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "x", name: e.name, inputs: [], price: 2, ...m }] })));
+    expect(bad({ time: 1, tube: 4 })).toThrow("tube");
+    expect(bad({ belt: true, time: 0.5, split: true, tube: 4 })).toThrow("tube");
+    expect(bad({ belt: true, time: 0.5, tube: 1 })).toThrow("tube");
   });
 });

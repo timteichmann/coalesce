@@ -148,6 +148,13 @@ export interface MachineDef {
    * to `reach` tiles around it, diagonals included.
    */
   readonly pole?: { readonly link: number; readonly reach: number };
+  /**
+   * Makes a belt an air tube, whose pieces pair up by themselves: one hands
+   * its item to the next of its kind facing the same way up to this many
+   * tiles ahead, whatever lies between, and that one hands it on like a
+   * belt. One without a partner is a plain belt.
+   */
+  readonly tube?: number;
   /** For one bought (not made): its price in its era's currency, the same for every one. */
   readonly price?: number;
   /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */

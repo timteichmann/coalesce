@@ -105,6 +105,8 @@ export interface MachineKind {
   readonly pole: boolean;
   /** An energy store that fills from the grid (see StoreDef.grid). */
   readonly battery: boolean;
+  /** An air tube: the most tiles to its other end (see MachineDef.tube); 0 for what isn't one. */
+  readonly tube: number;
   /** A recipe machine taking level 0 items (see MachineDef.basic). */
   readonly basic: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
@@ -376,6 +378,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (m.sort && (!belt || m.split || m.cross)) throw new Error(`${where}: only a plain belt can be a sorter`);
       if (m.pole && (belt || m.store || m.makes || m.output !== undefined || m.inputs.length > 0 || m.energy)) throw new Error(`${where}: a pole does nothing else`);
       if (m.basic && m.makes !== "recipe") throw new Error(`${where}: only a recipe machine takes level 0 items`);
+      const tube = m.tube ?? 0;
+      if (!Number.isInteger(tube) || tube < 0 || (m.tube !== undefined && (tube < 2 || !belt || m.split || m.cross || m.sort))) throw new Error(`${where}: only a plain belt can be a tube, 2 or more tiles long`);
       const link = m.pole?.link ?? m.store?.grid ?? 0;
       if (!Number.isInteger(link) || link < 0 || (m.pole && link < 1)) throw new Error(`${where}: a grid link must be a whole number ≥ 1`);
       const steps = m.steps ?? 1;
@@ -431,6 +435,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         link,
         pole: m.pole !== undefined,
         battery: link > 0 && burns !== null && burns.length === 0,
+        tube,
         basic: m.basic === true,
         items: costs(m.items, where),
         boost,
