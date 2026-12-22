@@ -99,8 +99,43 @@ const slate = (picto: readonly string[]) => sheet({ paper: "34556", ink: "1", se
 const scroll = (picto: readonly string[]) => sheet({ paper: "zAABB", ink: "i", seal: "M" }, picto);
 /** A Medieval plan: cream parchment, iron gall ink, a red wax seal. */
 const parchment = (picto: readonly string[]) => sheet({ paper: "deffg", ink: "1", seal: "r" }, picto);
+/** A Steam plan: a teal blueprint with white lines and a brass seal. */
+const blueprint = (picto: readonly string[]) => sheet({ paper: "KLLLM", ink: "*", seal: "y" }, picto);
 
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
+  // A winding wheel on its headframe.
+  "plan:coalmine": blueprint([
+    "...aaaa...",
+    "..a.aa.a..",
+    "..aaaaaa..",
+    "...aaaa...",
+    "...a..a...",
+    "..aaaaaa..",
+    "..a....a..",
+    "aaaaaaaaaa",
+  ]),
+  // Cotton bolls on their stems.
+  "plan:cottonfield": blueprint([
+    ".aa....aa.",
+    "aaaa..aaaa",
+    "aaaa..aaaa",
+    ".aa.aa.aa.",
+    "..aaaaaa..",
+    "...a..a...",
+    "...a..a...",
+    "aaaaaaaaaa",
+  ]),
+  // A bottle kiln beside its shed.
+  "plan:cementworks": blueprint([
+    "..aa......",
+    "..aa......",
+    ".aaaa.....",
+    ".a..a.aaaa",
+    "aa..aaa..a",
+    "a....aa..a",
+    "a.aa.aa..a",
+    "aaaaaaaaaa",
+  ]),
   // A sheep, its head to the left.
   "plan:flock": parchment([
     "...aaaaa..",

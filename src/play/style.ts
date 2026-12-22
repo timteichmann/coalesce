@@ -4,7 +4,7 @@
 // The look of bars and menus per era: every era dresses its interface in
 // its own materials (stone and hide first, later wood, brass, glass...).
 
-import { BRONZE_SKIN, CLASSICAL_SKIN, MEDIEVAL_SKIN, CLAY_SKIN, IRON_SKIN, PLAIN_SKIN, STONE_SKIN, type Skin } from "../art/ui.ts";
+import { BRONZE_SKIN, CLASSICAL_SKIN, MEDIEVAL_SKIN, CLAY_SKIN, IRON_SKIN, PLAIN_SKIN, STEAM_SKIN, STONE_SKIN, type Skin } from "../art/ui.ts";
 import type { Gfx } from "../engine/gfx.ts";
 
 export interface EraStyle {
@@ -42,6 +42,8 @@ const STYLES: Readonly<Record<string, EraStyle>> = {
   classical: { panel: "Y", text: "B", shadow: "X", accent: "y", note: "A", face: "y", label: "*", labelShadow: "w", fog: "e", skin: CLASSICAL_SKIN },
   // Heraldic blue cloth hemmed with stitches, gold fleurs, red buttons; grey peat smoke over the wild.
   medieval: { panel: "R", text: "B", shadow: "Q", accent: "q", note: "t", face: "q", label: "B", labelShadow: "o", fog: "4", skin: MEDIEVAL_SKIN },
+  // Dark green enamel lined with brass, cogs at the corners, brass buttons; coal smoke over the wild.
+  steam: { panel: "K", text: "B", shadow: "J", accent: "z", note: "P", face: "z", label: "v", labelShadow: "A", fog: "3", skin: STEAM_SKIN },
 };
 
 const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", note: "5", face: "4", label: "0", labelShadow: "5", fog: "5", skin: PLAIN_SKIN };

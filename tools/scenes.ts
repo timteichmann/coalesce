@@ -455,6 +455,74 @@ function medieval(open?: "boiler" | "doubleforge" | "items" | "info"): () => Sce
   };
 }
 
+/**
+ * The Steam Age under way: its spawners, a Boiler fed coal over a bridge
+ * that a line of cement crosses, the new machines within its reach, every
+ * new item lying about; optionally a panel.
+ */
+function steam(open?: "bridge" | "boiler" | "generator" | "items" | "info" | "bridge-info" | "drawer" | "laying"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(15));
+    skipAllLessons(world);
+    world.era = cat.eras.findIndex((e) => e.id === "steam");
+    world.currencies[world.era] = 140;
+    for (const k of ["coal:3", "cotton:3", "cement:3", "piston:3", "rail:3", "gauge:3", "piston:1", "rail:2", "window:2", "clockwork:2"]) world.discover(cat.itemId(k)!);
+    const mid = MAP / 2;
+    const items = ["coal", "cotton", "cement", "piston", "rail", "gauge"];
+    const game = () => new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    if (open === "items") {
+      // Every level of every new chain, on the land.
+      items.forEach((k, i) => [0, 1, 2, 3, 4, 5, 6].forEach((l) => world.setItem(mid - 4 + l, mid - 3 + i, cat.itemId(`${k}:${l}`)!)));
+      return game();
+    }
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    spawner("coalpit", -4, -1);
+    spawner("cottonpatch", -4, -3);
+    spawner("marlpit", -2, -3);
+    spawner("coalmine", 0, -3);
+    spawner("cottonfield", 1, -3);
+    spawner("cementworks", 3, -3);
+    const machine = (key: string, x: number, y: number) => world.machines[world.addMachine(cat.machineId(key)!, mid + x, mid + y)]!;
+    for (let y = -2; y <= 1; y++) for (let x = 0; x <= 3; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    // Coal runs right to the Boiler, cement down over it.
+    const belt = (key: string, x: number, y: number, dir: number, load?: string) => {
+      const m = machine(key, x, y);
+      m.dir = dir;
+      if (load) {
+        m.load = cat.itemId(load)!;
+        m.progress = 4;
+      }
+    };
+    belt("fastbelt", -3, -1, 1, "coal:0");
+    belt("fastbelt", -1, -1, 1);
+    belt("belt", -2, -2, 0, "cement:0");
+    belt("belt", -2, 0, 0, "cement:0");
+    const bridge = machine("bridge", -2, -1);
+    Object.assign(bridge, { dir: 1, load: cat.itemId("coal:0")!, progress: 7 });
+    bridge.cross = { dir: 0, load: cat.itemId("cement:0")!, progress: 2 };
+    machine("boiler", 0, -1).energy = 150;
+    machine("glazier", 1, -2);
+    machine("clockmaker", 2, -2);
+    machine("rollingmill", 2, 0).buffer = [1, 1];
+    machine("generator", 3, 0).energy = 500;
+    items.forEach((k, i) => [0, 3, 6].forEach((l, j) => world.setItem(mid - 4 + i, mid + 2 + j, cat.itemId(`${k}:${l}`)!)));
+    const scene = game();
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; info: { show(s: { type: "machine"; kind: number }): void }; drawer: { open: boolean }; laying: string | null; layKind: number };
+    if (open === "bridge") inner.selected = { x: mid - 2, y: mid - 1 };
+    if (open === "boiler") inner.selected = { x: mid, y: mid - 1 };
+    if (open === "generator") inner.selected = { x: mid + 3, y: mid };
+    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("generator")! });
+    if (open === "bridge-info") inner.info.show({ type: "machine", kind: cat.machineId("bridge")! });
+    if (open === "drawer") inner.drawer.open = true;
+    if (open === "laying") {
+      inner.laying = "belt";
+      inner.layKind = cat.machineId("bridge")!;
+    }
+    return scene;
+  };
+}
+
 export const SCENES: Record<string, () => Scene> = {
   classical: classical(),
   "classical-items": classical("items"),
@@ -467,6 +535,15 @@ export const SCENES: Record<string, () => Scene> = {
   "medieval-boiler": medieval("boiler"),
   "medieval-doubleforge": medieval("doubleforge"),
   "medieval-info": medieval("info"),
+  steam: steam(),
+  "steam-items": steam("items"),
+  "steam-bridge": steam("bridge"),
+  "steam-boiler": steam("boiler"),
+  "steam-generator": steam("generator"),
+  "steam-info": steam("info"),
+  "steam-bridge-info": steam("bridge-info"),
+  "steam-drawer": steam("drawer"),
+  "steam-laying": steam("laying"),
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
   "bronze-workbench": bronze("workbench"),

@@ -29,7 +29,7 @@
 
 import { BOOK, BROOM, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
-import { beltSprite, containerSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite, underSprite } from "../art/index.ts";
+import { beltSprite, containerSprite, deckSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite, underSprite } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -92,6 +92,7 @@ import {
   tap,
   tappable,
   turnBelt,
+  bridgeOver,
   beltJoins,
   beltEnds,
   UNDER_BACK,
@@ -859,7 +860,7 @@ export class GameScene implements Scene {
       const kind = w.cat.machines[m.kind]!;
       const ticks = w.work(m);
       // What a belt carries moves about a world pixel a tick.
-      if (kind.belt && m.load >= 0 && m.progress < ticks) {
+      if (kind.belt && ((m.load >= 0 && m.progress < ticks) || (m.cross && m.cross.load >= 0 && m.cross.progress < ticks))) {
         next = 1;
         why.source = "belt_load";
       }
@@ -1089,8 +1090,8 @@ export class GameScene implements Scene {
   /**
    * A tap while laying: on the player's land it lays the current foundation,
    * or takes it off where it lies already. Laying belts, it places one on a
-   * free tile facing the way the last one did, or turns the belt tapped.
-   * A belt laid beside the last one laid (not behind it) faces on from it,
+   * free tile facing the way the last one did, or turns the belt tapped
+   * (laying bridges, it puts one over it). A belt laid beside the last one laid (not behind it) faces on from it,
    * and the last one turns to hand onto it, so a line bends where the
    * player taps.
    */
@@ -1100,6 +1101,12 @@ export class GameScene implements Scene {
     if (this.laying === "belt") {
       const index = w.machineAt(at.x, at.y);
       if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
+        if (w.cat.machines[this.beltKind()]!.cross) {
+          // A bridge goes over a belt already there, for another to cross it.
+          this.apply(bridgeOver(w, this.beltKind(), at), held);
+          this.selected = null;
+          return;
+        }
         const e = turnBelt(w, at);
         if (e.kind === "turned") this.beltDir = e.dir;
         this.lastLaid = null;
@@ -1128,16 +1135,17 @@ export class GameScene implements Scene {
   /**
    * The heading from the belt laid last to `at`, where a belt is laid next,
    * if `at` is beside it but not behind it; -1 otherwise, and for
-   * dividers, which keep their own heading.
+   * dividers and bridges, which keep their own look.
    */
   private layStep(at: At): number {
     const w = this.world;
-    if (!this.lastLaid || w.cat.machines[this.beltKind()]!.split) return -1;
+    const laid = w.cat.machines[this.beltKind()]!;
+    if (!this.lastLaid || laid.split || laid.cross) return -1;
     const index = w.machineAt(this.lastLaid.x, this.lastLaid.y);
     if (index < 0) return -1;
     const prev = w.machines[index]!;
     const k = w.cat.machines[prev.kind]!;
-    if (!k.belt || k.split) return -1;
+    if (!k.belt || k.split || k.cross) return -1;
     for (let d = 0; d < 4; d++) {
       if (prev.x + DIR_DX[d]! !== at.x || prev.y + DIR_DY[d]! !== at.y) continue;
       return DIR_DX[d] === -DIR_DX[prev.dir]! && DIR_DY[d] === -DIR_DY[prev.dir]! ? -1 : d;
@@ -1151,7 +1159,7 @@ export class GameScene implements Scene {
     const cat = this.world.cat;
     let kind = -1;
     cat.machines.forEach((m, i) => {
-      if (m.belt && !m.split && m.era <= this.world.era) kind = i;
+      if (m.belt && !m.split && !m.cross && m.era <= this.world.era) kind = i;
     });
     return kind;
   }
@@ -2500,15 +2508,25 @@ export class GameScene implements Scene {
    * the middle of the edge of the belt's tile it came in by to the middle
    * of its front edge in its work time, straight on, or on a quarter
    * circle about their corner where it came in from a side (a bend, a
-   * join), as the band bends.
+   * join), as the band bends. Over a bridge, what goes up or down passes
+   * under its deck, drawn again over it, and what goes left or right on top.
    */
   private drawBeltLoads(p: WorldPainter, isLifted: (x: number, y: number) => boolean): void {
     const w = this.world;
-    const scale = BELT_LOAD_SCALE;
     const r = TILE / 2;
     for (let i = 0; i < w.machines.length; i++) {
       const m = w.machines[i]!;
-      if (m.load < 0 || !w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
+      if (!w.cat.machines[m.kind]!.belt || isLifted(m.x, m.y)) continue;
+      if (m.cross) {
+        for (const lane of [m.cross, m]) {
+          if (lane.load < 0) continue;
+          const along = (Math.min(1, Math.max(0, lane.progress) / w.work(m)) - 0.5) * TILE;
+          this.drawLoad(p, lane.load, m.x * TILE + r + DIR_DX[lane.dir]! * along, m.y * TILE + r + DIR_DY[lane.dir]! * along);
+          if (lane === m.cross) p.sprite(deckSprite(w.cat, m.kind), m.x * TILE, m.y * TILE);
+        }
+        continue;
+      }
+      if (m.load < 0) continue;
       const done = Math.min(1, Math.max(0, m.progress) / w.work(m));
       const entry = this.beltEntry(i);
       // From the tile's middle: where it came in (s), where it leaves (e).
@@ -2529,14 +2547,21 @@ export class GameScene implements Scene {
         cx += kx + (sx - kx) * Math.cos(a) + (ex - kx) * Math.sin(a);
         cy += ky + (sy - ky) * Math.cos(a) + (ey - ky) * Math.sin(a);
       }
-      const box = itemBox(w.cat, m.load);
-      const left = Math.round(cx - ((box.x0 + box.x1) / 2) * scale);
-      const top = Math.round(cy - ((box.y0 + box.y1) / 2) * scale);
-      const wide = Math.max(4, Math.round((box.x1 - box.x0) * scale));
-      p.shadow(SHADOW, left + Math.round(box.x0 * scale), top + Math.round(box.y1 * scale) - 2, wide, 3, 0.25);
-      // The painter shrinks a sprite about its bottom middle: give it the unshrunk sprite's top left.
-      p.sprite(itemSprite(w.cat, m.load), left - (TILE - TILE * scale) / 2, top - (TILE - TILE * scale), "normal", 1, scale);
+      this.drawLoad(p, m.load, cx, cy);
     }
+  }
+
+  /** An item a belt carries, its drawn pixels' middle at (cx, cy). */
+  private drawLoad(p: WorldPainter, item: number, cx: number, cy: number): void {
+    const cat = this.world.cat;
+    const scale = BELT_LOAD_SCALE;
+    const box = itemBox(cat, item);
+    const left = Math.round(cx - ((box.x0 + box.x1) / 2) * scale);
+    const top = Math.round(cy - ((box.y0 + box.y1) / 2) * scale);
+    const wide = Math.max(4, Math.round((box.x1 - box.x0) * scale));
+    p.shadow(SHADOW, left + Math.round(box.x0 * scale), top + Math.round(box.y1 * scale) - 2, wide, 3, 0.25);
+    // The painter shrinks a sprite about its bottom middle: give it the unshrunk sprite's top left.
+    p.sprite(itemSprite(cat, item), left - (TILE - TILE * scale) / 2, top - (TILE - TILE * scale), "normal", 1, scale);
   }
 
   /** A gauge under a structure on the map: `width` world pixels of dark track at (x, y), `filled` of them in `key`. */
@@ -2841,7 +2866,7 @@ export class GameScene implements Scene {
     });
     let tx = 30;
     if (!belts) tx += price(gfx, style, coinIcon(w.cat.eras[era]!.id), each, tx, y + Math.floor((h - 8) / 2), afford) + 4;
-    const say = belts ? (w.cat.machines[this.beltKind()]!.split ? t("Tap your land to place dividers, one to turn it") : t("Tap your land to place belts, a belt to turn it")) : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
+    const say = belts ? (w.cat.machines[this.beltKind()]!.cross ? t("Tap a belt or your land to place bridges") : w.cat.machines[this.beltKind()]!.split ? t("Tap your land to place dividers, one to turn it") : t("Tap your land to place belts, a belt to turn it")) : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
     // One line sits in the middle.
     const lines = wrap(gfx, say, left - 4 - tx).length;
     textLines(gfx, say, tx, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - 4 - tx, text);
@@ -3074,6 +3099,15 @@ export class GameScene implements Scene {
     const m = w.machines[index]!;
     const kind = cat.machines[m.kind]!;
     const base = { picture: machineSprite(cat, m.kind) ?? platformSprite(), title: tr(kind.name) };
+    if (m.cross) {
+      // What crosses it each way; it has no heading to turn.
+      const status = machineStatus(w, index);
+      const label = status === "waiting" ? t("Nothing to carry") : statusText(status);
+      const lanes = [m, m.cross].map((l) => slotPart(gfx, style, l.load >= 0 ? itemSprite(cat, l.load) : null));
+      const lead = m.cross.load >= 0 && m.cross.progress > m.progress ? m.cross : m;
+      const fill = lead.load < 0 ? 0 : Math.min(1, Math.max(0, lead.progress) / w.work(m));
+      return { ...base, body: [{ kind: "row", parts: [...lanes, gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")] }], actions: [] };
+    }
     if (kind.belt) {
       // What it carries, and a quarter turn clockwise.
       const status = machineStatus(w, index);

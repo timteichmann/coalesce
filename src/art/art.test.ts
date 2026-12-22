@@ -201,6 +201,7 @@ describe("declared sprites", () => {
 
 describe("belt art", () => {
   const cat = gameCatalog();
+  const plain = cat.machines.filter((k) => k.belt && !k.split && !k.cross);
   // The heading of the side to a belt's left and right, and the heading pointing back at a side.
   const LEFT_OF = [1, 3, 0, 2];
   const RIGHT_OF = [2, 0, 3, 1];
@@ -212,7 +213,7 @@ describe("belt art", () => {
   const meets = (got: readonly string[], want: readonly string[]) => want.every((c, i) => c === "." || got[i] === c);
 
   it("meets straight belts on both ends of every bend and on every join", () => {
-    for (const m of cat.machines.filter((k) => k.belt && !k.split)) {
+    for (const m of plain) {
       const rows = beltArt(m.key);
       for (let dir = 0; dir < 4; dir++) {
         for (const [bit, side] of [[JOIN_LEFT, LEFT_OF[dir]!], [JOIN_RIGHT, RIGHT_OF[dir]!]] as const) {
@@ -226,7 +227,6 @@ describe("belt art", () => {
     }
   });
 
-  const plain = cat.machines.filter((k) => k.belt && !k.split);
   /** The first and last drawn rows of a mask. */
   const band = (rows: readonly string[]) => {
     const drawn = rows.map((r) => /[^.]/.test(r));

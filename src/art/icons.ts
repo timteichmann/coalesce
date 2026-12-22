@@ -300,7 +300,19 @@ const PENNY = sprite("icon:coin-penny", [
   "..0000..",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY };
+/** A milled silver shilling, the Steam Age's money: a crowned head on a bright field. */
+const SHILLING = sprite("icon:coin-shilling", [
+  ".0α00α0.",
+  "0ζηηηηζ0",
+  "αηηzAηηα",
+  "0ηηδδηζ0",
+  "0ηδδδδζ0",
+  "αζηδδηζα",
+  "0εζζζζε0",
+  ".0α00α0.",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

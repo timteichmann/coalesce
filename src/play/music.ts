@@ -71,7 +71,18 @@ const MEDIEVAL: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL };
+const STEAM: Theme = {
+  // G mixolydian, brisk: a brass band over a wheel's steady beat.
+  root: 43,
+  scale: [0, 2, 4, 5, 7, 9, 10],
+  bpm: 108,
+  beats: 4,
+  chords: [0, 0, 3, 0, 6, 3, 4, 0],
+  density: 0.6,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL, steam: STEAM };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;

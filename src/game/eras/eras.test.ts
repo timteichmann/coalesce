@@ -77,8 +77,8 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: machines for the Medieval age's recipe chains in the Steam age.
-    expect(none).toEqual(["window", "clockwork", "plate"]);
+    // To do: machines for the Steam age's recipe chains in the Electric age.
+    expect(none).toEqual(["piston", "rail", "gauge"]);
   });
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
@@ -137,12 +137,16 @@ describe("eras", () => {
     // Classical: a gearbox on a Forge makes the Double forge, which opens the Medieval age.
     expect(drop("gears:4")).toMatchObject({ kind: "assembled", key: "machine:doubleforge", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("medieval");
-    // Medieval: a cauldron on a camp makes the Boiler, the end of the content for now. It stands on paving.
+    // Medieval: a cauldron on a camp makes the Boiler, on paving, which opens the Steam age.
     const boiler = { x: c.x + 1, y: c.y - 1 };
     w.addMachine(camp, boiler.x, boiler.y);
     w.ground[boiler.y * MAP + boiler.x] = cat.eras.findIndex((e) => e.id === "iron") + 1;
     w.setItem(boiler.x, boiler.y + 1, cat.itemId("plate:6")!);
-    expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:boiler" });
+    expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:boiler", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("steam");
+    // Steam: a steam cylinder on it makes the Generator, the end of the content for now.
+    w.setItem(boiler.x, boiler.y + 1, cat.itemId("piston:3")!);
+    expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:generator" });
   });
 
   it("hint every era's goal with that era's recipes", () => {
@@ -241,5 +245,25 @@ describe("eras", () => {
     // One pit feeds about eight runs a minute, and the steel goes into the warehouse.
     expect(steel).toBeGreaterThanOrEqual(30);
     expect(w.containers[box]!.held[0]?.count ?? 0).toBe(steel);
+  });
+
+  it("run the Steam Age's Boiler on coal brought over a bridge, for a Rolling mill two tiles off", () => {
+    // P > + > B . M   Coal pit, fast belts and a bridge, Boiler, and a tile further on the Rolling mill
+    const id = (k: string) => cat.itemId(k)!;
+    const kind = (k: string) => cat.machineId(k)!;
+    const w = World.fromSave(cat, newState(1));
+    w.era = cat.eras.findIndex((e) => e.id === "steam");
+    for (const k of ["coal:0", "plate:0", "plate:1"]) w.discover(id(k));
+    const x = MAP / 2 - 4, y = MAP / 2 + 1; // clear of the start spawners
+    w.addSpawner(cat.spawnerId("coalpit")!, x, y, 8, 0);
+    for (const dx of [1, 3]) w.machines[w.addMachine(kind("fastbelt"), x + dx, y)]!.dir = 1;
+    w.addMachine(kind("bridge"), x + 2, y);
+    const boiler = w.machines[w.addMachine(kind("boiler"), x + 4, y)]!;
+    const mill = w.machines[w.addMachine(kind("rollingmill"), x + 6, y)]!;
+    mill.buffer = [1, 1];
+    let plate = 0;
+    for (let t = 0; t < 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("plate:0")) plate++;
+    expect(plate).toBe(1);
+    expect(boiler.energy).toBeGreaterThan(100);
   });
 });

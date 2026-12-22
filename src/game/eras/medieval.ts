@@ -8,10 +8,9 @@
 // (iron bars and knives) start by hand from items of level 1 and 2. The Trip
 // hammer, the Glassworks and the Mechanic's shop make Classical's gears,
 // glass and automaton parts, which Classical merged by hand. The goal is
-// the Boiler, grown out of a camp with a cauldron: an energy store whose
-// energy reaches two tiles around it. It burns only coal, which the Steam
-// age brings, so it is the end of the content for now (it moves to the
-// Steam age once that era is built). Machines stand on Iron's stone paving.
+// the Boiler, grown out of a camp with a cauldron: the Steam age's new
+// mechanic, an energy store whose energy reaches two tiles around it.
+// Machines stand on Iron's stone paving.
 // Currency: pennies. Chains that start from recipes are worth half as much
 // again. Numbers are proposals; npm run eras shows what they ask.
 
@@ -137,12 +136,10 @@ export const MEDIEVAL: EraDef = {
       energy: 1,
       made: { a: "machine:camp", b: "automaton:6" },
     },
-    // The goal: an energy store reaching two tiles around it, burning only coal, which
-    // the Steam age brings (none until then). A camp with a cauldron.
-    { id: "boiler", name: msg("Boiler"), inputs: [], store: { capacity: 240, boost: 1, reach: 2, burns: [] }, made: { a: "machine:camp", b: "plate:6" } },
   ],
   // Peat joins the fuel of camps, a step above wine.
   fuel: [{ chain: "peat", energy: 10 }],
   start: ["sheepfold", "peatbog", "limepit"],
+  // The Boiler belongs to the Steam age: making it opens that era.
   goal: "machine:boiler",
 };

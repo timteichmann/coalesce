@@ -77,3 +77,11 @@ export const LIME: Material = { tones: "ξοπ6*", rim: "6", finish: "matte" };
 export const SACK: Material = { tones: "cdeff" };
 export const WIN_GLASS: Material = { tones: "RSTUV", rim: "W", glint: "*" };
 export const PLATE: Material = { tones: "αβγδε", rim: "ζ", glint: "5", finish: "metal" };
+
+// Steam.
+export const COAL: Material = { tones: "00123", rim: "3", glint: "6" };
+export const COTTON: Material = { tones: "456**", rim: "5" };
+export const CALICO: Material = { tones: "JKLMN", rim: "O" };
+export const CEMENT: Material = { tones: "λμνξο", rim: "ξ", finish: "matte" };
+export const BRASS: Material = { tones: "wxyzA", rim: "z", glint: "*", finish: "metal" };
+export const ENAMEL: Material = { tones: "CDEFG", rim: "H", glint: "I" };

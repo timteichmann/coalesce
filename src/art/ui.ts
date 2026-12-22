@@ -798,6 +798,83 @@ const medievalRule = rules((ctx, h) => {
 
 export const MEDIEVAL_SKIN: Skin = { frame: MEDIEVAL_FRAME, button: MEDIEVAL_BUTTON, divider: medievalDivider, rule: medievalRule };
 
+// --- Steam Age: dark enamelled iron bound with a brass line, cog wheels at the corners. ---
+
+/** A brass cog wheel. */
+const COG = parseRows("ui:cog", [
+  "..z.z..",
+  ".zAAAz.",
+  "zAxxxyz",
+  ".Ax.xy.",
+  "zAxxxyz",
+  ".zyyyx.",
+  "..x.x..",
+]);
+
+const STEAM_FRAME: PanelDeco = {
+  id: "steam-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    // A brass line let into the enamel, and rivets along it on cards.
+    run(ctx, 3, 3, w - 6, 1, "y", 0.8);
+    run(ctx, 3, h - 4, w - 6, 1, "x", 0.8);
+    run(ctx, 2, 2, w - 4, 1, darker(key), 0.5);
+    run(ctx, 2, h - 3, w - 4, 1, darker(key), 0.5);
+    if (card) {
+      for (let x = 12; x < w - 12; x += 12) {
+        dot(ctx, x, 3, "A");
+        dot(ctx, x, h - 4, "z");
+      }
+      corners(ctx, COG, w, h, 1);
+    }
+  },
+};
+
+const STEAM_BUTTON: PanelDeco = {
+  id: "steam-button",
+  paint(ctx, w, h, key) {
+    // Polished brass: a sheen along the top, slotted screws at the ends, clear of the label.
+    run(ctx, 3, 2, Math.floor((w - 6) * 0.6), 1, lighter(key), 0.6);
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 4]) {
+        run(ctx, x, y, 2, 2, "w");
+        dot(ctx, x, y, "B");
+      }
+    }
+  },
+};
+
+/** A steam pipe of brass: a lit top, a shaded foot, a flange now and then. */
+function pipe(along: number, fade: number, put: (t: number, across: number, key: string, alpha: number) => void): void {
+  const flange = along % 14 < 2;
+  if (flange) put(along, 0, "z", 0.85 * fade);
+  put(along, 1, flange ? "A" : "z", 0.85 * fade);
+  put(along, 2, flange ? "z" : "y", 0.85 * fade);
+  put(along, 3, flange ? "y" : "x", 0.85 * fade);
+  if (flange) put(along, 4, "x", 0.85 * fade);
+}
+
+const steamDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 5) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    pipe(x, fade, (t, across, k, alpha) => dot(ctx, t, across, k, alpha));
+  }
+  piece(ctx, COG, mid - 3, -1);
+});
+
+/** The divider's pipe, standing. */
+const steamRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    pipe(y, fade, (t, across, k, alpha) => dot(ctx, across, t, k, alpha));
+  }
+});
+
+export const STEAM_SKIN: Skin = { frame: STEAM_FRAME, button: STEAM_BUTTON, divider: steamDivider, rule: steamRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

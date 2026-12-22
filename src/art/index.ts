@@ -12,15 +12,17 @@ import { CLASSICAL_ART } from "./classical.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
 import { IRON_ART } from "./iron.ts";
 import { MEDIEVAL_ART } from "./medieval.ts";
+import { STEAM_ART } from "./steam.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { BELT_DOWN_ART } from "./iron-structures.ts";
+import { BRIDGE_DECK_ART, STEAM_BELT_DOWN_ART } from "./steam-structures.ts";
 import { PLATFORM, SPAWNER_ART, SPAWNER_BASE } from "./spawners.ts";
 import { shaded, type ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt, aura?: string, even = false): Sprite {
   return new Sprite(name, shaded(art, { aura, even }));
@@ -196,7 +198,7 @@ export interface BeltArt {
 /** The art of the belt drawn from the art keyed `key`. */
 export function beltArt(key: string): BeltArt {
   const right = MACHINE_ART[key];
-  const down = BELT_DOWN_ART[key];
+  const down = BELT_DOWN_ART[key] ?? STEAM_BELT_DOWN_ART[key];
   if (!right || !down) throw new Error(`no art for belt "${key}"`);
   return { right: right.rows, down: down.rows };
 }
@@ -414,12 +416,13 @@ function overlay(under: readonly string[], over: readonly string[]): string[] {
 /** The art of a belt, or for a divider of the belt its band is drawn from: the first plain belt's. */
 function bandArt(cat: Catalog, kind: number): BeltArt {
   const k = cat.machines[kind]!;
-  return beltArt(k.split ? cat.machines.find((m) => m.belt && !m.split)!.key : k.key);
+  return beltArt(k.split ? cat.machines.find((m) => m.belt && !m.split && !m.cross)!.key : k.key);
 }
 
 /**
  * A belt's sprite for its heading and how it joins its neighbours (see
- * beltRows), or a divider's (see dividerRows); its art faces right.
+ * beltRows), or a divider's (see dividerRows); its art faces right. A
+ * bridge looks the same every way.
  */
 export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0, ends = 0): Sprite {
   // Only the ends drawn on the belt's own tile tell sprites apart (see beltEnds).
@@ -430,10 +433,29 @@ export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0, e
     const key = cat.machines[kind]!.key;
     const art = MACHINE_ART[key];
     if (!art) throw new Error(`no art for belt "${key}"`);
+    if (cat.machines[kind]!.cross) {
+      s = make(`belt:${key}`, art, undefined, true);
+      belts.set(id, s);
+      return s;
+    }
     const band = bandArt(cat, kind);
     const rows = cat.machines[kind]!.split ? dividerRows(band, art.rows, dir, own) : beltRows(band, dir, joins, own);
     s = make(`belt:${key}:${dir}:${joins}:${own}`, { mats: art.mats, rows }, undefined, true);
     belts.set(id, s);
+  }
+  return s;
+}
+
+const decks = new Map<number, Sprite>();
+
+/** A bridge's deck alone, drawn over what passes under it. */
+export function deckSprite(cat: Catalog, kind: number): Sprite {
+  let s = decks.get(kind);
+  if (!s) {
+    const key = cat.machines[kind]!.key;
+    const deck = BRIDGE_DECK_ART[key];
+    if (!deck) throw new Error(`no deck art for bridge "${key}"`);
+    decks.set(kind, (s = make(`belt-deck:${key}`, deck, undefined, true)));
   }
   return s;
 }
