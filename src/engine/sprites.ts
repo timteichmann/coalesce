@@ -10,7 +10,7 @@
 
 import { bake, type Baked, type Paint2D } from "./bake.ts";
 import { place, type Part, type Slot } from "./sheet.ts";
-import { CLEAR, INK, PALETTE, WHITE, colour, fill as fillOf, isGlow } from "./palette.ts";
+import { CLEAR, GLOW_ALPHA, INK, PALETTE, WHITE, colour, fill as fillOf, glowKey, isGlow } from "./palette.ts";
 
 /** normal: as drawn; white: a flash silhouette; ink: a silhouette for cast shadows. */
 export type Variant = "normal" | "white" | "ink";
@@ -43,27 +43,33 @@ export function parseRows(name: string, rows: readonly string[]): Parsed {
   return { width, height: rows.length, keys };
 }
 
+/** Ink at partial opacity: the soft rim of a cast shadow. */
+const SOFT_INK = new Set(GLOW_ALPHA.map((_, level) => glowKey(INK, level)));
+
+/**
+ * The fill a key is painted with in a variant, or null for none. Glow is
+ * light, not a body: flashes and cast shadows leave it out, except that a
+ * shadow keeps its own soft rim.
+ */
+function fillFor(key: string, variant: Variant): string | null {
+  if (key === CLEAR) return null;
+  if (variant === "normal") return fillOf(key);
+  if (isGlow(key)) return variant === "ink" && SOFT_INK.has(key) ? fillOf(key) : null;
+  return colour(variant === "white" ? WHITE : INK);
+}
+
 /** Paints parsed pixels at scale `k`, merging runs of one colour into one rect. */
 export function paintParsed(ctx: Paint2D, p: Parsed, variant: Variant, k: number, ox = 0, oy = 0): void {
   for (let y = 0; y < p.height; y++) {
     let x = 0;
     while (x < p.width) {
-      const key = p.keys[y * p.width + x]!;
-      // Glow is light, not a body: flashes and cast shadows leave it out.
-      if (key === CLEAR || (variant !== "normal" && isGlow(key))) {
-        x++;
-        continue;
-      }
-      const fill = variant === "normal" ? fillOf(key) : variant === "white" ? colour(WHITE) : colour(INK);
+      const fill = fillFor(p.keys[y * p.width + x]!, variant);
       let end = x + 1;
-      while (end < p.width) {
-        const next = p.keys[y * p.width + end]!;
-        if (next === CLEAR) break;
-        if (variant === "normal" ? next !== key : isGlow(next)) break;
-        end++;
+      while (end < p.width && fillFor(p.keys[y * p.width + end]!, variant) === fill) end++;
+      if (fill !== null) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(ox + x * k, oy + y * k, (end - x) * k, k);
       }
-      ctx.fillStyle = fill;
-      ctx.fillRect(ox + x * k, oy + y * k, (end - x) * k, k);
       x = end;
     }
   }

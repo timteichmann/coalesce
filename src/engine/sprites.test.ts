@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setCanvasFactory } from "./bake.ts";
 import { PALETTE, fill, glowKey } from "./palette.ts";
-import { Sprite, parseRows } from "./sprites.ts";
+import { Sprite, paintParsed, parseRows } from "./sprites.ts";
 
 function recorder(log: string[]) {
   return (width: number, height: number) => {
@@ -51,6 +51,19 @@ describe("Sprite", () => {
     log.length = 0;
     s.image("ink", 1);
     expect(log).toEqual([`${PALETTE["0"]} 0,0,3,1`, `${PALETTE["0"]} 1,1,1,1`]);
+  });
+
+  it("keeps the soft ink rim of a shadow, but not in a flash", () => {
+    const rim = glowKey("0", 0);
+    const s = new Sprite("soft", [`${rim}0`]);
+    const fills = (variant: "ink" | "white") => {
+      const seen: string[] = [];
+      const ctx = { set fillStyle(v: string) { seen.push(v); }, fillRect() {} };
+      paintParsed(ctx as unknown as CanvasRenderingContext2D, s.parse(), variant, 1);
+      return seen;
+    };
+    expect(fills("ink")).toEqual([fill(rim), PALETTE["0"]]);
+    expect(fills("white")).toEqual([PALETTE["*"]]);
   });
 
   it("paints glow see-through, and leaves it out of flashes and shadows", () => {
