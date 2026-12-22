@@ -97,6 +97,8 @@ export interface MachineKind {
   readonly split: boolean;
   /** A bridge, a belt two others cross on (see MachineDef.cross). */
   readonly cross: boolean;
+  /** A sorter, a divider that hands one item ahead and the rest to its sides (see MachineDef.sort). */
+  readonly sort: boolean;
   /** Tiles it links to others of the power grid over (see StoreDef.grid, MachineDef.pole); 0 for what isn't on it. */
   readonly link: number;
   /** A pole of the power grid; `reach` then is how far it gives the grid's energy. */
@@ -369,6 +371,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (m.split && !belt) throw new Error(`${where}: only a belt can be a divider`);
       if (m.cross && (!belt || m.split)) throw new Error(`${where}: only a plain belt can be a bridge`);
+      if (m.sort && (!belt || m.split || m.cross)) throw new Error(`${where}: only a plain belt can be a sorter`);
       if (m.pole && (belt || m.store || m.makes || m.output !== undefined || m.inputs.length > 0 || m.energy)) throw new Error(`${where}: a pole does nothing else`);
       const link = m.pole?.link ?? m.store?.grid ?? 0;
       if (!Number.isInteger(link) || link < 0 || (m.pole && link < 1)) throw new Error(`${where}: a grid link must be a whole number ≥ 1`);
@@ -419,8 +422,9 @@ export function compile(eras: readonly EraDef[]): Catalog {
         energy,
         store,
         belt,
-        split: m.split === true,
+        split: m.split === true || m.sort === true,
         cross: m.cross === true,
+        sort: m.sort === true,
         link,
         pole: m.pole !== undefined,
         battery: link > 0 && burns !== null && burns.length === 0,

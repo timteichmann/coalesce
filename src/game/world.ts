@@ -154,6 +154,8 @@ export interface Machine {
   load: number;
   /** A bridge's way up and down, its own dir, load and progress being its way left and right (see laneOf in rules); null for other machines. */
   cross: Lane | null;
+  /** The item a sorter hands ahead, or -1: none set (and for other machines). */
+  pick: number;
   /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1; for a divider, the side it last handed to (see beltOuts). */
   last: number;
   /** Its level (see LEVEL_SPEED). */
@@ -319,6 +321,7 @@ export class World {
           machine.cross = { dir: m.cross.dir, load: over, progress: over >= 0 ? Math.max(0, Math.min(m.cross.progress, w.work(machine))) : -1 };
         }
       }
+      if (k.sort && m.pick) machine.pick = cat.itemId(m.pick) ?? -1;
       machine.last = m.last !== undefined && m.last < 4 ? m.last : -1;
       machine.locked = m.locked === true;
     }
@@ -393,6 +396,7 @@ export class World {
         ...(m.dir ? { dir: m.dir } : {}),
         ...(m.load >= 0 ? { load: this.cat.key[m.load]! } : {}),
         ...(m.cross && m.cross.load >= 0 ? { cross: { dir: m.cross.dir, load: this.cat.key[m.cross.load]!, progress: m.cross.progress } } : {}),
+        ...(m.pick >= 0 ? { pick: this.cat.key[m.pick]! } : {}),
         ...(m.last >= 0 ? { last: m.last } : {}),
         ...locked(m),
       })),
@@ -615,6 +619,7 @@ export class World {
       dir: 0,
       load: -1,
       cross: k.cross ? { dir: 0, load: -1, progress: -1 } : null,
+      pick: -1,
       last: -1,
       level: 0,
       locked: false,

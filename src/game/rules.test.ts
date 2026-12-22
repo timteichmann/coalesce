@@ -2121,7 +2121,7 @@ describe("belts", () => {
   // Era one with belts: 2 tiles a second (10 ticks a tile), 2 coins each.
   const big = compile(
     TEST_ERAS.map((e, i) =>
-      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }, { id: "divider", name: e.name, inputs: [], belt: true, split: true, time: 0.5, price: 2 }, { id: "bridge", name: e.name, inputs: [], belt: true, cross: true, time: 0.5, price: 2 }] },
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2, items: [{ item: "rock:1", count: 1 }] }, { id: "divider", name: e.name, inputs: [], belt: true, split: true, time: 0.5, price: 2 }, { id: "bridge", name: e.name, inputs: [], belt: true, cross: true, time: 0.5, price: 2 }, { id: "sorter", name: e.name, inputs: [], belt: true, sort: true, time: 0.5, price: 2 }] },
     ),
   );
   const belt = big.machineId("belt")!;
@@ -2319,6 +2319,45 @@ describe("belts", () => {
     expect(bridgeOver(w, bridge, at(0, 0))).toEqual({ kind: "none" });
     run(w, 60);
     expect(w.itemAt(mid, mid + 2)).toBe(rock(0));
+  });
+
+  it("sort: the item set goes ahead, everything else to the sides, never onto the ground", () => {
+    const w = World.fromSave(big, newState(1));
+    w.addMachine(big.machineId("sorter")!, mid, mid);
+    const sorter = w.machines[0]!;
+    sorter.dir = 1;
+    lay(w, 1, at(1, 0));
+    lay(w, 3, at(0, -1));
+    lay(w, 0, at(0, 1));
+    const pass = (item: number) => {
+      sorter.load = item;
+      sorter.progress = 0;
+      for (let i = 0; i < 30; i++) for (const e of step(w)) if (e.kind === "conveyed" && e.from.x === mid && e.from.y === mid) return [e.to.x - mid, e.to.y - mid];
+      return null;
+    };
+    // Not set yet: everything goes ahead.
+    expect(pass(rock(0))).toEqual([1, 0]);
+    // Dropping an item sets it (used up), another one sets it anew, the same one is carried.
+    w.setItem(mid - 2, mid, rock(1));
+    expect(drag(w, at(-2, 0), at(0, 0))).toMatchObject({ kind: "targeted", item: rock(1) });
+    expect([sorter.pick, w.itemAt(mid - 2, mid)]).toEqual([rock(1), -1]);
+    w.setItem(mid - 2, mid, rock(1));
+    expect(dropKind(w, at(-2, 0), at(0, 0))).toBe("feed");
+    w.setItem(mid - 2, mid, rock(2));
+    expect(dropKind(w, at(-2, 0), at(0, 0))).toBe("target");
+    w.setItem(mid - 2, mid, -1);
+    expect(pass(rock(1))).toEqual([1, 0]);
+    run(w, 40);
+    const sides = [pass(rock(0)), pass(rock(0))];
+    expect(sides).toContainEqual([0, -1]);
+    expect(sides).toContainEqual([0, 1]);
+    expect(World.fromSave(big, w.toSave()).machines[0]!.pick).toBe(rock(1));
+    // Nothing at its sides: it keeps the item.
+    const v = World.fromSave(big, newState(1));
+    v.addMachine(big.machineId("sorter")!, mid, mid);
+    Object.assign(v.machines[0]!, { pick: rock(1), load: rock(0), progress: 0 });
+    run(v, 40);
+    expect(v.machines[0]!.load).toBe(rock(0));
   });
 
   it("run over two bridges in a row, join as if straight on, and end where nothing crosses", () => {

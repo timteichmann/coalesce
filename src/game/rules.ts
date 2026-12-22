@@ -176,7 +176,7 @@ export function dropKind(w: World, from: At, to: At): DropKind {
   const u = upgradeOf(w, to, a);
   if (u) return builds(w, u, to) ? "upgrade" : "none";
   const target = w.machineAt(to.x, to.y);
-  if (target >= 0 && targetMerge(w, target, a)) return "target";
+  if (target >= 0 && sets(w, target, a)) return "target";
   if (target >= 0) return room(w, target, a) >= 0 ? "feed" : "none";
   const box = w.containerAt(to.x, to.y);
   if (box >= 0) return accepts(w, box, a) ? "store" : "none";
@@ -228,11 +228,17 @@ export function targetMerge(w: World, index: number, item: number): [number, num
   return r ? [r.a, r.b] : null;
 }
 
+/** Whether dropping an item on a machine sets it: one made for one item that isn't yet (see targetMerge), or a sorter not set to that item. */
+export function sets(w: World, index: number, item: number): boolean {
+  const m = w.machines[index]!;
+  return w.cat.machines[m.kind]!.sort ? m.pick !== item : targetMerge(w, index, item) !== null;
+}
+
 /** Whether two structures are equal: the same kind at the same level, machines made for the same item. Equal ones merge a level up. */
 export function equalStructures(a: Structure, b: Structure): boolean {
   if (a.type !== b.type || a.thing.kind !== b.thing.kind || a.thing.level !== b.thing.level || a.thing === b.thing) return false;
   if (a.type !== "machine" || b.type !== "machine") return true;
-  return a.thing.output === b.thing.output && a.thing.a === b.thing.a && a.thing.b === b.thing.b;
+  return a.thing.output === b.thing.output && a.thing.a === b.thing.a && a.thing.b === b.thing.b && a.thing.pick === b.thing.pick;
 }
 
 /** The structure exactly under `s` moved to top-left tile `o` that is equal to it (see equalStructures), or null. */
@@ -621,7 +627,7 @@ export function takers(w: World, item: number): Structure[] {
     if (upgradeOf(w, s, item)) out.push(w.structure(s.x, s.y)!);
   });
   w.machines.forEach((m, i) => {
-    if (upgradeOf(w, m, item) || targetMerge(w, i, item)) return void out.push(w.structure(m.x, m.y)!);
+    if (upgradeOf(w, m, item) || sets(w, i, item)) return void out.push(w.structure(m.x, m.y)!);
     if (!w.cat.machines[m.kind]!.belt && room(w, i, item) >= 0) out.push(w.structure(m.x, m.y)!);
   });
   w.containers.forEach((c, i) => {
@@ -848,8 +854,8 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (kind === "upgrade") return upgrade(w, from, to, upgradeOf(w, to, a)!);
   if (kind === "target") {
     const machine = w.machineAt(to.x, to.y);
-    const [x, y] = targetMerge(w, machine, a)!;
-    w.setMerge(machine, x, y);
+    if (w.cat.machines[w.machines[machine]!.kind]!.sort) w.machines[machine]!.pick = a;
+    else w.setMerge(machine, ...targetMerge(w, machine, a)!);
     w.setItem(from.x, from.y, -1);
     return { kind: "targeted", from, to, machine, item: a };
   }
@@ -1960,18 +1966,21 @@ function armTo(w: World, m: Machine, x: number, y: number, arm: number, under: n
  * tile if it is free; null while none of those can take it. Spawners
  * ahead take nothing. A divider tries its sides in turn (see beltOuts),
  * from the one after the side it last handed to (`side`), and never drops
- * onto the ground. A bridge ahead takes it when that way over is free (see
+ * onto the ground; a sorter only those its item goes to (see
+ * MachineDef.sort). A bridge ahead takes it when that way over is free (see
  * bridgeRoom). `lane` is the belt's own, or the way over a bridge.
  */
 function beltTarget(w: World, index: number, lane: Lane): { readonly at: At; readonly into: number; readonly container: number; readonly side: number } | null {
   const m = w.machines[index]!;
   const item = lane.load;
-  const split = w.cat.machines[m.kind]!.split;
+  const { split, sort } = w.cat.machines[m.kind]!;
   const outs = split ? beltOuts(w, m) : [{ x: m.x + DIR_DX[lane.dir]!, y: m.y + DIR_DY[lane.dir]! }];
   const first = split ? (m.last + 1) % outs.length : 0;
   for (let i = 0; i < outs.length; i++) {
     const side = (first + i) % outs.length;
     const t = outs[side]!;
+    // A sorter's own item goes ahead, the rest to its sides.
+    if (sort && (m.pick < 0 || item === m.pick) !== (side === 0)) continue;
     if (!w.inMap(t.x, t.y)) continue;
     const next = w.machineAt(t.x, t.y);
     if (next >= 0) {

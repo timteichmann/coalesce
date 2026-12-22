@@ -136,6 +136,13 @@ export interface MachineDef {
    */
   readonly cross?: boolean;
   /**
+   * Makes a belt a sorter: set by dropping an item on it (used up), it hands
+   * that item ahead and everything else to its left and right in turn,
+   * never onto the ground. Until set it hands everything ahead. Dropping
+   * another item on it sets it anew.
+   */
+  readonly sort?: boolean;
+  /**
    * Makes it a pole of the power grid: it does nothing itself, but gives the
    * energy of the grid it is linked to (see StoreDef.grid) to everything up
    * to `reach` tiles around it, diagonals included.
