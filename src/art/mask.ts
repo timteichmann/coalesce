@@ -4,13 +4,20 @@
 // Art as masks (see engine/shade.ts): rows of material symbols and palette
 // keys, written as one indented block in the source.
 
-import type { Material } from "../engine/shade.ts";
+import { shadeMask, type Material, type ShadeOptions } from "../engine/shade.ts";
 
 export interface ItemArt {
   readonly mats: readonly Material[];
   readonly rows: readonly string[];
   /** Hand-placed keys that give light (flames, embers): they glow. */
   readonly emit?: string;
+  /** Already lit (grown foliage, see foliage.ts): its keys are drawn as they are. */
+  readonly lit?: boolean;
+}
+
+/** An art's finished pixels. */
+export function shaded(a: ItemArt, opts: ShadeOptions = {}): string[] {
+  return a.lit ? [...a.rows] : shadeMask(a.rows, a.mats, { emit: a.emit, ...opts });
 }
 
 /** The same art with these hand-placed keys giving light. */

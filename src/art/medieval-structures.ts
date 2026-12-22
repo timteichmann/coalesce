@@ -149,22 +149,23 @@ export const MEDIEVAL_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
     %.@@@@.%%.@@@@.%
     `,
   ),
-  // A water wheel turning a cam shaft that lifts a heavy hammer over an anvil.
-  triphammer: tall(
+  // A water wheel turning the shaft of a heavy hammer, raised over a glowing bar on its anvil.
+  "triphammer": tall(
     [WOOD, STEEL, WATER],
     `
-    ..%.%.%.........
-    .%%%%%%%........
-    %%%.%.%%%.%%%%%%
-    %.%%%%%.%%%%%%%%
-    %%%.%.%%%.....!!
-    %.%%%%%.%.....&&
-    %%%.%.%%%.....&&
-    .%%%%%%%.......%
-    ..%.%.%......!!!
-    @@@@@@@@@...&&&&
-    ??????????...&&.
-    .????????..%%%%%
+    ...%%%%.........
+    .%%.%%.%%.!!!!!.
+    .%..%%..%.&&&&&.
+    %...%%...%&&&&&.
+    %%%%jj%%%%&&&&&.
+    %%%%jj%%%%&&&&&.
+    %...%%...%......
+    .%..%%..%..srr..
+    .%%.%%.%%.!!!!!!
+    ...%%%%....&&&&.
+    ????????...&&&..
+    @@@@@@@@@.&&&&&.
+    .@@@@@@@..&&&&&.
     `,
   ),
   // A domed glass furnace glowing at its mouth, a blowpipe with a bulb before it.

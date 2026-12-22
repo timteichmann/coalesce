@@ -583,15 +583,14 @@ export const MEDIEVAL_ART: Readonly<Record<string, ItemArt>> = {
     ..%..
     `,
   ),
-  // An iron strip: a long thin band, gently bent.
+  // A flat iron strip punched with rivet holes.
   "plate:1": art(
     [PLATE],
     `
-    ...........^^^
-    .......^^^^^^%
-    ...^^^^^^^%%%.
-    ^^^^^^%%%%%...
-    %%%%%%%.......
+    .^^^^^^^^^^^^.
+    ^^0^^^^0^^^^0^
+    %%%%%%%%%%%%%%
+    .%%%%%%%%%%%%.
     `,
   ),
   // An iron plate: a square sheet lying flat, seen from above.

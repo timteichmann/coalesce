@@ -10,55 +10,10 @@ import {
   CLAY,
   FIRE,
   HIDE,
-  LEAF,
   OAK,
   STONE,
 } from "./materials.ts";
 import type { ItemArt } from "./mask.ts";
-
-export const BRONZE_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
-  // Two young oaks.
-  oakwood: tall(
-    [LEAF, OAK],
-    `
-    ..^^^^..........
-    .^^%%%^...^^^^..
-    ^%%%%%%%.^%%%%^.
-    %%%%%%%%^%%%%%%%
-    %%%%%%%%%%%%%%%%
-    .%%%%%%.%%%%%%%%
-    ...&&....%%%%%%.
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ..&&&&....&&&&..
-    `,
-  ),
-  // Three tall oaks.
-  oakgrove: tall(
-    [LEAF, OAK],
-    `
-    .^^^^.....^^^^..
-    ^^%%^^...^^%%^^.
-    %%%%%%%.%%%%%%%%
-    %%%%%%%^%%%%%%%%
-    %%%%%%^^^%%%%%%%
-    .%%%%%%%%%%%%%%.
-    ..%%%%%%%%%%%%..
-    ...&&..&&..&&...
-    ...&&..&&..&&...
-    ...&&..&&..&&...
-    ...&&..&&..&&...
-    ...&&..&&..&&...
-    ...&&..&&..&&...
-    ...&&..&&..&&...
-    ..&&&&&&&&&&&&..
-    `,
-  ),
-};
 
 /** The storehouse: an oak barn on a stone footing, a bronze-bound door. */
 export const BRONZE_CONTAINER_ART: Readonly<Record<string, ItemArt>> = {

@@ -9,7 +9,7 @@
 // limestone cut ever squarer, oak wheels with bronze tyres, and rust-red
 // bog ore roasted and hammered into iron.
 
-import { BRONZE, CHARCOAL, CLOTH, WROUGHT, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
+import { BRONZE, CHARCOAL, CLOTH, IRON, WROUGHT, LEAF, LIMESTONE, LINEN, OAK, RUST, TIN, TIN_ORE, WOOD } from "./materials.ts";
 import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
@@ -379,20 +379,22 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     &&.........
     `,
   ),
-  // An axe: a flared blade bound to a haft.
+  // An axe: a broad bronze blade bound to an oak haft.
   "arms:3": art(
-    [BRONZE, WOOD],
+    [BRONZE, OAK],
     `
-    ......^^^^..
-    .....^^^^^^.
-    ....^^^^^^^^
-    ...i^^^^^^^^
-    ..!i^^^^^^^^
-    .!&i%%%%%%%%
-    .!&..%%%%%%.
-    !&....%%%%..
-    !&..........
-    &...........
+    .%%%..&&....
+    %%%%%.&&....
+    %%%%%%&&%%..
+    %%%%%%dd%%%.
+    %%%%%%dd%%%.
+    %%%%%%&&%%..
+    %%%%%.&&....
+    .%%%..&&....
+    ......&&....
+    ......&&....
+    ......&&....
+    ......&&....
     `,
   ),
   // A sword with a ridged blade and a bronze guard.
@@ -552,21 +554,23 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     ..&&&&&&&&&&&&..
     `,
   ),
-  // A sphinx: a lion of limestone lying on its plinth, head raised.
+  // A bust on a plinth.
   "cutstone:5": art(
-    [LIMESTONE, LIMESTONE],
+    [LIMESTONE],
     `
-    ..^^^...........
-    .^^^^%..........
-    .%1^%%..........
-    .%%%%%^^^^^^^...
-    ..%%%^^^^^^^^^^.
-    ..%%%%%%%%%%%%%^
-    .%%%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%%.
-    !!!!!!!!!!!!!!!!
-    &&&&&&&&&&&&&&&&
-    &&&&&&&&&&&&&&&&
+    .....%%%%.....
+    ....%%%%%%....
+    ....%%c%c%....
+    ....%%%d%%....
+    .....%cc%.....
+    .....%%%%.....
+    ..%%%%%%%%%%..
+    .%%%%%%%%%%%%.
+    %%%%c%%%c%%%%%
+    %%%%%%%%%%%%%%
+    .^^^^^^^^^^^^^.
+    ^^^^^^^^^^^^^^
+    %%%%%%%%%%%%%%
     `,
   ),
 
@@ -794,25 +798,25 @@ export const BRONZE_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%%%%%%.
     `,
   ),
-  // An iron hoard: flat currency bars fanned out in a bundle, bound twice with rope.
+  // The iron hoard: finished bars stacked on a pallet, one still warm.
   "iron:6": art(
-    [WROUGHT, LINEN],
+    [IRON, OAK],
     `
-    ^^^.^^^..^^^.^^^
-    .^^^.^^^^^^.^^^.
-    .%%%.%%%%%%.%%%.
-    ..%%%1%%%%1%%%..
-    ..%%%1%%%%1%%%..
-    ..&&&&&&&&&&&&..
-    ..%%%1%%%%1%%%..
-    ...%%1%%q%1%%...
-    ...%%1%%%%1%%...
-    ...&&&&&&&&&&...
-    ...%%1%%%%1%%...
-    ...%%1%q%%1%%...
-    ...%%1%%%%1%%...
-    ...%%1%%%%1%%...
-    ....%%%..%%%....
+    .....^^^^^^.....
+    ....^^^^^^^^....
+    ....%%%%%%%%....
+    ....%%%%%%%%....
+    .^^^^^^^^^^^^^^.
+    .^^^^^^0^^^^^^^.
+    .%%%%%%0%rs%%%%.
+    .%%%%%%0%%r%%%%.
+    ^^^^0^^^^^^0^^^^
+    ^^^^0^^^^^^0^^^^
+    %%%%0%%%%%%0%%%%
+    %%%%0%%%%%%0%%%%
+    !!!!!!!!!!!!!!!!
+    &&&&&&&&&&&&&&&&
+    .&&....&&....&&.
     `,
   ),
 };

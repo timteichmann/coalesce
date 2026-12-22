@@ -4,7 +4,6 @@
 // Sprites for items, spawners and machines, shaded from their masks on first use.
 
 import { isGlow } from "../engine/palette.ts";
-import { shadeMask } from "../engine/shade.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
 import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
@@ -17,14 +16,14 @@ import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { BELT_DOWN_ART } from "./iron-structures.ts";
 import { PLATFORM, SPAWNER_ART, SPAWNER_BASE } from "./spawners.ts";
-import type { ItemArt } from "./mask.ts";
+import { shaded, type ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
 /** Item art of every era. */
 export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...PLAN_ART };
 
-function make(name: string, art: ItemArt, aura?: string): Sprite {
-  return new Sprite(name, shadeMask(art.rows, art.mats, { emit: art.emit, aura }));
+function make(name: string, art: ItemArt, aura?: string, even = false): Sprite {
+  return new Sprite(name, shaded(art, { aura, even }));
 }
 
 /**
@@ -34,8 +33,8 @@ function make(name: string, art: ItemArt, aura?: string): Sprite {
  * so the upper art sits inside it. Both stand on the bottom edge.
  */
 function layered(name: string, under: ItemArt, over: ItemArt, front = 0): Sprite {
-  const a = shadeMask(under.rows, under.mats, { emit: under.emit });
-  const b = shadeMask(over.rows, over.mats, { emit: over.emit });
+  const a = shaded(under);
+  const b = shaded(over);
   const h = Math.max(a.length, b.length);
   const pad = (rows: string[]) => [...Array.from({ length: h - rows.length }, () => ".".repeat(rows[0]!.length)), ...rows];
   const lo = pad(a);
@@ -433,7 +432,7 @@ export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0, e
     if (!art) throw new Error(`no art for belt "${key}"`);
     const band = bandArt(cat, kind);
     const rows = cat.machines[kind]!.split ? dividerRows(band, art.rows, dir, own) : beltRows(band, dir, joins, own);
-    s = make(`belt:${key}:${dir}:${joins}:${own}`, { mats: art.mats, rows });
+    s = make(`belt:${key}:${dir}:${joins}:${own}`, { mats: art.mats, rows }, undefined, true);
     belts.set(id, s);
   }
   return s;
@@ -448,7 +447,7 @@ export function underSprite(cat: Catalog, kind: number, dir: number, ahead: bool
   if (!s) {
     const key = cat.machines[kind]!.key;
     const art = MACHINE_ART[key]!;
-    s = make(`belt-under:${key}:${dir}:${ahead ? 1 : 0}`, { mats: art.mats, rows: underRows(bandArt(cat, kind), dir, ahead) });
+    s = make(`belt-under:${key}:${dir}:${ahead ? 1 : 0}`, { mats: art.mats, rows: underRows(bandArt(cat, kind), dir, ahead) }, undefined, true);
     unders.set(id, s);
   }
   return s;

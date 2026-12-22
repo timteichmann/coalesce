@@ -391,18 +391,18 @@ export const IRON_ART: Readonly<Record<string, ItemArt>> = {
     &&&........
     `,
   ),
-  // An axe head: a heavy wedge with an eye for the haft.
+  // An axe head: its eye on the left, its edge ground bright.
   "ironware:3": art(
-    [IRON],
+    [STEEL],
     `
-    ...........^^
-    .^^^^^....^^^
-    ^^^^^^^^^^^^^
-    ^^0^^^^^^^^^^
-    ^^0^^^^^^^^^^
-    %%%%%%%%%%%%%
-    .%%%%%....%%%
-    ...........%%
+    ........%%%%.
+    %%%%...%%%%%6
+    %%%%%%%%%%%56
+    %00%%%%%%%%56
+    %00%%%%%%%%56
+    %%%%%%%%%%%56
+    %%%%...%%%%%6
+    ........%%%%.
     `,
   ),
   // A saw: a toothed blade with a wooden handle.
@@ -419,23 +419,21 @@ export const IRON_ART: Readonly<Record<string, ItemArt>> = {
     %.%.%.%.%......
     `,
   ),
-  // A plough: an iron share on a wooden beam, with handles.
+  // A plough: a pine beam and handles over an iron share.
   "ironware:5": art(
-    [IRON, WOOD],
+    [STEEL, PINE],
     `
-    ............!!.
-    ...........!&&.
-    ..........!&&..
-    ...!!!!!!!&&!!.
-    ..!&&&&&&&&&&&&
-    ....!&.....!&..
-    ....!&.....!&..
-    ...^^^^....!&..
-    ..^^^^^^...!&..
-    .^^^^^^^^..!&..
-    ^^^^^^^^^..!&..
-    %%%%%%%%%%.!&..
-    ..%%%%%%%%%!&..
+    .............&&.
+    ............&&&.
+    &&.........&&&..
+    &&&&&&....&&&...
+    ..&&&&&&&&&&....
+    .....&&&&&&&....
+    .....%%%&&&&&...
+    ...%%%%%%%&&&...
+    .%%%%%%%%%%&&&..
+    %%%%%%%%%%%%&&&.
+    ..%%%%%%%%%%....
     `,
   ),
   // An anvil on a wooden stump.

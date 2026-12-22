@@ -8,7 +8,7 @@
 // dull blue-grey lead, warm bronze gears, sea-green glass, and automaton
 // parts of bronze on wood.
 
-import { BRONZE, CAST, CHARCOAL, COPPER, GALENA, GLASS, GRAPE, LEAD, LEAF, MARBLE, POTTERY, WICKER, WINE, WOOD } from "./materials.ts";
+import { BRONZE, CAST, CHARCOAL, COPPER, GALENA, GLASS, GRAPE, HIDE, LEAD, LEAF, MARBLE, OAK, POTTERY, WICKER, WINE, WOOD } from "./materials.ts";
 import { art, type ItemArt } from "./mask.ts";
 
 export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
@@ -610,51 +610,52 @@ export const CLASSICAL_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%..
     `,
   ),
-  // A lever arm on its bronze pivot.
+  // A lever arm on its pivot.
   "automaton:2": art(
-    [WOOD, BRONZE],
+    [BRONZE, OAK],
     `
-    ........^^
-    ......^^^%
-    .....^^^%%
-    ....^^^%%.
-    ...!!!%%..
-    ..&&&&&...
-    ..&&0&&...
-    .^&&&&&...
-    ^^^%&&....
-    %%%%......
+    %%%.........
+    %%%%%.......
+    ..%%%%......
+    ...&%%%%....
+    ...&&%%%%...
+    ..&&zz&%%%%.
+    ..&&zz&&.%%%
+    .&&&&&&&..%%
+    .&&&&&&&&...
     `,
   ),
-  // A cam wheel: a wooden wheel with bronze cams round its rim.
+  // A cam wheel: a bronze disc with one lobe, on a wooden axle.
   "automaton:3": art(
-    [WOOD, BRONZE],
+    [CAST, OAK],
     `
-    ...!.^^.!..
-    ..&&^^^^&&.
-    .^^^^^^^^%.
-    ^^^^^^^^^%%
-    ^^^^&&^^^%%
-    !%%%&&%%%%!
-    &&%%%%%%%%&
-    .%%%%%%%%%.
-    ..&&%%%&&..
-    ...&..%.&..
+    ....%%%%%....
+    ..%%%%%%%%%..
+    .%%%%%%%%%%%.
+    .%%%0&&&0%%%%
+    %%%0&&&&&0%%%
+    %%%0&&h&&0%%%
+    %%%0&&&&&0%%.
+    .%%%0&&&0%%%.
+    .%%%%%%%%%%..
+    ..%%%%%%%....
+    ....%%%......
     `,
   ),
-  // Bellows: wooden boards, a leather fold between, a bronze nozzle.
+  // Bellows: pleated hide between two boards, a bronze nozzle.
   "automaton:4": art(
-    [WOOD, BRONZE],
+    [HIDE, OAK, BRONZE],
     `
-    ^^^^^^^^^.....
-    ^^^^^^^^^^....
-    %%%%%%%%%%%...
-    .dcdcdcdcdc...
-    ..cdcdcdcdc&&!
-    .dcdcdcdcdc&&&
-    %%%%%%%%%%%...
-    ^^^^^^^^^^....
-    %%%%%%%%%.....
+    .&&&&&&&&&&...
+    &&&&&&&&&&&&..
+    .%%a%%a%%a%%..
+    .%%a%%a%%a%%@.
+    .%%a%%a%%a%%@@
+    .%%a%%a%%a%%@@
+    .%%a%%a%%a%%@.
+    .%%a%%a%%a%%..
+    &&&&&&&&&&&&..
+    .&&&&&&&&&&...
     `,
   ),
   // A water organ: bronze pipes over a wooden cistern.

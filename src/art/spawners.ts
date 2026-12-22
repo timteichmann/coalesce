@@ -10,20 +10,20 @@
 // the wild around it. Spawners without their own art use PLATFORM with
 // the item they spawn drawn on top (see art/index.ts).
 
-import { BRONZE_SPAWNER_ART } from "./bronze-structures.ts";
 import { FIRE_CLAY_SPAWNER_ART } from "./fire-clay-structures.ts";
 import { CLASSICAL_SPAWNER_ART } from "./classical-structures.ts";
 import { IRON_SPAWNER_ART } from "./iron-structures.ts";
 import { MEDIEVAL_SPAWNER_ART } from "./medieval-structures.ts";
+import { TREE_SPAWNER_ART } from "./grown.ts";
 import { tall, type ItemArt } from "./mask.ts";
-import { BERRY, FIBRE, SOIL, STONE, WOOD } from "./materials.ts";
+import { FIBRE, SOIL, STONE, WOOD } from "./materials.ts";
 
 export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   ...FIRE_CLAY_SPAWNER_ART,
-  ...BRONZE_SPAWNER_ART,
   ...IRON_SPAWNER_ART,
   ...CLASSICAL_SPAWNER_ART,
   ...MEDIEVAL_SPAWNER_ART,
+  ...TREE_SPAWNER_ART,
   // A scree slope: loose grey stones heaped high.
   scree: tall(
     [STONE],
@@ -45,28 +45,6 @@ export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     .%%%%%%%%%%%%%%.
     `,
   ),
-  // A thicket: a round bush on a few stems, berries in it.
-  thicket: tall(
-    [FIBRE, WOOD],
-    `
-    .....^^^..^^....
-    ...^^^^^^^^^^...
-    ..^^%%H%%%%^^^..
-    .%%%%%%%%%r%%%%.
-    .%%H%%%%%%%%%%%.
-    %%%%%%%%%%%%H%%%
-    %%%%%%H%%%%%%%%%
-    %%%%%%%%%%%%%%%%
-    %%%r%%%%%%%%%%%%
-    .%%%%%%%%%%r%%%.
-    ..%%%%%%%%%%%%..
-    ....&&..&&.&&...
-    ....&&..&&.&&...
-    ....&&..&&.&&...
-    ....&&..&&.&&...
-    ...&&&.&&&.&&&..
-    `,
-  ),
   // A quarry: a stepped stone face with a pick leant on it.
   quarry: tall(
     [STONE, WOOD],
@@ -83,47 +61,6 @@ export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
     %%%%%%%%%%%%%%%%
     %%%1%%%%%%%1%%%%
     .%%%%%%%%%%%%%%.
-    `,
-  ),
-  // A grove: two young trees on a patch of grass.
-  grove: tall(
-    [FIBRE, WOOD],
-    `
-    ...^^^.....^^^..
-    ..^^^^^...^^^^^.
-    .^%H%%%^.^%H%%%^
-    %%%%%%%%%%%%%%%%
-    %H%%%%%%%%%%H%%%
-    %%%%%%%%%%%%%%%%
-    %%%%%%%%%%%%%%%%
-    .%%%%%%..%%%%%%.
-    ..%%%%....%%%%..
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ...&&......&&...
-    ..&&&&....&&&&..
-    `,
-  ),
-  // A bramble: a low, wide tangle of arching canes, heavy with berry clusters.
-  bramble: tall(
-    [FIBRE, BERRY],
-    `
-    ....^^.....^^...
-    ..^^^^^...^^^^^.
-    .^^%%%&&.^%%&&^.
-    ^^%%%%&&%%%%&&%^
-    %%&&%%%%%%H%%%%%
-    %%&&%%%H%%%%&&%%
-    %%%%%%%%%&&%&&%%
-    %H%%&&%%%&&%%%%%
-    %%%%&&%%%%%%%H%%
-    .%%%%%%%%%%&&%%.
-    ..%%%%H%%%%&&%..
     `,
   ),
   // A meadow: tall grass in flower.

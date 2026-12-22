@@ -51,20 +51,20 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%%%..
     `,
   ),
-  // A coil, seen from above: a groove spirals in.
+  // A pot built up from coils of clay, still open at the top.
   "clay:3": art(
     [CLAY],
     `
-    ...^^^^...
-    .^^^^^^^^.
-    ^^^aaaa^^^
-    ^^a^^^^a^^
-    ^^a^^a^a^^
-    ^^^a^^a^^^
-    %^^^aa^^^%
-    %%%%%%%%%%
-    %%%%%%%%%%
-    .%%%%%%%%.
+    ...^^^^^^...
+    .^^^bbbb^^^.
+    .^^^bbbb^^^.
+    ..%^^^^^^%..
+    .cccccccccc.
+    .%%%%%%%%%%.
+    .cccccccccc.
+    .%%%%%%%%%%.
+    ..cccccccc..
+    ..%%%%%%%%..
     `,
   ),
   // A clay slab: rolled flat into a wide tile, a maker's mark pressed in its top.
@@ -154,21 +154,21 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%%%%%..
     `,
   ),
-  // A water skin, full and stoppered, a drop at its neck.
+  // A water skin: a full hide bag with a bound neck and a strap, dripping.
   "water:3": art(
-    [WATER, HIDE],
+    [HIDE],
     `
-    .....!!.....
-    .....&&.%...
-    ....!!!!%%..
-    ...!!!!!!%..
-    ..&&&&&&&&&.
-    .&&&&&&&&&&&
-    &&&&&&&&&&&&
-    &&&&d&&&&&&&
-    &&&&&&&&&&&&
-    .&&&&&&&&&&&
-    ..&&&&&&&&&.
+    .........jk.
+    ..kk.....%%k
+    .k..k..l%%%.
+    .k...%%%%l%.
+    .k.%%%%%%%..
+    ..%%%%%%%%..
+    .%%%b%%%%%..
+    %%%%%b%%%%..
+    %%%%%%%%%%..
+    .%%%%%%%%.U.
+    ...%%%%%..V.
     `,
   ),
   // A hollowed log brimming with water.
@@ -537,21 +537,20 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     ..&x&x&x&x&x..
     `,
   ),
-  // A wooden board with three loaves, fresh from the oven.
+  // A scored loaf on a board, a knife's cut slice beside it.
   "grain:5": art(
     [DOUGH, WOOD],
     `
-    .^^^^^.^^^^^.^^^
-    ^^k^^^^^k^^^^^k^
-    ^^^k^^^^^k^^^^^k
-    ^^^^^^^^^^^^^^^^
-    %%%%%%%%%%%%%%%%
-    !!!!!!!!!!!!!!!!
+    .....%%%%%%.....
+    ...%%%n%%n%%%...
+    ..%%n%%n%%n%%%..
+    .%%%n%%n%%n%%%%.
+    .%%%%%%%%%%%%%%.
+    .%%%%%%%%%%%%%%.
+    !!%%%%%%%%%%%%!!
     !!!!!!!!!!!!!!!!
     &&&&&&&&&&&&&&&&
-    &&&&&&&&&&&&&&&&
-    .......&&.......
-    .......&&.......
+    .&&..........&&.
     `,
   ),
   // Feast bread: a braided ring, glazed and seeded, seen from above.
@@ -662,22 +661,26 @@ export const FIRE_CLAY_ART: Readonly<Record<string, ItemArt>> = {
     &&&&&&&&&&&&&&
     `,
   ),
-  // The First Copper: a shining copper bun on a stone.
-  "ore:6": art(
-    [COPPER, STONE],
-    `
-    .......*........
-    ...B...*...B....
-    .....^^^^^^.....
-    ...^^^^^^^^^^...
-    ..^^^^^^^^^^^^..
-    .^^^^^^^^^^^^^^.
-    .%^^^^^^^^^^^^%.
-    .%%%%%%%%%%%%%%.
-    ..%%%%%%%%%%%%..
-    !!!!!!!!!!!!!!!!
-    &&&&&&&&&&&&&&&&
-    .&&&&&&&&&&&&&&.
-    `,
+  // The First Copper: a gleaming ingot on the coals it was poured over.
+  "ore:6": glowing(
+    art(
+      [COPPER, CHARCOAL],
+      `
+      ...B............
+      ..BBB......B....
+      ...B............
+      ....^^^^^^^^....
+      ...^^^^^^^^^^...
+      ..^^^^^^^^^^^^..
+      ..%%%%%%%%%%%%..
+      .%%%%%%%%%%%%%%.
+      .%%%%%%%%%%%%%%.
+      %%%%%%%%%%%%%%%%
+      &&&&&&&&&&&&&&&&
+      &&s&&z&&&s&&z&&&
+      .&&&&s&&&&&z&&&.
+      `,
+    ),
+    "szB",
   ),
 };

@@ -19,7 +19,23 @@ describe("shadeMask", () => {
     "...%%%%...",
   ];
 
-  it("outlines lit edges in the darkest tone and shadow edges in ink", () => {
+  it("outlines in the material's own colours, never plain black", () => {
+    const out = shadeMask(blob, [{ tones: "ijklm" }]);
+    expect(out[4]![8]).toBe("h"); // right edge, away from the light: the ramp's deepest
+    expect(out[4]![1]).toBe("i"); // left edge, facing it
+    expect(out.join("")).not.toContain("0");
+  });
+
+  it("lights the whole thing from the top left, but evenly where it runs on past its edges", () => {
+    const square = Array.from({ length: 16 }, () => "%".repeat(16));
+    const tones = (even: boolean) => shadeMask(square, [STONE], { even }).map((r) => [...r].map((c) => "012345U6".indexOf(c)));
+    const sum = (rows: number[][], x0: number, y0: number) => rows.slice(y0, y0 + 4).reduce((n, r) => n + r.slice(x0, x0 + 4).reduce((a, b) => a + b, 0), 0);
+    // The middle's top left quarter against its bottom right one.
+    const gap = (rows: number[][]) => sum(rows, 4, 4) - sum(rows, 8, 8);
+    expect(gap(tones(false))).toBeGreaterThan(gap(tones(true)));
+  });
+
+  it("outlines lit edges in the darkest tone and shadow edges a tone deeper", () => {
     const out = shadeMask(blob, [STONE]);
     expect(out[1]![4]).toBe("1"); // top edge
     expect(out[4]![1]).toBe("1"); // left edge

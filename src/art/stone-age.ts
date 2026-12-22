@@ -8,7 +8,7 @@
 // one family; every level is bigger or finer than the one before, and each
 // is something that could lie on one tile.
 
-import { BERRY, FIBRE, FLINT, HIDE, LIMESTONE, OBSIDIAN, STONE, STRAW, WOOD } from "./materials.ts";
+import { BERRY, CHARCOAL, FIBRE, FLINT, HEMP, HIDE, LIMESTONE, OBSIDIAN, STONE, STRAW, WOOD } from "./materials.ts";
 import { art, glowing, type ItemArt } from "./mask.ts";
 
 export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
@@ -384,71 +384,70 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%%..
     `,
   ),
-  // Cord: twisted fibre wound round a stick.
+  // A hank of cord, bound in the middle with a green blade.
   "fibre:3": art(
-    [FIBRE, WOOD],
+    [HEMP],
     `
-    ...^^^^^^^...
-    ..^^E^^E^^E..
-    ..^E^^E^^E^..
-    &^^^E^^E^^E^&
-    &%%E%%E%%E%%&
-    ..%E%%E%%E%..
-    ..%%E%%E%%%..
-    ...%%%%%%%...
+    ..%%%......%%%..
+    .%%d%%%..%%%d%%.
+    .%d%%d%GG%d%%d%.
+    .%d%%d%FF%d%%d%.
+    .%d%%d%EE%d%%d%.
+    .%%d%%%..%%%d%%.
+    ..%%%......%%%..
     `,
   ),
+  // A coil of rope lying on its side.
   "fibre:4": art(
-    [FIBRE],
+    [HEMP],
     `
-    ....^^^^^....
-    ..^^^^^^^^^..
-    .^^^^000^^^^.
-    ^^^00^^^00^^^
-    ^^0^^^^^^^0^^
-    ^^0^^000^^0^^
-    ^^^0^^^^^0^^^
-    %^^^00000^^^%
-    %%^^^^^^^^^%%
-    .%%%%%%%%%%%G
-    ..%%%%%%%%%FG
+    ...^^^^^^^^...
+    .^^^^^^^^^^^^.
+    ^^^^dbbbbd^^^^
+    ^^^^^dbbd^^^^^
+    %^^^^^^^^^^^^%
+    %%d%%d%%d%%d%%
+    %%%%%%%%%%%%%%
+    %d%%d%%d%%d%%%
+    .%%%%%%%%%%%%.
+    ...%%%%%%%%...
     `,
   ),
-  // A net: knotted cord heaped up, cork floats caught in it.
+  // A throwing net, gathered at the top, weighted with pebbles along its hem.
   "fibre:5": art(
-    [FIBRE],
+    [HEMP],
     `
-    .....%%%k%%.....
-    ....%.%.%.%.....
-    ...%%%%%%%%%k...
-    ..%k%.%.%.%.%...
-    .%%%%%%%%%%%%%%.
-    ..%.%.%.%.%.%.%.
-    %%%%%%%%%%%%%%%%
-    %.%.%.%.%.%.%.%.
-    %%%%%%%%%%%%%%%%
-    %.%.%.%.%.%.%.%.
-    %%%%%%%%%%%%%%%%
+    .......GG.......
+    ......%%%%......
+    .....%c%%c%.....
+    ....%c%cc%c%....
+    ...%c%c%%c%c%...
+    ..%c%c%cc%c%c%..
+    .%c%c%c%%c%c%c%.
+    %c%c%c%cc%c%c%c%
+    c%c%c%c%%c%c%c%c
+    %c%c%c%cc%c%c%c%
+    45.45.45.45.45.4
     `,
   ),
-  // A great net: hung between two posts to dry, cork floats along its top, stones weighting its foot.
+  // A great net hung between two posts, floats along the top, a catch of fish in it.
   "fibre:6": art(
-    [FIBRE, WOOD],
+    [HEMP, WOOD],
     `
-    !!!!!!!!!!!!!!!!
-    &&%k%%%k%%%k%%&&
-    &&%.%.%.%.%.%.&&
-    &&%%%%%%%%%%%%&&
-    &&%.%.%.%.%.%.&&
-    &&%%%%%%%%%%%%&&
-    &&%.%.%.%.%.%.&&
-    &&%%%%%%%%%%%%&&
-    &&%.%.%.%.%.%.&&
-    &&%%%%%%%%%%%%&&
-    &&%.%.%.%.%.%.&&
-    &&3%%%3%%%3%%3&&
     &&............&&
-    &..............&
+    &&............&&
+    &&HG%HG%%HG%HG&&
+    &&%c%c%c%c%c%%&&
+    &&c%c%c%c%c%c%&&
+    &&%c%UVc%c%c%%&&
+    &&c%UVV6%c%c%c&&
+    &&%c%UV%c%UV%%&&
+    &&c%c%c%cUVV6c&&
+    &&%c%c%c%cUV%%&&
+    &&c%c%c%c%c%c%&&
+    &&.%c%c%c%c%%.&&
+    &&..45..45..4.&&
+    &&............&&
     `,
   ),
 
@@ -477,18 +476,17 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     ..%%%%..
     `,
   ),
-  // A handful on a leaf.
+  // A handful of berries heaped on a broad leaf.
   "berries:2": art(
     [BERRY, FIBRE],
     `
-    ..GH..GH..
-    .%%%0%%%..
-    %%%%0%%%%.
-    %%0%%%%0%%
-    !!%%%%%%!!
-    !!!!!!!!!!
-    .&&&&&&&&.
-    ..&&&&&&..
+    ...%%%.....
+    .%%%%%%%%..
+    .%%%0%%%%%.
+    .0%%%%%0%%.
+    &&%%%%%%%&&
+    &&&&&&&&&&H
+    ..&&&&&&&..
     `,
   ),
   "berries:3": art(
@@ -603,20 +601,22 @@ export const STONE_AGE_ART: Readonly<Record<string, ItemArt>> = {
     .0m0%%&%%%.
     `,
   ),
-  // Embers glowing in a ring of small stones.
-  "fire:3": art(
-    [STONE],
-    `
-    ....000000....
-    ..00szs0zs00..
-    .0zA1zs1zAsz0.
-    0s1Azs1zAs1zs0
-    0zs121szs1zA10
-    ^^s1zAs12szs^^
-    %%^^zs1zs1^^%%
-    .%%%^^^^^^%%%.
-    ..%%%%%%%%%%..
-    `,
+  // A bed of embers: black coals with the fire still in their cracks.
+  "fire:3": glowing(
+    art(
+      [CHARCOAL],
+      `
+      ....%%%..%%...
+      ..%%%%s%%%%%..
+      .%%zs%%%%sz%%.
+      %%%%A%%z%%%%%%
+      %sz%%%sAs%%zs%
+      %%%z%%%s%%%%z%
+      .%%%s%%%zs%%%.
+      ..%%%%%%%%%%..
+      `,
+    ),
+    "szA",
   ),
   // A campfire: crossed logs in a ring of stones.
   "fire:4": art(

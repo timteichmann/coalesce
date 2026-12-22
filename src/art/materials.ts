@@ -8,11 +8,13 @@
 
 import type { Material } from "../engine/shade.ts";
 
-export const STONE: Material = { tones: "12345", rim: "O", glint: "6" };
+export const STONE: Material = { tones: "12345", glint: "6" };
 export const WOOD: Material = { tones: "ijklm" };
-export const FLINT: Material = { tones: "11223", rim: "N", glint: "V" };
-export const FIBRE: Material = { tones: "DEFGH", rim: "I" };
-export const BERRY: Material = { tones: "pqrst", rim: "8", glint: "*" };
+export const FLINT: Material = { tones: "11223", glint: "V" };
+export const FIBRE: Material = { tones: "DFGHI" };
+/** Dried and twisted fibre: cord, rope and nets. */
+export const HEMP: Material = { tones: "cdeAB" };
+export const BERRY: Material = { tones: "pqrst", glint: "*" };
 export const HIDE: Material = { tones: "abcde" };
 export const FIRE: Material = { tones: "rszAB", glint: "*", emit: true };
 export const OBSIDIAN: Material = { tones: "XY1Z8", rim: "9", glint: "*" };
@@ -29,18 +31,18 @@ export const CHARCOAL: Material = { tones: "01234", glint: "5" };
 export const GRAIN: Material = { tones: "xyzAB", glint: "*" };
 export const WOOL: Material = { tones: "2345g" };
 export const DOUGH: Material = { tones: "kylmn" };
-export const MALACHITE: Material = { tones: "KLMNO", rim: "H", glint: "P" };
-export const COPPER: Material = { tones: "ijkst", rim: "z", glint: "*", finish: "metal" };
+export const MALACHITE: Material = { tones: "KLMNO", glint: "P" };
+export const COPPER: Material = { tones: "ijkst", glint: "*", finish: "metal" };
 
 // Bronze.
 export const TIN: Material = { tones: "γδεζη", rim: "U", glint: "*", finish: "metal" };
 export const TIN_ORE: Material = { tones: "01b23", rim: "c", glint: "4" };
 export const OAK: Material = { tones: "hijkl" };
-export const LEAF: Material = { tones: "CDEFG" };
+export const LEAF: Material = { tones: "DEFGH" };
 export const LINEN: Material = { tones: "def5g", rim: "4" };
-export const BRONZE: Material = { tones: "ijyzA", rim: "M", glint: "B", finish: "metal" };
+export const BRONZE: Material = { tones: "ijyzA", glint: "B", finish: "metal" };
 // Cast bronze, smoothly shaded: small toothed parts read better without the metal bands.
-export const CAST: Material = { tones: "ijyzA", rim: "M", glint: "B" };
+export const CAST: Material = { tones: "ijyzA", glint: "B" };
 export const TABLET: Material = { tones: "bcdef" };
 export const RUST: Material = { tones: "hipqk", rim: "r" };
 export const IRON: Material = { tones: "01234", rim: "r", glint: "5", finish: "metal" };
@@ -48,14 +50,13 @@ export const IRON: Material = { tones: "01234", rim: "r", glint: "5", finish: "m
 export const WROUGHT: Material = { tones: "0κ1λ2", rim: "r", glint: "4", finish: "metal" };
 
 // Iron.
-export const STEEL: Material = { tones: "αβγδε", rim: "V", glint: "η", finish: "metal" };
+export const STEEL: Material = { tones: "αβγδε", rim: "ε", glint: "η", finish: "metal" };
 export const PINE: Material = { tones: "ijkzA" };
 export const BARK: Material = { tones: "hhijk" };
 export const LIMESTONE: Material = { tones: "cdefg", rim: "6" };
 export const CHEESE: Material = { tones: "yzzAB", rim: "B", glint: "*" };
 export const RIND: Material = { tones: "wxxyz" };
 export const MILK: Material = { tones: "456**", rim: "*" };
-export const AMBER: Material = { tones: "jkyzA", rim: "B", glint: "*" };
 export const SLATE: Material = { tones: "01234", rim: "5" };
 
 // Classical.
@@ -63,7 +64,7 @@ export const MARBLE: Material = { tones: "3456g", rim: "6", glint: "*" };
 export const GRAPE: Material = { tones: "XYZ78", rim: "9", glint: "#" };
 export const WINE: Material = { tones: "opqrs", glint: "*" };
 export const LEAD: Material = { tones: "κλμνξ", finish: "matte" };
-export const GALENA: Material = { tones: "01234", rim: "R", glint: "5" };
+export const GALENA: Material = { tones: "01234", glint: "5" };
 export const GLASS: Material = { tones: "LMNOP", rim: "W", glint: "*" };
 export const WICKER: Material = { tones: "wxyzA" };
 
@@ -75,4 +76,4 @@ export const PEAT: Material = { tones: "abbcd", rim: "e" };
 export const LIME: Material = { tones: "ξοπ6*", rim: "6", finish: "matte" };
 export const SACK: Material = { tones: "cdeff" };
 export const WIN_GLASS: Material = { tones: "RSTUV", rim: "W", glint: "*" };
-export const PLATE: Material = { tones: "01234", rim: "U", glint: "5", finish: "metal" };
+export const PLATE: Material = { tones: "αβγδε", rim: "ζ", glint: "5", finish: "metal" };

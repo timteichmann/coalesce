@@ -7,7 +7,7 @@ import { shadeMask } from "../engine/shade.ts";
 import { allSprites, parseRows } from "../engine/sprites.ts";
 import { gameCatalog } from "../game/eras/index.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
-import { OVERHANG, type ItemArt } from "./mask.ts";
+import { OVERHANG, shaded, type ItemArt } from "./mask.ts";
 import { SPAWNER_ART } from "./spawners.ts";
 import { ITEM_ART, UNDER_REACH, beltArt, beltRows, centred, dividerRows, facing, itemFoot, itemSprite, underRows } from "./index.ts";
 import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
@@ -25,6 +25,12 @@ describe("item art", () => {
 
   it("exists for every spawner", () => {
     expect(cat.spawners.map((s) => s.key).filter((k) => !SPAWNER_ART[k])).toEqual([]);
+  });
+
+  it("draws grown spawners as they are, lit already", () => {
+    const art = SPAWNER_ART["oakwood"]!;
+    expect(art.lit).toBe(true);
+    expect(shaded(art)).toEqual([...art.rows]);
   });
 
   it("exists for every machine, a tile wide and at most OVERHANG taller", () => {
