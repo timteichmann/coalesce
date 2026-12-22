@@ -81,6 +81,11 @@ describe("eras", () => {
     expect(none).toEqual(["wire", "motor", "switch"]);
   });
 
+  it("let everything on the power grid reach as far as a Boiler", () => {
+    const boiler = cat.machines[cat.machineId("boiler")!]!.reach;
+    expect(cat.machines.filter((m) => m.link > 0).map((m) => [m.key, m.reach])).toEqual(["generator", "powerpole", "battery"].map((k) => [k, boiler]));
+  });
+
   it("lock no machine made by merging: it is there whenever its items are", () => {
     expect(cat.machines.filter((m) => m.made && m.unlock >= 0).map((m) => m.key)).toEqual([]);
   });

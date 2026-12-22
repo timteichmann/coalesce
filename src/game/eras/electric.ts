@@ -25,6 +25,8 @@ import type { EraDef } from "../content.ts";
 
 /** Tiles between two things linked on the grid. */
 const LINK = 5;
+/** Tiles around it that everything on the grid gives energy to, as a Boiler does. */
+const REACH = 2;
 
 export const ELECTRIC: EraDef = {
   id: "electric",
@@ -113,18 +115,18 @@ export const ELECTRIC: EraDef = {
   machines: [
     // The era's new mechanic, and the Steam age's goal: a store four times a Boiler's, on the
     // grid. It reaches two tiles by itself, as the Boiler it was made from did.
-    { id: "generator", name: msg("Generator"), inputs: [], store: { capacity: 960, boost: 1, reach: 2, burns: ["coal"], grid: LINK }, made: { a: "machine:boiler", b: "piston:3" } },
+    { id: "generator", name: msg("Generator"), inputs: [], store: { capacity: 960, boost: 1, reach: REACH, burns: ["coal"], grid: LINK }, made: { a: "machine:boiler", b: "piston:3" } },
     {
       id: "powerpole",
       name: msg("Power pole"),
       inputs: [],
-      pole: { link: LINK, reach: 2 },
+      pole: { link: LINK, reach: REACH },
       price: 10,
       unlock: "wire:2",
       items: [{ item: "rail:0", count: 1 }, { item: "porcelain:0", count: 1 }],
     },
     // Spare energy for the whole grid. A warehouse with an electromagnet.
-    { id: "battery", name: msg("Battery"), inputs: [], store: { capacity: 2000, boost: 1, burns: [], grid: LINK }, made: { a: "container:warehouse", b: "wire:3" } },
+    { id: "battery", name: msg("Battery"), inputs: [], store: { capacity: 2000, boost: 1, reach: REACH, burns: [], grid: LINK }, made: { a: "container:warehouse", b: "wire:3" } },
     // Machines for the Steam age's chains, which it merged by hand from low items.
     // Pistons: rivets and cotton fluff make piston rings. A camp with a steam pump.
     {
