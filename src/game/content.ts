@@ -135,6 +135,12 @@ export interface MachineDef {
    * time goes left or right and one up or down, neither waiting for the other.
    */
   readonly cross?: boolean;
+  /**
+   * Makes it a pole of the power grid: it does nothing itself, but gives the
+   * energy of the grid it is linked to (see StoreDef.grid) to everything up
+   * to `reach` tiles around it, diagonals included.
+   */
+  readonly pole?: { readonly link: number; readonly reach: number };
   /** For one bought (not made): its price in its era's currency, the same for every one. */
   readonly price?: number;
   /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */
@@ -174,6 +180,14 @@ export interface StoreDef {
   readonly reach?: number;
   /** The fuel chains it burns; none: every fuel. An empty list burns nothing (yet). */
   readonly burns?: readonly string[];
+  /**
+   * Puts it on the power grid: it links by itself to every pole and grid
+   * store up to this many tiles away (diagonals count as one), and all that
+   * are linked share their energy. One that burns nothing (an empty
+   * `burns`) is a battery: it fills from the grid's other stores once they
+   * are more than half full.
+   */
+  readonly grid?: number;
 }
 
 /** A chain whose items are fuel (food, later e.g. coal): level 0 gives `energy`, each level up twice as much. */

@@ -97,6 +97,12 @@ export interface MachineKind {
   readonly split: boolean;
   /** A bridge, a belt two others cross on (see MachineDef.cross). */
   readonly cross: boolean;
+  /** Tiles it links to others of the power grid over (see StoreDef.grid, MachineDef.pole); 0 for what isn't on it. */
+  readonly link: number;
+  /** A pole of the power grid; `reach` then is how far it gives the grid's energy. */
+  readonly pole: boolean;
+  /** An energy store that fills from the grid (see StoreDef.grid). */
+  readonly battery: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
   readonly items: readonly ItemCost[];
   /** For an energy store: energy a spawner touching it uses per item it refills, refilling BOOST times as fast; 0 for none. */
@@ -357,12 +363,15 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (m.store) {
         if (!(store > 0)) throw new Error(`${where}: an energy store needs capacity > 0`);
         if (m.output !== undefined || m.inputs.length > 0 || m.energy) throw new Error(`${where}: an energy store has no inputs, output or energy use`);
-      } else if (!(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
+      } else if (!m.pole && !(m.time !== undefined && m.time > 0)) throw new Error(`${where} needs time > 0`);
       const belt = m.belt === true;
       if (belt && (m.store || m.output !== undefined || m.inputs.length > 0 || m.energy))
         throw new Error(`${where}: a belt has no inputs, output or energy use`);
       if (m.split && !belt) throw new Error(`${where}: only a belt can be a divider`);
       if (m.cross && (!belt || m.split)) throw new Error(`${where}: only a plain belt can be a bridge`);
+      if (m.pole && (belt || m.store || m.makes || m.output !== undefined || m.inputs.length > 0 || m.energy)) throw new Error(`${where}: a pole does nothing else`);
+      const link = m.pole?.link ?? m.store?.grid ?? 0;
+      if (!Number.isInteger(link) || link < 0 || (m.pole && link < 1)) throw new Error(`${where}: a grid link must be a whole number ≥ 1`);
       const steps = m.steps ?? 1;
       if (!Number.isInteger(steps) || steps < 1 || steps >= LEVELS || (steps > 1 && m.makes !== "level")) throw new Error(`${where}: steps must be 1 to ${LEVELS - 1}, above 1 only for a level machine`);
       if (m.made ? m.price !== undefined || m.unlock !== undefined || m.items !== undefined : !(m.price !== undefined && m.price >= 0))
@@ -376,11 +385,11 @@ export function compile(eras: readonly EraDef[]): Catalog {
         return i.count;
       });
       if (m.makes && (m.output !== undefined || m.inputs.length > 0 || m.store || belt)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
-      if (!m.makes && !m.store && !belt && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (!m.makes && !m.store && !belt && !m.pole && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.output === undefined ? -1 : item(m.output, where);
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
-      const reach = m.store?.reach ?? 0;
+      const reach = m.pole?.reach ?? m.store?.reach ?? 0;
       if (!Number.isInteger(reach) || reach < 0 || reach === 1) throw new Error(`${where}: reach must be a whole number ≥ 2, or none`);
       const burns =
         m.store?.burns?.map((c) => {
@@ -412,12 +421,15 @@ export function compile(eras: readonly EraDef[]): Catalog {
         belt,
         split: m.split === true,
         cross: m.cross === true,
+        link,
+        pole: m.pole !== undefined,
+        battery: link > 0 && burns !== null && burns.length === 0,
         items: costs(m.items, where),
         boost,
         reach,
         burns,
-        // Belts lie on any of the player's land.
-        ground: belt ? -1 : groundOf[ei]!,
+        // Belts lie and poles stand on any of the player's land.
+        ground: belt || m.pole ? -1 : groundOf[ei]!,
         made: m.made !== undefined,
       });
     }
@@ -554,7 +566,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
     chains,
     chain,
     fuel,
-    maxReach: Math.max(0, ...machines.map((m) => m.reach)),
+    maxReach: Math.max(0, ...machines.map((m) => (m.pole ? 0 : m.reach))),
     material,
     start,
     starts,

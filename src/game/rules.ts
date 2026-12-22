@@ -243,6 +243,8 @@ function twin(w: World, s: Structure, o: At): Structure | null {
 
 /** The highest level a structure kind may reach now: one more for every era opened after its own. */
 export function maxLevel(w: World, type: Structure["type"], kind: number): number {
+  // A level would give a pole nothing.
+  if (type === "machine" && w.cat.machines[kind]!.pole) return 0;
   return Math.max(0, Math.min(LEVELS - 1, w.era - w.cat.structure({ type, kind }).era));
 }
 
@@ -691,7 +693,8 @@ export function burns(cat: Catalog, kind: number, item: number): boolean {
  * The first energy store whose energy reaches the 1 × 1 structure on `at`
  * and that `ok` accepts, or -1: those straight next to it first (the one
  * below first, see edgeTile), then those farther off whose reach covers it
- * (see StoreDef.reach), row by row from the top.
+ * (see StoreDef.reach), row by row from the top, then those of the grid a
+ * pole brings there (see World.grid).
  */
 function storeFor(w: World, at: At, ok: (c: number) => boolean): number {
   for (let i = 0; i < 4; i++) {
@@ -704,9 +707,12 @@ function storeFor(w: World, at: At, ok: (c: number) => boolean): number {
     for (let dx = -far; dx <= far; dx++) {
       if (Math.abs(dx) + Math.abs(dy) <= 1 || !w.inMap(at.x + dx, at.y + dy)) continue;
       const c = w.machineAt(at.x + dx, at.y + dy);
-      if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.reach >= Math.max(Math.abs(dx), Math.abs(dy)) && ok(c)) return c;
+      if (c >= 0 && w.cat.machines[w.machines[c]!.kind]!.store > 0 && w.cat.machines[w.machines[c]!.kind]!.reach >= Math.max(Math.abs(dx), Math.abs(dy)) && ok(c)) return c;
     }
   }
+  const grid = w.grid;
+  const groups = grid.at.get(at.y * MAP + at.x);
+  if (groups) for (const g of groups) for (const c of grid.stores[g]!) if (ok(c)) return c;
   return -1;
 }
 
@@ -726,6 +732,44 @@ export function boostStore(w: World, s: Spawner): number {
 /** The first energy store reaching a machine (see storeFor) holding at least `energy`, or -1. */
 function energyStore(w: World, index: number, energy: number): number {
   return storeFor(w, w.machines[index]!, (c) => w.machines[c]!.energy >= energy);
+}
+
+/** Energy a battery takes from the grid each time it does. */
+const CHARGE = 20;
+
+/** The store of its grid a battery takes energy from now: one burning fuel that is more than half full; -1 for none, or when the battery is full. */
+function chargeFrom(w: World, index: number): number {
+  const m = w.machines[index]!;
+  if (!w.cat.machines[m.kind]!.battery || m.energy >= w.storeCap(m)) return -1;
+  const grid = w.grid;
+  for (const c of grid.stores[grid.group[index]!]!) {
+    const s = w.machines[c]!;
+    if (!w.cat.machines[s.kind]!.battery && s.energy > w.storeCap(s) / 2) return c;
+  }
+  return -1;
+}
+
+/** Moves what a battery takes at once from the store it takes it from (see chargeFrom). */
+function charge(w: World, index: number): void {
+  const from = chargeFrom(w, index);
+  if (from < 0) return;
+  const m = w.machines[index]!;
+  const s = w.machines[from]!;
+  const n = Math.min(CHARGE, w.storeCap(m) - m.energy, Math.ceil(s.energy - w.storeCap(s) / 2));
+  s.energy -= n;
+  m.energy += n;
+}
+
+/** The energy on the grid a machine is linked to, and how much its stores fill up to. */
+export function gridEnergy(w: World, index: number): { readonly held: number; readonly cap: number } {
+  const grid = w.grid;
+  let held = 0;
+  let cap = 0;
+  for (const c of grid.stores[grid.group[index]!] ?? []) {
+    held += w.machines[c]!.energy;
+    cap += w.storeCap(w.machines[c]!);
+  }
+  return { held, cap };
 }
 
 /** Whether a container has room for an item: it holds that item and isn't full of it, or it has a kind free. */
@@ -1602,6 +1646,7 @@ export function step(w: World): readonly GameEvent[] {
       continue;
     }
     // Machines take turns reaching, so their pulls spread over the ticks.
+    if ((w.tick + i) % PULL_TICKS === 0) charge(w, i);
     const p = (w.tick + i) % PULL_TICKS === 0 ? pull(w, i) : null;
     if (p) (events ??= []).push(p);
     const e = work(w, i);
@@ -1637,7 +1682,7 @@ export function quietTicks(w: World, why?: { source: string }): number {
       continue;
     }
     // Machine i reaches on the steps where (tick + i) is a multiple of PULL_TICKS.
-    if (pullSource(w, i)) sooner(PULL_TICKS - ((w.tick + i) % PULL_TICKS), "pull");
+    if (pullSource(w, i) || chargeFrom(w, i) >= 0) sooner(PULL_TICKS - ((w.tick + i) % PULL_TICKS), "pull");
     if (m.output < 0) continue;
     const kind = w.cat.machines[m.kind]!;
     const ticks = w.work(m);

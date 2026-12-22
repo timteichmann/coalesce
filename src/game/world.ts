@@ -113,6 +113,21 @@ export interface Lane {
   progress: number;
 }
 
+/**
+ * The power grid as linked now (see StoreDef.grid): groups of poles and
+ * stores linked to one another, however many links apart.
+ */
+export interface Grid {
+  /** Per machine index: its group, or -1. */
+  readonly group: readonly number[];
+  /** Per group: its energy stores by machine index, those that burn fuel before the batteries. */
+  readonly stores: readonly (readonly number[])[];
+  /** Per tile (y × MAP + x) a pole reaches: the groups giving their energy there. */
+  readonly at: ReadonlyMap<number, readonly number[]>;
+  /** Pairs of machine indices to draw a wire between: as few and short as keep every group linked. */
+  readonly wires: readonly (readonly [number, number])[];
+}
+
 export interface Machine {
   kind: number;
   /** Its tile. */
@@ -642,7 +657,67 @@ export class World {
     for (let i = index; i < this.machines.length; i++) this.cover(i, -MACHINE_BASE - i - 1);
   }
 
+  private linked: Grid | null = null;
+
+  /** The power grid as linked now, worked out anew after a machine came, went or moved. */
+  get grid(): Grid {
+    return (this.linked ??= this.linkGrid());
+  }
+
+  private linkGrid(): Grid {
+    const kinds = this.cat.machines;
+    const nodes = this.machines.flatMap((m, i) => (kinds[m.kind]!.link > 0 ? [i] : []));
+    const root = this.machines.map((_, i) => i);
+    const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i]!)));
+    const pairs: { a: number; b: number; far: number }[] = [];
+    nodes.forEach((a, n) => {
+      const p = this.machines[a]!;
+      for (const b of nodes.slice(n + 1)) {
+        const q = this.machines[b]!;
+        const dx = Math.abs(p.x - q.x);
+        const dy = Math.abs(p.y - q.y);
+        if (Math.max(dx, dy) <= Math.min(kinds[p.kind]!.link, kinds[q.kind]!.link)) pairs.push({ a, b, far: dx * dx + dy * dy });
+      }
+    });
+    // Shortest first, only where the two aren't linked yet.
+    pairs.sort((p, q) => p.far - q.far);
+    const wires: [number, number][] = [];
+    for (const { a, b } of pairs) {
+      if (find(a) === find(b)) continue;
+      root[find(b)] = find(a);
+      wires.push([a, b]);
+    }
+    const ids = new Map<number, number>();
+    const group = this.machines.map(() => -1);
+    const stores: number[][] = [];
+    const at = new Map<number, number[]>();
+    for (const i of nodes) {
+      const r = find(i);
+      if (!ids.has(r)) {
+        ids.set(r, stores.length);
+        stores.push([]);
+      }
+      const g = (group[i] = ids.get(r)!);
+      const m = this.machines[i]!;
+      const k = kinds[m.kind]!;
+      if (k.store > 0) stores[g]!.push(i);
+      if (!k.pole) continue;
+      for (let dy = -k.reach; dy <= k.reach; dy++) {
+        for (let dx = -k.reach; dx <= k.reach; dx++) {
+          if (!this.inMap(m.x + dx, m.y + dy)) continue;
+          const tile = (m.y + dy) * MAP + m.x + dx;
+          const there = at.get(tile);
+          if (!there) at.set(tile, [g]);
+          else if (!there.includes(g)) there.push(g);
+        }
+      }
+    }
+    for (const s of stores) s.sort((a, b) => Number(kinds[this.machines[a]!.kind]!.battery) - Number(kinds[this.machines[b]!.kind]!.battery) || a - b);
+    return { group, stores, at, wires };
+  }
+
   private cover(index: number, cell: Cell): void {
+    this.linked = null;
     const m = this.machines[index]!;
     this.cells[m.y * MAP + m.x] = cell;
   }

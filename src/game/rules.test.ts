@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, bridgeOver, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, bridgeOver, gridEnergy, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2708,4 +2708,86 @@ describe("machine plans, boosts and goal machines", () => {
     expect(b.toSave()).toEqual(a.toSave());
   });
 
+});
+
+describe("the power grid", () => {
+  const cat = compile(
+    TEST_ERAS.map((e, i) =>
+      i > 0
+        ? e
+        : {
+            ...e,
+            machines: [
+              ...(e.machines ?? []),
+              { id: "generator", name: e.name, inputs: [], store: { capacity: 100, reach: 2, burns: ["rock"], grid: 5 }, price: 1 },
+              { id: "battery", name: e.name, inputs: [], store: { capacity: 60, burns: [], grid: 5 }, price: 1 },
+              { id: "pole", name: e.name, inputs: [], pole: { link: 5, reach: 2 }, price: 1 },
+            ],
+          },
+    ),
+  );
+  const put = (w: World, key: string, dx: number, dy: number) => w.machines[w.addMachine(cat.machineId(key)!, mid + dx, mid + dy)]!;
+  const fresh = () => World.fromSave(cat, newState(1));
+  const run = (w: World, n: number) => {
+    for (let i = 0; i < n; i++) step(w);
+  };
+
+  it("brings a generator's energy along poles, to what is two tiles around one", () => {
+    const w = fresh();
+    const g = put(w, "generator", -9, 0);
+    g.energy = 40;
+    put(w, "pole", -4, 0);
+    put(w, "pole", 1, 0);
+    const near = put(w, "eater", 3, 2);
+    const far = put(w, "eater", 4, 0);
+    run(w, 1);
+    expect([near.progress >= 0, far.progress >= 0]).toEqual([true, false]);
+    expect(g.energy).toBe(38);
+    expect(gridEnergy(w, 1)).toEqual({ held: 38, cap: 100 });
+    // Six tiles off, a pole isn't linked: the grid is worked out anew when one moves.
+    w.moveMachine(2, mid + 2, mid);
+    expect(w.grid.group[2]).not.toBe(w.grid.group[0]);
+    expect(starved(w, 4)).toBe(true);
+  });
+
+  it("draws no more wires than keep every pole linked", () => {
+    const w = fresh();
+    for (const [x, y] of [[0, 0], [3, 0], [0, 3], [3, 3]] as const) put(w, "pole", x, y);
+    expect(w.grid.wires).toHaveLength(3);
+    expect(w.grid.stores).toEqual([[]]);
+  });
+
+  it("fills a battery from a generator more than half full, and runs on it when that is empty", () => {
+    const w = fresh();
+    const g = put(w, "generator", 0, 0);
+    const b = put(w, "battery", 3, 0);
+    put(w, "pole", 7, 0);
+    g.energy = 90;
+    run(w, 100);
+    expect([g.energy, b.energy]).toEqual([50, 40]);
+    g.energy = 1;
+    const eater = put(w, "eater", 9, 0);
+    run(w, 1);
+    expect(eater.progress).toBeGreaterThanOrEqual(0);
+    expect([g.energy, b.energy]).toEqual([1, 38]);
+  });
+
+  it("skips quiet ticks alike while a battery fills", () => {
+    const w = fresh();
+    put(w, "generator", 0, 0).energy = 100;
+    put(w, "battery", 3, 0);
+    put(w, "pole", 7, 0);
+    put(w, "eater", 8, 1);
+    const saved = w.toSave();
+    const a = World.fromSave(cat, saved);
+    const b = World.fromSave(cat, saved);
+    run(a, 300);
+    for (let left = 300; left > 0; ) {
+      const quiet = Math.min(left, quietTicks(b) - 1);
+      if (quiet > 0) skip(b, quiet);
+      left -= quiet;
+      if (left > 0) step(b), left--;
+    }
+    expect(b.toSave()).toEqual(a.toSave());
+  });
 });
