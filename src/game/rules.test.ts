@@ -6,7 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
-import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, tubeTo, tubeExit, bridgeOver, gridEnergy, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
+import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, aimArm, tubeTo, tubeExit, bridgeOver, gridEnergy, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
 
@@ -2863,13 +2863,14 @@ function expectSkipsAlike(c: ReturnType<typeof compile>, w: World, ticks: number
   return a;
 }
 
-describe("air tubes", () => {
+describe("air tubes and arms", () => {
   const big = compile(
     TEST_ERAS.map((e, i) =>
-      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2 }, { id: "tube", name: e.name, inputs: [], belt: true, tube: 4, time: 0.5, price: 2 }] },
+      i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "belt", name: e.name, inputs: [], belt: true, time: 0.5, price: 2 }, { id: "tube", name: e.name, inputs: [], belt: true, tube: 4, time: 0.5, price: 2 }, { id: "arm", name: e.name, inputs: [], arm: 3, time: 1, energy: 2, price: 2 }] },
     ),
   );
   const rock = (l: number) => big.itemId(`rock:${l}`)!;
+  const box = big.containerId("box")!;
   const add = (w: World, kind: string, dx: number, dy: number, dir = 1) => {
     const i = w.addMachine(big.machineId(kind)!, mid + dx, mid + dy);
     w.machines[i]!.dir = dir;
@@ -2931,10 +2932,86 @@ describe("air tubes", () => {
     expect([w.machines[behind]!.load, w.itemAt(mid + 6, mid)]).toEqual([rock(1), rock(2)]);
   });
 
-  it("are refused as anything but a plain belt two or more tiles long", () => {
+  /** An arm in the middle with a full energy store beside it. */
+  function armed(): World {
+    const w = fresh();
+    add(w, "arm", 0, 0, 0);
+    const stove = w.addMachine(big.machineId("stove")!, mid, mid + 1);
+    w.machines[stove]!.energy = 6;
+    return w;
+  }
+
+  it("carry the item set to the tile chosen, from boxes before the ground, for energy", () => {
+    const w = armed();
+    const arm = w.machines[0]!;
+    expect(machineStatus(w, 0)).toBe("unset");
+    w.setItem(mid + 1, mid, rock(1));
+    expect(drag(w, at(1, 0), at(0, 0))).toMatchObject({ kind: "targeted", item: rock(1) });
+    expect(machineStatus(w, 0)).toBe("unset");
+    expect(aimArm(w, at(0, 0), at(4, 0)).kind).toBe("none");
+    expect(aimArm(w, at(0, 0), at(0, 0)).kind).toBe("none");
+    expect(aimArm(w, at(0, 0), at(3, -3))).toEqual({ kind: "aimed", at: at(0, 0), to: at(3, -3) });
+    expect(machineStatus(w, 0)).toBe("waiting");
+    w.setItem(mid - 3, mid - 3, rock(1));
+    w.setItem(mid - 2, mid, rock(0));
+    w.setItem(mid - 4, mid, rock(1));
+    addBox(w, box, at(-3, 3));
+    w.containers[0]!.held = [{ item: rock(1), count: 1 }];
+    addBox(w, box, at(3, -3));
+    const energy = w.machines[1]!.energy;
+    const events = run(w, 100);
+    expect(events.filter((e) => e.kind === "pulled")).toMatchObject([{ from: at(-3, 3) }, { from: at(-3, -3) }]);
+    expect(w.containers[1]!.held).toEqual([{ item: rock(1), count: 2 }]);
+    expect(w.machines[1]!.energy).toBe(energy - 4);
+    // What it isn't set to, or can't reach, stays.
+    expect([w.itemAt(mid - 2, mid), w.itemAt(mid - 4, mid)]).toEqual([rock(0), rock(1)]);
+    expect(arm.load).toBe(-1);
+  });
+
+  it("wait for energy and for room, never take from the tile they fill, and feed belts and machines", () => {
+    const w = armed();
+    Object.assign(w.machines[0]!, { pick: rock(0), to: { dx: 2, dy: 0 } });
+    w.setItem(mid + 2, mid, rock(0));
+    w.setItem(mid - 1, mid, rock(0));
+    expect(machineStatus(w, 0)).toBe("blocked");
+    expect(quietTicks(w)).toBe(Infinity);
+    run(w, 60);
+    expect(w.itemAt(mid - 1, mid)).toBe(rock(0));
+    w.setItem(mid + 2, mid, -1);
+    w.machines[1]!.energy = 1;
+    expect([machineStatus(w, 0), starved(w, 0)]).toEqual(["noEnergy", true]);
+    run(w, 60);
+    expect(w.itemAt(mid - 1, mid)).toBe(rock(0));
+    w.machines[1]!.energy = 2;
+    const belt = add(w, "belt", 2, 0);
+    run(w, 60);
+    expect(w.itemAt(mid + 3, mid)).toBe(rock(0));
+    expect(w.machines[belt]!.load).toBe(-1);
+  });
+
+  it("keep what they are set to and carry in a save, skip quiet ticks alike, and give it back when sold", () => {
+    const w = armed();
+    Object.assign(w.machines[0]!, { pick: rock(0), to: { dx: -2, dy: 1 } });
+    for (const x of [1, 2, 3]) w.setItem(mid + x, mid, rock(0));
+    run(w, PULL_TICKS + 5);
+    expect(w.machines[0]!.load).toBe(rock(0));
+    const saved = w.toSave();
+    expect(World.fromSave(big, parseState(JSON.parse(JSON.stringify(saved)))!).toSave()).toEqual(saved);
+    const after = expectSkipsAlike(big, w, 200);
+    expect(after.itemAt(mid - 2, mid + 1)).toBe(rock(0));
+    expect(itemsHeld(w, rock(0))).toBe(2);
+    expect(refund(w, at(0, 0))!.money[0]).toBe(Math.floor(2 * SELL_BACK) + salePrice(w, rock(0)));
+    // Moved, it puts things beside its new place.
+    drag(w, at(0, 0), at(0, -2));
+    expect(w.machines[0]!.to).toEqual({ dx: -2, dy: 1 });
+  });
+
+  it("are refused as anything but a plain belt, or with a product", () => {
     const bad = (m: object) => () => compile(TEST_ERAS.map((e, i) => (i > 0 ? e : { ...e, machines: [...(e.machines ?? []), { id: "x", name: e.name, inputs: [], price: 2, ...m }] })));
     expect(bad({ time: 1, tube: 4 })).toThrow("tube");
     expect(bad({ belt: true, time: 0.5, split: true, tube: 4 })).toThrow("tube");
     expect(bad({ belt: true, time: 0.5, tube: 1 })).toThrow("tube");
+    expect(bad({ arm: 3, makes: "recipe", time: 1 })).toThrow("arm");
+    expect(bad({ arm: 0, time: 1 })).toThrow("arm");
   });
 });

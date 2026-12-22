@@ -46,8 +46,10 @@ export interface SavedMachine {
   load?: string;
   /** What crosses a bridge up or down: its heading, item key and ticks gone; left out when nothing does. */
   cross?: { dir: number; load: string; progress: number };
-  /** The item key a sorter hands ahead; left out when none is set. */
+  /** The item key a sorter hands ahead or an arm carries; left out when none is set. */
   pick?: string;
+  /** Where an arm puts what it carries, in tiles right and down of its own; left out when not set. */
+  to?: [number, number];
   /** The edge tile of the container it last put its output into (see Machine.last); left out when none. */
   last?: number;
   /** Its level (see game/world.ts); left out when 0. */
@@ -169,6 +171,8 @@ export function parseState(raw: unknown): GameState | null {
     if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) optional.dir = m["dir"];
     if (typeof m["load"] === "string" && m["load"]) optional.load = m["load"];
     if (typeof m["pick"] === "string" && m["pick"]) optional.pick = m["pick"];
+    const to = m["to"];
+    if (Array.isArray(to) && to.length === 2 && to.every((n) => Number.isInteger(n))) optional.to = [to[0] as number, to[1] as number];
     const over = m["cross"];
     if (isRecord(over) && typeof over["load"] === "string" && over["load"]) optional.cross = { dir: over["dir"] === 3 ? 3 : 0, load: over["load"], progress: count(over["progress"]) };
     if (typeof m["last"] === "number" && Number.isInteger(m["last"]) && m["last"] >= 0) optional.last = m["last"];

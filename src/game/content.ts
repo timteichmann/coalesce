@@ -155,6 +155,12 @@ export interface MachineDef {
    * belt. One without a partner is a plain belt.
    */
   readonly tube?: number;
+  /**
+   * Makes it an arm: set by dropping an item on it (used up), and given a
+   * tile up to this many tiles away by the player, it takes that item from
+   * the ground and from containers in reach and puts it there, one a run.
+   */
+  readonly arm?: number;
   /** For one bought (not made): its price in its era's currency, the same for every one. */
   readonly price?: number;
   /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */

@@ -67,6 +67,7 @@ export type GameEvent =
       readonly stopped: readonly number[];
     }
   /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
+  | { readonly kind: "aimed"; readonly at: At; readonly to: At }
   | { readonly kind: "refused"; readonly at: At | null; readonly reason: Reason }
   /** `count` items sold together (more than one from a container). */
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
@@ -228,10 +229,16 @@ export function targetMerge(w: World, index: number, item: number): [number, num
   return r ? [r.a, r.b] : null;
 }
 
-/** Whether dropping an item on a machine sets it: one made for one item that isn't yet (see targetMerge), or a sorter not set to that item. */
+/** Whether dropping an item on a machine sets it: one made for one item that isn't yet (see targetMerge), or a sorter or arm not set to that item. */
 export function sets(w: World, index: number, item: number): boolean {
   const m = w.machines[index]!;
-  return w.cat.machines[m.kind]!.sort ? m.pick !== item : targetMerge(w, index, item) !== null;
+  return picks(w, m) ? m.pick !== item : targetMerge(w, index, item) !== null;
+}
+
+/** Whether a machine works on one item it is set to (see Machine.pick): a sorter or an arm. */
+function picks(w: World, m: Machine): boolean {
+  const k = w.cat.machines[m.kind]!;
+  return k.sort || k.arm > 0;
 }
 
 /** Whether two structures are equal: the same kind at the same level, machines made for the same item. Equal ones merge a level up. */
@@ -391,6 +398,8 @@ export function takeApart(w: World, at: At): GameEvent {
       twin.energy = Math.floor(m.energy / 2);
       m.energy -= twin.energy;
       twin.dir = m.dir;
+      twin.pick = m.pick;
+      twin.to = m.to && { ...m.to };
     } else {
       // What no longer fits goes into the copy, as two equal ones' contents added up (see levelUp).
       const c = s.thing;
@@ -854,7 +863,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (kind === "upgrade") return upgrade(w, from, to, upgradeOf(w, to, a)!);
   if (kind === "target") {
     const machine = w.machineAt(to.x, to.y);
-    if (w.cat.machines[w.machines[machine]!.kind]!.sort) w.machines[machine]!.pick = a;
+    if (picks(w, w.machines[machine]!)) w.machines[machine]!.pick = a;
     else w.setMerge(machine, ...targetMerge(w, machine, a)!);
     w.setItem(from.x, from.y, -1);
     return { kind: "targeted", from, to, machine, item: a };
@@ -1596,6 +1605,12 @@ export function machineStatus(w: World, index: number): MachineStatus {
     const on = lanes.filter((l) => l.load >= 0);
     return on.length === 0 ? "waiting" : on.some((l) => l.progress < w.work(m)) ? "working" : "blocked";
   }
+  if (w.cat.machines[m.kind]!.arm > 0) {
+    if (m.load >= 0) return m.progress >= w.work(m) ? "blocked" : "working";
+    if (m.pick < 0 || !m.to) return "unset";
+    if (!armSource(w, m)) return "waiting";
+    return armTarget(w, m, m.pick) ? (starved(w, index) ? "noEnergy" : "waiting") : "blocked";
+  }
   if (m.output < 0) return "unset";
   if (m.progress < 0) return hasInputs(m) && w.cat.machines[m.kind]!.energy > 0 ? "noEnergy" : "waiting";
   return m.progress >= w.work(m) ? "blocked" : "working";
@@ -1609,7 +1624,7 @@ export function machineStatus(w: World, index: number): MachineStatus {
 export function starved(w: World, index: number): boolean {
   const m = w.machines[index]!;
   const kind = w.cat.machines[m.kind]!;
-  if (kind.energy === 0 || m.progress >= 0 || m.output < 0) return false;
+  if (kind.energy === 0 || m.progress >= 0 || (kind.arm > 0 ? m.pick < 0 || !m.to : m.output < 0)) return false;
   return energyStore(w, index, kind.energy) < 0;
 }
 
@@ -1651,6 +1666,11 @@ export function step(w: World): readonly GameEvent[] {
       if (over) (events ??= []).push(over);
       continue;
     }
+    if (w.cat.machines[w.machines[i]!.kind]!.arm > 0) {
+      const e = swing(w, i);
+      if (e) (events ??= []).push(e);
+      continue;
+    }
     // Machines take turns reaching, so their pulls spread over the ticks.
     if ((w.tick + i) % PULL_TICKS === 0) charge(w, i);
     const p = (w.tick + i) % PULL_TICKS === 0 ? pull(w, i) : null;
@@ -1685,6 +1705,13 @@ export function quietTicks(w: World, why?: { source: string }): number {
     if (w.cat.machines[m.kind]!.belt) {
       sooner(beltQuiet(w, i, m), "belt");
       if (m.cross) sooner(beltQuiet(w, i, m.cross), "belt");
+      continue;
+    }
+    if (w.cat.machines[m.kind]!.arm > 0) {
+      if (m.load < 0) {
+        if (armReady(w, i)) sooner(PULL_TICKS - ((w.tick + i) % PULL_TICKS), "pull");
+      } else if (m.progress < w.work(m)) sooner(w.work(m) - m.progress, "run");
+      else if (armTarget(w, m, m.load)) sooner(1, "output");
       continue;
     }
     // Machine i reaches on the steps where (tick + i) is a multiple of PULL_TICKS.
@@ -1762,6 +1789,80 @@ function work(w: World, index: number): GameEvent | null {
     spawners = openEra(w, out.at, onTile);
   }
   return { kind: "made", from: { x: m.x, y: m.y }, to: out.at, item: m.output, machine: index, into: out.into, container: out.container, found, ...(spawners ? { newEra: true, spawners } : {}) };
+}
+
+/** Where an arm would put an item now: into the machine or container on its tile (see Machine.to), or onto it when free; null while it can't. */
+function armTarget(w: World, m: Machine, item: number): { readonly at: At; readonly into: number; readonly container: number } | null {
+  if (!m.to) return null;
+  const at = { x: m.x + m.to.dx, y: m.y + m.to.dy };
+  const into = w.machineAt(at.x, at.y);
+  if (into >= 0) return room(w, into, item) >= 0 ? { at, into, container: -1 } : null;
+  const container = w.containerAt(at.x, at.y);
+  if (container >= 0) return accepts(w, container, item) ? { at, into: -1, container } : null;
+  return w.free(at.x, at.y) ? { at, into: -1, container: -1 } : null;
+}
+
+/** Where an arm takes its item from now: a container in its reach holding one, else one lying there, row by row, never from the tile it puts it on; null for none. */
+function armSource(w: World, m: Machine): { readonly at: At; readonly container: number } | null {
+  const far = w.cat.machines[m.kind]!.arm;
+  let lying: At | null = null;
+  for (let dy = -far; dy <= far; dy++) {
+    for (let dx = -far; dx <= far; dx++) {
+      if ((m.to && dx === m.to.dx && dy === m.to.dy) || !w.inMap(m.x + dx, m.y + dy)) continue;
+      const at = { x: m.x + dx, y: m.y + dy };
+      if (!lying && w.itemAt(at.x, at.y) === m.pick) lying = at;
+      const container = w.containerAt(at.x, at.y);
+      if (container >= 0 && boxHas(w.containers[container]!, m.pick) > 0) return { at, container };
+    }
+  }
+  return lying && { at: lying, container: -1 };
+}
+
+/** Whether an arm carrying nothing can start: it is set, has energy, something to take and somewhere to put it. */
+function armReady(w: World, index: number): boolean {
+  const m = w.machines[index]!;
+  if (m.pick < 0 || !armTarget(w, m, m.pick)) return false;
+  return energyStore(w, index, w.cat.machines[m.kind]!.energy) >= 0 && armSource(w, m) !== null;
+}
+
+/** One tick of an arm: on its turn it takes its item (see armSource), carries it for its work time, and puts it down (see armTarget) or waits until it can. */
+function swing(w: World, index: number): GameEvent | null {
+  const m = w.machines[index]!;
+  const here = { x: m.x, y: m.y };
+  if (m.load < 0) {
+    if ((w.tick + index) % PULL_TICKS !== 0 || !armReady(w, index)) return null;
+    const energy = w.cat.machines[m.kind]!.energy;
+    w.machines[energyStore(w, index, energy)]!.energy -= energy;
+    const src = armSource(w, m)!;
+    if (src.container >= 0) unstore(w, src.container, m.pick);
+    else w.setItem(src.at.x, src.at.y, -1);
+    m.load = m.pick;
+    m.progress = 0;
+    return { kind: "pulled", from: src.at, to: here, item: m.load, machine: index, found: false };
+  }
+  const ticks = w.work(m);
+  if (m.progress < ticks && ++m.progress < ticks) return null;
+  const item = m.load;
+  const out = armTarget(w, m, item);
+  if (!out) return null;
+  m.load = -1;
+  m.progress = -1;
+  if (out.into >= 0) put(w, out.into, room(w, out.into, item), item);
+  else if (out.container >= 0) store(w, out.container, item);
+  else w.setItem(out.at.x, out.at.y, item);
+  return { kind: "made", from: here, to: out.at, item, machine: index, into: out.into, container: out.container, found: false };
+}
+
+/** The player gives the arm on `at` the tile it puts things on: any of their land it reaches but its own. */
+export function aimArm(w: World, at: At, to: At): GameEvent {
+  const index = w.machineAt(at.x, at.y);
+  if (index < 0 || !w.owned(to.x, to.y)) return NONE;
+  const m = w.machines[index]!;
+  const dx = to.x - m.x;
+  const dy = to.y - m.y;
+  if ((dx === 0 && dy === 0) || Math.max(Math.abs(dx), Math.abs(dy)) > w.cat.machines[m.kind]!.arm) return NONE;
+  m.to = { dx, dy };
+  return { kind: "aimed", at, to };
 }
 
 /** A step along each heading (see Machine.dir): down, right, left, up, the order of edgeTile's sides. */
@@ -2112,10 +2213,11 @@ export function edgeTiles(at: At): At[] {
   return out;
 }
 
-/** The tiles an energy store with a reach, or a pole, gives energy to (see storeFor): the square round `at`, where the machine on `from` stands or would stand; for any other structure those next to it (see edgeTiles). */
+/** The tiles an energy store with a reach, or a pole, gives energy to (see storeFor), or an arm reaches: the square round `at`, where the machine on `from` stands or would stand; for any other structure those next to it (see edgeTiles). */
 export function reachTiles(w: World, from: At, at: At = from): At[] {
   const index = w.machineAt(from.x, from.y);
-  const far = index >= 0 ? w.cat.machines[w.machines[index]!.kind]!.reach : 0;
+  const k = index >= 0 ? w.cat.machines[w.machines[index]!.kind]! : null;
+  const far = k ? k.reach || k.arm : 0;
   if (far === 0) return edgeTiles(at);
   const out: At[] = [];
   for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx++) if ((dx || dy) && w.inMap(at.x + dx, at.y + dy)) out.push({ x: at.x + dx, y: at.y + dy });

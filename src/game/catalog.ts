@@ -107,6 +107,8 @@ export interface MachineKind {
   readonly battery: boolean;
   /** An air tube: the most tiles to its other end (see MachineDef.tube); 0 for what isn't one. */
   readonly tube: number;
+  /** An arm: how many tiles it reaches (see MachineDef.arm); 0 for what isn't one. */
+  readonly arm: number;
   /** A recipe machine taking level 0 items (see MachineDef.basic). */
   readonly basic: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
@@ -380,6 +382,8 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (m.basic && m.makes !== "recipe") throw new Error(`${where}: only a recipe machine takes level 0 items`);
       const tube = m.tube ?? 0;
       if (!Number.isInteger(tube) || tube < 0 || (m.tube !== undefined && (tube < 2 || !belt || m.split || m.cross || m.sort))) throw new Error(`${where}: only a plain belt can be a tube, 2 or more tiles long`);
+      const arm = m.arm ?? 0;
+      if (!Number.isInteger(arm) || arm < 0 || (m.arm !== undefined && (arm < 1 || belt || m.pole || m.store || m.makes || m.output !== undefined || m.inputs.length > 0))) throw new Error(`${where}: an arm reaches 1 or more tiles and makes nothing`);
       const link = m.pole?.link ?? m.store?.grid ?? 0;
       if (!Number.isInteger(link) || link < 0 || (m.pole && link < 1)) throw new Error(`${where}: a grid link must be a whole number ≥ 1`);
       const steps = m.steps ?? 1;
@@ -395,7 +399,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         return i.count;
       });
       if (m.makes && (m.output !== undefined || m.inputs.length > 0 || m.store || belt)) throw new Error(`${where}: a machine made for one item has no inputs or output of its own`);
-      if (!m.makes && !m.store && !belt && !m.pole && m.output === undefined) throw new Error(`${where} needs an output`);
+      if (!m.makes && !m.store && !belt && !m.pole && !arm && m.output === undefined) throw new Error(`${where} needs an output`);
       const output = m.output === undefined ? -1 : item(m.output, where);
       const boost = m.store?.boost ?? 0;
       if (!Number.isInteger(boost) || boost < 0) throw new Error(`${where}: boost must be a whole number ≥ 0`);
@@ -436,6 +440,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         pole: m.pole !== undefined,
         battery: link > 0 && burns !== null && burns.length === 0,
         tube,
+        arm,
         basic: m.basic === true,
         items: costs(m.items, where),
         boost,
