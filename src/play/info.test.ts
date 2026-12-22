@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { newState } from "../core/state.ts";
 import { compile } from "../game/catalog.ts";
 import { TEST_ERAS } from "../game/fixture.test-content.ts";
+import { gameCatalog } from "../game/eras/index.ts";
 import { World } from "../game/world.ts";
 import { infoText, withArticle } from "./info.ts";
 
@@ -129,5 +130,21 @@ describe("infoText", () => {
     expect(infoText(w, pile).lines.some((l) => l.startsWith("Level 0 +"))).toBe(false);
     w.built.add("spawner:mine");
     expect(infoText(w, pile).lines).toContain("Level 0 + ? → Mine");
+  });
+
+  it("tells what is on the power grid how far it links, and a sorter and an assembler what they take", () => {
+    const real = gameCatalog();
+    const w = World.fromSave(real, newState(1));
+    const lines = (k: string) => infoText(w, { type: "machine", kind: real.machineId(k)! }).lines;
+    const links = "Links to: poles, generators, batteries up to 5 tiles off";
+    for (const k of ["powerpole", "battery", "generator"]) expect(lines(k), k).toContain(links);
+    expect(lines("boiler")).not.toContain(links);
+    expect(lines("powerpole")).toContain("Needs: nothing");
+    // A pole has no levels; a battery's first gives nothing by itself, as it takes no fuel.
+    expect(lines("powerpole").some((l) => l.includes("evel"))).toBe(false);
+    expect(lines("battery")).toContain("Needs: spare energy on the grid");
+    expect(lines("battery").some((l) => l.includes("fuel"))).toBe(false);
+    expect(lines("sorter")).toContain("Sorts: that item ahead, the rest left and right, 0.5 s an item");
+    expect(lines("assembler")).toContain("Needs: level 0 items, merged up inside, 6 energy a run, Stone paving");
   });
 });

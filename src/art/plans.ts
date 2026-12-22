@@ -102,7 +102,43 @@ const parchment = (picto: readonly string[]) => sheet({ paper: "deffg", ink: "1"
 /** A Steam plan: a teal blueprint with white lines and a brass seal. */
 const blueprint = (picto: readonly string[]) => sheet({ paper: "KLLLM", ink: "*", seal: "y" }, picto);
 
+/** An Electric plan: a dark blue print with pale lines and a copper seal. */
+const circuit = (picto: readonly string[]) => sheet({ paper: "QRRRS", ink: "W", seal: "k" }, picto);
+
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
+  // Two tapped trees.
+  "plan:rubberplantation": circuit([
+    ".aaa..aaa.",
+    "aaaaaaaaaa",
+    "aaaaaaaaaa",
+    ".aaa..aaa.",
+    "..a....a..",
+    "..aa...aa.",
+    "..aa...aa.",
+    "aaaaaaaaaa",
+  ]),
+  // A reel of paper and its web.
+  "plan:papermill": circuit([
+    "..aaaa....",
+    ".a....a...",
+    "a..aa..aaa",
+    "a.a..a.a..",
+    "a..aa..a..",
+    ".a....a...",
+    "..aaaa....",
+    "aaaaaaaaaa",
+  ]),
+  // A vase in a kiln.
+  "plan:porcelainworks": circuit([
+    "....aa....",
+    "...a..a...",
+    "..a....a..",
+    ".a..aa..a.",
+    ".a...a..a.",
+    "a...aaa..a",
+    "a...aaa..a",
+    "aaaaaaaaaa",
+  ]),
   // A winding wheel on its headframe.
   "plan:coalmine": blueprint([
     "...aaaa...",

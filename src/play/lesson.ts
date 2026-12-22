@@ -18,7 +18,7 @@ import type { Lesson } from "../game/guide.ts";
 import { burns, machineCost, type Cost } from "../game/rules.ts";
 import type { World } from "../game/world.ts";
 import { floorTiles } from "./ground.ts";
-import { needs, planUse, recipeLine, type InfoText } from "./info.ts";
+import { linkLine, needs, planUse, recipeLine, type InfoText } from "./info.ts";
 import type { Overlay } from "./overlay.ts";
 import { cardPanel, type EraStyle } from "./style.ts";
 import { BUTTON_H, ButtonPress, fitSprite, inside, labelButton, labelWidth, slot, wrap, type Hit } from "./widgets.ts";
@@ -64,13 +64,16 @@ export function lessonText(w: World, l: Lesson): InfoText {
       }
       const k = cat.machines[l.ref.kind]!;
       const lines: string[] = [];
-      if (k.store > 0) {
+      if (k.battery) {
+        lines.push(t("Stores: {n} energy", { n: k.store }), t("Fills with: spare energy on the grid"), linkLine(k.link));
+      } else if (k.store > 0) {
         lines.push(t("Set: drop fuel on it"), k.reach > 0 ? t("Gives energy to: {n} tiles around", { n: k.reach }) : t("Gives energy to: 4 sides"));
+        if (k.link > 0) lines.push(linkLine(k.link));
       } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
         if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, l.ref.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));
         else if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, l.ref.kind, [t("2 of the level below")]));
-        else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, l.ref.kind, [t("that recipe's 2 items")]));
+        else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, l.ref.kind, [k.basic ? t("level 0 items, merged up inside") : t("that recipe's 2 items")]));
       } else {
         lines.push(k.inputs.length > 0 ? recipeLine(w, k.inputs, k.counts, k.output) : t("Makes: {out}", { out: seen(w, k.output) }), needs(w, l.ref.kind));
       }
@@ -96,7 +99,9 @@ export function lessonText(w: World, l: Lesson): InfoText {
     case "buy": {
       const k = cat.machines[l.kind]!;
       const lines = [t("Buy: build menu, {cost}", { cost: costText(w, machineCost(w, l.kind)) })];
-      if (k.cross) lines.push(t("Crosses: 2 belts without mixing"), t("Place it: on your land or on a belt"));
+      if (k.pole) lines.push(linkLine(k.link), t("Gives the grid's energy to: {n} tiles around", { n: k.reach }));
+      else if (k.sort) lines.push(t("Set: drop an item on it (used up)"), t("Sorts: that item ahead, the rest left and right"));
+      else if (k.cross) lines.push(t("Crosses: 2 belts without mixing"), t("Place it: on your land or on a belt"));
       else if (k.split) lines.push(t("Splits: ahead, left, right in turn"), t("Turn: tap it, then Turn"));
       else if (k.belt) lines.push(t("Carries: 1 item to the tile ahead"), t("Turn: tap it, then Turn"));
       lines.push(needs(w, l.kind));

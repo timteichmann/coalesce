@@ -11,9 +11,8 @@
 // clockwork and plate, which it merged by hand. New logistics, bought tile
 // by tile like belts: the Fast belt, which carries twice as fast, and the
 // Bridge, on which two belts cross without mixing. The goal is the
-// Generator, grown out of a Boiler with a steam cylinder: for now a store
-// that holds more and reaches further; it moves to the Electric age, and
-// feeds its grid, once that era is built. Machines stand on Iron's stone
+// Generator, grown out of a Boiler with a steam cylinder: the Electric
+// age's new mechanic (see electric.ts). Machines stand on Iron's stone
 // paving. Currency: shillings. Chains that start from recipes are worth
 // half as much again. Numbers are proposals; npm run eras shows what they
 // ask.
@@ -164,8 +163,6 @@ export const STEAM: EraDef = {
       unlock: "rail:2",
       items: [{ item: "rail:0", count: 1 }],
     },
-    // The goal: a store four times a Boiler's, reaching twice as far. A Boiler with a steam cylinder.
-    { id: "generator", name: msg("Generator"), inputs: [], store: { capacity: 960, boost: 1, reach: 4, burns: ["coal"] }, made: { a: "machine:boiler", b: "piston:3" } },
   ],
   // Coal, the first fuel a Boiler burns; camps take it too, a step above peat.
   fuel: [{ chain: "coal", energy: 14 }],

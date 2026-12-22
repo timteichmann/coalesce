@@ -875,6 +875,86 @@ const steamRule = rules((ctx, h) => {
 
 export const STEAM_SKIN: Skin = { frame: STEAM_FRAME, button: STEAM_BUTTON, divider: steamDivider, rule: steamRule };
 
+// --- Electric Age: dark slate strung with copper wire, lit bulbs at the corners. ---
+
+/** A light bulb, lit, in its brass socket. */
+const BULB = parseRows("ui:bulb", [
+  ".zAz.",
+  "zB*Bz",
+  "A***A",
+  "zB*Bz",
+  ".zAz.",
+  "..y..",
+  ".wxw.",
+]);
+
+/** A porcelain insulator holding a wire. */
+function insulator(ctx: Paint2D, x: number, y: number): void {
+  dot(ctx, x, y - 1, "6");
+  dot(ctx, x, y, "5");
+  dot(ctx, x, y + 1, "4");
+}
+
+const ELECTRIC_FRAME: PanelDeco = {
+  id: "electric-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    // Copper wire along the edges, on insulators.
+    run(ctx, 3, 3, w - 6, 1, "k", 0.9);
+    run(ctx, 3, h - 4, w - 6, 1, "j", 0.9);
+    run(ctx, 3, 4, w - 6, 1, darker(key), 0.6);
+    for (let x = 14; x < w - 14; x += 18) insulator(ctx, x, 3);
+    if (card) {
+      run(ctx, 3, 3, 1, h - 6, "k", 0.9);
+      run(ctx, w - 4, 3, 1, h - 6, "j", 0.9);
+      corners(ctx, BULB, w, h, 1);
+    }
+  },
+};
+
+const ELECTRIC_BUTTON: PanelDeco = {
+  id: "electric-button",
+  paint(ctx, w, h, key) {
+    // A lamp's glow along the top, brass contacts at the ends, clear of the label.
+    run(ctx, 3, 2, w - 6, 1, lighter(key), 0.7);
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 4]) {
+        run(ctx, x, y, 2, 3, "y");
+        dot(ctx, x, y, "*");
+      }
+    }
+  },
+};
+
+/** A twisted pair of wires, copper and black, along a line. */
+function pair(along: number, fade: number, put: (t: number, across: number, key: string, alpha: number) => void): void {
+  const up = along % 8 < 4;
+  put(along, up ? 1 : 3, "k", 0.9 * fade);
+  put(along, up ? 3 : 1, "3", 0.9 * fade);
+  if (along % 4 === 0) put(along, 2, "j", 0.9 * fade);
+}
+
+const electricDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 4) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    pair(x, fade, (t, across, k, alpha) => dot(ctx, t, across, k, alpha));
+  }
+  piece(ctx, BULB, mid - 2, -1);
+});
+
+/** The divider's wires, standing. */
+const electricRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    pair(y, fade, (t, across, k, alpha) => dot(ctx, across, t, k, alpha));
+  }
+});
+
+export const ELECTRIC_SKIN: Skin = { frame: ELECTRIC_FRAME, button: ELECTRIC_BUTTON, divider: electricDivider, rule: electricRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

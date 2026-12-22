@@ -23,8 +23,8 @@ describe("eras", () => {
     expect(cat.key.length).toBe(ERAS.reduce((n, e) => n + e.chains.length * LEVELS, 0) + plans);
   });
 
-  it("make every machine but an energy store or a belt need energy", () => {
-    expect(cat.machines.filter((m) => m.store === 0 && !m.belt && m.energy <= 0).map((m) => m.key)).toEqual([]);
+  it("make every machine but an energy store, a pole or a belt need energy", () => {
+    expect(cat.machines.filter((m) => m.store === 0 && !m.belt && !m.pole && m.energy <= 0).map((m) => m.key)).toEqual([]);
     expect(cat.machines.some((m) => m.store > 0)).toBe(true);
   });
 
@@ -77,8 +77,8 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: machines for the Steam age's recipe chains in the Electric age.
-    expect(none).toEqual(["piston", "rail", "gauge"]);
+    // To do: machines for the Electric age's recipe chains in the Industrial age.
+    expect(none).toEqual(["wire", "motor", "switch"]);
   });
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
@@ -144,9 +144,16 @@ describe("eras", () => {
     w.setItem(boiler.x, boiler.y + 1, cat.itemId("plate:6")!);
     expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:boiler", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("steam");
-    // Steam: a steam cylinder on it makes the Generator, the end of the content for now.
+    // Steam: a steam cylinder on it makes the Generator, which opens the Electric age.
     w.setItem(boiler.x, boiler.y + 1, cat.itemId("piston:3")!);
-    expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:generator" });
+    expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:generator", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("electric");
+    // Electric: a power drill on a Workbench, on paving, makes the Assembler, the end of the content for now.
+    const bench = { x: c.x, y: c.y - 2 };
+    w.ground[bench.y * MAP + bench.x] = cat.eras.findIndex((e) => e.id === "iron") + 1;
+    w.addMachine(cat.machineId("workbench")!, bench.x, bench.y);
+    w.setItem(bench.x, bench.y - 1, cat.itemId("motor:4")!);
+    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:assembler" });
   });
 
   it("hint every era's goal with that era's recipes", () => {
@@ -265,5 +272,32 @@ describe("eras", () => {
     for (let t = 0; t < 60 * 20; t++) for (const e of step(w)) if (e.kind === "made" && e.item === id("plate:0")) plate++;
     expect(plate).toBe(1);
     expect(boiler.energy).toBeGreaterThan(100);
+  });
+
+  it("run the Electric Age's Rail works on a Generator nine tiles off, and an Assembler that makes wire from spawner drops", () => {
+    // G . . . . P . . . . P   Generator, two poles five tiles apart, and by the second the machines
+    const id = (k: string) => cat.itemId(k)!;
+    const w = World.fromSave(cat, newState(1));
+    w.era = cat.eras.findIndex((e) => e.id === "electric");
+    w.plots.fill(1);
+    const x = MAP / 2 - 6, y = MAP / 2 - 5; // clear of the start spawners
+    const put = (k: string, dx: number, dy: number) => w.machines[w.addMachine(cat.machineId(k)!, x + dx, y + dy)]!;
+    const generator = put("generator", 0, 0);
+    generator.energy = 400;
+    put("powerpole", 5, 0);
+    put("powerpole", 10, 0);
+    const rails = put("railworks", 9, 1);
+    rails.buffer = [1, 1];
+    const assembler = put("assembler", 11, 1);
+    w.recipes.add(cat.recipes.find((r) => r.out.item === id("wire:0"))!.key);
+    w.setItem(x + 11, y + 2, id("wire:0"));
+    drag(w, { x: x + 11, y: y + 2 }, { x: x + 11, y: y + 1 });
+    // Four bog ore and two latex drops merge up to crushed ore and a rubber ball.
+    expect([assembler.inputs, assembler.counts]).toEqual([[id("ore:0"), id("rubber:0")], [4, 2]]);
+    assembler.buffer = [4, 2];
+    const made: number[] = [];
+    for (let t = 0; t < 8 * 20; t++) for (const e of step(w)) if (e.kind === "made") made.push(e.item);
+    expect(made).toEqual([id("rail:0"), id("wire:0")]);
+    expect(generator.energy).toBe(400 - 1 - 6);
   });
 });

@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { JOIN_BEND, JOIN_LEFT, beltJoins, drag, freeSpot, looseCount, machineCost, sell, step, type GameEvent } from "../game/rules.ts";
+import { JOIN_BEND, JOIN_LEFT, beltJoins, drag, freeSpot, looseCount, machineCost, reachTiles, sell, step, type GameEvent } from "../game/rules.ts";
 import { MAP, World, boxCount } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import type { Effects } from "./fx.ts";
@@ -197,6 +197,38 @@ describe("the build drawer", () => {
     lay(0, -2);
     expect([dirAt(1, -2), dirAt(0, -2)]).toEqual([1, 1]);
     expect(w.machines.filter((m) => m.kind === belt)).toHaveLength(5);
+  });
+
+  it("lays poles that link up, leaving a belt tapped as it is, and shows how far a pole's energy goes", () => {
+    const { scene, world: w } = ironSetup();
+    const cat = w.cat;
+    const pole = cat.machineId("powerpole")!;
+    w.era = cat.eras.findIndex((e) => e.id === "electric");
+    w.currencies[w.era] = 100;
+    w.discover(cat.itemId("wire:2")!);
+    const g = scene as unknown as { laying: string | null; buy(e: { type: "machine"; kind: number }): void; layAt(at: { x: number; y: number }, held: number): void };
+    const spot = () => freeSpot(w, { x: MAP / 2, y: MAP / 2 })!;
+    const b = spot();
+    const belt = w.machines[w.addMachine(cat.machineId("belt")!, b.x, b.y)]!;
+    g.buy({ type: "machine", kind: pole });
+    expect(g.laying).toBe("belt");
+    g.layAt(b, 0);
+    expect(belt.dir).toBe(0);
+    const first = spot();
+    g.layAt(first, 0);
+    // The first is free of items; the next costs a spike and a lump.
+    for (const c of machineCost(w, pole).items) {
+      const s = spot();
+      w.setItem(s.x, s.y, c.item);
+    }
+    const second = spot();
+    g.layAt(second, 0);
+    const poles = w.machines.flatMap((m, i) => (m.kind === pole ? [i] : []));
+    expect(poles).toHaveLength(2);
+    expect(w.grid.wires.some(([x, y]) => poles.includes(x) && poles.includes(y))).toBe(true);
+    // A square two tiles round it, less its own tile.
+    expect(reachTiles(w, first)).toHaveLength(24);
+    expect(reachTiles(w, b)).toHaveLength(4);
   });
 
   it("takes one item out of a tapped container, without selecting it, like a spawner", () => {

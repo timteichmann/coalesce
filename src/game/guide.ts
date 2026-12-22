@@ -131,11 +131,11 @@ function levelPair(w: World): [Structure, Structure] | null {
   return null;
 }
 
-/** Energy store kinds. */
+/** Energy store kinds that burn fuel. */
 function stores(w: World): number[] {
   const out: number[] = [];
   w.cat.machines.forEach((k, kind) => {
-    if (k.store > 0) out.push(kind);
+    if (k.store > 0 && !k.battery) out.push(kind);
   });
   return out;
 }
@@ -222,6 +222,8 @@ export function lessonPointer(w: World, l: Lesson): Pointer | null {
       return { ...NOWHERE, tiles };
     }
     case "structure":
+      // A battery fills by itself: its card is enough.
+      if (l.ref.type === "machine" && cat.machines[l.ref.kind]!.battery) return null;
       return { ...NOWHERE, tiles: tilesOf(w, l.ref) };
     case "fuel":
       return { ...NOWHERE, tiles: stores(w).flatMap((kind) => tilesOf(w, { type: "machine", kind })) };

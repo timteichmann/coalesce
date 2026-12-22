@@ -13,6 +13,7 @@ import { FIRE_CLAY_ART } from "./fire-clay.ts";
 import { IRON_ART } from "./iron.ts";
 import { MEDIEVAL_ART } from "./medieval.ts";
 import { STEAM_ART } from "./steam.ts";
+import { ELECTRIC_ART } from "./electric.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { BELT_DOWN_ART } from "./iron-structures.ts";
@@ -22,7 +23,7 @@ import { shaded, type ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...ELECTRIC_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt, aura?: string, even = false): Sprite {
   return new Sprite(name, shaded(art, { aura, even }));
@@ -458,6 +459,47 @@ export function deckSprite(cat: Catalog, kind: number): Sprite {
     decks.set(kind, (s = make(`belt-deck:${key}`, deck, undefined, true)));
   }
   return s;
+}
+
+const wires = new Map<number, Sprite>();
+/** Pixels a wire hangs through in its middle, at most. */
+const SAG = 4;
+
+/**
+ * A wire of the power grid from its left end to one `dx` ≥ 0 pixels right
+ * and `dy` down of it, hanging a little: the box round both ends is its
+ * sprite's, and the rows it hangs through below that.
+ */
+export function wireSprite(dx: number, dy: number): Sprite {
+  const id = dx * 4096 + dy + 2048;
+  let s = wires.get(id);
+  if (!s) {
+    const w = dx + 1;
+    // One running up or down hangs along itself.
+    const sag = Math.min(SAG, dx / 16);
+    const grid = Array.from({ length: Math.abs(dy) + SAG + 1 }, () => new Array<string>(w).fill("."));
+    const steps = Math.max(dx, Math.abs(dy), 1) * 2;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const y = (dy < 0 ? -dy : 0) + dy * f + 4 * sag * f * (1 - f);
+      grid[Math.round(y)]![Math.round(dx * f)] = "1";
+    }
+    wires.set(id, (s = new Sprite(`wire:${dx}:${dy}`, grid.map((r) => r.join("")))));
+  }
+  return s;
+}
+
+const tops = new Map<number, number>();
+
+/** Where wires meet a machine: how far above its tile's top edge the middle of its sprite starts, in pixels (negative: below). */
+export function wireTop(cat: Catalog, kind: number): number {
+  let t = tops.get(kind);
+  if (t === undefined) {
+    const rows = MACHINE_ART[cat.machines[kind]!.key]?.rows ?? [];
+    t = rows.length - 16 - Math.max(0, rows.findIndex((r) => r[7] !== "." || r[8] !== "."));
+    tops.set(kind, t);
+  }
+  return t;
 }
 
 const unders = new Map<number, Sprite>();

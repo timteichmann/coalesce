@@ -460,7 +460,7 @@ function medieval(open?: "boiler" | "doubleforge" | "items" | "info"): () => Sce
  * that a line of cement crosses, the new machines within its reach, every
  * new item lying about; optionally a panel.
  */
-function steam(open?: "bridge" | "boiler" | "generator" | "items" | "info" | "bridge-info" | "drawer" | "laying"): () => Scene {
+function steam(open?: "bridge" | "boiler" | "items" | "info" | "bridge-info" | "drawer" | "laying"): () => Scene {
   return () => {
     const cat = gameCatalog();
     const world = World.fromSave(cat, newState(15));
@@ -505,19 +505,90 @@ function steam(open?: "bridge" | "boiler" | "generator" | "items" | "info" | "br
     machine("glazier", 1, -2);
     machine("clockmaker", 2, -2);
     machine("rollingmill", 2, 0).buffer = [1, 1];
-    machine("generator", 3, 0).energy = 500;
     items.forEach((k, i) => [0, 3, 6].forEach((l, j) => world.setItem(mid - 4 + i, mid + 2 + j, cat.itemId(`${k}:${l}`)!)));
     const scene = game();
     const inner = scene as unknown as { selected: { x: number; y: number } | null; info: { show(s: { type: "machine"; kind: number }): void }; drawer: { open: boolean }; laying: string | null; layKind: number };
     if (open === "bridge") inner.selected = { x: mid - 2, y: mid - 1 };
     if (open === "boiler") inner.selected = { x: mid, y: mid - 1 };
-    if (open === "generator") inner.selected = { x: mid + 3, y: mid };
-    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("generator")! });
+    if (open === "info") inner.info.show({ type: "machine", kind: cat.machineId("boiler")! });
     if (open === "bridge-info") inner.info.show({ type: "machine", kind: cat.machineId("bridge")! });
     if (open === "drawer") inner.drawer.open = true;
     if (open === "laying") {
       inner.laying = "belt";
       inner.layKind = cat.machineId("bridge")!;
+    }
+    return scene;
+  };
+}
+
+/**
+ * The Electric Age under way: its spawners, a Generator and a Battery on a
+ * line of poles, machines round each pole and none beside a camp, a sorter
+ * parting spikes from rings; optionally a panel, a card or the menu.
+ */
+function electric(open?: "pole" | "pole-lone" | "sorter" | "sorter-unset" | "battery" | "assembler" | "items" | "pole-info" | "sorter-info" | "battery-info" | "assembler-info" | "generator-info" | "drawer" | "laying" | "laying-sorter"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(15));
+    skipAllLessons(world);
+    world.era = cat.eras.findIndex((e) => e.id === "electric");
+    world.currencies[world.era] = 140;
+    for (const k of ["rubber:3", "paper:3", "porcelain:3", "porcelain:0", "wire:0", "wire:3", "motor:0", "motor:2", "motor:4", "switch:3", "wire:2", "rail:0", "piston:1", "gauge:1", "ore:0", "rubber:0"]) world.discover(cat.itemId(k)!);
+    const mid = MAP / 2;
+    const items = ["rubber", "paper", "porcelain", "wire", "motor", "switch"];
+    const game = () => new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    if (open === "items") {
+      items.forEach((k, i) => [0, 1, 2, 3, 4, 5, 6].forEach((l) => world.setItem(mid - 4 + l, mid - 3 + i, cat.itemId(`${k}:${l}`)!)));
+      return game();
+    }
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    ["rubbertree", "pulpvat", "kaolinpit", "rubberplantation", "papermill", "porcelainworks"].forEach((k, i) => spawner(k, -4 + i, -4));
+    const machine = (key: string, x: number, y: number) => world.machines[world.addMachine(cat.machineId(key)!, mid + x, mid + y)]!;
+    for (let y = -2; y <= 2; y++) for (let x = -4; x <= 3; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    machine("generator", -4, -2).energy = 700;
+    machine("powerpole", -1, -1);
+    machine("powerpole", 3, 0);
+    machine("battery", 3, -3).energy = 900;
+    const run = (key: string, x: number, y: number) => {
+      const m = machine(key, x, y);
+      m.buffer = m.inputs.map(() => 2);
+      m.progress = 12;
+    };
+    run("engineworks", -2, -2);
+    run("railworks", 0, -2);
+    run("instrumentmaker", 1, 0);
+    world.recipes.add(cat.recipes.find((r) => r.out.item === cat.itemId("wire:0")!)!.key);
+    const assembler = machine("assembler", 2, 1);
+    world.setMerge(world.machines.indexOf(assembler), cat.itemId("ore:2")!, cat.itemId("rubber:1")!);
+    assembler.buffer = [4, 1];
+    // Two kinds on one belt, parted by the sorter.
+    const belt = (key: string, x: number, y: number, dir: number, load?: string) => {
+      const m = machine(key, x, y);
+      m.dir = dir;
+      if (load) Object.assign(m, { load: cat.itemId(load)!, progress: 4 });
+      return m;
+    };
+    belt("belt", -4, 1, 1, "rail:0");
+    belt("belt", -3, 1, 1, "piston:0");
+    if (open !== "sorter-unset") belt("sorter", -2, 1, 1).pick = cat.itemId("rail:0")!;
+    else belt("sorter", -2, 1, 1);
+    belt("belt", -1, 1, 1, "rail:0");
+    belt("belt", -2, 0, 3);
+    belt("belt", -2, 2, 0, "piston:0");
+    if (open === "pole-lone") machine("powerpole", -4, 3 + 2);
+    items.forEach((k, i) => world.setItem(mid - 4 + i, mid + 3, cat.itemId(`${k}:${i}`)!));
+    const scene = game();
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; info: { show(s: { type: "machine"; kind: number }): void }; drawer: { open: boolean }; laying: string | null; layKind: number };
+    const spots: Record<string, [number, number]> = { pole: [-1, -1], "pole-lone": [-4, 5], sorter: [-2, 1], "sorter-unset": [-2, 1], battery: [3, -3], assembler: [2, 1] };
+    const spot = open && spots[open];
+    if (spot) inner.selected = { x: mid + spot[0], y: mid + spot[1] };
+    const cards: Record<string, string> = { "pole-info": "powerpole", "sorter-info": "sorter", "battery-info": "battery", "assembler-info": "assembler", "generator-info": "generator" };
+    const card = open && cards[open];
+    if (card) inner.info.show({ type: "machine", kind: cat.machineId(card)! });
+    if (open === "drawer") inner.drawer.open = true;
+    if (open === "laying" || open === "laying-sorter") {
+      inner.laying = "belt";
+      inner.layKind = cat.machineId(open === "laying" ? "powerpole" : "sorter")!;
     }
     return scene;
   };
@@ -539,11 +610,26 @@ export const SCENES: Record<string, () => Scene> = {
   "steam-items": steam("items"),
   "steam-bridge": steam("bridge"),
   "steam-boiler": steam("boiler"),
-  "steam-generator": steam("generator"),
   "steam-info": steam("info"),
   "steam-bridge-info": steam("bridge-info"),
   "steam-drawer": steam("drawer"),
   "steam-laying": steam("laying"),
+  electric: electric(),
+  "electric-items": electric("items"),
+  "electric-pole": electric("pole"),
+  "electric-pole-lone": electric("pole-lone"),
+  "electric-sorter": electric("sorter"),
+  "electric-sorter-unset": electric("sorter-unset"),
+  "electric-battery": electric("battery"),
+  "electric-assembler": electric("assembler"),
+  "electric-pole-info": electric("pole-info"),
+  "electric-sorter-info": electric("sorter-info"),
+  "electric-battery-info": electric("battery-info"),
+  "electric-assembler-info": electric("assembler-info"),
+  "electric-generator-info": electric("generator-info"),
+  "electric-drawer": electric("drawer"),
+  "electric-laying": electric("laying"),
+  "electric-laying-sorter": electric("laying-sorter"),
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
   "bronze-workbench": bronze("workbench"),

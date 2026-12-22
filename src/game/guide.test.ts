@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { newState, parseState } from "../core/state.ts";
 import { compile } from "./catalog.ts";
+import { gameCatalog } from "./eras/index.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { lessonKey, lessonOpen, lessonPointer, lessons, lessonUsed, nextLesson, skipOpenLessons, type Lesson } from "./guide.ts";
 import { loadWorld } from "./legacy.ts";
@@ -112,6 +113,21 @@ describe("the guide's lessons", () => {
     const fuel = nextLesson(w)!;
     expect(lessonKey(w, fuel)).toBe("fuel:one");
     expect(lessonPointer(w, fuel)!.tiles).toEqual([at(3, 3)]);
+  });
+
+  it("shows a battery's card but points nowhere, and never points at one for fuel", () => {
+    const real = gameCatalog();
+    const w = World.fromSave(real, newState(1));
+    w.era = real.eras.findIndex((e) => e.id === "electric");
+    w.addMachine(real.machineId("battery")!, mid, mid);
+    const l = find(w, "machine:battery");
+    expect(lessonOpen(w, l)).toBe(true);
+    expect(lessonPointer(w, l)).toBeNull();
+    const coal = find(w, "fuel:steam");
+    expect(lessonOpen(w, coal)).toBe(false);
+    w.addMachine(real.machineId("generator")!, mid + 1, mid);
+    expect(lessonOpen(w, coal)).toBe(true);
+    expect(lessonPointer(w, coal)!.tiles).toEqual([at(1, 0)]);
   });
 
   it("points nowhere for an era's start: its spawners glow already", () => {

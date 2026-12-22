@@ -29,7 +29,7 @@
 
 import { BOOK, BROOM, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
-import { beltSprite, containerSprite, deckSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite, underSprite } from "../art/index.ts";
+import { beltSprite, containerSprite, deckSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite, underSprite, wireSprite, wireTop } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
 import { audio } from "../engine/audio.ts";
 import { Camera } from "../engine/camera.ts";
@@ -93,6 +93,7 @@ import {
   tappable,
   turnBelt,
   bridgeOver,
+  gridEnergy,
   beltJoins,
   beltEnds,
   UNDER_BACK,
@@ -402,7 +403,7 @@ export class GameScene implements Scene {
   /** What the player selected: a structure itself, or the item on a tile; see `selected`. */
   private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
-  /** What taps on the land lay, until Done (from the build drawer's foundation or belt card): a foundation, or belts (see layAt). */
+  /** What taps on the land lay, until Done (from the build drawer's foundation or belt card): a foundation, or belts or poles (see layAt). */
   private laying: "foundation" | "belt" | null = null;
   /** The heading the next belt laid faces: the last one placed or turned (see DIR_DX). */
   private beltDir = 1;
@@ -1093,14 +1094,15 @@ export class GameScene implements Scene {
    * free tile facing the way the last one did, or turns the belt tapped
    * (laying bridges, it puts one over it). A belt laid beside the last one laid (not behind it) faces on from it,
    * and the last one turns to hand onto it, so a line bends where the
-   * player taps.
+   * player taps. Poles have no heading, and leave belts tapped alone.
    */
   private layAt(at: At, held: number): void {
     const w = this.world;
     if (!w.owned(at.x, at.y)) return;
     if (this.laying === "belt") {
       const index = w.machineAt(at.x, at.y);
-      if (index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
+      const pole = w.cat.machines[this.beltKind()]!.pole;
+      if (!pole && index >= 0 && w.cat.machines[w.machines[index]!.kind]!.belt) {
         if (w.cat.machines[this.beltKind()]!.cross) {
           // A bridge goes over a belt already there, for another to cross it.
           this.apply(bridgeOver(w, this.beltKind(), at), held);
@@ -1120,7 +1122,7 @@ export class GameScene implements Scene {
           w.machines[w.machineAt(this.lastLaid!.x, this.lastLaid!.y)]!.dir = step;
           this.beltDir = step;
         }
-        w.machines[e.machine]!.dir = this.beltDir;
+        if (!pole) w.machines[e.machine]!.dir = this.beltDir;
         this.lastLaid = at;
       }
       this.apply(e, held);
@@ -1135,12 +1137,12 @@ export class GameScene implements Scene {
   /**
    * The heading from the belt laid last to `at`, where a belt is laid next,
    * if `at` is beside it but not behind it; -1 otherwise, and for
-   * dividers and bridges, which keep their own look.
+   * dividers, bridges and poles, which keep their own look.
    */
   private layStep(at: At): number {
     const w = this.world;
     const laid = w.cat.machines[this.beltKind()]!;
-    if (!this.lastLaid || laid.split || laid.cross) return -1;
+    if (!this.lastLaid || laid.split || laid.cross || laid.pole) return -1;
     const index = w.machineAt(this.lastLaid.x, this.lastLaid.y);
     if (index < 0) return -1;
     const prev = w.machines[index]!;
@@ -1170,14 +1172,15 @@ export class GameScene implements Scene {
    * structure is selected, so the player can drag it where they want it.
    */
   private buy(entry: BuildEntry): void {
-    const belt = entry.type === "machine" && this.world.cat.machines[entry.kind]!.belt;
+    const k = entry.type === "machine" ? this.world.cat.machines[entry.kind]! : null;
+    const belt = k !== null && (k.belt || k.pole);
     if (entry.type === "foundation" || belt) {
       // Laying starts: taps on the land lay it, until Done.
       this.drawer.open = false;
       this.selected = null;
       this.plot = null;
       this.laying = belt ? "belt" : "foundation";
-      this.layKind = belt ? entry.kind : -1;
+      this.layKind = belt && entry.type === "machine" ? entry.kind : -1;
       this.lastLaid = null;
       return;
     }
@@ -2068,6 +2071,7 @@ export class GameScene implements Scene {
     }
 
     this.drawTwinkles(p, now);
+    this.drawWires(p, isLifted);
 
     // The target's frame over what is there, so it shows on a structure too.
     if (target) this.drawTarget(p, target, "frame");
@@ -2427,6 +2431,12 @@ export class GameScene implements Scene {
     const y = ty * TILE;
     if (kind.belt) {
       // The belt itself lies under the map's structures (see drawBelt), what it carries over them (see drawBeltLoads).
+      // A sorter shows what it sends ahead, small in its middle.
+      if (m.pick >= 0) {
+        const box = itemBox(w.cat, m.pick);
+        const s = 0.5 * scale;
+        p.sprite(itemSprite(w.cat, m.pick), x + TILE / 2 - (box.x0 + box.x1) / 2 * s - (TILE - TILE * s) / 2, y + TILE / 2 - (box.y0 + box.y1) / 2 * s - (TILE - TILE * s), "normal", 1, s);
+      }
       if (m.locked) this.drawPadlock(p, tx, ty);
       this.drawLevel(p, m.level, tx, ty);
       return;
@@ -2441,6 +2451,10 @@ export class GameScene implements Scene {
       p.sprite(platformSprite(), x, y, "normal", 1, scale);
       if (m.output >= 0) this.drawIcon(p, m.output, x, y - 4, scale * 0.7);
     }
+    if (kind.pole) {
+      if (m.locked) this.drawPadlock(p, tx, ty);
+      return;
+    }
     // An energy store's bar shows its energy; another machine's, the run in progress.
     // A run fills it in whole pixels, so it changes only a few times a run (see simWake).
     const bar = MACHINE_BAR;
@@ -2449,6 +2463,21 @@ export class GameScene implements Scene {
     this.drawEnergyMark(p, index, tx, ty);
     if (m.locked) this.drawPadlock(p, tx, ty);
     this.drawLevel(p, m.level, tx, ty);
+  }
+
+  /** The power grid's wires (see World.grid), over everything standing, from the middle of one machine's top to another's; none to one on the move. */
+  private drawWires(p: WorldPainter, isLifted: (x: number, y: number) => boolean): void {
+    const w = this.world;
+    const away = (m: At) => isLifted(m.x, m.y) || this.fx.hides(m.x, m.y) || this.eraHides(m.x, m.y);
+    for (const [a, b] of w.grid.wires) {
+      let from = w.machines[a]!;
+      let to = w.machines[b]!;
+      if (away(from) || away(to)) continue;
+      if (to.x < from.x) [from, to] = [to, from];
+      const y0 = from.y * TILE - wireTop(w.cat, from.kind);
+      const y1 = to.y * TILE - wireTop(w.cat, to.kind);
+      p.sprite(wireSprite((to.x - from.x) * TILE, y1 - y0), from.x * TILE + TILE / 2 - 1, Math.min(y0, y1));
+    }
   }
 
   /**
@@ -2866,7 +2895,7 @@ export class GameScene implements Scene {
     });
     let tx = 30;
     if (!belts) tx += price(gfx, style, coinIcon(w.cat.eras[era]!.id), each, tx, y + Math.floor((h - 8) / 2), afford) + 4;
-    const say = belts ? (w.cat.machines[this.beltKind()]!.cross ? t("Tap a belt or your land to place bridges") : w.cat.machines[this.beltKind()]!.split ? t("Tap your land to place dividers, one to turn it") : t("Tap your land to place belts, a belt to turn it")) : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
+    const say = belts ? (w.cat.machines[this.beltKind()]!.pole ? t("Tap your land for poles, {n} tiles apart or less", { n: w.cat.machines[this.beltKind()]!.link }) : w.cat.machines[this.beltKind()]!.sort ? t("Tap your land to place sorters, one to turn it") : w.cat.machines[this.beltKind()]!.cross ? t("Tap a belt or your land to place bridges") : w.cat.machines[this.beltKind()]!.split ? t("Tap your land to place dividers, one to turn it") : t("Tap your land to place belts, a belt to turn it")) : t("Tap your land to lay or remove {foundation}", { foundation: tr(w.cat.eras[era]!.foundation!.name) });
     // One line sits in the middle.
     const lines = wrap(gfx, say, left - 4 - tx).length;
     textLines(gfx, say, tx, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - 4 - tx, text);
@@ -3112,10 +3141,17 @@ export class GameScene implements Scene {
       // What it carries, and a quarter turn clockwise.
       const status = machineStatus(w, index);
       const fill = m.load < 0 ? 0 : Math.min(1, Math.max(0, m.progress) / w.work(m));
-      const label = status === "waiting" ? t("Nothing to carry") : statusText(status);
-      const parts = [slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
+      const label = kind.sort && m.pick < 0 ? t("Drop to set") : status === "waiting" ? t("Nothing to carry") : statusText(status);
+      const picked = kind.sort ? [slotPart(gfx, style, m.pick >= 0 ? itemSprite(cat, m.pick) : null), arrowPart(gfx)] : [];
+      const parts = [...picked, slotPart(gfx, style, m.load >= 0 ? itemSprite(cat, m.load) : null), gaugePart(gfx, style, label, fill, gauge(fill, "stuck"), status !== "working")];
       const turn: Action = { label: t("Turn"), run: () => this.apply(turnBelt(w, { x: m.x, y: m.y })) };
       return { ...base, body: [{ kind: "row", parts }], actions: [turn] };
+    }
+    if (kind.pole) {
+      // The energy of the grid it is on.
+      const { held, cap } = gridEnergy(w, index);
+      const fill = cap > 0 ? held / cap : 0;
+      return { ...base, body: [{ kind: "row", parts: [gaugePart(gfx, style, cap > 0 ? t("Grid energy {n}", { n: Math.floor(held) }) : t("No generator linked"), fill, gauge(fill, "full"), cap === 0)] }], actions: [] };
     }
     if (kind.store > 0) {
       // Each fuel chain's first item.

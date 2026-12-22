@@ -82,7 +82,18 @@ const STEAM: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL, steam: STEAM };
+const ELECTRIC: Theme = {
+  // C major, quick and light: a ragtime piano in a hall with the lights on.
+  root: 60,
+  scale: [0, 2, 4, 5, 7, 9, 11],
+  bpm: 116,
+  beats: 4,
+  chords: [0, 5, 1, 4, 0, 5, 3, 4],
+  density: 0.68,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL, steam: STEAM, electric: ELECTRIC };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;

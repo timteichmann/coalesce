@@ -105,6 +105,8 @@ function levelGives(w: World, ref: StructureRef, n: number): string | null {
   if (ref.type === "container") return t("holds {n}", { n: Math.round(w.cat.containers[ref.kind]!.capacity * 2 ** n) });
   const k = w.cat.machines[ref.kind]!;
   if (k.store > 0) {
+    // A battery takes no fuel.
+    if (odd && k.battery) return null;
     return odd ? t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(n) * 100) / 100 }) : t("stores {n} energy", { n: w.storeCap({ kind: ref.kind, level: n }) });
   }
   if (k.belt) return odd ? t("{s} s a tile", { s: secs(w.work({ kind: ref.kind, level: n })) }) : null;
@@ -194,8 +196,17 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   if (s.type === "machine") {
     const k = cat.machines[s.kind]!;
     const me = { kind: s.kind, level: s.level ?? 0 };
+    if (k.pole) {
+      lines.push(linkLine(k.link), t("Gives the grid's energy to: {n} tiles around", { n: k.reach }), needs(w, s.kind));
+      lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
+      return { title: tr(k.name), lines };
+    }
     if (k.belt) {
-      if (k.cross) {
+      if (k.sort) {
+        lines.push(t("Set: drop an item on it (used up)"));
+        lines.push(t("Sorts: that item ahead, the rest left and right, {s} s an item", { s: secs(w.work(me)) }));
+        lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers"));
+      } else if (k.cross) {
         lines.push(t("Crosses: 2 belts without mixing, {s} s an item", { s: secs(w.work(me)) }));
         lines.push(t("From: belts pointing at it"), t("To: what is straight across"));
       } else if (k.split) {
@@ -214,7 +225,8 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       lines.push(t("Stores: {n} energy", { n: w.storeCap(me) }));
       if (me.level > 0) lines.push(t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(me.level) * 100) / 100 }));
       const fuels = k.burns && k.burns.length > 0 ? k.burns.map((c) => tr(cat.name[cat.chains[c]!.first]!)).join(", ") : null;
-      lines.push(fuels ? t("Needs: {what}", { what: fuels }) : t("Needs: fuel"));
+      lines.push(k.battery ? t("Needs: {what}", { what: t("spare energy on the grid") }) : fuels ? t("Needs: {what}", { what: fuels }) : t("Needs: fuel"));
+      if (k.link > 0) lines.push(linkLine(k.link));
       lines.push(k.reach > 0 ? t("Gives energy to: {n} tiles around", { n: k.reach }) : t("Gives energy to: 4 sides"));
       if (k.boost > 0) lines.push(k.reach > 0 ? t("Spawners in reach: {x}× refill, {n} energy an item", { x: BOOST, n: k.boost }) : t("Spawners next to it: {x}× refill, {n} energy an item", { x: BOOST, n: k.boost }));
     } else {
@@ -226,7 +238,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
         lines.push(t("Set: drop an item on it (used up)"));
         if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, s.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));
         else if (k.makes === "level") lines.push(t("Makes: any chain item above level 0"), needs(w, s.kind, [t("2 of the level below")]));
-        else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, s.kind, [t("that recipe's 2 items")]));
+        else lines.push(t("Makes: an item from a recipe you merged by hand"), needs(w, s.kind, [k.basic ? t("level 0 items, merged up inside") : t("that recipe's 2 items")]));
       } else {
         lines.push(k.inputs.length > 0 ? recipeLine(w, k.inputs, k.counts, k.output) : t("Makes: {out}", { out: seen(w, k.output) }), needs(w, s.kind));
       }
@@ -248,6 +260,11 @@ export function infoText(w: World, s: InfoSubject): InfoText {
   madeFrom(w, { type: "container", kind: s.kind }, lines);
   lines.push(t("On your land: {n}", { n: w.containers.filter((c) => c.kind === s.kind).length }));
   return { title: tr(k.name), lines };
+}
+
+/** What a pole, generator or battery links to on the power grid, and how far. */
+export function linkLine(link: number): string {
+  return t("Links to: poles, generators, batteries up to {n} tiles off", { n: link });
 }
 
 /** Energy store kinds unlocked so far that speed up spawners. */

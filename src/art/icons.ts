@@ -312,7 +312,19 @@ const SHILLING = sprite("icon:coin-shilling", [
   ".0α00α0.",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING };
+/** A nickel, the Electric Age's money: a dull milled rim, a lightning bolt in its middle. */
+const NICKEL = sprite("icon:coin-nickel", [
+  "..0000..",
+  ".0οππο0.",
+  "0οξξAξν0",
+  "0πξAAξν0",
+  "0πξzAAν0",
+  "0οξξzξμ0",
+  ".0νzμμ0.",
+  "..0000..",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING, electric: NICKEL };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

@@ -7,7 +7,7 @@
 // machines with a glowing firebox.
 
 import { art, glowing, tall, type ItemArt } from "./mask.ts";
-import { BRASS, CEMENT, COAL, COTTON, ENAMEL, FIRE, LEAF, OAK, PLATE, STEEL, STONE, WIN_GLASS, WOOD } from "./materials.ts";
+import { BRASS, CEMENT, COAL, COTTON, FIRE, LEAF, OAK, PLATE, STEEL, STONE, WIN_GLASS, WOOD } from "./materials.ts";
 
 export const STEAM_SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   // A coal pit: a black seam cut open, a shovel stuck in the heap.
@@ -197,31 +197,6 @@ export const STEAM_MACHINE_ART: Readonly<Record<string, ItemArt>> = {
       `,
     ),
     "st",
-  ),
-  // A generator: a big wound drum turning between two green stands, brass poles on top, a lamp lit.
-  generator: glowing(
-    tall(
-      [ENAMEL, STEEL, BRASS],
-      `
-      ..............**
-      ..............AA
-      .??........??.0.
-      .@@........@@.0.
-      ^^^^!!!!!!^^^^0.
-      ^^^!!!!!!!!^^^0.
-      %%!!!kk!!kk!!%%.
-      %%!!kkk!kkk!!%%.
-      %%&&jjj&jjj&&%%.
-      %%&&jjj&jjj&&%%.
-      %%&&&ii&&ii&&%%.
-      %%%&&&&&&&&%%%%.
-      %%%%&&&&&&%%%%%.
-      ^^^^^^^^^^^^^^^^
-      %%%%%%%%%%%%%%%%
-      %%%%%%%%%%%%%%%%
-      `,
-    ),
-    "*A",
   ),
   // The fast belt: white cotton canvas between steel rails, double chevrons showing the way;
   // the belt's shape, so the two join (see "belt" in iron-structures.ts).

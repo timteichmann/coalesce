@@ -85,3 +85,12 @@ export const CALICO: Material = { tones: "JKLMN", rim: "O" };
 export const CEMENT: Material = { tones: "λμνξο", rim: "ξ", finish: "matte" };
 export const BRASS: Material = { tones: "wxyzA", rim: "z", glint: "*", finish: "metal" };
 export const ENAMEL: Material = { tones: "CDEFG", rim: "H", glint: "I" };
+
+// Electric.
+export const RUBBER: Material = { tones: "κλμνξ", rim: "ν", glint: "π" };
+export const OILSKIN: Material = { tones: "xyzAB", rim: "A", glint: "*" };
+export const PAPER: Material = { tones: "defg*", rim: "f", finish: "matte" };
+export const CARDBOARD: Material = { tones: "ijklm", rim: "l", finish: "matte" };
+export const PORCELAIN: Material = { tones: "εζη**", rim: "ζ", glint: "*" };
+export const BAKELITE: Material = { tones: "hhijk", rim: "j", glint: "l" };
+export const MOTOR: Material = { tones: "QRSTU", rim: "T", glint: "V" };
