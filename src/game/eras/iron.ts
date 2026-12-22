@@ -9,7 +9,7 @@
 // bog ore and charcoal, both from the Ore pit. The Smithy, the
 // Wheelwright and the Mason's lodge make awls, wheel discs and stone
 // chips, which Bronze merged by hand. The goal is the Hopper, grown out of
-// a Warehouse with a capstan: Classical's new mechanic, a store of four
+// a Warehouse with a pulley block: Classical's new mechanic, a store of four
 // kinds that feeds the machines touching it. Machines stand on stone paving,
 // bought tile by tile. New logistics: belts, bought tile by tile, which carry
 // items and need no energy and no foundation. Every structure is 1 × 1.
@@ -172,8 +172,8 @@ export const IRON: EraDef = {
   // Cheese joins the food that fuels camps: a Cattle farm beside a camp gives
   // about 100 energy a minute, enough for two machines of this era.
   fuel: [{ chain: "cheese", energy: 5 }],
-  // A warehouse holds four storehouses' worth. A storehouse with an axe head.
-  containers: [{ id: "warehouse", name: msg("Warehouse"), capacity: 64, made: { a: "container:storehouse", b: "ironware:3" } }],
+  // A warehouse holds four storehouses' worth. A storehouse with a saw.
+  containers: [{ id: "warehouse", name: msg("Warehouse"), capacity: 64, made: { a: "container:storehouse", b: "ironware:4" } }],
   // Machines from now on stand on paving, bought tile by tile once a sett has been made.
   foundation: { name: msg("Stone paving"), price: 4, unlock: "cutstone:2" },
   start: ["pinewood", "cattle", "orepit"],

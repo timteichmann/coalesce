@@ -7,10 +7,10 @@
 // top machine of a line never waits. The Divider, bought tile by tile like
 // belts, splits one belt three ways. Marble, wine and lead come from the
 // start spawners; gears (bronze and iron tools), glass (sand and soda ash)
-// and automaton parts (rollers and gears) start by hand from level 1
-// items. The Toolsmith and the Millwright make Iron's ironware and rollers,
+// and automaton parts (rollers and gears) start by hand from items
+// of level 1 and 2. The Toolsmith and the Millwright make Iron's ironware and rollers,
 // which Iron merged by hand. The goal is the Double forge, grown out of a
-// Forge with a gear train: the Medieval age's new mechanic, a Forge that
+// Forge with a gearbox: the Medieval age's new mechanic, a Forge that
 // climbs two levels a run. Machines stand on
 // Iron's stone paving. Currency: coins. Chains that start from recipes are
 // worth half as much again. Numbers are proposals; npm run eras shows what
@@ -60,8 +60,8 @@ export const CLASSICAL: EraDef = {
     },
   ],
   recipes: [
-    // A chain without a spawner of its own starts from level 1 items by hand.
-    { a: "bronze:1", b: "ironware:1", out: "gears:0" },
+    // A chain without a spawner of its own starts from low items by hand, never level 0.
+    { a: "bronze:1", b: "ironware:2", out: "gears:0" },
     { a: "stone:1", b: "ash:1", out: "glass:0" },
     { a: "rollers:1", b: "gears:1", out: "automaton:0" },
     // Plans: Iron's top items and an item of this era.
@@ -141,8 +141,8 @@ export const CLASSICAL: EraDef = {
   // Wine joins the food that fuels camps, a step above cheese.
   fuel: [{ chain: "wine", energy: 8 }],
   // The era's new mechanic: a hopper holds four kinds, and the machines touching it take
-  // from it. A warehouse with a capstan: Iron's goal.
-  containers: [{ id: "hopper", name: msg("Hopper"), capacity: 16, kinds: 4, made: { a: "container:warehouse", b: "rollers:5" } }],
+  // from it. A warehouse with a pulley block: Iron's goal.
+  containers: [{ id: "hopper", name: msg("Hopper"), capacity: 16, kinds: 4, made: { a: "container:warehouse", b: "rollers:3" } }],
   start: ["marblequarry", "vineyard", "leadmine"],
   // The Double forge belongs to the Medieval age: making it opens that era.
   goal: "machine:doubleforge",

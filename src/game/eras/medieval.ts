@@ -5,10 +5,10 @@
 // Classical, climbs two levels a run, so a ladder of Forges halves. Wool,
 // peat and lime come from the start spawners; peat is the best fuel yet.
 // Windows (glass and lead), clockwork (gears and automaton parts) and plate
-// (iron rods and chisels) start by hand from level 1 items. The Trip
+// (iron bars and knives) start by hand from items of level 1 and 2. The Trip
 // hammer, the Glassworks and the Mechanic's shop make Classical's gears,
 // glass and automaton parts, which Classical merged by hand. The goal is
-// the Boiler, grown out of a camp with a kettle: an energy store whose
+// the Boiler, grown out of a camp with a cauldron: an energy store whose
 // energy reaches two tiles around it. It burns only coal, which the Steam
 // age brings, so it is the end of the content for now (it moves to the
 // Steam age once that era is built). Machines stand on Iron's stone paving.
@@ -59,10 +59,10 @@ export const MEDIEVAL: EraDef = {
     },
   ],
   recipes: [
-    // A chain without a spawner of its own starts from level 1 items by hand.
+    // A chain without a spawner of its own starts from low items by hand, never level 0.
     { a: "glass:1", b: "lead:1", out: "window:0" },
     { a: "gears:1", b: "automaton:1", out: "clockwork:0" },
-    { a: "steel:1", b: "ironware:1", out: "plate:0" },
+    { a: "steel:2", b: "ironware:2", out: "plate:0" },
     // Plans: Classical's top items and an item of this era.
     { a: "marble:6", b: "wool:3", out: "plan:flock" },
     { a: "lead:6", b: "peat:3", out: "plan:deepbog" },
@@ -104,8 +104,8 @@ export const MEDIEVAL: EraDef = {
   ],
   machines: [
     // The era's new mechanic: made for one item like a Forge, it takes four of the item two
-    // levels below and makes it in one run. A Forge with a gear train: Classical's goal.
-    { id: "doubleforge", name: msg("Double forge"), inputs: [], makes: "level", steps: 2, time: 6, energy: 4, made: { a: "machine:forge", b: "gears:5" } },
+    // levels below and makes it in one run. A Forge with a gearbox: Classical's goal.
+    { id: "doubleforge", name: msg("Double forge"), inputs: [], makes: "level", steps: 2, time: 6, energy: 4, made: { a: "machine:forge", b: "gears:4" } },
     // Machines for Classical's chains, which it merged by hand from level 1 items.
     // Gears: bronze drops and nails make cogs. A camp with a star clock.
     {
@@ -138,8 +138,8 @@ export const MEDIEVAL: EraDef = {
       made: { a: "machine:camp", b: "automaton:6" },
     },
     // The goal: an energy store reaching two tiles around it, burning only coal, which
-    // the Steam age brings (none until then). A camp with a kettle.
-    { id: "boiler", name: msg("Boiler"), inputs: [], store: { capacity: 240, boost: 1, reach: 2, burns: [] }, made: { a: "machine:camp", b: "plate:5" } },
+    // the Steam age brings (none until then). A camp with a cauldron.
+    { id: "boiler", name: msg("Boiler"), inputs: [], store: { capacity: 240, boost: 1, reach: 2, burns: [] }, made: { a: "machine:camp", b: "plate:6" } },
   ],
   // Peat joins the fuel of camps, a step above wine.
   fuel: [{ chain: "peat", energy: 10 }],

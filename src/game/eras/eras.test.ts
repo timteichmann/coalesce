@@ -128,20 +128,20 @@ describe("eras", () => {
     expect(drop("arms:5")).toMatchObject({ kind: "assembled", key: "machine:forge", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("iron");
     expect(w.groundAt(c.x, c.y)).toBe(w.era);
-    // Iron: a capstan on a warehouse makes the Hopper, which opens Classical.
+    // Iron: a pulley block on a warehouse makes the Hopper, which opens Classical.
     const box = { x: c.x - 3, y: c.y };
     w.addContainer(cat.containerId("warehouse")!, box.x, box.y);
-    w.setItem(box.x + 1, box.y, cat.itemId("rollers:5")!);
+    w.setItem(box.x + 1, box.y, cat.itemId("rollers:3")!);
     expect(drag(w, { x: box.x + 1, y: box.y }, box)).toMatchObject({ kind: "assembled", key: "container:hopper", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("classical");
-    // Classical: a gear train on a Forge makes the Double forge, which opens the Medieval age.
-    expect(drop("gears:5")).toMatchObject({ kind: "assembled", key: "machine:doubleforge", newEra: true });
+    // Classical: a gearbox on a Forge makes the Double forge, which opens the Medieval age.
+    expect(drop("gears:4")).toMatchObject({ kind: "assembled", key: "machine:doubleforge", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("medieval");
-    // Medieval: a kettle on a camp makes the Boiler, the end of the content for now. It stands on paving.
+    // Medieval: a cauldron on a camp makes the Boiler, the end of the content for now. It stands on paving.
     const boiler = { x: c.x + 1, y: c.y - 1 };
     w.addMachine(camp, boiler.x, boiler.y);
     w.ground[boiler.y * MAP + boiler.x] = cat.eras.findIndex((e) => e.id === "iron") + 1;
-    w.setItem(boiler.x, boiler.y + 1, cat.itemId("plate:5")!);
+    w.setItem(boiler.x, boiler.y + 1, cat.itemId("plate:6")!);
     expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:boiler" });
   });
 
