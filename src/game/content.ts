@@ -161,6 +161,8 @@ export interface MachineDef {
    * the ground and from containers in reach and puts it there, one a run.
    */
   readonly arm?: number;
+  /** An arm that puts its item on any of the player's land, however far; moved, it keeps that tile. */
+  readonly far?: boolean;
   /** For one bought (not made): its price in its era's currency, the same for every one. */
   readonly price?: number;
   /** For one bought: item the player must have made to buy it; by default the level above its output (the frontier rule). */

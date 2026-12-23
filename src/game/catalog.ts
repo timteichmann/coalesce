@@ -109,6 +109,8 @@ export interface MachineKind {
   readonly tube: number;
   /** An arm: how many tiles it reaches (see MachineDef.arm); 0 for what isn't one. */
   readonly arm: number;
+  /** An arm that puts its item on any owned tile (see MachineDef.far). */
+  readonly far: boolean;
   /** A recipe machine taking level 0 items (see MachineDef.basic). */
   readonly basic: boolean;
   /** Items it costs besides its price, from the second one of its kind on. */
@@ -384,6 +386,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
       if (!Number.isInteger(tube) || tube < 0 || (m.tube !== undefined && (tube < 2 || !belt || m.split || m.cross || m.sort))) throw new Error(`${where}: only a plain belt can be a tube, 2 or more tiles long`);
       const arm = m.arm ?? 0;
       if (!Number.isInteger(arm) || arm < 0 || (m.arm !== undefined && (arm < 1 || belt || m.pole || m.store || m.makes || m.output !== undefined || m.inputs.length > 0))) throw new Error(`${where}: an arm reaches 1 or more tiles and makes nothing`);
+      if (m.far && !arm) throw new Error(`${where}: only an arm puts things far off`);
       const link = m.pole?.link ?? m.store?.grid ?? 0;
       if (!Number.isInteger(link) || link < 0 || (m.pole && link < 1)) throw new Error(`${where}: a grid link must be a whole number ≥ 1`);
       const steps = m.steps ?? 1;
@@ -441,6 +444,7 @@ export function compile(eras: readonly EraDef[]): Catalog {
         battery: link > 0 && burns !== null && burns.length === 0,
         tube,
         arm,
+        far: m.far === true,
         basic: m.basic === true,
         items: costs(m.items, where),
         boost,

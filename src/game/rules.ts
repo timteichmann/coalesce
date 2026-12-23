@@ -1825,7 +1825,8 @@ function armSource(w: World, m: Machine): { readonly at: At; readonly container:
 function armReady(w: World, index: number): boolean {
   const m = w.machines[index]!;
   if (m.pick < 0 || !armTarget(w, m, m.pick)) return false;
-  return energyStore(w, index, w.cat.machines[m.kind]!.energy) >= 0 && armSource(w, m) !== null;
+  const { energy } = w.cat.machines[m.kind]!;
+  return (energy === 0 || energyStore(w, index, energy) >= 0) && armSource(w, m) !== null;
 }
 
 /** One tick of an arm: on its turn it takes its item (see armSource), carries it for its work time, and puts it down (see armTarget) or waits until it can. */
@@ -1835,7 +1836,7 @@ function swing(w: World, index: number): GameEvent | null {
   if (m.load < 0) {
     if ((w.tick + index) % PULL_TICKS !== 0 || !armReady(w, index)) return null;
     const energy = w.cat.machines[m.kind]!.energy;
-    w.machines[energyStore(w, index, energy)]!.energy -= energy;
+    if (energy > 0) w.machines[energyStore(w, index, energy)]!.energy -= energy;
     const src = armSource(w, m)!;
     if (src.container >= 0) unstore(w, src.container, m.pick);
     else w.setItem(src.at.x, src.at.y, -1);
@@ -1856,14 +1857,15 @@ function swing(w: World, index: number): GameEvent | null {
   return { kind: "made", from: here, to: out.at, item, machine: index, into: out.into, container: out.container, found: false };
 }
 
-/** The player gives the arm on `at` the tile it puts things on: any of their land it reaches but its own. */
+/** The player gives the arm on `at` the tile it puts things on: any of their land it reaches (see MachineDef.far) but its own. */
 export function aimArm(w: World, at: At, to: At): GameEvent {
   const index = w.machineAt(at.x, at.y);
   if (index < 0 || !w.owned(to.x, to.y)) return NONE;
   const m = w.machines[index]!;
   const dx = to.x - m.x;
   const dy = to.y - m.y;
-  if ((dx === 0 && dy === 0) || Math.max(Math.abs(dx), Math.abs(dy)) > w.cat.machines[m.kind]!.arm) return NONE;
+  const k = w.cat.machines[m.kind]!;
+  if (k.arm === 0 || (dx === 0 && dy === 0) || (!k.far && Math.max(Math.abs(dx), Math.abs(dy)) > k.arm)) return NONE;
   m.to = { dx, dy };
   return { kind: "aimed", at, to };
 }

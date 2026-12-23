@@ -226,7 +226,7 @@ export function infoText(w: World, s: InfoSubject): InfoText {
     }
     if (k.arm > 0) {
       lines.push(t("Set: drop an item on it (used up)"), t("Carries: that item to the place you choose, {s} s each", { s: secs(w.work(me)) }));
-      lines.push(t("From: containers and land, {n} tiles around", { n: k.arm }), t("To: machines, belts, containers, free land in reach"), needs(w, s.kind));
+      lines.push(t("From: containers and land, {n} tiles around", { n: k.arm }), k.far ? t("To: machines, belts, containers, free land, anywhere") : t("To: machines, belts, containers, free land in reach"), needs(w, s.kind));
     } else if (k.store > 0) {
       lines.push(t("Stores: {n} energy", { n: w.storeCap(me) }));
       if (me.level > 0) lines.push(t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(me.level) * 100) / 100 }));

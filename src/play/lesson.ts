@@ -70,7 +70,7 @@ export function lessonText(w: World, l: Lesson): InfoText {
         lines.push(t("Set: drop fuel on it"), k.reach > 0 ? t("Gives energy to: {n} tiles around", { n: k.reach }) : t("Gives energy to: 4 sides"));
         if (k.link > 0) lines.push(linkLine(k.link));
       } else if (k.arm > 0) {
-        lines.push(t("Set: drop an item on it (used up)"), t("Place: tap where to put it, {n} tiles around", { n: k.arm }), t("From: containers and land, {n} tiles around", { n: k.arm }), needs(w, l.ref.kind));
+        lines.push(t("Set: drop an item on it (used up)"), k.far ? t("Place: tap where to put it, anywhere on your land") : t("Place: tap where to put it, {n} tiles around", { n: k.arm }), t("From: containers and land, {n} tiles around", { n: k.arm }), needs(w, l.ref.kind));
       } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
         if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, l.ref.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));

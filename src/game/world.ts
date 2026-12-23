@@ -328,7 +328,7 @@ export class World {
         machine.progress = machine.load >= 0 ? Math.max(0, Math.min(m.progress, w.work(machine))) : -1;
       }
       if ((k.sort || k.arm > 0) && m.pick) machine.pick = cat.itemId(m.pick) ?? -1;
-      if (m.to && k.arm > 0 && Math.max(Math.abs(m.to[0]), Math.abs(m.to[1])) <= k.arm && (m.to[0] || m.to[1])) machine.to = { dx: m.to[0], dy: m.to[1] };
+      if (m.to && k.arm > 0 && (k.far ? w.inMap(m.x + m.to[0], m.y + m.to[1]) : Math.max(Math.abs(m.to[0]), Math.abs(m.to[1])) <= k.arm) && (m.to[0] || m.to[1])) machine.to = { dx: m.to[0], dy: m.to[1] };
       machine.last = m.last !== undefined && m.last < 4 ? m.last : -1;
       machine.locked = m.locked === true;
     }
@@ -667,6 +667,11 @@ export class World {
   moveMachine(index: number, x: number, y: number): void {
     const m = this.machines[index]!;
     this.cover(index, 0);
+    if (m.to && this.cat.machines[m.kind]!.far) {
+      // It keeps the tile it puts things on, unless it now stands there.
+      const to = { dx: m.x + m.to.dx - x, dy: m.y + m.to.dy - y };
+      m.to = to.dx || to.dy ? to : null;
+    }
     m.x = x;
     m.y = y;
     // Somewhere else, it starts afresh with the containers there.
