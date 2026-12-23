@@ -352,7 +352,19 @@ const DIME = sprite("icon:coin-dime", [
   "..0000..",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING, electric: NICKEL, industrial: DIME };
+/** A credit, the Digital Age's money: a blue card with a gold chip. */
+const CREDIT = sprite("icon:coin-credit", [
+  "........",
+  "00000000",
+  "0VVVVVU0",
+  "0ABUUUU0",
+  "0zAUUUT0",
+  "0UUTTTT0",
+  "0T66T6T0",
+  "00000000",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING, electric: NICKEL, industrial: DIME, digital: CREDIT };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {

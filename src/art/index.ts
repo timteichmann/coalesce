@@ -14,6 +14,7 @@ import { IRON_ART } from "./iron.ts";
 import { MEDIEVAL_ART } from "./medieval.ts";
 import { STEAM_ART } from "./steam.ts";
 import { ELECTRIC_ART } from "./electric.ts";
+import { DIGITAL_ART } from "./digital.ts";
 import { INDUSTRIAL_ART } from "./industrial.ts";
 import { TUBE_DOWN_ART } from "./industrial-structures.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
@@ -25,7 +26,7 @@ import { shaded, type ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...ELECTRIC_ART, ...INDUSTRIAL_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...ELECTRIC_ART, ...INDUSTRIAL_ART, ...DIGITAL_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt, aura?: string, even = false): Sprite {
   return new Sprite(name, shaded(art, { aura, even }));

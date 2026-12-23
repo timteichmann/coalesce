@@ -300,6 +300,91 @@ describe("the build drawer", () => {
   });
 });
 
+describe("copying a section", () => {
+  beforeAll(() => installFakeCanvas());
+
+  type Inner = {
+    laying: string | null;
+    section: unknown;
+    stampAt: { x: number; y: number } | null;
+    outline: { x: number; y: number } | null;
+    drawer: { open: boolean };
+    buy(e: { type: "copy" }): void;
+    back(): boolean;
+    buttons: { x: number; y: number; w: number; h: number; run(): void }[];
+    panelSubject(): { kind: string } | null;
+  };
+
+  /** A belt, then a camp, right of each other from (28, 32), in the Digital Age with Copy chosen. */
+  function digital() {
+    const s = setup();
+    const { world: w, scene } = s;
+    const cat = w.cat;
+    w.era = cat.eras.findIndex((e) => e.id === "digital");
+    w.currencies.fill(500);
+    for (let y = 28; y < 36; y++) for (let x = 28; x < 36; x++) if (w.structure(x, y)) w.removeStructure(w.structure(x, y)!);
+    for (let i = 0; i < 6; i++) w.setItem(28 + i, 35, cat.itemId("timber:1")!);
+    w.machines[w.addMachine(cat.machineId("belt")!, 28, 32)]!.dir = 1;
+    w.addMachine(cat.machineId("camp")!, 29, 32);
+    w.discover(cat.itemId("cutstone:2")!);
+    w.ground[32 * MAP + 29] = cat.eras.findIndex((e) => e.id === "iron") + 1;
+    const inner = scene as unknown as Inner;
+    s.draw();
+    inner.buy({ type: "copy" });
+    s.draw();
+    return { ...s, w, inner };
+  }
+
+  function press(s: ReturnType<typeof digital>, x: number, y: number): void {
+    s.scene.pointerDown(s.tile(x, y));
+    s.scene.pointerUp(s.tile(x, y));
+    s.draw();
+  }
+
+  it("marks by a drag, shows the copy where tapped, and builds only once placed", () => {
+    const s = digital();
+    const { scene, w, inner } = s;
+    expect(inner.laying).toBe("mark");
+    scene.pointerDown(s.tile(28, 32));
+    scene.pointerMove(s.tile(29, 33));
+    s.draw();
+    scene.pointerUp(s.tile(29, 33));
+    s.draw();
+    expect(inner.laying).toBe("stamp");
+    const machines = w.machines.length;
+    press(s, 32, 31);
+    expect(inner.stampAt).toEqual({ x: 31, y: 30 });
+    expect([w.machines.length, inner.panelSubject()]).toEqual([machines, { kind: "stamp" }]);
+    const panel = scene as unknown as { panelSpec(g: Gfx, style: unknown, about: unknown): { actions: { run(): void; dim?: boolean }[] } };
+    const spec = panel.panelSpec(new Gfx(new FakeCanvas(10, 10).getContext("2d") as unknown as Draw2D), {}, { kind: "stamp" });
+    expect(spec.actions[0]!.dim).toBe(false);
+    spec.actions[0]!.run();
+    expect(w.machines[w.machineAt(31, 30)]).toMatchObject({ dir: 1 });
+    expect(w.outlineAt(32, 30)).not.toBeNull();
+    expect([w.groundAt(31, 30), w.groundAt(32, 30)]).toEqual([-1, w.groundAt(29, 32)]);
+    s.draw();
+    // Another copy can go down at once; back ends it.
+    expect([inner.laying, inner.stampAt]).toEqual(["stamp", null]);
+    expect(inner.back()).toBe(true);
+    expect(inner.laying).toBeNull();
+    // Tapped, the outline has a panel; tapped again, none.
+    press(s, 32, 30);
+    expect(inner.panelSubject()).toEqual({ kind: "outline", x: 32, y: 30 });
+    press(s, 32, 30);
+    expect(inner.panelSubject()).toBeNull();
+  });
+
+  it("marks by two taps as well, and says when nothing stands there", () => {
+    const s = digital();
+    press(s, 32, 32);
+    press(s, 33, 33);
+    expect([s.inner.laying, s.inner.section]).toEqual(["mark", null]);
+    press(s, 28, 32);
+    press(s, 29, 32);
+    expect(s.inner.laying).toBe("stamp");
+  });
+});
+
 describe("laying a foundation", () => {
   beforeAll(() => installFakeCanvas());
 

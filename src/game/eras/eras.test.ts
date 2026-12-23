@@ -77,13 +77,13 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: machines for the Industrial age's recipe chains in the Digital age.
-    expect(none).toEqual(["plastic", "car", "control"]);
+    // To do: machines for the Digital age's recipe chains in the Space age.
+    expect(none).toEqual(["circuit", "computer", "drone"]);
   });
 
   it("let everything on the power grid reach as far as a Boiler", () => {
     const boiler = cat.machines[cat.machineId("boiler")!]!.reach;
-    expect(cat.machines.filter((m) => m.link > 0).map((m) => [m.key, m.reach])).toEqual(["generator", "powerpole", "battery", "powerstation"].map((k) => [k, boiler]));
+    expect(cat.machines.filter((m) => m.link > 0).map((m) => [m.key, m.reach])).toEqual(["generator", "powerpole", "battery", "powerstation", "reactor"].map((k) => [k, boiler]));
   });
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
@@ -160,9 +160,13 @@ describe("eras", () => {
     w.setItem(bench.x, bench.y - 1, cat.itemId("motor:4")!);
     expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:assembler", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("industrial");
-    // Industrial: a control panel on it makes the Robot arm, the end of the content for now.
+    // Industrial: a control panel on it makes the Robot arm, which opens the Digital age.
     w.setItem(bench.x, bench.y - 1, cat.itemId("control:4")!);
-    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:robotarm" });
+    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:robotarm", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("digital");
+    // Digital: a laptop on it makes the Launch pad, the end of the content for now.
+    w.setItem(bench.x, bench.y - 1, cat.itemId("computer:3")!);
+    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:launchpad" });
   });
 
   it("hint every era's goal with that era's recipes", () => {
@@ -334,5 +338,26 @@ describe("eras", () => {
     expect(w.containers[box]!.held).toEqual([{ item: id("wire:0"), count: 2 }]);
     expect(station.energy).toBeGreaterThan(200);
     expect([w.itemAt(x + 2, y), w.itemAt(x + 3, y)]).toEqual([id("stone:0"), id("stone:0")]);
+  });
+
+  it("run the Digital Age's Plastics works on a Reactor, a Launch pad sending the plastic across the land", () => {
+    // U > R . W   Uranium mine, belt, Reactor, Plastics works
+    // . . . P .   Launch pad; its warehouse is in the far corner
+    const id = (k: string) => cat.itemId(k)!;
+    const w = World.fromSave(cat, newState(1));
+    w.era = cat.eras.findIndex((e) => e.id === "digital");
+    w.plots.fill(1);
+    const x = MAP / 2 - 4, y = MAP / 2 + 3; // clear of the start spawners
+    const put = (k: string, dx: number, dy: number, dir = 0) => Object.assign(w.machines[w.addMachine(cat.machineId(k)!, x + dx, y + dy)]!, { dir });
+    w.addSpawner(cat.spawnerId("uraniummine")!, x, y, 8, 0);
+    put("belt", 1, 0, 1);
+    const reactor = put("reactor", 2, 0);
+    put("plasticsworks", 4, 0).buffer = [2, 2];
+    put("launchpad", 3, 1).pick = id("plastic:0");
+    expect(aimArm(w, { x: x + 3, y: y + 1 }, { x: 1, y: 1 }).kind).toBe("aimed");
+    const box = w.addContainer(cat.containerId("warehouse")!, 1, 1);
+    for (let t = 0; t < 60 * 20; t++) step(w);
+    expect(w.containers[box]!.held).toEqual([{ item: id("plastic:0"), count: 2 }]);
+    expect(reactor.energy).toBeGreaterThan(200);
   });
 });

@@ -1021,6 +1021,76 @@ const industrialRule = rules((ctx, h) => {
 
 export const INDUSTRIAL_SKIN: Skin = { frame: INDUSTRIAL_FRAME, button: INDUSTRIAL_BUTTON, divider: industrialDivider, rule: industrialRule };
 
+// --- Digital Age: a dark board, green traces along its edge, soldered at the corners. ---
+
+/** A soldered hole in the board. */
+const VIA = parseRows("ui:via", [
+  ".GGG.",
+  "GHGFG",
+  "GG0FG",
+  "GFFEG",
+  ".GGG.",
+]);
+
+/** A black chip with gold legs. */
+const CHIP = parseRows("ui:chip", [
+  ".A.A.A.",
+  "0000000",
+  "0544420",
+  "0000000",
+  ".y.y.y.",
+]);
+
+const DIGITAL_FRAME: PanelDeco = {
+  id: "digital-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    run(ctx, 3, 2, w - 6, 1, "F", 0.9);
+    run(ctx, 3, h - 3, w - 6, 1, "E", 0.9);
+    if (card) {
+      run(ctx, 2, 3, 1, h - 6, "F", 0.9);
+      run(ctx, w - 3, 3, 1, h - 6, "E", 0.9);
+      run(ctx, 4, 4, w - 8, 1, lighter(key), 0.4);
+      corners(ctx, VIA, w, h, 1);
+    }
+  },
+};
+
+const DIGITAL_BUTTON: PanelDeco = {
+  id: "digital-button",
+  paint(ctx, w, h, key) {
+    // A lit key: light along its top, a corner mark at each end, clear of the label.
+    run(ctx, 3, 2, w - 6, 1, lighter(key), 0.8);
+    if (w < 32) return;
+    for (const [x, d] of [[2, 1], [w - 3, -1]] as const) {
+      run(ctx, x, 3, 1, 3, darker(key));
+      run(ctx, x, h - 6, 1, 3, darker(key));
+      dot(ctx, x + d, h - 4, darker(key));
+    }
+  },
+};
+
+const digitalDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 5) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    // Two traces, stepping past each other every few pixels.
+    dot(ctx, x, x % 16 < 8 ? 1 : 2, "F", 0.9 * fade);
+  }
+  piece(ctx, CHIP, mid - 3, -1);
+});
+
+/** The divider's trace, standing. */
+const digitalRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    dot(ctx, y % 16 < 8 ? 1 : 2, y, "F", 0.9 * fade);
+  }
+});
+
+export const DIGITAL_SKIN: Skin = { frame: DIGITAL_FRAME, button: DIGITAL_BUTTON, divider: digitalDivider, rule: digitalRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

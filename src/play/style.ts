@@ -4,7 +4,7 @@
 // The look of bars and menus per era: every era dresses its interface in
 // its own materials (stone and hide first, later wood, brass, glass...).
 
-import { BRONZE_SKIN, CLASSICAL_SKIN, MEDIEVAL_SKIN, CLAY_SKIN, ELECTRIC_SKIN, INDUSTRIAL_SKIN, IRON_SKIN, PLAIN_SKIN, STEAM_SKIN, STONE_SKIN, type Skin } from "../art/ui.ts";
+import { BRONZE_SKIN, CLASSICAL_SKIN, MEDIEVAL_SKIN, CLAY_SKIN, DIGITAL_SKIN, ELECTRIC_SKIN, INDUSTRIAL_SKIN, IRON_SKIN, PLAIN_SKIN, STEAM_SKIN, STONE_SKIN, type Skin } from "../art/ui.ts";
 import type { Gfx } from "../engine/gfx.ts";
 
 export interface EraStyle {
@@ -48,6 +48,8 @@ const STYLES: Readonly<Record<string, EraStyle>> = {
   electric: { panel: "γ", text: "B", shadow: "α", accent: "A", note: "B", face: "A", label: "v", labelShadow: "B", fog: "5", skin: ELECTRIC_SKIN },
   // Bare concrete edged in warning stripes, bolts at the corners, moulded red buttons; grey smog over the wild.
   industrial: { panel: "μ", text: "B", shadow: "κ", accent: "A", note: "B", face: "s", label: "0", labelShadow: "t", fog: "4", skin: INDUSTRIAL_SKIN },
+  // A dark board with green traces, soldered at the corners, keys lit green; a violet glow over the wild.
+  digital: { panel: "1", text: "I", shadow: "0", accent: "H", note: "H", face: "H", label: "C", labelShadow: "I", fog: "9", skin: DIGITAL_SKIN },
 };
 
 const FALLBACK: EraStyle = { panel: "2", text: "6", shadow: "0", accent: "4", note: "5", face: "4", label: "0", labelShadow: "5", fog: "5", skin: PLAIN_SKIN };

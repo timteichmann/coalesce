@@ -108,7 +108,43 @@ const circuit = (picto: readonly string[]) => sheet({ paper: "QRRRS", ink: "W", 
 /** An Industrial plan: pale tracing paper, grey-blue lines, a yellow seal. */
 const tracing = (picto: readonly string[]) => sheet({ paper: "ζζηηη", ink: "γ", seal: "A" }, picto);
 
+/** A Digital plan: a violet film, white lines, a teal seal. */
+const film = (picto: readonly string[]) => sheet({ paper: "YYYYZ", ink: "#", seal: "N" }, picto);
+
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
+  // A crystal over the melt it is drawn from.
+  "plan:siliconfoundry": film([
+    "....aa....",
+    "....aa....",
+    "...aaaa...",
+    "...aaaa...",
+    "...aaaa...",
+    "a..aaaa..a",
+    "a.a.aa.a.a",
+    "aaaaaaaaaa",
+  ]),
+  // Two tanks and the pipes between them.
+  "plan:separationplant": film([
+    ".aaa..aaa.",
+    "a...aa...a",
+    "a...a.a..a",
+    "a...a.a..a",
+    "a...aa...a",
+    "a...a.a..a",
+    ".aaa..aaa.",
+    "aaaaaaaaaa",
+  ]),
+  // A row of columns under a frame.
+  "plan:enrichmentplant": film([
+    "aaaaaaaaaa",
+    ".a..aa..a.",
+    "aaa.aa.aaa",
+    "a.a.aa.a.a",
+    "a.a.aa.a.a",
+    "a.a.aa.a.a",
+    "aaa.aa.aaa",
+    "aaaaaaaaaa",
+  ]),
   // A derrick.
   "plan:oilfield": tracing([
     "....aa....",

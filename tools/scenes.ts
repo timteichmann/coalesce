@@ -21,6 +21,7 @@ import { BootScene } from "../src/menu/boot.ts";
 import { GameScene } from "../src/play/scene.ts";
 import { FakeCanvas } from "./fakeCanvas.ts";
 import { skipAllLessons } from "../src/game/guide.ts";
+import { copySection, sectionCost, stampSection } from "../src/game/section.ts";
 
 export const SCREENS = [
   { name: "phone", w: 412, h: 915, dpr: 2.625 },
@@ -667,6 +668,87 @@ function industrial(open?: "items" | "arm" | "arm-unset" | "arm-place" | "tube" 
   };
 }
 
+/**
+ * The Digital Age under way: its spawners, a Reactor, its machines round a
+ * pole and a Launch pad filling a warehouse far off; optionally a panel, a
+ * card, the menu or a section being copied.
+ */
+function digital(open?: "items" | "pad" | "pad-place" | "outline" | "outline-lifted" | "copy-mark" | "copy-stamp" | "copy-blocked" | "reactor" | "pad-info" | "reactor-info" | "works-info" | "uranium-info" | "drawer" | "guide"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(16));
+    skipAllLessons(world);
+    world.era = cat.eras.findIndex((e) => e.id === "digital");
+    world.currencies[world.era] = 140;
+    for (const k of ["cutstone:2", "silicon:3", "rareearth:3", "uranium:3", "circuit:3", "computer:3", "drone:1", "plastic:5", "control:4", "car:2", "oil:1", "wine:0", "wire:0", "paper:0", "motor:0", "aluminium:0"]) world.discover(cat.itemId(k)!);
+    const mid = MAP / 2;
+    const items = ["silicon", "rareearth", "uranium", "circuit", "computer", "drone"];
+    const game = () => new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    if (open === "items") {
+      items.forEach((k, i) => [0, 1, 2, 3, 4, 5, 6].forEach((l) => world.setItem(mid - 4 + l, mid - 3 + i, cat.itemId(`${k}:${l}`)!)));
+      return game();
+    }
+    ["quartzcave", "rareearthquarry", "uraniummine", "siliconfoundry", "separationplant", "enrichmentplant"].forEach((k, i) => world.addSpawner(cat.spawnerId(k)!, mid - 4 + i, mid - 4, 8, 0));
+    const machine = (key: string, x: number, y: number) => world.machines[world.addMachine(cat.machineId(key)!, mid + x, mid + y)]!;
+    for (let y = -2; y <= 0; y++) for (let x = -4; x <= 3; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    machine("reactor", -4, -2).energy = 9000;
+    machine("powerpole", -2, -2);
+    const run = (key: string, x: number, y: number) => {
+      const m = machine(key, x, y);
+      m.buffer = m.inputs.map(() => 2);
+      m.progress = 12;
+    };
+    run("plasticsworks", -4, 0);
+    run("controlworks", -2, 0);
+    run("carworks", 0, -2);
+    const pad = machine("launchpad", 0, 0);
+    Object.assign(pad, { pick: cat.itemId("plastic:0")!, to: { dx: 3, dy: 3 }, load: cat.itemId("plastic:0")!, progress: 9 });
+    world.containers[world.addContainer(cat.containerId("warehouse")!, mid + 3, mid + 3)]!.held = [{ item: cat.itemId("plastic:0")!, count: 7 }];
+    const arm = machine("robotarm", 2, -1);
+    Object.assign(arm, { pick: cat.itemId("car:0")!, to: { dx: 1, dy: 1 } });
+    items.forEach((k, i) => world.setItem(mid - 4 + i, mid + 4, cat.itemId(`${k}:${i}`)!));
+    const at = { x: mid - 4, y: mid + 1 };
+    const section = copySection(world, { x: mid - 2, y: mid - 2, w: 5, h: 3 })!;
+    if (open !== "copy-blocked") {
+      const cost = sectionCost(world, section, at);
+      cost.money.forEach((m, e) => (world.currencies[e]! += m));
+      cost.items.forEach((c, i) => {
+        for (let n = 0; n < c.count; n++) world.setItem(mid + 1 + i, mid - 3 - n, c.item);
+      });
+    }
+    if (open === "outline" || open === "outline-lifted") stampSection(world, section, at);
+    if (open === "outline-lifted") machine("robotarm", -3, -2);
+    const scene = game();
+    const inner = scene as unknown as {
+      selected: { x: number; y: number } | null;
+      info: { show(s: { type: "machine" | "item"; kind: number }): void };
+      drawer: { open: boolean };
+      laying: string | null;
+      outline: { x: number; y: number } | null;
+      markFrom: { x: number; y: number } | null;
+      section: unknown;
+      stampAt: { x: number; y: number } | null;
+    };
+    const spots: Record<string, [number, number]> = { pad: [0, 0], "pad-place": [0, 0], reactor: [-4, -2], "outline-lifted": [-3, -2] };
+    const spot = open && spots[open];
+    if (spot) inner.selected = { x: mid + spot[0], y: mid + spot[1] };
+    const cards: Record<string, string> = { "pad-info": "launchpad", "reactor-info": "reactor", "works-info": "plasticsworks" };
+    const card = open && cards[open];
+    if (card) inner.info.show({ type: "machine", kind: cat.machineId(card)! });
+    if (open === "uranium-info") inner.info.show({ type: "item", kind: cat.itemId("uranium:1")! });
+    if (open === "drawer") inner.drawer.open = true;
+    if (open === "pad-place") inner.laying = "place";
+    if (open === "outline") inner.outline = { x: at.x + 4, y: at.y + 1 };
+    if (open === "guide") (scene as unknown as { lessonCard: { show(l: unknown, points: boolean): void } }).lessonCard.show({ type: "copy" }, true);
+    if (open === "copy-mark") {
+      inner.laying = "mark";
+      inner.markFrom = { x: mid - 2, y: mid - 2 };
+    }
+    if (open === "copy-stamp" || open === "copy-blocked") Object.assign(inner, { laying: "stamp", section, stampAt: open === "copy-stamp" ? at : { x: at.x + 3, y: at.y + 1 } });
+    return scene;
+  };
+}
+
 export const SCENES: Record<string, () => Scene> = {
   classical: classical(),
   "classical-items": classical("items"),
@@ -717,6 +799,22 @@ export const SCENES: Record<string, () => Scene> = {
   "industrial-oil-info": industrial("oil-info"),
   "industrial-drawer": industrial("drawer"),
   "industrial-laying": industrial("laying"),
+  digital: digital(),
+  "digital-items": digital("items"),
+  "digital-pad": digital("pad"),
+  "digital-pad-place": digital("pad-place"),
+  "digital-outline": digital("outline"),
+  "digital-outline-lifted": digital("outline-lifted"),
+  "digital-copy-mark": digital("copy-mark"),
+  "digital-copy-stamp": digital("copy-stamp"),
+  "digital-copy-blocked": digital("copy-blocked"),
+  "digital-reactor": digital("reactor"),
+  "digital-pad-info": digital("pad-info"),
+  "digital-reactor-info": digital("reactor-info"),
+  "digital-works-info": digital("works-info"),
+  "digital-uranium-info": digital("uranium-info"),
+  "digital-drawer": digital("drawer"),
+  "digital-guide": digital("guide"),
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
   "bronze-workbench": bronze("workbench"),

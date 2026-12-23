@@ -105,3 +105,13 @@ export const PLASTIC: Material = { tones: "Z789#", rim: "9", glint: "*" };
 export const SUNNY: Material = { tones: "yzAAB", rim: "B", glint: "*" };
 export const COACHWORK: Material = { tones: "KLMNO", rim: "O", glint: "P" };
 export const CONSOLE: Material = { tones: "cdefg", rim: "f", finish: "matte" };
+
+// Digital.
+export const QUARTZ: Material = { tones: "TUVW*", rim: "V", glint: "*" };
+export const SOLAR: Material = { tones: "QQRST", rim: "S", glint: "W" };
+export const AMBER: Material = { tones: "ijkrs", rim: "s", glint: "u" };
+export const PITCH: Material = { tones: "01123", rim: "F", glint: "H" };
+export const HAZARD: Material = { tones: "xyzAA", rim: "z", glint: "B" };
+export const URANIUM: Material = { tones: "EFGHI", rim: "H", glint: "I" };
+export const BOARD: Material = { tones: "CDDEE", rim: "E", glint: "H" };
+export const CASING: Material = { tones: "ζηη**", rim: "ε", glint: "*" };

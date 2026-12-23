@@ -12,7 +12,7 @@
 // send items under whatever lies between them. The goal is the Robot arm,
 // grown out of an Assembler with a control panel: it carries one kind of
 // item to any tile in its reach, without belts, and is the Digital age's
-// mechanic once that era is built. Machines stand on Iron's stone paving.
+// new mechanic (see digital.ts). Machines stand on Iron's stone paving.
 // Currency: dimes. Chains that start from recipes are worth half as much
 // again. Numbers are proposals; npm run eras shows what they ask.
 
@@ -152,8 +152,6 @@ export const INDUSTRIAL: EraDef = {
       unlock: "plastic:2",
       items: [{ item: "switch:0", count: 1 }],
     },
-    // The goal: carries one kind of item to a tile the player chooses. An Assembler with a control panel.
-    { id: "robotarm", name: msg("Robot arm"), inputs: [], arm: 3, time: 1, energy: 1, made: { a: "machine:assembler", b: "control:4" } },
   ],
   fuel: [{ chain: "oil", energy: 20 }],
   start: ["oilwell", "bauxitepit", "gravelpit"],

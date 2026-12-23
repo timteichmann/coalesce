@@ -104,7 +104,18 @@ const INDUSTRIAL: Theme = {
   drum: true,
 };
 
-const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL, steam: STEAM, electric: ELECTRIC, industrial: INDUSTRIAL };
+const DIGITAL: Theme = {
+  // E minor, quick and even: a synthesizer counting, notes like blinking lamps.
+  root: 52,
+  scale: [0, 2, 3, 5, 7, 8, 10],
+  bpm: 126,
+  beats: 4,
+  chords: [0, 5, 2, 6, 0, 5, 3, 4],
+  density: 0.78,
+  drum: true,
+};
+
+const THEMES: Readonly<Record<string, Theme>> = { stone: STONE, fire: FIRE, bronze: BRONZE, iron: IRON, classical: CLASSICAL, medieval: MEDIEVAL, steam: STEAM, electric: ELECTRIC, industrial: INDUSTRIAL, digital: DIGITAL };
 
 export function eraTheme(eraId: string): Theme {
   return THEMES[eraId] ?? STONE;
