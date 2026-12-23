@@ -158,12 +158,31 @@ export interface Machine {
   pick: number;
   /** Where an arm puts what it carries, in tiles from its own, so it moves along; null when not set (and for other machines). */
   to: { dx: number; dy: number } | null;
+  /** What it is set to came from an outline rather than an item, so unsetting it gives none back. */
+  lent: boolean;
   /** The edge tile (see edgeTile in rules) of the container it last put its output into, or -1; for a divider, the side it last handed to (see beltOuts). */
   last: number;
   /** Its level (see LEVEL_SPEED). */
   level: number;
   /** Locked in place by the player: it can't be moved or sold. */
   locked: boolean;
+}
+
+/**
+ * A place a copied section (see section.ts) still lacks a structure made
+ * by merging: one of that kind put there takes over what the original was
+ * set to. It takes no room: an item may lie on it, and another structure
+ * standing there only hides it.
+ */
+export interface Outline {
+  readonly x: number;
+  readonly y: number;
+  readonly ref: StructureRef;
+  /** What the original was set to (see Machine.a, b, pick and to). */
+  readonly a: number;
+  readonly b: number;
+  readonly pick: number;
+  readonly to: { readonly dx: number; readonly dy: number } | null;
 }
 
 /** One kind of item in a container and how many of it. */
@@ -227,6 +246,8 @@ export class World {
   readonly spawners: Spawner[];
   readonly machines: Machine[];
   readonly containers: Container[];
+  /** Where copied sections still lack a structure, at most one a tile. */
+  readonly outlines: Outline[] = [];
   /** Per item id: 1 once the player has seen it. */
   readonly discovered: Uint8Array;
   /** Recipe keys ("a+b") the player has made. */
@@ -330,6 +351,7 @@ export class World {
       if ((k.sort || k.arm > 0) && m.pick) machine.pick = cat.itemId(m.pick) ?? -1;
       if (m.to && k.arm > 0 && (k.far ? w.inMap(m.x + m.to[0], m.y + m.to[1]) : Math.max(Math.abs(m.to[0]), Math.abs(m.to[1])) <= k.arm) && (m.to[0] || m.to[1])) machine.to = { dx: m.to[0], dy: m.to[1] };
       machine.last = m.last !== undefined && m.last < 4 ? m.last : -1;
+      machine.lent = m.lent === true;
       machine.locked = m.locked === true;
     }
     for (const c of s.containers) {
@@ -355,6 +377,14 @@ export class World {
         w.cells[i] = id + 1;
         w.discovered[id] = 1;
       }
+    }
+    for (const o of s.outlines ?? []) {
+      const [type, key] = o.key.split(":") as [StructureRef["type"], string];
+      const kind = type === "spawner" ? cat.spawnerId(key) : type === "machine" ? cat.machineId(key) : type === "container" ? cat.containerId(key) : undefined;
+      if (kind === undefined || !w.owned(o.x, o.y)) continue;
+      const [a, b] = o.merge ? (o.merge.split("+").map((k) => cat.itemId(k) ?? -1) as [number, number]) : [-1, -1];
+      const set = a >= 0 && b >= 0;
+      w.addOutline({ x: o.x, y: o.y, ref: { type, kind }, a: set ? a : -1, b: set ? b : -1, pick: (o.pick ? cat.itemId(o.pick) : undefined) ?? -1, to: o.to ? { dx: o.to[0], dy: o.to[1] } : null });
     }
     return w;
   }
@@ -406,6 +436,7 @@ export class World {
         ...(m.pick >= 0 ? { pick: this.cat.key[m.pick]! } : {}),
         ...(m.to ? { to: [m.to.dx, m.to.dy] as [number, number] } : {}),
         ...(m.last >= 0 ? { last: m.last } : {}),
+        ...(m.lent ? { lent: true } : {}),
         ...locked(m),
       })),
       containers: this.containers.map((c) => ({
@@ -424,6 +455,18 @@ export class World {
       built: [...this.built].sort(),
       guide: [...this.guide].sort(),
       tapped: this.cat.spawners.filter((_, i) => this.tapped[i] === 1).map((k) => k.key).sort(),
+      ...(this.outlines.length > 0
+        ? {
+            outlines: this.outlines.map((o) => ({
+              x: o.x,
+              y: o.y,
+              key: structureKey(this.cat, o.ref),
+              ...(o.a >= 0 ? { merge: recipeKey(this.cat.key[o.a]!, this.cat.key[o.b]!) } : {}),
+              ...(o.pick >= 0 ? { pick: this.cat.key[o.pick]! } : {}),
+              ...(o.to ? { to: [o.to.dx, o.to.dy] as [number, number] } : {}),
+            })),
+          }
+        : {}),
     };
   }
 
@@ -573,11 +616,51 @@ export class World {
     return m.level === 0 ? t : Math.max(1, Math.round(t / LEVEL_SPEED ** speedSteps(m.level)));
   }
 
+  /** The outline on a tile (see Outline), hidden or not, or null. */
+  outlineAt(x: number, y: number): Outline | null {
+    return this.outlines.find((o) => o.x === x && o.y === y) ?? null;
+  }
+
+  /** Puts an outline on its tile, in place of one there. */
+  addOutline(o: Outline): void {
+    this.removeOutline(o.x, o.y);
+    this.outlines.push(o);
+  }
+
+  removeOutline(x: number, y: number): void {
+    const i = this.outlines.findIndex((o) => o.x === x && o.y === y);
+    if (i >= 0) this.outlines.splice(i, 1);
+  }
+
+  /**
+   * A structure came to stand on (x, y): the outline of its kind there, if
+   * any, is filled, and a machine not set yet takes over what that says.
+   */
+  private fill(type: StructureRef["type"], kind: number, x: number, y: number): void {
+    if (this.outlines.length === 0) return;
+    const o = this.outlineAt(x, y);
+    if (!o || o.ref.type !== type || o.ref.kind !== kind) return;
+    this.removeOutline(x, y);
+    if (type !== "machine") return;
+    const index = this.machineAt(x, y);
+    const m = this.machines[index]!;
+    if (o.a >= 0 && m.a < 0) {
+      this.setMerge(index, o.a, o.b);
+      m.lent = true;
+    }
+    if (o.pick >= 0 && m.pick < 0) {
+      m.pick = o.pick;
+      m.lent = true;
+    }
+    if (o.to && !m.to) m.to = { ...o.to };
+  }
+
   /** Places an empty container. */
   addContainer(kind: number, x: number, y: number): number {
     const index = this.containers.length;
     this.containers.push({ kind, x, y, held: [], level: 0, locked: false });
     this.coverBox(index, -CONTAINER_BASE - index - 1);
+    this.fill("container", kind, x, y);
     return index;
   }
 
@@ -594,6 +677,7 @@ export class World {
     c.x = x;
     c.y = y;
     this.coverBox(index, -CONTAINER_BASE - index - 1);
+    this.fill("container", c.kind, x, y);
   }
 
   private coverBox(index: number, cell: Cell): void {
@@ -629,11 +713,13 @@ export class World {
       cross: k.cross ? { dir: 0, load: -1, progress: -1 } : null,
       pick: -1,
       to: null,
+      lent: false,
       last: -1,
       level: 0,
       locked: false,
     });
     this.cover(index, -MACHINE_BASE - index - 1);
+    this.fill("machine", kind, x, y);
     return index;
   }
 
@@ -677,6 +763,7 @@ export class World {
     // Somewhere else, it starts afresh with the containers there.
     m.last = -1;
     this.cover(index, -MACHINE_BASE - index - 1);
+    this.fill("machine", m.kind, x, y);
   }
 
   /** Takes a machine off the map; the ones after it move down an index. */
@@ -761,6 +848,7 @@ export class World {
     const index = this.spawners.length;
     this.spawners.push({ kind, x, y, stock, timer, level: 0, given: false, locked: false, untapped: false });
     this.cells[y * MAP + x] = -index - 1;
+    this.fill("spawner", kind, x, y);
     return index;
   }
 
@@ -781,6 +869,7 @@ export class World {
     s.x = x;
     s.y = y;
     this.cells[y * MAP + x] = -index - 1;
+    this.fill("spawner", s.kind, x, y);
   }
 
   /** Marks an item seen; returns whether it is new. */

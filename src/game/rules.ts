@@ -66,8 +66,13 @@ export type GameEvent =
       readonly lost: number;
       readonly stopped: readonly number[];
     }
-  /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
+  /** The player chose where the arm on `at` puts things. */
   | { readonly kind: "aimed"; readonly at: At; readonly to: At }
+  /** The player put down a copied section with its top left on `at` (see section.ts): the tiles something was built or laid on. */
+  | { readonly kind: "stamped"; readonly at: At; readonly tiles: readonly At[]; readonly money: readonly number[] }
+  /** The player took an outline off its tile. */
+  | { readonly kind: "erased"; readonly at: At }
+  /** The player asked for something that can't be done now, and why (see Reason); `at` is where, if anywhere. */
   | { readonly kind: "refused"; readonly at: At | null; readonly reason: Reason }
   /** `count` items sold together (more than one from a container). */
   | { readonly kind: "sold"; readonly at: At; readonly item: number; readonly amount: number; readonly count: number }
@@ -121,6 +126,8 @@ export type Reason =
   /** Nothing can come out of a structure (a tap, a take-apart): none of the player's land is around it. */
   | { readonly why: "alone" }
   | { readonly why: "short"; readonly short: NonNullable<ReturnType<typeof shortOf>> }
+  /** Something stands or lies where a copied section would go, or the land there isn't the player's. */
+  | { readonly why: "taken" }
   /** A structure locked in place can't be sold or (`apart`) taken apart. */
   | { readonly why: "locked"; readonly apart: boolean }
   | { readonly why: "noRoom" }
@@ -135,14 +142,14 @@ export type Reason =
   /** A structure above level 0 can't grow into another structure. */
   | { readonly why: "levelled" };
 
-const NONE: GameEvent = { kind: "none" };
+export const NONE: GameEvent = { kind: "none" };
 
-function refused(at: At | null, reason: Reason): GameEvent {
+export function refused(at: At | null, reason: Reason): GameEvent {
   return { kind: "refused", at, reason };
 }
 
 /** A refusal for a cost the player can't pay, or null when they can. */
-function unpaid(w: World, cost: Cost, at: At | null = null): GameEvent | null {
+export function unpaid(w: World, cost: Cost, at: At | null = null): GameEvent | null {
   const short = shortOf(w, cost);
   return short ? refused(at, { why: "short", short }) : null;
 }
@@ -298,6 +305,8 @@ function levelUp(w: World, from: At, s: Structure, into: Structure): GameEvent {
   } else if (s.type === "machine" && into.type === "machine") {
     held.push(...heldBy(w, s.index));
     (keep as Machine).energy += s.thing.energy;
+    // Taken apart again, the two would give back an item each.
+    (keep as Machine).lent ||= s.thing.lent;
   } else if (s.type === "container") {
     const c = keep as Container;
     const kinds = w.cat.containers[c.kind]!.kinds;
@@ -400,6 +409,7 @@ export function takeApart(w: World, at: At): GameEvent {
       m.energy -= twin.energy;
       twin.dir = m.dir;
       twin.pick = m.pick;
+      twin.lent = m.lent;
       twin.to = m.to && { ...m.to };
     } else {
       // What no longer fits goes into the copy, as two equal ones' contents added up (see levelUp).
@@ -426,8 +436,12 @@ export function takeApart(w: World, at: At): GameEvent {
       w.setMerge(s.index, -1, -1);
       const m = w.machines[s.index]!;
       m.pick = m.load = m.progress = -1;
-      w.setItem(beside.x, beside.y, parts.item);
-      items.push({ item: parts.item, to: beside });
+      // Set by an outline, it never took an item.
+      if (!m.lent) {
+        w.setItem(beside.x, beside.y, parts.item);
+        items.push({ item: parts.item, to: beside });
+      }
+      m.lent = false;
     } else {
       w.removeStructure(s);
       if (parts.kind === "upgrade") {
@@ -866,6 +880,7 @@ export function drag(w: World, from: At, to: At): GameEvent {
   if (kind === "upgrade") return upgrade(w, from, to, upgradeOf(w, to, a)!);
   if (kind === "target") {
     const machine = w.machineAt(to.x, to.y);
+    w.machines[machine]!.lent = false;
     if (picks(w, w.machines[machine]!)) w.machines[machine]!.pick = a;
     else w.setMerge(machine, ...targetMerge(w, machine, a)!);
     w.setItem(from.x, from.y, -1);
@@ -1180,7 +1195,7 @@ export function canPay(w: World, cost: Cost): boolean {
 }
 
 /** Pays a cost the player can pay (check with canPay first): the currencies, then the items (see payItems). */
-function pay(w: World, cost: Cost): void {
+export function pay(w: World, cost: Cost): void {
   cost.money.forEach((m, e) => (w.currencies[e]! -= m));
   payItems(w, cost.items);
 }
@@ -1543,7 +1558,7 @@ export function machinePrice(w: World, kind: number): number {
   return w.cat.machines[kind]!.price;
 }
 
-function machinesOf(w: World, kind: number): number {
+export function machinesOf(w: World, kind: number): number {
   let n = 0;
   for (const m of w.machines) if (m.kind === kind) n++;
   return n;

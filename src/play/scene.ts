@@ -27,7 +27,7 @@
 // Each action is also reported to the play stats (core/stats.ts) with how
 // long the finger was down and how far the drag went.
 
-import { BOOK, BROOM, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
+import { BOOK, BROOM, COPY, HAMMER, LEVEL_BADGES, LOCK_OPEN, LOCK_SHUT, MENU, MINUS, NO_ENERGY, ENERGY, PADLOCK, PLUS, coinIcon } from "../art/icons.ts";
 import { ZOOM_LEVELS, fitLevel, stepLevel } from "./zoom.ts";
 import { beltSprite, containerSprite, deckSprite, hoodSprite, itemBox, itemFoot, itemSprite, machineSprite, platformSprite, spawnerSprite, underSprite, wireSprite, wireTop } from "../art/index.ts";
 import type { StatInput } from "../core/stats.ts";
@@ -44,7 +44,7 @@ import type { Sprite } from "../engine/sprites.ts";
 import { mark, measure } from "../engine/debug.ts";
 import { WorldPainter } from "../engine/world.ts";
 import { hash2 } from "../engine/rng.ts";
-import { TICKS_PER_SECOND } from "../game/catalog.ts";
+import { TICKS_PER_SECOND, type StructureRef } from "../game/catalog.ts";
 import { LEVELS } from "../game/content.ts";
 import {
   buyHint,
@@ -127,6 +127,7 @@ import { EraChange } from "./era.ts";
 import { BuildDrawer, costItems, type BuildEntry } from "./build.ts";
 import { InfoCard, planUse, type InfoSubject } from "./info.ts";
 import { LessonCard } from "./lesson.ts";
+import { SECTION_MAX, copySection, eraseOutline, sectionArea, sectionBlocked, sectionCost, stampSection, type Section } from "../game/section.ts";
 import { lessonKey, lessonPointer, lessonUsed, nextLesson, type Lesson, type Pointer } from "../game/guide.ts";
 import { Effects, ringSprite } from "./fx.ts";
 import type { Overlay } from "./overlay.ts";
@@ -338,7 +339,7 @@ type Hold =
  */
 type Selection = { readonly kind: "item"; at: At; readonly item: number } | { readonly kind: "structure"; readonly thing: Spawner | Machine | Container };
 /** What the info panel is about: the selection, or wild land on offer. */
-type PanelSubject = { readonly kind: "selection"; readonly sel: Selection } | { readonly kind: "plot"; readonly px: number; readonly py: number };
+type PanelSubject = { readonly kind: "outline"; readonly x: number; readonly y: number } | { readonly kind: "stamp" } | { readonly kind: "selection"; readonly sel: Selection } | { readonly kind: "plot"; readonly px: number; readonly py: number };
 
 /** Height of the top bar, in logical pixels. */
 const TOP = 20;
@@ -407,7 +408,14 @@ export class GameScene implements Scene {
   private sel: Selection | null = null;
   private plot: { px: number; py: number } | null = null;
   /** What taps on the land lay, until Done (from the build drawer's foundation or belt card): a foundation, or belts or poles (see layAt); "place": the next tap is where the selected arm puts things (see aim). */
-  private laying: "foundation" | "belt" | "place" | null = null;
+  private laying: "foundation" | "belt" | "place" | "mark" | "stamp" | null = null;
+  /** While marking a section to copy ("mark"): the corner tapped first, if by taps. */
+  private markFrom: At | null = null;
+  /** The section copied ("stamp"), and where its top left would go: tapped or dragged there, bought with the panel's button. */
+  private section: Section | null = null;
+  private stampAt: At | null = null;
+  /** The outline selected (see World.outlines). */
+  private outline: At | null = null;
   /** The heading the next belt laid faces: the last one placed or turned (see DIR_DX). */
   private beltDir = 1;
   /** The belt kind being laid (a belt or a divider), picked in the build drawer; -1 for the newest belt. */
@@ -556,8 +564,10 @@ export class GameScene implements Scene {
 
   /** What the info panel shows now: the selection, else the land on offer; nothing while the build drawer is open. */
   private panelSubject(): PanelSubject | null {
+    if (this.laying === "stamp" && this.stampAt && !this.drawer.open) return { kind: "stamp" };
     if (this.drawer.open || this.laying) return null;
     if (this.sel && this.selected) return { kind: "selection", sel: this.sel };
+    if (this.outline) return { kind: "outline", ...this.outline };
     return this.plot ? { kind: "plot", ...this.plot } : null;
   }
 
@@ -565,6 +575,7 @@ export class GameScene implements Scene {
   private set selected(at: At | null) {
     const w = this.world;
     const thing = at ? w.structureAt(at.x, at.y) : null;
+    if (at) this.outline = null;
     const item = at ? w.itemAt(at.x, at.y) : -1;
     this.sel = thing ? { kind: "structure", thing } : item >= 0 ? { kind: "item", at: at!, item } : null;
   }
@@ -978,7 +989,9 @@ export class GameScene implements Scene {
       else if (h.kind !== "pan") audio.play("pick");
     }
     // A finger never pans (two fingers do); a mouse dragging empty ground does, having no second finger.
-    if (h.kind === "pan" && h.moved && h.start.mouse) this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
+    // Marking a section is a drag too, and a finger drags a copy about.
+    if (h.kind === "pan" && h.moved && this.laying === "stamp" && !h.start.mouse) this.putStamp(this.tileAt(p));
+    else if (h.kind === "pan" && h.moved && h.start.mouse && this.laying !== "mark") this.cam.pan(p.dx - h.at.dx, p.dy - h.at.dy);
     h.at = p;
   }
 
@@ -1012,9 +1025,15 @@ export class GameScene implements Scene {
       const at = this.tileAt(p);
       if (this.laying) return this.layAt(at, held);
       this.drawer.open = false;
+      const outlined = this.outline;
+      this.outline = null;
       const offered = this.plot;
       this.plot = null;
       this.selected = null;
+      if (w.outlineAt(at.x, at.y)) {
+        this.outline = outlined && this.same(outlined, at) ? null : at;
+        return;
+      }
       const px = Math.floor(at.x / PLOT);
       const py = Math.floor(at.y / PLOT);
       // Tapping the land on offer again closes the offer, like tapping a selected item.
@@ -1024,7 +1043,10 @@ export class GameScene implements Scene {
       else if (!w.owned(at.x, at.y) && w.inMap(at.x, at.y) && plotNextToLand(w, px, py) && !plotOpen(w, px, py)) this.say(t("This land opens in the next era"));
       return;
     }
-    if (h.kind === "pan") return;
+    if (h.kind === "pan") {
+      if (this.laying === "mark") this.copyArea(this.tileAt(h.start), this.tileAt(p));
+      return;
+    }
     const sell = this.overSell(p);
     const to = this.dropAt(p);
     // Put back where it was: nothing happened.
@@ -1080,7 +1102,8 @@ export class GameScene implements Scene {
       // The topmost open one shut, or went up a page.
     } else if (this.laying) {
       this.laying = null;
-    } else if (this.selected || this.plot) {
+    } else if (this.selected || this.plot || this.outline) {
+      this.outline = null;
       this.selected = null;
       this.plot = null;
     } else {
@@ -1102,6 +1125,13 @@ export class GameScene implements Scene {
   private layAt(at: At, held: number): void {
     const w = this.world;
     if (this.laying === "place") return this.aim(at, held);
+    if (this.laying === "stamp") return this.putStamp(at);
+    if (this.laying === "mark") {
+      // By taps: one corner, then the other.
+      if (this.markFrom) return this.copyArea(this.markFrom, at);
+      this.markFrom = at;
+      return;
+    }
     if (!w.owned(at.x, at.y)) return;
     if (this.laying === "belt") {
       const index = w.machineAt(at.x, at.y);
@@ -1138,6 +1168,25 @@ export class GameScene implements Scene {
     this.apply(w.groundAt(at.x, at.y) >= floor ? removeFoundation(w, at) : layFoundation(w, at), held);
   }
 
+  /** Copies what stands between two corners; with nothing there, marking goes on. */
+  private copyArea(from: At, to: At): void {
+    this.markFrom = null;
+    this.section = copySection(this.world, sectionArea(from, to));
+    if (!this.section) {
+      audio.play("error");
+      return this.say(t("Nothing to copy there"));
+    }
+    audio.play("pick");
+    this.stampAt = null;
+    this.laying = "stamp";
+  }
+
+  /** Shows the copy with its middle on a tile. */
+  private putStamp(at: At): void {
+    const s = this.section;
+    if (s) this.stampAt = { x: at.x - Math.floor(s.w / 2), y: at.y - Math.floor(s.h / 2) };
+  }
+
   /** A tap while choosing where the selected arm puts things: there, if it reaches; elsewhere it says why not and choosing goes on. */
   private aim(at: At, held: number): void {
     const w = this.world;
@@ -1145,7 +1194,7 @@ export class GameScene implements Scene {
     const e: GameEvent = arm ? aimArm(w, arm, at) : { kind: "none" };
     if (e.kind === "none" && arm && w.machineAt(arm.x, arm.y) >= 0) {
       audio.play("error");
-      return this.say(t("Tap your land in its reach"));
+      return this.say(w.cat.machines[w.machines[w.machineAt(arm.x, arm.y)]!.kind]!.far ? t("Tap your land") : t("Tap your land in its reach"));
     }
     this.laying = null;
     this.apply(e, held);
@@ -1198,6 +1247,13 @@ export class GameScene implements Scene {
    * structure is selected, so the player can drag it where they want it.
    */
   private buy(entry: BuildEntry): void {
+    if (entry.type === "copy") {
+      this.drawer.open = false;
+      this.selected = this.plot = this.outline = null;
+      this.laying = "mark";
+      this.markFrom = this.section = this.stampAt = null;
+      return;
+    }
     const k = entry.type === "machine" ? this.world.cat.machines[entry.kind]! : null;
     const belt = k !== null && (k.belt || k.pole);
     if (entry.type === "foundation" || belt) {
@@ -1227,6 +1283,8 @@ export class GameScene implements Scene {
         return t("Buy the land next to it first");
       case "locked":
         return r.apart ? t("Unlock it to take it apart") : t("Unlock it to sell it");
+      case "taken":
+        return t("Needs free land");
       case "noRoom":
         return t("No free tile left");
       case "foundation":
@@ -1387,6 +1445,9 @@ export class GameScene implements Scene {
       case "conveyed":
         return; // the machine's doing, not the player's
       case "locked":
+      case "stamped":
+        return this.record({ kind: "build", item: "copy", level: -1, ...base });
+      case "erased":
       case "aimed":
         return; // changes nothing in play
     }
@@ -1443,6 +1504,18 @@ export class GameScene implements Scene {
         this.selected = { x: this.world.machines[e.machine]!.x, y: this.world.machines[e.machine]!.y };
         // An arm needs a place too: the next tap says where.
         if (this.world.cat.machines[this.world.machines[e.machine]!.kind]!.arm > 0 && !this.world.machines[e.machine]!.to) this.laying = "place";
+        break;
+      case "stamped":
+        audio.play("buy");
+        for (const at of e.tiles) {
+          this.mark(at, "small");
+          this.groundChanged(at);
+        }
+        this.stampAt = null;
+        break;
+      case "erased":
+        audio.play("pick");
+        this.outline = null;
         break;
       case "aimed":
         audio.play("drop");
@@ -2007,6 +2080,8 @@ export class GameScene implements Scene {
     if (own >= 0) this.drawWhereTo(p, partnerOf!, own, x0, y0, x1, y1);
     const ownStructure = partnerOf ? w.structure(partnerOf.x, partnerOf.y) : null;
     if (ownStructure) for (const o of levelPartners(w, ownStructure)) this.drawGoes(p, o.x, o.y);
+    this.drawOutlines(p, ownStructure);
+    if (this.laying === "mark" || this.laying === "stamp") this.drawSection(p);
     if (this.gridShown() > 0) this.drawGrid(p, x0, y0, x1, y1);
     const target = held && !this.overSell(held.at) ? this.dropTarget(held.from, this.dropAt(held.at)) : null;
     if (target) this.drawTarget(p, target, "fill");
@@ -2417,6 +2492,57 @@ export class GameScene implements Scene {
     for (const s of takers(w, item)) this.drawGoes(p, s.x, s.y);
   }
 
+  /** Outlines still to be filled (see World.outlines), faint under everything; those the selected or lifted structure fits lit up. */
+  private drawOutlines(p: WorldPainter, own: Structure | null): void {
+    const w = this.world;
+    for (const o of w.outlines) {
+      if (w.structureAt(o.x, o.y)) continue;
+      p.rect(o.x * TILE, o.y * TILE, TILE, TILE, "V", 0.25);
+      this.drawGhost(p, o.ref, o.x, o.y, 0, 0.6);
+      const chosen = this.outline !== null && this.same(this.outline, o);
+      if (own && own.type === o.ref.type && own.thing.kind === o.ref.kind) this.drawGoes(p, o.x, o.y);
+      else this.drawFrame(p, o.x, o.y, chosen ? "*" : "V", chosen ? 0.9 : 0.5);
+      if (o.a >= 0 || o.pick >= 0) {
+        const made = o.a >= 0 ? w.cat.merge(o.a, o.b) : null;
+        const item = o.pick >= 0 ? o.pick : made && "item" in made ? made.item : -1;
+        if (item >= 0) this.drawIcon(p, item, o.x * TILE + 4, o.y * TILE - 6, 0.5);
+      }
+    }
+  }
+
+  /** A structure kind's sprite, see-through, on a tile. */
+  private drawGhost(p: WorldPainter, ref: StructureRef, x: number, y: number, dir: number, alpha: number): void {
+    const cat = this.world.cat;
+    const s = ref.type === "spawner" ? spawnerSprite(cat, ref.kind) : ref.type === "container" ? containerSprite(cat, ref.kind) : cat.machines[ref.kind]!.belt ? beltSprite(cat, ref.kind, dir) : machineSprite(cat, ref.kind);
+    const own = s ?? platformSprite();
+    p.sprite(own, x * TILE, y * TILE - rise(own, TILE), "normal", alpha);
+  }
+
+  /** What is being copied: the tiles marked so far, or the copy where it would go, red where it can't. */
+  private drawSection(p: WorldPainter): void {
+    const w = this.world;
+    if (this.laying === "mark") {
+      const h = this.hold;
+      const drag = h && h.kind === "pan" && h.moved ? sectionArea(this.tileAt(h.start), this.tileAt(h.at)) : null;
+      const a = drag ?? (this.markFrom ? { ...this.markFrom, w: 1, h: 1 } : null);
+      if (!a) return;
+      for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) this.drawGoes(p, x, y);
+      return;
+    }
+    const s = this.section;
+    const at = this.stampAt;
+    if (!s || !at) return;
+    const no = new Set(sectionBlocked(w, s, at).map((b) => b.y * MAP + b.x));
+    for (const o of s.pieces) {
+      const x = at.x + o.dx;
+      const y = at.y + o.dy;
+      const bad = no.has(y * MAP + x);
+      p.rect(x * TILE, y * TILE, TILE, TILE, bad ? "r" : "B", bad ? 0.45 : 0.2);
+      this.drawGhost(p, o.ref, x, y, o.dir, o.bought ? 0.85 : 0.5);
+      this.drawFrame(p, x, y, bad ? "r" : "B", 0.6);
+    }
+  }
+
   /** The mark of a place a selected or lifted item can go (see drawWhereTo). */
   private drawGoes(p: WorldPainter, tx: number, ty: number): void {
     p.rect(tx * TILE, ty * TILE, TILE, TILE, "z", 0.22);
@@ -2818,7 +2944,7 @@ export class GameScene implements Scene {
     const room = bx - 38 - 4 - (2 + chipW + 4);
     const name = clip(gfx, tr(era.name), room);
     gfx.text(name, 2 + chipW + 4 + Math.floor(room / 2), 6, { ...text, align: "center" });
-    if (this.laying && !this.drawer.open) this.drawLaying(gfx, style, W);
+    if (this.laying && !this.drawer.open) this.drawLaying(gfx, style, W, H);
 
     // ---- Bottom: the build drawer, or the info panel for a selection, and the hammer button. ----
     const hidden = !!this.eraChange && !this.eraChange.switched;
@@ -2924,9 +3050,15 @@ export class GameScene implements Scene {
    * item with how many the player has, a foundation's price), what to do,
    * and Done.
    */
-  private drawLaying(gfx: Frame["gfx"], style: EraStyle, W: number): void {
+  private drawLaying(gfx: Frame["gfx"], style: EraStyle, W: number, H: number): void {
     const w = this.world;
     if (this.laying === "place") return this.drawPlacing(gfx, style, W);
+    if (this.laying === "mark" || this.laying === "stamp") {
+      const say = this.laying === "mark" ? t("Drag over what to copy, {n} × {n} tiles at most", { n: SECTION_MAX }) : t("Tap where the copy goes");
+      // On a wide screen what the copy costs shows in the column on the left (see drawPanel).
+      const x = this.laying === "stamp" && W > H ? COLUMN_W : 0;
+      return this.drawTask(gfx, style, W, COPY, say, t("Done"), x);
+    }
     const era = foundationEra(w);
     const text = { key: style.text, shadow: style.shadow };
     const h = LAYING_H;
@@ -2964,16 +3096,22 @@ export class GameScene implements Scene {
       return;
     }
     const m = w.machines[index]!;
+    const k = w.cat.machines[m.kind]!;
+    const picture = m.pick >= 0 ? itemSprite(w.cat, m.pick) : (machineSprite(w.cat, m.kind) ?? platformSprite());
+    this.drawTask(gfx, style, W, picture, k.far ? t("Tap where to put it, anywhere on your land") : t("Tap where to put it, {n} tiles around", { n: k.arm }), t("Cancel"));
+  }
+
+  /** The laying bar for one thing to do, from `x` on: its picture, what to do, and a button that ends it. */
+  private drawTask(gfx: Frame["gfx"], style: EraStyle, W: number, picture: Sprite, say: string, end: string, x = 0): void {
     const y = TOP + 2;
-    framePanel(gfx, style, 2, y, W - 4, LAYING_H);
-    slot(gfx, style, 6, y + Math.floor((LAYING_H - 20) / 2), 20, 20);
-    gfx.sprite(m.pick >= 0 ? itemSprite(w.cat, m.pick) : (machineSprite(w.cat, m.kind) ?? platformSprite()), 8, y + Math.floor((LAYING_H - 20) / 2) + 2);
-    const left = labelButton(gfx, style, t("Cancel"), W - 6, y + Math.floor((LAYING_H - BUTTON_H) / 2), this.buttons, () => {
+    framePanel(gfx, style, x + 2, y, W - x - 4, LAYING_H);
+    slot(gfx, style, x + 6, y + Math.floor((LAYING_H - 20) / 2), 20, 20);
+    gfx.sprite(picture, x + 8 + Math.floor((16 - picture.width) / 2), y + Math.floor((LAYING_H - 20) / 2) + 2 + Math.max(0, Math.floor((16 - picture.height) / 2)));
+    const left = labelButton(gfx, style, end, W - 6, y + Math.floor((LAYING_H - BUTTON_H) / 2), this.buttons, () => {
       this.laying = null;
     });
-    const say = t("Tap where to put it, {n} tiles around", { n: w.cat.machines[m.kind]!.arm });
-    const lines = wrap(gfx, say, left - 34).length;
-    textLines(gfx, say, 30, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - 34, { key: style.text, shadow: style.shadow });
+    const lines = wrap(gfx, say, left - x - 34).length;
+    textLines(gfx, say, x + 30, y + 4 + Math.floor(((2 - lines) * LINE) / 2), left - x - 34, { key: style.text, shadow: style.shadow });
   }
 
   /**
@@ -3085,11 +3223,46 @@ export class GameScene implements Scene {
    */
   private panelSpec(gfx: Frame["gfx"], style: EraStyle, about: PanelSubject): PanelSpec | null {
     const w = this.world;
+    if (about.kind === "outline") return this.outlineSpec(gfx, style, about);
+    if (about.kind === "stamp") return this.stampSpec(gfx, style);
     if (about.kind === "plot") return w.plotOwned(about.px, about.py) ? null : this.plotSpec(about);
     const sel = this.whereIs(about.sel);
     if (!sel) return null;
     const s = w.structure(sel.x, sel.y);
     return s ? this.structureSpec(gfx, style, s) : this.itemSpec(w.itemAt(sel.x, sel.y), sel);
+  }
+
+  /** An outline: what belongs there, set to what, and taking it off. */
+  private outlineSpec(gfx: Frame["gfx"], style: EraStyle, at: At): PanelSpec | null {
+    const w = this.world;
+    const o = w.outlineAt(at.x, at.y);
+    if (!o || w.structureAt(at.x, at.y)) return null;
+    const cat = w.cat;
+    const { type, kind } = o.ref;
+    const picture = (type === "spawner" ? spawnerSprite(cat, kind) : type === "container" ? containerSprite(cat, kind) : machineSprite(cat, kind)) ?? platformSprite();
+    const made = o.a >= 0 ? cat.merge(o.a, o.b) : null;
+    const item = o.pick >= 0 ? o.pick : made && "item" in made ? made.item : -1;
+    const body: Block[] = [{ kind: "text", text: t("Outline: put one here"), lines: 2 }];
+    if (item >= 0) body.push({ kind: "row", parts: [slotPart(gfx, style, itemSprite(cat, item))] });
+    return { picture, title: tr(cat.structure(o.ref).name), info: () => this.showInfo({ type, kind }), body, actions: [{ label: t("Remove"), run: () => this.apply(eraseOutline(w, at)) }] };
+  }
+
+  /** The copy where it would go: what it costs there, and buying it. */
+  private stampSpec(gfx: Frame["gfx"], style: EraStyle): PanelSpec | null {
+    const w = this.world;
+    const s = this.section;
+    const at = this.stampAt;
+    if (!s || !at) return null;
+    const cost = sectionCost(w, s, at);
+    const blocked = sectionBlocked(w, s, at).length > 0;
+    const parts = [
+      ...cost.money.flatMap((amount, era) => (amount > 0 ? [pricePart(gfx, style, [{ coin: coinIcon(w.cat.eras[era]!.id), amount }], [], w.currencies[era]! >= amount)] : [])),
+      ...costItems(w, cost.items).map((c) => pricePart(gfx, style, [], [c])),
+    ];
+    const outlines = s.pieces.filter((o) => !o.bought).length;
+    const body: Block[] = [{ kind: "text", text: blocked ? t("Needs free land") : outlines > 0 ? t("Outlines to fill: {n}", { n: outlines }) : t("Everything is bought"), lines: 2 }];
+    if (parts.length > 0) body.push({ kind: "row", parts });
+    return { picture: COPY, title: t("Copy"), body, actions: [{ label: t("Place"), dim: blocked || !canPay(w, cost), run: () => this.apply(stampSection(w, s, at)) }] };
   }
 
   /** An item: its level and selling it (every loose copy too). */

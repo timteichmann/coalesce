@@ -7,7 +7,7 @@
 // lies over the land while the world runs on behind it; "Show me" shuts
 // it and starts the lesson's pointer, OK just shuts it.
 
-import { coinIcon } from "../art/icons.ts";
+import { COPY, coinIcon } from "../art/icons.ts";
 import { containerSprite, itemSprite, machineSprite, platformSprite } from "../art/index.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
@@ -110,6 +110,8 @@ export function lessonText(w: World, l: Lesson): InfoText {
       lines.push(needs(w, l.kind));
       return { title: tr(k.name), lines };
     }
+    case "copy":
+      return { title: t("Copy"), lines: [t("Copy: build menu, drag over a section"), t("Belts and poles: bought again"), t("Machines: leave an outline"), t("Outline: put such a machine on it, it takes over the settings")] };
     case "levels":
       return { title: t("Levels"), lines: [t("Merge 2 equal structures: 1 level up"), t("Each level: faster or better")] };
     case "hints":
@@ -131,6 +133,8 @@ function lessonSprites(w: World, l: Lesson): readonly Sprite[] {
       return [machineSprite(cat, l.kind) ?? platformSprite()];
     case "fuel":
       return [itemSprite(cat, cat.itemId(`${cat.eras[l.era]!.fuel![0]!.chain}:0`)!)];
+    case "copy":
+      return [COPY];
     case "foundation":
       return floorTiles(cat.eras[l.era]!.id);
     default:

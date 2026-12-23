@@ -13,7 +13,7 @@ describe("the build drawer's entries", () => {
 
   it("offers the current foundation, then machines not made by merging, once unlocked", () => {
     const w = World.fromSave(cat, newState(1));
-    const keys = () => BuildDrawer.entries(w).map((e) => (e.type === "foundation" ? `floor:${e.era}` : cat.machines[e.kind]!.key));
+    const keys = () => BuildDrawer.entries(w).map((e) => (e.type === "copy" ? "copy" : e.type === "foundation" ? `floor:${e.era}` : cat.machines[e.kind]!.key));
     expect(keys()).toEqual(["camp"]);
     w.discover(cat.itemId("rock:1")!);
     expect(keys()).toEqual(["digger", "bench", "camp"]);
@@ -31,7 +31,7 @@ describe("the build drawer's entries", () => {
     const d = new BuildDrawer();
     const keys = () => {
       d.layout(w, 200, 300, 20);
-      return d.cards.map((e) => (e.type === "foundation" ? `floor:${e.era}` : cat.machines[e.kind]!.key));
+      return d.cards.map((e) => (e.type === "copy" ? "copy" : e.type === "foundation" ? `floor:${e.era}` : cat.machines[e.kind]!.key));
     };
     expect(keys()).toEqual(["late", "brazier", "yard"]);
     w.discover(cat.itemId("clay:2")!);

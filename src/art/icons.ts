@@ -179,6 +179,22 @@ export const HAMMER = sprite("icon:hammer", [
   "......00.....",
 ]);
 
+/** Copying a section: a paved tile with a machine on it, and its dashed copy behind. */
+export const COPY = sprite("icon:copy", [
+  "....V.VV.VV.V",
+  ".............",
+  "....V.......V",
+  "00000000....V",
+  "0ηηηηηη0.....",
+  "0ηAAAAζ0....V",
+  "0ηAzzyζ0....V",
+  "0ηAzzyζ0.....",
+  "0ζzyyxε0....V",
+  "0ζεεεεε0.V.VV",
+  "0εεεεεδ0.....",
+  "00000000.....",
+]);
+
 /** Declutter: a broom, straw bound with red cord to a wooden handle, sweeping to the bottom left. */
 export const BROOM = sprite("icon:broom", [
   "..........00.",

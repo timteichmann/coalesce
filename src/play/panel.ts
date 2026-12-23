@@ -273,7 +273,7 @@ export function gaugePart(g: Gfx, style: EraStyle, label: string, fill: number, 
 }
 
 /** Prices in coins (each currency's coin and amount) and items, in a row. */
-export function pricePart(g: Gfx, style: EraStyle, coins: readonly { coin: Sprite; amount: number }[], items: readonly CostItem[]): Part {
+export function pricePart(g: Gfx, style: EraStyle, coins: readonly { coin: Sprite; amount: number }[], items: readonly CostItem[], enough = true): Part {
   const chip = (c: { coin: Sprite; amount: number }) => c.coin.width + 2 + g.measureText(String(c.amount), SMALL);
   const coinsW = coins.reduce((sum, c, i) => sum + chip(c) + (i > 0 ? 4 : 0), 0);
   const itemsW = itemCostWidth(g, items);
@@ -284,7 +284,7 @@ export function pricePart(g: Gfx, style: EraStyle, coins: readonly { coin: Sprit
     draw: (x, y) => {
       let cx = x;
       const cy = items.length > 0 ? y + 4 : y;
-      for (const c of coins) cx += price(g, style, c.coin, c.amount, cx, cy, true) + 4;
+      for (const c of coins) cx += price(g, style, c.coin, c.amount, cx, cy, enough) + 4;
       if (items.length > 0) itemCost(g, style, items, x + coinsW + both, y);
     },
   };

@@ -268,6 +268,8 @@ export interface EraDef {
    * of later eras without one of their own must stand on.
    */
   readonly foundation?: FoundationDef;
+  /** From this era on the player may copy a section of their land (see game/section.ts). */
+  readonly copy?: boolean;
   /** Chains whose items fuel energy stores. */
   readonly fuel?: readonly FuelDef[];
   /** Blueprints this era's recipes make. */

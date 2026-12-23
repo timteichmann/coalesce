@@ -9,7 +9,7 @@
 // the structure on free land and selects it, to be dragged where wanted.
 
 import { itemSprite, machineSprite, platformSprite } from "../art/index.ts";
-import { coinIcon } from "../art/icons.ts";
+import { COPY, coinIcon } from "../art/icons.ts";
 import type { Gfx } from "../engine/gfx.ts";
 import { t, tr } from "../engine/i18n.ts";
 import type { PointerAt } from "../engine/input.ts";
@@ -17,14 +17,15 @@ import { Reveal } from "../engine/reveal.ts";
 import { ListPress, Scroller } from "../engine/scroller.ts";
 import type { ItemCost } from "../game/catalog.ts";
 import { canPay, foundationCost, foundationEra, itemsHeld, machineCost, machineUnlocked } from "../game/rules.ts";
+import { SECTION_MAX, canCopy } from "../game/section.ts";
 import type { World } from "../game/world.ts";
 import { floorTiles } from "./ground.ts";
 import { framePanel, type EraStyle } from "./style.ts";
 import type { Overlay } from "./overlay.ts";
 import { BUTTON_H, CLOSE_SIZE, INFO_SIZE, TICK_H, infoButton, closeButton, hitAt, inside, fitSprite, itemCost, labelButton, labelWidth, pointFrame, price, slot, textLines, tickBox, wrap, type CostItem, type Hit } from "./widgets.ts";
 
-/** Something the drawer offers: a machine kind, or an era's foundation (laid tile by tile, see the scene's laying mode). */
-export type BuildEntry = { readonly type: "machine"; readonly kind: number } | { readonly type: "foundation"; readonly era: number };
+/** Something the drawer offers: a machine kind, an era's foundation (laid tile by tile, see the scene's laying mode), or copying a section (see game/section.ts). */
+export type BuildEntry = { readonly type: "machine"; readonly kind: number } | { readonly type: "foundation"; readonly era: number } | { readonly type: "copy" };
 
 /** What the drawer's buttons do; the scene supplies them. */
 export interface DrawerActions {
@@ -67,9 +68,10 @@ export class BuildDrawer implements Overlay {
   private contentH = 0;
   private hits: Hit[] = [];
 
-  /** What may be bought now: the current foundation, then every unlocked machine not made by merging, in content order. */
+  /** What may be bought now: copying, the current foundation, then every unlocked machine not made by merging, in content order. */
   static entries(w: World): BuildEntry[] {
     const out: BuildEntry[] = [];
+    if (canCopy(w)) out.push({ type: "copy" });
     const floor = foundationEra(w);
     if (floor >= 0) out.push({ type: "foundation", era: floor });
     for (let k = 0; k < w.cat.machines.length; k++) if (!w.cat.machines[k]!.made && machineUnlocked(w, k)) out.push({ type: "machine", kind: k });
@@ -214,11 +216,13 @@ export class BuildDrawer implements Overlay {
   }
 
   private era(w: World, e: BuildEntry): number {
-    return e.type === "foundation" ? e.era : w.cat.machines[e.kind]!.era;
+    // Copying belongs to whatever era the player is in.
+    return e.type === "copy" ? w.era : e.type === "foundation" ? e.era : w.cat.machines[e.kind]!.era;
   }
 
   /** One card; its Buy button reacts only while wholly in view (between `top` and `bottom`), so a half-hidden one is never pressed by mistake. */
   private card(g: Gfx, style: EraStyle, w: World, e: BuildEntry, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
+    if (e.type === "copy") return this.copyCard(g, style, x, y, top, bottom, actions);
     if (e.type === "foundation") return this.floorCard(g, style, w, e, x, y, coin, top, bottom, actions);
     const cat = w.cat;
     const machine = cat.machines[e.kind]!;
@@ -251,6 +255,22 @@ export class BuildDrawer implements Overlay {
     if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
   }
 
+  /** Copying's card: its button starts marking a section. What a copy costs shows where it goes. */
+  private copyCard(g: Gfx, style: EraStyle, x: number, y: number, top: number, bottom: number, actions: DrawerActions): void {
+    g.panel(x, y, CARD_W, CARD_H, style.panel, "raised");
+    const sx = x + Math.floor((CARD_W - 36) / 2);
+    slot(g, style, sx, y + 3, 36, 36);
+    fitSprite(g, COPY, sx + 2, y + 5, 32, 32, 2);
+    const text = { key: style.text, shadow: style.shadow, align: "center" } as const;
+    textLines(g, t("Copy"), x + CARD_W / 2, y + 47, CARD_W - 6, text);
+    textLines(g, t("{n} × {n} tiles", { n: SECTION_MAX }), x + CARD_W / 2, y + 64, CARD_W - 6, text);
+    const label = t("Start");
+    const by = y + CARD_H - BUTTON_H - 3;
+    const hits: Hit[] = [];
+    labelButton(g, style, label, x + Math.floor((CARD_W + labelWidth(g, label)) / 2), by, hits, () => actions.buy({ type: "copy" }));
+    if (by >= top && by + BUTTON_H <= bottom) this.hits.push(...hits);
+  }
+
   /** A foundation's card: a patch of it, its name, what one tile costs; Buy starts laying it. */
   private floorCard(g: Gfx, style: EraStyle, w: World, e: { readonly era: number }, x: number, y: number, coin: ReturnType<typeof coinIcon>, top: number, bottom: number, actions: DrawerActions): void {
     const cost = foundationCost(w, e.era);
@@ -277,6 +297,7 @@ export class BuildDrawer implements Overlay {
 
 /** Whether two build menu entries are the same. */
 function sameEntry(a: BuildEntry, b: BuildEntry): boolean {
+  if (a.type === "copy" || b.type === "copy") return a.type === b.type;
   return a.type === "foundation" ? b.type === "foundation" && a.era === b.era : b.type === "machine" && a.kind === b.kind;
 }
 

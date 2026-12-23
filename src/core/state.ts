@@ -52,6 +52,8 @@ export interface SavedMachine {
   to?: [number, number];
   /** The edge tile of the container it last put its output into (see Machine.last); left out when none. */
   last?: number;
+  /** What it is set to came from an outline (see Machine.lent in game/world.ts); left out otherwise. */
+  lent?: boolean;
   /** Its level (see game/world.ts); left out when 0. */
   level?: number;
   /** The player locked it in place: it can't be moved or sold. Left out when unlocked. */
@@ -106,6 +108,20 @@ export interface GameState {
   guide?: string[];
   /** Spawner kinds the player has tapped at least once: a new spawner of one of these doesn't glow. */
   tapped: string[];
+  /** Outlines a copied section left; left out when there are none. */
+  outlines?: SavedOutline[];
+}
+
+/** Where a copied section still lacks a structure (see Outline in game/world.ts), and what that will be set to. */
+export interface SavedOutline {
+  x: number;
+  y: number;
+  /** The structure, as "type:key". */
+  key: string;
+  /** What it will be set to, as in SavedMachine; each left out when not set. */
+  merge?: string;
+  pick?: string;
+  to?: [number, number];
 }
 
 export function newState(seed: number): GameState {
@@ -133,6 +149,11 @@ export function level(v: { level?: unknown }): { level?: number } {
 
 function list(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
+}
+
+/** A pair of whole numbers, or null. */
+function offset(v: unknown): [number, number] | null {
+  return Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) ? [v[0] as number, v[1] as number] : null;
 }
 
 /** A valid state from untrusted data, or null when nothing is usable or it is of another version. */
@@ -171,8 +192,9 @@ export function parseState(raw: unknown): GameState | null {
     if (typeof m["dir"] === "number" && [1, 2, 3].includes(m["dir"])) optional.dir = m["dir"];
     if (typeof m["load"] === "string" && m["load"]) optional.load = m["load"];
     if (typeof m["pick"] === "string" && m["pick"]) optional.pick = m["pick"];
-    const to = m["to"];
-    if (Array.isArray(to) && to.length === 2 && to.every((n) => Number.isInteger(n))) optional.to = [to[0] as number, to[1] as number];
+    const to = offset(m["to"]);
+    if (to) optional.to = to;
+    if (m["lent"] === true) optional.lent = true;
     const over = m["cross"];
     if (isRecord(over) && typeof over["load"] === "string" && over["load"]) optional.cross = { dir: over["dir"] === 3 ? 3 : 0, load: over["load"], progress: count(over["progress"]) };
     if (typeof m["last"] === "number" && Number.isInteger(m["last"]) && m["last"] >= 0) optional.last = m["last"];
@@ -184,6 +206,12 @@ export function parseState(raw: unknown): GameState | null {
     const item = typeof c["item"] === "string" ? c["item"] : "";
     const more = list(c["more"]).flatMap((e): [string, number][] => (Array.isArray(e) && typeof e[0] === "string" && e[0] && count(e[1]) > 0 ? [[e[0], count(e[1])]] : []));
     containers.push({ kind: c["kind"], x: count(c["x"]), y: count(c["y"]), item, count: item ? count(c["count"]) : 0, ...(more.length > 0 ? { more } : {}), level: count(c["level"]), ...locked(c) });
+  }
+  const outlines: SavedOutline[] = [];
+  for (const o of list(raw["outlines"])) {
+    if (!isRecord(o) || typeof o["key"] !== "string") continue;
+    const to = offset(o["to"]);
+    outlines.push({ x: count(o["x"]), y: count(o["y"]), key: o["key"], ...(typeof o["merge"] === "string" ? { merge: o["merge"] } : {}), ...(typeof o["pick"] === "string" ? { pick: o["pick"] } : {}), ...(to ? { to } : {}) });
   }
   return {
     version: STATE_VERSION,
@@ -204,6 +232,7 @@ export function parseState(raw: unknown): GameState | null {
     built: strings(raw["built"]),
     ...(Array.isArray(raw["guide"]) ? { guide: strings(raw["guide"]) } : {}),
     tapped: strings(raw["tapped"]),
+    ...(outlines.length > 0 ? { outlines } : {}),
   };
 }
 

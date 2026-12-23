@@ -12,6 +12,7 @@
 
 import type { StructureRef } from "./catalog.ts";
 import { canBuyPlot, canPay, hintCost, levelPartners, machineUnlocked, plotCost, type At, type GameEvent } from "./rules.ts";
+import { canCopy } from "./section.ts";
 import { MAP, PLOT, PLOTS, structureKey, type Structure, type World } from "./world.ts";
 
 export type Lesson =
@@ -29,6 +30,8 @@ export type Lesson =
   | { readonly type: "foundation"; readonly era: number }
   /** A bought machine kind unlocked: buying it in the build menu. */
   | { readonly type: "buy"; readonly kind: number }
+  /** Copying a section of the land (see section.ts), in the build menu. */
+  | { readonly type: "copy" }
   /** Two equal structures that may merge a level up. */
   | { readonly type: "levels" }
   /** A hint the player can afford in the journal. */
@@ -38,7 +41,7 @@ export type Lesson =
 export interface Pointer {
   readonly menu: "build" | "journal" | null;
   /** In the build menu: the entry to buy. */
-  readonly entry: { readonly type: "machine"; readonly kind: number } | { readonly type: "foundation"; readonly era: number } | null;
+  readonly entry: { readonly type: "machine"; readonly kind: number } | { readonly type: "foundation"; readonly era: number } | { readonly type: "copy" } | null;
   readonly tiles: readonly At[];
 }
 
@@ -76,6 +79,7 @@ export function lessons(w: World): readonly Lesson[] {
   const out: Lesson[] = [];
   cat.eras.forEach((e, era) => {
     out.push({ type: "era", era });
+    if (e.copy) out.push({ type: "copy" });
     if (cat.foundation[era]) out.push({ type: "foundation", era });
     cat.machines.forEach((k, kind) => {
       if (k.era === era && !k.made) out.push({ type: "buy", kind });
@@ -160,6 +164,8 @@ export function lessonOpen(w: World, l: Lesson): boolean {
     }
     case "buy":
       return machineUnlocked(w, l.kind);
+    case "copy":
+      return canCopy(w);
     case "levels":
       return levelPair(w) !== null;
     case "hints":
@@ -231,6 +237,8 @@ export function lessonPointer(w: World, l: Lesson): Pointer | null {
       return { menu: "build", entry: { type: "foundation", era: l.era }, tiles: [] };
     case "buy":
       return { menu: "build", entry: { type: "machine", kind: l.kind }, tiles: [] };
+    case "copy":
+      return { menu: "build", entry: { type: "copy" }, tiles: [] };
     case "levels": {
       const pair = levelPair(w);
       return { ...NOWHERE, tiles: pair ? pair.map((s) => ({ x: s.x, y: s.y })) : [] };
@@ -268,6 +276,8 @@ export function lessonUsed(w: World, l: Lesson, e: GameEvent): boolean {
       return e.kind === "ground" && e.era === l.era;
     case "buy":
       return e.kind === "built" && w.machines[e.machine]?.kind === l.kind;
+    case "copy":
+      return e.kind === "stamped";
     case "levels":
       return e.kind === "leveled";
     case "hints":
