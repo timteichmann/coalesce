@@ -256,6 +256,7 @@ export function lessonUsed(w: World, l: Lesson, e: GameEvent): boolean {
       const m = cat.machines[k]!;
       const mine = (i: number) => w.machines[i]?.kind === k;
       if (m.store > 0) return e.kind === "fed" && mine(e.machine);
+      if (m.arm > 0) return e.kind === "aimed" && w.machines[w.machineAt(e.at.x, e.at.y)]?.kind === k;
       if (m.makes) return e.kind === "targeted" && mine(e.machine);
       return e.kind === "made" && mine(e.machine);
     }

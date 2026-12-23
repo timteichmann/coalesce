@@ -6,7 +6,7 @@
 import { isGlow } from "../engine/palette.ts";
 import { Sprite } from "../engine/sprites.ts";
 import type { Catalog } from "../game/catalog.ts";
-import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
+import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, TUBE_OUT } from "../game/rules.ts";
 import { BRONZE_ART } from "./bronze.ts";
 import { CLASSICAL_ART } from "./classical.ts";
 import { FIRE_CLAY_ART } from "./fire-clay.ts";
@@ -14,6 +14,8 @@ import { IRON_ART } from "./iron.ts";
 import { MEDIEVAL_ART } from "./medieval.ts";
 import { STEAM_ART } from "./steam.ts";
 import { ELECTRIC_ART } from "./electric.ts";
+import { INDUSTRIAL_ART } from "./industrial.ts";
+import { TUBE_DOWN_ART } from "./industrial-structures.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { PLAN_ART } from "./plans.ts";
 import { BELT_DOWN_ART } from "./iron-structures.ts";
@@ -23,7 +25,7 @@ import { shaded, type ItemArt } from "./mask.ts";
 import { STONE_AGE_ART } from "./stone-age.ts";
 
 /** Item art of every era. */
-export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...ELECTRIC_ART, ...PLAN_ART };
+export const ITEM_ART: Readonly<Record<string, ItemArt>> = { ...STONE_AGE_ART, ...FIRE_CLAY_ART, ...BRONZE_ART, ...IRON_ART, ...CLASSICAL_ART, ...MEDIEVAL_ART, ...STEAM_ART, ...ELECTRIC_ART, ...INDUSTRIAL_ART, ...PLAN_ART };
 
 function make(name: string, art: ItemArt, aura?: string, even = false): Sprite {
   return new Sprite(name, shaded(art, { aura, even }));
@@ -165,10 +167,11 @@ export function spawnerSprite(cat: Catalog, kind: number): Sprite | null {
 /**
  * A machine's own sprite, or null when it has none yet. A belt's is a
  * piece of it facing right, closed at both ends; a divider's has both arms.
+ * A tube's is open at its back, where things go in.
  */
 export function machineSprite(cat: Catalog, kind: number): Sprite | null {
   const k = cat.machines[kind]!;
-  if (k.belt) return beltSprite(cat, kind, 1, 0, END_BACK | END_FRONT | (k.split ? ARM_LEFT | ARM_RIGHT : 0));
+  if (k.belt) return beltSprite(cat, kind, 1, 0, END_FRONT | (k.tube > 0 ? 0 : END_BACK) | (k.split ? ARM_LEFT | ARM_RIGHT : 0));
   if (!machines.has(kind)) {
     const key = cat.machines[kind]!.key;
     const art = MACHINE_ART[key];
@@ -414,21 +417,49 @@ function overlay(under: readonly string[], over: readonly string[]): string[] {
   return under.map((r, y) => [...r].map((c, x) => (over[y]![x] !== "." ? over[y]![x]! : c)).join(""));
 }
 
-/** The art of a belt, or for a divider of the belt its band is drawn from: the first plain belt's. */
+/**
+ * An air tube's mask: a belt straight through (see beltRows), its hood over
+ * the half where it goes under: ahead, or behind for the far end (`out`).
+ */
+export function tubeRows(art: BeltArt, hood: BeltArt, dir: number, ends: number, out: boolean): string[] {
+  return overlay(beltRows(art, dir, 0, ends), facing(hood, out ? OPPOSITE[dir]! : dir));
+}
+
+/** An air tube's hood facing right and down. */
+function hoodArt(key: string): BeltArt {
+  return { right: MACHINE_ART[key]!.rows, down: TUBE_DOWN_ART[key]!.rows };
+}
+
+const hoods = new Map<number, Sprite>();
+
+/** An air tube's hood alone, drawn over what goes under it (see tubeRows). */
+export function hoodSprite(cat: Catalog, kind: number, dir: number, out: boolean): Sprite {
+  const side = out ? OPPOSITE[dir]! : dir;
+  let s = hoods.get(kind * 4 + side);
+  if (!s) {
+    const key = cat.machines[kind]!.key;
+    hoods.set(kind * 4 + side, (s = make(`belt-hood:${key}:${side}`, { mats: [], rows: facing(hoodArt(key), side) }, undefined, true)));
+  }
+  return s;
+}
+
+/** The art of a belt, or of the belt whose band one is drawn on: a divider's is the first plain belt's, an air tube's the newest's. */
 function bandArt(cat: Catalog, kind: number): BeltArt {
   const k = cat.machines[kind]!;
+  if (k.tube > 0) return beltArt(cat.machines.filter((m) => m.belt && !m.split && !m.cross && m.tube === 0 && m.era <= k.era).at(-1)!.key);
   return beltArt(k.split ? cat.machines.find((m) => m.belt && !m.split && !m.cross)!.key : k.key);
 }
 
 /**
  * A belt's sprite for its heading and how it joins its neighbours (see
- * beltRows), or a divider's (see dividerRows); its art faces right. A
+ * beltRows), a divider's (see dividerRows) or a tube's (see tubeRows); its art faces right. A
  * bridge looks the same every way.
  */
 export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0, ends = 0): Sprite {
   // Only the ends drawn on the belt's own tile tell sprites apart (see beltEnds).
   const own = ends & (END_BACK | END_FRONT | ARM_LEFT | ARM_RIGHT);
-  const id = ((kind * 4 + dir) * 8 + joins) * 16 + own;
+  const out = (ends & TUBE_OUT) !== 0;
+  const id = (((kind * 4 + dir) * 8 + joins) * 16 + own) * 2 + (out ? 1 : 0);
   let s = belts.get(id);
   if (!s) {
     const key = cat.machines[kind]!.key;
@@ -440,8 +471,8 @@ export function beltSprite(cat: Catalog, kind: number, dir: number, joins = 0, e
       return s;
     }
     const band = bandArt(cat, kind);
-    const rows = cat.machines[kind]!.split ? dividerRows(band, art.rows, dir, own) : beltRows(band, dir, joins, own);
-    s = make(`belt:${key}:${dir}:${joins}:${own}`, { mats: art.mats, rows }, undefined, true);
+    const rows = cat.machines[kind]!.tube > 0 ? tubeRows(band, hoodArt(key), dir, own, out) : cat.machines[kind]!.split ? dividerRows(band, art.rows, dir, own) : beltRows(band, dir, joins, own);
+    s = make(`belt:${key}:${dir}:${joins}:${own}${out ? ":out" : ""}`, { mats: art.mats, rows }, undefined, true);
     belts.set(id, s);
   }
   return s;

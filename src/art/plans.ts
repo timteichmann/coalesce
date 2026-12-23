@@ -105,7 +105,43 @@ const blueprint = (picto: readonly string[]) => sheet({ paper: "KLLLM", ink: "*"
 /** An Electric plan: a dark blue print with pale lines and a copper seal. */
 const circuit = (picto: readonly string[]) => sheet({ paper: "QRRRS", ink: "W", seal: "k" }, picto);
 
+/** An Industrial plan: pale tracing paper, grey-blue lines, a yellow seal. */
+const tracing = (picto: readonly string[]) => sheet({ paper: "ζζηηη", ink: "γ", seal: "A" }, picto);
+
 export const PLAN_ART: Readonly<Record<string, ItemArt>> = {
+  // A derrick.
+  "plan:oilfield": tracing([
+    "....aa....",
+    "....aa....",
+    "...a..a...",
+    "...aaaa...",
+    "..a.aa.a..",
+    "..aaaaaa..",
+    ".a.a..a.a.",
+    "aaaaaaaaaa",
+  ]),
+  // Three stacked ingots.
+  "plan:smeltery": tracing([
+    "...aaaa...",
+    "..a....a..",
+    "..aaaaaa..",
+    "..........",
+    ".aaa..aaa.",
+    "a...aa...a",
+    "aaaaaaaaaa",
+    "..........",
+  ]),
+  // Two silos over a drum.
+  "plan:mixingplant": tracing([
+    ".aaa..aaa.",
+    ".a.a..a.a.",
+    ".a.a..a.a.",
+    ".aaa..aaa.",
+    "..aaaaaa..",
+    ".a.a.a.aa.",
+    "..aaaaaa..",
+    "aaaaaaaaaa",
+  ]),
   // Two tapped trees.
   "plan:rubberplantation": circuit([
     ".aaa..aaa.",

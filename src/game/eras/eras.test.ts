@@ -10,7 +10,7 @@ import { LEVELS } from "../content.ts";
 import type { StructureRef } from "../catalog.ts";
 import { PACE } from "../budget.ts";
 import { fullCost, relevance } from "../relevance.ts";
-import { drag, hintEra, hintables, step } from "../rules.ts";
+import { aimArm, drag, hintEra, hintables, step } from "../rules.ts";
 import { MAP, World } from "../world.ts";
 import { gameCatalog, ERAS } from "./index.ts";
 
@@ -77,13 +77,13 @@ describe("eras", () => {
       return cat.spawners.some((sp, k) => improved.has(k) && rate(sp, c) >= OFTEN) ? 2 : 0;
     };
     const none = cat.chains.filter((_, i) => classOf(i) === 0).map((c) => cat.key[c.first]!.split(":")[0]);
-    // To do: machines for the Electric age's recipe chains in the Industrial age.
-    expect(none).toEqual(["wire", "motor", "switch"]);
+    // To do: machines for the Industrial age's recipe chains in the Digital age.
+    expect(none).toEqual(["plastic", "car", "control"]);
   });
 
   it("let everything on the power grid reach as far as a Boiler", () => {
     const boiler = cat.machines[cat.machineId("boiler")!]!.reach;
-    expect(cat.machines.filter((m) => m.link > 0).map((m) => [m.key, m.reach])).toEqual(["generator", "powerpole", "battery"].map((k) => [k, boiler]));
+    expect(cat.machines.filter((m) => m.link > 0).map((m) => [m.key, m.reach])).toEqual(["generator", "powerpole", "battery", "powerstation"].map((k) => [k, boiler]));
   });
 
   it("lock no machine made by merging: it is there whenever its items are", () => {
@@ -153,12 +153,16 @@ describe("eras", () => {
     w.setItem(boiler.x, boiler.y + 1, cat.itemId("piston:3")!);
     expect(drag(w, { x: boiler.x, y: boiler.y + 1 }, boiler)).toMatchObject({ kind: "assembled", key: "machine:generator", newEra: true });
     expect(cat.eras[w.era]!.id).toBe("electric");
-    // Electric: a power drill on a Workbench, on paving, makes the Assembler, the end of the content for now.
+    // Electric: a power drill on a Workbench, on paving, makes the Assembler, which opens the Industrial age.
     const bench = { x: c.x, y: c.y - 2 };
     w.ground[bench.y * MAP + bench.x] = cat.eras.findIndex((e) => e.id === "iron") + 1;
     w.addMachine(cat.machineId("workbench")!, bench.x, bench.y);
     w.setItem(bench.x, bench.y - 1, cat.itemId("motor:4")!);
-    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:assembler" });
+    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:assembler", newEra: true });
+    expect(cat.eras[w.era]!.id).toBe("industrial");
+    // Industrial: a control panel on it makes the Robot arm, the end of the content for now.
+    w.setItem(bench.x, bench.y - 1, cat.itemId("control:4")!);
+    expect(drag(w, { x: bench.x, y: bench.y - 1 }, bench)).toMatchObject({ kind: "assembled", key: "machine:robotarm" });
   });
 
   it("hint every era's goal with that era's recipes", () => {
@@ -304,5 +308,31 @@ describe("eras", () => {
     for (let t = 0; t < 8 * 20; t++) for (const e of step(w)) if (e.kind === "made") made.push(e.item);
     expect(made).toEqual([id("rail:0"), id("wire:0")]);
     expect(generator.energy).toBe(400 - 1 - 6);
+  });
+
+  it("run the Industrial Age's Wire mill and Robot arm on a Power station fed with oil through an Air tube", () => {
+    // O > r r > S . W   Oil well, a tube under two rocks, Power station, Wire mill
+    // . . . . . . A . B Robot arm, putting the wire into a warehouse
+    const id = (k: string) => cat.itemId(k)!;
+    const w = World.fromSave(cat, newState(1));
+    w.era = cat.eras.findIndex((e) => e.id === "industrial");
+    w.plots.fill(1);
+    const x = MAP / 2 - 4, y = MAP / 2 + 3; // clear of the start spawners
+    const put = (k: string, dx: number, dy: number, dir = 0) => Object.assign(w.machines[w.addMachine(cat.machineId(k)!, x + dx, y + dy)]!, { dir });
+    w.addSpawner(cat.spawnerId("oilwell")!, x, y, 8, 0);
+    put("airtube", 1, 0, 1);
+    for (const dx of [2, 3]) w.setItem(x + dx, y, id("stone:0"));
+    put("airtube", 4, 0, 1);
+    const station = put("powerstation", 5, 0);
+    const mill = put("wiremill", 7, 0);
+    mill.buffer = [2, 2];
+    const arm = put("robotarm", 6, 1);
+    arm.pick = id("wire:0");
+    expect(aimArm(w, { x: x + 6, y: y + 1 }, { x: x + 8, y: y + 1 }).kind).toBe("aimed");
+    const box = w.addContainer(cat.containerId("warehouse")!, x + 8, y + 1);
+    for (let t = 0; t < 60 * 20; t++) step(w);
+    expect(w.containers[box]!.held).toEqual([{ item: id("wire:0"), count: 2 }]);
+    expect(station.energy).toBeGreaterThan(200);
+    expect([w.itemAt(x + 2, y), w.itemAt(x + 3, y)]).toEqual([id("stone:0"), id("stone:0")]);
   });
 });

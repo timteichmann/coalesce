@@ -8,7 +8,7 @@ import { fit, type Fit } from "../engine/display.ts";
 import { Gfx, type Draw2D } from "../engine/gfx.ts";
 import type { PointerAt } from "../engine/input.ts";
 import { gameCatalog } from "../game/eras/index.ts";
-import { JOIN_BEND, JOIN_LEFT, beltJoins, drag, freeSpot, looseCount, machineCost, reachTiles, sell, step, type GameEvent } from "../game/rules.ts";
+import { JOIN_BEND, JOIN_LEFT, beltJoins, drag, freeSpot, looseCount, machineCost, reachTiles, sell, step, tubeTo, type GameEvent } from "../game/rules.ts";
 import { MAP, World, boxCount } from "../game/world.ts";
 import type { Camera } from "../engine/camera.ts";
 import type { Effects } from "./fx.ts";
@@ -229,6 +229,62 @@ describe("the build drawer", () => {
     // A square two tiles round it, less its own tile.
     expect(reachTiles(w, first)).toHaveLength(24);
     expect(reachTiles(w, b)).toHaveLength(4);
+  });
+
+  it("lays an air tube's two ends facing each other, wherever in line the second is tapped, and the next as a new pair", () => {
+    const { scene, world: w } = ironSetup();
+    const cat = w.cat;
+    const tube = cat.machineId("airtube")!;
+    w.era = cat.eras.findIndex((e) => e.id === "industrial");
+    w.plots.fill(1);
+    w.currencies[w.era] = 1000;
+    w.discover(cat.itemId("plastic:2")!);
+    const g = scene as unknown as { buy(e: { type: "machine"; kind: number }): void; layAt(at: { x: number; y: number }, held: number): void };
+    g.buy({ type: "machine", kind: tube });
+    const o = { x: 4, y: 4 };
+    const lay = (dx: number, dy: number) => {
+      // Each but the first costs a push button.
+      w.setItem(o.x, o.y + 12, cat.itemId("switch:0")!);
+      g.layAt({ x: o.x + dx, y: o.y + dy }, 0);
+      return w.machines[w.machineAt(o.x + dx, o.y + dy)]!;
+    };
+    const a = lay(4, 0);
+    const b = lay(4, 3);
+    expect([a.dir, b.dir]).toEqual([0, 0]);
+    expect(w.machines[tubeTo(w, a)]).toBe(b);
+    // A third starts anew, off to the side; its other end is laid to its left.
+    const c = lay(8, 6);
+    const d = lay(5, 6);
+    expect([c.dir, d.dir]).toEqual([2, 2]);
+    expect(w.machines[tubeTo(w, c)]).toBe(d);
+    expect([a.dir, b.dir]).toEqual([0, 0]);
+  });
+
+  it("asks where an arm puts things once an item is dropped on it, and takes the next tap in its reach", () => {
+    const { scene, world: w, draw, tile } = setup();
+    const cat = w.cat;
+    w.addMachine(cat.machineId("robotarm")!, 30, 28);
+    const arm = w.machines.at(-1)!;
+    const g = scene as unknown as { laying: string | null; selected: unknown; apply(e: ReturnType<typeof drag>): void; back(): boolean };
+    w.setItem(31, 28, cat.itemId("clay:0")!);
+    g.apply(drag(w, { x: 31, y: 28 }, { x: 30, y: 28 }));
+    expect(g.laying).toBe("place");
+    draw();
+    const press = (x: number, y: number) => {
+      const p = tile(x, y);
+      scene.pointerDown(p);
+      scene.pointerUp(p);
+    };
+    press(34, 28);
+    expect([g.laying, arm.to]).toEqual(["place", null]);
+    press(32, 29);
+    expect([g.laying, arm.to]).toEqual([null, { dx: 2, dy: 1 }]);
+    expect(g.selected).toMatchObject({ x: 30, y: 28 });
+    draw();
+    // Another item changes what it carries, not where to.
+    w.setItem(31, 28, cat.itemId("clay:1")!);
+    g.apply(drag(w, { x: 31, y: 28 }, { x: 30, y: 28 }));
+    expect([g.laying, arm.pick, arm.to]).toEqual([null, cat.itemId("clay:1"), { dx: 2, dy: 1 }]);
   });
 
   it("takes one item out of a tapped container, without selecting it, like a spawner", () => {

@@ -6,6 +6,7 @@ import { newState, parseState } from "../core/state.ts";
 import { TICKS_PER_SECOND, compile, recipeKey } from "./catalog.ts";
 import { TEST_ERAS } from "./fixture.test-content.ts";
 import { LEVELS, type EraDef } from "./content.ts";
+import { gameCatalog } from "./eras/index.ts";
 import { foundationEra, layFoundation, removeFoundation, buyNear, canPay, costIn, machineCost, plotCost, shortOf, declutter, declutterPlan, DECLUTTER_MAX, looseCount, sellAllLike, setLocked, edgeTiles, reach, refund, sellAt, SELL_BACK, boostStore, itemsHeld, machineItems, missingItem, knownPartners, levelPartners, takers, salePrice, PULL_TICKS, sellContainer, buyHint, hintPrice, HINT_PER_LEVEL, nextHint, build, machineStatus, starved, buyPlot, turnBelt, aimArm, tubeTo, tubeExit, bridgeOver, gridEnergy, beltJoins, beltEnds, ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, UNDER_BACK, UNDER_FRONT, UNDER_LEFT, UNDER_RIGHT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, canBuild, targetMerge, maxLevel, partsOf, takeApart, canBuyPlot, drag, dropKind, machinePrice, machineUnlocked, nearestFree, freeSpot, plotPrice, plotEra, plotOpen, PLOT_BASE, PLOT_GROWTH, sell, step, tap, quietTicks, skip, type GameEvent } from "./rules.ts";
 import { BUFFER_RUNS, LEVEL_SPEED, MAP, PLOTS, World, betterSteps, boxCount, plotRing, speedSteps, structureKey } from "./world.ts";
 import type { At } from "./rules.ts";
@@ -3004,6 +3005,19 @@ describe("air tubes and arms", () => {
     // Moved, it puts things beside its new place.
     drag(w, at(0, 0), at(0, -2));
     expect(w.machines[0]!.to).toEqual({ dx: -2, dy: 1 });
+  });
+
+  it("give their item back first when taken apart, with what they carry", () => {
+    const real = gameCatalog();
+    const v = World.fromSave(real, newState(1));
+    v.plots.fill(1);
+    v.addMachine(real.machineId("robotarm")!, 5, 5);
+    const stone = real.itemId("stone:0")!;
+    Object.assign(v.machines[0]!, { pick: stone, load: stone, progress: 3 });
+    expect(takeApart(v, { x: 5, y: 5 })).toMatchObject({ kind: "parted", items: [{ item: stone }], spilled: [{ item: stone }] });
+    expect(v.machines[0]).toMatchObject({ pick: -1, load: -1, progress: -1 });
+    expect(takeApart(v, { x: 5, y: 5 })).toMatchObject({ kind: "parted", items: [{ item: real.itemId("control:4") }] });
+    expect(real.machines[v.machines[0]!.kind]!.key).toBe("assembler");
   });
 
   it("are refused as anything but a plain belt, or with a product", () => {

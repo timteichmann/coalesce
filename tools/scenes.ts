@@ -594,6 +594,79 @@ function electric(open?: "pole" | "pole-lone" | "sorter" | "sorter-unset" | "bat
   };
 }
 
+/**
+ * The Industrial Age under way: its spawners, a Power station fed with oil
+ * through an air tube, its machines round a pole and a robot arm filling a
+ * warehouse; optionally a panel, a card or the menu.
+ */
+function industrial(open?: "items" | "arm" | "arm-unset" | "arm-place" | "tube" | "tube-lone" | "station" | "arm-info" | "tube-info" | "station-info" | "oil-info" | "drawer" | "laying"): () => Scene {
+  return () => {
+    const cat = gameCatalog();
+    const world = World.fromSave(cat, newState(16));
+    skipAllLessons(world);
+    world.era = cat.eras.findIndex((e) => e.id === "industrial");
+    world.currencies[world.era] = 140;
+    for (const k of ["oil:3", "aluminium:3", "concrete:3", "plastic:2", "car:1", "control:4", "switch:0", "switch:1", "wire:5", "motor:3", "ore:0", "rubber:0", "piston:0", "wire:0", "gauge:0", "marble:0", "motor:0"]) world.discover(cat.itemId(k)!);
+    const mid = MAP / 2;
+    const items = ["oil", "aluminium", "concrete", "plastic", "car", "control"];
+    const game = () => new GameScene(world, () => {}, { exportSave: () => {}, importSave: async () => null, openSource: () => {}, resetProgress: async () => {}, stats: () => SAMPLE_STATS, exportStats: () => {} }, () => 0);
+    if (open === "items") {
+      items.forEach((k, i) => [0, 1, 2, 3, 4, 5, 6].forEach((l) => world.setItem(mid - 4 + l, mid - 3 + i, cat.itemId(`${k}:${l}`)!)));
+      return game();
+    }
+    const spawner = (key: string, x: number, y: number) => world.addSpawner(cat.spawnerId(key)!, mid + x, mid + y, 8, 0);
+    ["oilwell", "bauxitepit", "gravelpit", "oilfield", "smeltery", "mixingplant"].forEach((k, i) => spawner(k, -4 + i, -4));
+    const machine = (key: string, x: number, y: number) => world.machines[world.addMachine(cat.machineId(key)!, mid + x, mid + y)]!;
+    for (let y = -2; y <= 2; y++) for (let x = -4; x <= 3; x++) world.ground[(mid + y) * MAP + mid + x] = 4;
+    const tube = (x: number, y: number, dir: number, load?: string, progress = 1) => {
+      const m = machine("airtube", x, y);
+      m.dir = dir;
+      if (load) Object.assign(m, { load: cat.itemId(load)!, progress });
+    };
+    // Oil down past two rows of machines, under them.
+    tube(-4, -3, 0, "oil:0");
+    machine("assembler", -4, -2);
+    machine("powerpole", -4, -1);
+    tube(-4, 0, 0, "oil:0", 4);
+    machine("powerstation", -4, 1).energy = 2600;
+    const run = (key: string, x: number, y: number) => {
+      const m = machine(key, x, y);
+      m.buffer = m.inputs.map(() => 2);
+      m.progress = 12;
+    };
+    run("wiremill", -2, -1);
+    run("motorworks", 0, -1);
+    run("switchworks", 2, -1);
+    machine("powerpole", 0, 0);
+    const arm = machine("robotarm", -1, 1);
+    if (open !== "arm-unset") Object.assign(arm, { pick: cat.itemId("wire:0")!, to: { dx: 3, dy: 1 }, load: cat.itemId("wire:0")!, progress: 9 });
+    world.containers[world.addContainer(cat.containerId("warehouse")!, mid + 2, mid + 2)]!.held = [{ item: cat.itemId("wire:0")!, count: 7 }];
+    world.setItem(mid - 2, mid, cat.itemId("wire:0")!);
+    // Sideways, with things lying between the ends.
+    tube(-3, 2, 1);
+    world.setItem(mid - 2, mid + 2, cat.itemId("concrete:2")!);
+    tube(0, 2, 1, "aluminium:1", 4);
+    if (open === "tube-lone") tube(3, 0, 3);
+    items.forEach((k, i) => world.setItem(mid - 4 + i, mid + 3, cat.itemId(`${k}:${i}`)!));
+    const scene = game();
+    const inner = scene as unknown as { selected: { x: number; y: number } | null; info: { show(s: { type: "machine" | "item"; kind: number }): void }; drawer: { open: boolean }; laying: string | null; layKind: number };
+    const spots: Record<string, [number, number]> = { arm: [-1, 1], "arm-unset": [-1, 1], "arm-place": [-1, 1], tube: [-3, 2], "tube-lone": [3, 0], station: [-4, 1] };
+    const spot = open && spots[open];
+    if (spot) inner.selected = { x: mid + spot[0], y: mid + spot[1] };
+    const cards: Record<string, string> = { "arm-info": "robotarm", "tube-info": "airtube", "station-info": "powerstation" };
+    const card = open && cards[open];
+    if (card) inner.info.show({ type: "machine", kind: cat.machineId(card)! });
+    if (open === "oil-info") inner.info.show({ type: "item", kind: cat.itemId("oil:1")! });
+    if (open === "drawer") inner.drawer.open = true;
+    if (open === "arm-place") inner.laying = "place";
+    if (open === "laying") {
+      inner.laying = "belt";
+      inner.layKind = cat.machineId("airtube")!;
+    }
+    return scene;
+  };
+}
+
 export const SCENES: Record<string, () => Scene> = {
   classical: classical(),
   "classical-items": classical("items"),
@@ -630,6 +703,20 @@ export const SCENES: Record<string, () => Scene> = {
   "electric-drawer": electric("drawer"),
   "electric-laying": electric("laying"),
   "electric-laying-sorter": electric("laying-sorter"),
+  industrial: industrial(),
+  "industrial-items": industrial("items"),
+  "industrial-arm": industrial("arm"),
+  "industrial-arm-unset": industrial("arm-unset"),
+  "industrial-arm-place": industrial("arm-place"),
+  "industrial-tube": industrial("tube"),
+  "industrial-tube-lone": industrial("tube-lone"),
+  "industrial-station": industrial("station"),
+  "industrial-arm-info": industrial("arm-info"),
+  "industrial-tube-info": industrial("tube-info"),
+  "industrial-station-info": industrial("station-info"),
+  "industrial-oil-info": industrial("oil-info"),
+  "industrial-drawer": industrial("drawer"),
+  "industrial-laying": industrial("laying"),
   bronze: bronze(),
   "bronze-furnace": bronze("furnace"),
   "bronze-workbench": bronze("workbench"),

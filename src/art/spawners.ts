@@ -16,6 +16,7 @@ import { IRON_SPAWNER_ART } from "./iron-structures.ts";
 import { MEDIEVAL_SPAWNER_ART } from "./medieval-structures.ts";
 import { STEAM_SPAWNER_ART } from "./steam-structures.ts";
 import { ELECTRIC_SPAWNER_ART } from "./electric-structures.ts";
+import { INDUSTRIAL_SPAWNER_ART } from "./industrial-structures.ts";
 import { TREE_SPAWNER_ART } from "./grown.ts";
 import { tall, type ItemArt } from "./mask.ts";
 import { FIBRE, SOIL, STONE, WOOD } from "./materials.ts";
@@ -27,6 +28,7 @@ export const SPAWNER_ART: Readonly<Record<string, ItemArt>> = {
   ...MEDIEVAL_SPAWNER_ART,
   ...STEAM_SPAWNER_ART,
   ...ELECTRIC_SPAWNER_ART,
+  ...INDUSTRIAL_SPAWNER_ART,
   ...TREE_SPAWNER_ART,
   // A scree slope: loose grey stones heaped high.
   scree: tall(

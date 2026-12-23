@@ -94,3 +94,14 @@ export const CARDBOARD: Material = { tones: "ijklm", rim: "l", finish: "matte" }
 export const PORCELAIN: Material = { tones: "εζη**", rim: "ζ", glint: "*" };
 export const BAKELITE: Material = { tones: "hhijk", rim: "j", glint: "l" };
 export const MOTOR: Material = { tones: "QRSTU", rim: "T", glint: "V" };
+
+// Industrial.
+export const OIL: Material = { tones: "01123", rim: "3", glint: "6" };
+export const LACQUER: Material = { tones: "opqrs", rim: "s", glint: "*" };
+export const ALUMINIUM: Material = { tones: "3456*", rim: "6", glint: "*", finish: "metal" };
+export const BAUXITE: Material = { tones: "ipqkl", rim: "m", finish: "matte" };
+export const CONCRETE: Material = { tones: "μνξοπ", rim: "π", finish: "matte" };
+export const PLASTIC: Material = { tones: "Z789#", rim: "9", glint: "*" };
+export const SUNNY: Material = { tones: "yzAAB", rim: "B", glint: "*" };
+export const COACHWORK: Material = { tones: "KLMNO", rim: "O", glint: "P" };
+export const CONSOLE: Material = { tones: "cdefg", rim: "f", finish: "matte" };

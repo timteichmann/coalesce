@@ -955,6 +955,72 @@ const electricRule = rules((ctx, h) => {
 
 export const ELECTRIC_SKIN: Skin = { frame: ELECTRIC_FRAME, button: ELECTRIC_BUTTON, divider: electricDivider, rule: electricRule };
 
+// --- Industrial Age: concrete edged in warning stripes, bolted at the corners. ---
+
+/** A big hexagon bolt. */
+const BOLT = parseRows("ui:hexbolt", [
+  "..ααα..",
+  ".αηζεα.",
+  "αηζζεδα",
+  "αζζγεδα",
+  "αζεεδγα",
+  ".αδδγα.",
+  "..ααα..",
+]);
+
+/** Pixel i of a yellow and black warning stripe, its rows leaning by `row`. */
+const warning = (i: number, row: number): string => ((i + row) % 8 < 4 ? "z" : "0");
+
+const INDUSTRIAL_FRAME: PanelDeco = {
+  id: "industrial-frame",
+  paint(ctx, w, h, key) {
+    const card = w >= CARD && h >= CARD;
+    for (let x = 3; x < w - 3; x++) for (let r = 0; r < 2; r++) dot(ctx, x, 2 + r, warning(x, r), 0.9);
+    run(ctx, 3, 4, w - 6, 1, darker(key), 0.6);
+    run(ctx, 3, h - 3, w - 6, 1, darker(key), 0.6);
+    if (card) {
+      run(ctx, 3, 4, 1, h - 7, lighter(key), 0.5);
+      run(ctx, w - 4, 4, 1, h - 7, darker(key), 0.6);
+      corners(ctx, BOLT, w, h, 1);
+    }
+  },
+};
+
+const INDUSTRIAL_BUTTON: PanelDeco = {
+  id: "industrial-button",
+  paint(ctx, w, h, key) {
+    // Moulded plastic: a soft light along the top, a screw at each end, clear of the label.
+    run(ctx, 3, 2, w - 6, 1, lighter(key), 0.8);
+    if (w >= 32) {
+      const y = Math.floor(h / 2) - 1;
+      for (const x of [2, w - 4]) {
+        run(ctx, x, y, 2, 2, darker(key));
+        dot(ctx, x, y, lighter(key));
+      }
+    }
+  },
+};
+
+const industrialDivider = dividers((ctx, w) => {
+  const mid = Math.floor(w / 2);
+  for (let x = 0; x < w; x++) {
+    if (Math.abs(x - mid) < 5) continue;
+    const fade = Math.min(1, (Math.min(x, w - 1 - x) + 1) / 6);
+    for (let r = 0; r < 2; r++) dot(ctx, x, 1 + r, warning(x, r), 0.9 * fade);
+  }
+  piece(ctx, BOLT, mid - 3, -1);
+});
+
+/** The divider's stripes, standing. */
+const industrialRule = rules((ctx, h) => {
+  for (let y = 0; y < h; y++) {
+    const fade = Math.min(1, (Math.min(y, h - 1 - y) + 1) / 6);
+    for (let r = 0; r < 2; r++) dot(ctx, 1 + r, y, warning(y, r), 0.9 * fade);
+  }
+});
+
+export const INDUSTRIAL_SKIN: Skin = { frame: INDUSTRIAL_FRAME, button: INDUSTRIAL_BUTTON, divider: industrialDivider, rule: industrialRule };
+
 export const CLAY_SKIN: Skin = { frame: CLAY_FRAME, button: CLAY_BUTTON, divider: clayDivider, rule: clayRule };
 
 export const PLAIN_SKIN: Skin = { frame: NONE, button: NONE, divider: plainDivider, rule: plainRule };

@@ -69,6 +69,8 @@ export function lessonText(w: World, l: Lesson): InfoText {
       } else if (k.store > 0) {
         lines.push(t("Set: drop fuel on it"), k.reach > 0 ? t("Gives energy to: {n} tiles around", { n: k.reach }) : t("Gives energy to: 4 sides"));
         if (k.link > 0) lines.push(linkLine(k.link));
+      } else if (k.arm > 0) {
+        lines.push(t("Set: drop an item on it (used up)"), t("Place: tap where to put it, {n} tiles around", { n: k.arm }), t("From: containers and land, {n} tiles around", { n: k.arm }), needs(w, l.ref.kind));
       } else if (k.makes) {
         lines.push(t("Set: drop an item on it (used up)"));
         if (k.makes === "level" && k.steps > 1) lines.push(t("Makes: any chain item from level {n}", { n: k.steps }), needs(w, l.ref.kind, [t("{n} of {steps} levels below", { n: 2 ** k.steps, steps: k.steps })]));
@@ -77,7 +79,7 @@ export function lessonText(w: World, l: Lesson): InfoText {
       } else {
         lines.push(k.inputs.length > 0 ? recipeLine(w, k.inputs, k.counts, k.output) : t("Makes: {out}", { out: seen(w, k.output) }), needs(w, l.ref.kind));
       }
-      if (k.store === 0) lines.push(t("In and out: 4 sides"));
+      if (k.store === 0 && k.arm === 0) lines.push(t("In and out: 4 sides"));
       return { title: tr(k.name), lines };
     }
     case "fuel": {
@@ -100,6 +102,7 @@ export function lessonText(w: World, l: Lesson): InfoText {
       const k = cat.machines[l.kind]!;
       const lines = [t("Buy: build menu, {cost}", { cost: costText(w, machineCost(w, l.kind)) })];
       if (k.pole) lines.push(linkLine(k.link), t("Gives the grid's energy to: {n} tiles around", { n: k.reach }));
+      else if (k.tube > 0) lines.push(t("Carries: 1 item to its other end, up to {n} tiles ahead", { n: k.tube }), t("Passes: under anything in between"));
       else if (k.sort) lines.push(t("Set: drop an item on it (used up)"), t("Sorts: that item ahead, the rest left and right"));
       else if (k.cross) lines.push(t("Crosses: 2 belts without mixing"), t("Place it: on your land or on a belt"));
       else if (k.split) lines.push(t("Splits: ahead, left, right in turn"), t("Turn: tap it, then Turn"));

@@ -9,8 +9,9 @@ import { gameCatalog } from "../game/eras/index.ts";
 import { CONTAINER_ART, MACHINE_ART } from "./fire-clay-structures.ts";
 import { OVERHANG, shaded, type ItemArt } from "./mask.ts";
 import { SPAWNER_ART } from "./spawners.ts";
-import { ITEM_ART, UNDER_REACH, beltArt, beltRows, centred, dividerRows, facing, itemFoot, itemSprite, underRows } from "./index.ts";
-import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT } from "../game/rules.ts";
+import { ITEM_ART, UNDER_REACH, beltArt, beltRows, beltSprite, centred, dividerRows, facing, hoodSprite, itemFoot, itemSprite, tubeRows, underRows } from "./index.ts";
+import { TUBE_DOWN_ART } from "./industrial-structures.ts";
+import { ARM_LEFT, ARM_RIGHT, END_BACK, END_FRONT, JOIN_BEND, JOIN_LEFT, JOIN_RIGHT, TUBE_OUT } from "../game/rules.ts";
 import "./icons.ts";
 
 describe("item art", () => {
@@ -201,7 +202,7 @@ describe("declared sprites", () => {
 
 describe("belt art", () => {
   const cat = gameCatalog();
-  const plain = cat.machines.filter((k) => k.belt && !k.split && !k.cross);
+  const plain = cat.machines.filter((k) => k.belt && !k.split && !k.cross && k.tube === 0);
   // The heading of the side to a belt's left and right, and the heading pointing back at a side.
   const LEFT_OF = [1, 3, 0, 2];
   const RIGHT_OF = [2, 0, 3, 1];
@@ -211,6 +212,23 @@ describe("belt art", () => {
     Array.from({ length: 16 }, (_, i) => rows[side === 0 ? 15 : side === 3 ? 0 : i]![side === 1 ? 15 : side === 2 ? 0 : i]!);
   /** Whether `got` draws every pixel `want` does, the same. */
   const meets = (got: readonly string[], want: readonly string[]) => want.every((c, i) => c === "." || got[i] === c);
+
+  it("puts an air tube's hood over the end where it goes under, the other end open to the belt there", () => {
+    const tube = cat.machineId("airtube")!;
+    const shapes = new Set<string>();
+    for (let dir = 0; dir < 4; dir++) {
+      for (const out of [false, true]) {
+        const hood = hoodSprite(cat, tube, dir, out);
+        const all = beltSprite(cat, tube, dir, 0, out ? END_BACK | TUBE_OUT : END_FRONT);
+        expect(hood).toBe(hoodSprite(cat, tube, out ? BACK[dir]! : dir, false));
+        shapes.add(all.name);
+        const rows = tubeRows(beltArt("fastbelt"), { right: MACHINE_ART["airtube"]!.rows, down: TUBE_DOWN_ART["airtube"]!.rows }, dir, 0, out);
+        const open = out ? dir : BACK[dir]!;
+        expect(meets(edge(rows, open), edge(facing(beltArt("fastbelt"), dir), open)), `${dir} ${out}`).toBe(true);
+      }
+    }
+    expect(shapes.size).toBe(8);
+  });
 
   it("meets straight belts on both ends of every bend and on every join", () => {
     for (const m of plain) {

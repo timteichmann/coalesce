@@ -344,6 +344,7 @@ export function partsOf(w: World, s: Structure): Parts | null {
 function lastMerge(w: World, s: Structure): Parts | null {
   if (s.thing.level > 0) return { kind: "level" };
   if (s.type === "machine" && w.cat.machines[s.thing.kind]!.makes && s.thing.output >= 0) return { kind: "target", item: s.thing.output };
+  if (s.type === "machine" && w.cat.machines[s.thing.kind]!.arm > 0 && s.thing.pick >= 0) return { kind: "target", item: s.thing.pick };
   const ref = { type: s.type, kind: s.thing.kind };
   const same = (r: StructureRef) => r.type === ref.type && r.kind === ref.kind;
   const u = w.cat.upgrades.find((x) => same(x.out));
@@ -423,6 +424,8 @@ export function takeApart(w: World, at: At): GameEvent {
     const untapped = s.type === "spawner" && s.thing.untapped;
     if (parts.kind === "target") {
       w.setMerge(s.index, -1, -1);
+      const m = w.machines[s.index]!;
+      m.pick = m.load = m.progress = -1;
       w.setItem(beside.x, beside.y, parts.item);
       items.push({ item: parts.item, to: beside });
     } else {
@@ -2037,6 +2040,8 @@ export const UNDER_BACK = 16;
 export const UNDER_FRONT = 32;
 export const UNDER_LEFT = 64;
 export const UNDER_RIGHT = 128;
+/** It is the far end of a tube (see tubeExit), whose hood faces the other way. */
+export const TUBE_OUT = 256;
 
 /** Whether the tile (x, y) holds a spawner, container or machine other than a belt. */
 function standsOn(w: World, x: number, y: number): boolean {
@@ -2074,7 +2079,7 @@ export function beltEnds(w: World, index: number, joins = beltJoins(w, index)): 
   let ends = 0;
   const bx = m.x - dx;
   const by = m.y - dy;
-  if (tubeExit(w, m)) ends |= END_BACK;
+  if (tubeExit(w, m)) ends |= END_BACK | TUBE_OUT;
   else if (standsOn(w, bx, by)) ends |= UNDER_BACK;
   else if (!(joins & JOIN_BEND) && !sideFeeds(w, m, bx, by)) ends |= END_BACK;
   const ax = m.x + dx;

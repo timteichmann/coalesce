@@ -202,7 +202,10 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       return { title: tr(k.name), lines };
     }
     if (k.belt) {
-      if (k.sort) {
+      if (k.tube > 0) {
+        lines.push(t("Carries: 1 item to its other end, up to {n} tiles ahead", { n: k.tube }), t("Passes: under anything in between"));
+        lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers, free land"));
+      } else if (k.sort) {
         lines.push(t("Set: drop an item on it (used up)"));
         lines.push(t("Sorts: that item ahead, the rest left and right, {s} s an item", { s: secs(w.work(me)) }));
         lines.push(t("From: items, spawners, machines, containers behind"), t("To: belts, machines, containers"));
@@ -221,7 +224,10 @@ export function infoText(w: World, s: InfoSubject): InfoText {
       lines.push(t("On your land: {n}", { n: w.machines.filter((m) => m.kind === s.kind).length }));
       return { title: tr(k.name), lines };
     }
-    if (k.store > 0) {
+    if (k.arm > 0) {
+      lines.push(t("Set: drop an item on it (used up)"), t("Carries: that item to the place you choose, {s} s each", { s: secs(w.work(me)) }));
+      lines.push(t("From: containers and land, {n} tiles around", { n: k.arm }), t("To: machines, belts, containers, free land in reach"), needs(w, s.kind));
+    } else if (k.store > 0) {
       lines.push(t("Stores: {n} energy", { n: w.storeCap(me) }));
       if (me.level > 0) lines.push(t("{x}× energy from fuel", { x: Math.round(LEVEL_SPEED ** speedSteps(me.level) * 100) / 100 }));
       const fuels = k.burns && k.burns.length > 0 ? k.burns.map((c) => tr(cat.name[cat.chains[c]!.first]!)).join(", ") : null;

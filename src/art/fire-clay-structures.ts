@@ -11,6 +11,7 @@ import { CLASSICAL_CONTAINER_ART, CLASSICAL_MACHINE_ART } from "./classical-stru
 import { MEDIEVAL_MACHINE_ART } from "./medieval-structures.ts";
 import { STEAM_MACHINE_ART } from "./steam-structures.ts";
 import { ELECTRIC_MACHINE_ART } from "./electric-structures.ts";
+import { INDUSTRIAL_MACHINE_ART } from "./industrial-structures.ts";
 import { IRON_CONTAINER_ART, IRON_MACHINE_ART } from "./iron-structures.ts";
 import { glowing, tall } from "./mask.ts";
 import { CLAY, FIBRE, GRAIN, HIDE, MALACHITE, POTTERY, STONE, STRAW, TIN_ORE, WATER, WOOD } from "./materials.ts";
@@ -202,6 +203,7 @@ export const MACHINE_ART: Readonly<Record<string, ItemArt>> = {
   ...MEDIEVAL_MACHINE_ART,
   ...STEAM_MACHINE_ART,
   ...ELECTRIC_MACHINE_ART,
+  ...INDUSTRIAL_MACHINE_ART,
   // A camp: a hide tent beside a fire ringed with stones.
   "camp": glowing(
     tall(

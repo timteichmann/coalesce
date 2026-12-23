@@ -15,7 +15,7 @@
 // like belts: the Sorter, which sends one item ahead and the rest aside.
 // The goal is the Assembler, grown out of a Workbench with a power drill:
 // it makes a recipe's item from level 0 items, merging on its own, and is
-// the Industrial age's mechanic once that era is built. Machines stand on
+// the Industrial age's new mechanic (see industrial.ts). Machines stand on
 // Iron's stone paving. Currency: nickels. Chains that start from recipes
 // are worth half as much again. Numbers are proposals; npm run eras shows
 // what they ask.
@@ -170,8 +170,6 @@ export const ELECTRIC: EraDef = {
       unlock: "motor:2",
       items: [{ item: "wire:0", count: 1 }],
     },
-    // The goal: a Workbench that merges a recipe's items up from level 0 itself. A Workbench with a power drill.
-    { id: "assembler", name: msg("Assembler"), inputs: [], makes: "recipe", basic: true, time: 6, energy: 6, made: { a: "machine:workbench", b: "motor:4" } },
   ],
   start: ["rubbertree", "pulpvat", "kaolinpit"],
   goal: "machine:assembler",

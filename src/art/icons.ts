@@ -324,7 +324,19 @@ const NICKEL = sprite("icon:coin-nickel", [
   "..0000..",
 ]);
 
-const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING, electric: NICKEL };
+/** A dime, the Industrial Age's money: small and bright, a cogwheel in its middle. */
+const DIME = sprite("icon:coin-dime", [
+  "..0000..",
+  ".06ηη60.",
+  "0ηγηγηζ0",
+  "0ηηγγγζ0",
+  "0ηγγηηζ0",
+  "0ζηγηγε0",
+  ".0ζζεε0.",
+  "..0000..",
+]);
+
+const COINS: Readonly<Record<string, Sprite>> = { stone: SHELL, fire: TOKEN, bronze: RING, iron: BAR, classical: COIN, medieval: PENNY, steam: SHILLING, electric: NICKEL, industrial: DIME };
 
 /** The small coin of an era's currency, for prices and the counter. */
 export function coinIcon(eraId: string): Sprite {
